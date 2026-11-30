@@ -28,16 +28,23 @@
     'use strict';
 
     const E = window.PokerEngine;
+    const PS = window.PokerStructure;
+    const LS = window.LoungeSettings;
     const $ = function (id) { return document.getElementById(id); };
     const fmt = window.PokerTable.fmt;
     const CONFIG = window.WHALE_ROAD_CONFIG || {};
     const params = new URLSearchParams(window.location.search);
-    /* poker.html?backend=local talks to tools/dev-poker.ts instead */
+    /* poker.html?backend=local talks to tools/dev-poker.ts instead;
+       ?backend=next to the test copy of the dealer (the `poker-next` function) */
     const LOCAL = params.get('backend') === 'local';
-    const API = LOCAL ? 'http://localhost:8788' : (CONFIG.supabaseUrl ? CONFIG.supabaseUrl + '/functions/v1/poker' : '');
+    const NEXT = params.get('backend') === 'next';
+    const API = LOCAL ? 'http://localhost:8788' : (CONFIG.supabaseUrl ? CONFIG.supabaseUrl + '/functions/v1/' + (NEXT ? 'poker-next' : 'poker') : '');
+    const BACKEND = LOCAL ? 'backend=local' : (NEXT ? 'backend=next' : '');   /* kept in every link */
 
     const SEATS_STORE = 'ssow-lounge-seats';     /* { CODE: { key, seat } } */
     const PROFILE_STORE = 'ssow-lounge-profile'; /* { name } */
+    const HOST_STORE = 'ssow-lounge-host';       /* the host's last simple settings { chips, seats, speed } */
+    const HOST_ADV_STORE = 'ssow-lounge-adv-host';
     const RESULT_MS = 4500;
     const SHOWDOWN_MS = 7000;
 
@@ -45,16 +52,21 @@
         tabPractice: $('tabPractice'), tabOnline: $('tabOnline'),
         setup: $('setup'), online: $('online'), lounge: $('lounge'),
         you: $('you'), name: $('playerName'),
-        hostChips: $('hostChips'), hostSeats: $('hostSeats'), hostGo: $('hostGo'),
+        hostChips: $('hostChips'), hostSeats: $('hostSeats'), hostGo: $('hostGo'), hostCancel: $('hostCancel'),
         joinCode: $('joinCode'), joinGo: $('joinGo'), status: $('onlineStatus'),
+        linkInfo: $('linkInfo'), linkTitle: $('linkTitle'), linkRules: $('linkRules'), linkWatch: $('linkWatch'),
         room: $('room'), roomCode: $('roomCode'), roomLink: $('roomLink'), roomCopy: $('roomCopy'),
         roomStatus: $('roomStatus'), roomStart: $('roomStart'), roomBack: $('roomBack'), roomLeave: $('roomLeave'),
+        roomRules: $('roomRules'), roomEdit: $('roomEdit'),
         over: $('over'), overTitle: $('overTitle'), overText: $('overText'),
         again: $('again'), change: $('change'), overLobby: $('overLobby'),
         tourney: $('tourney'), tourneyLine: $('tourneyLine'), tourneyTables: $('tourneyTables'),
         tourneyList: $('tourneyList'), tableBox: $('table'),
+        clock: $('tclock'), offer: $('offer'),
         roomLabel: document.querySelector('.Room-code .Field-label')
     };
+    const clockView = LS ? LS.clock(els.clock) : null;
+    const offerView = LS ? LS.offer(els.offer) : null;
 
     const T = window.PokerTable.get({
         table: $('table'), board: $('board'), pot: $('pot'), say: $('say'),
@@ -90,6 +102,68 @@
     let outNoted = false;
     let quietDue = 0;        /* a deadline a tick already found nothing to do for */
     let quietUntil = 0;
+    let editing = false;     /* the host is changing the settings in the waiting room */
+    let advAsked = false;    /* this host asked for advanced settings (to warn if the server can't) */
+    let rulesKey = '';       /* the settings card on screen */
+
+    /* ---------------------------------------------------------
+       The structure a table plays: saved at the start; before
+       that, the preview for the players there so far
+       --------------------------------------------------------- */
+
+    function headCount(p) {
+        const list = p.kind === 'tournament' ? p.entrants : p.players;
+        return Math.max(2, (list || []).filter(Boolean).length);
+    }
+    function structureOf(p) {
+        const s = p.settings || {};
+        if (s.structure) return s.structure;
+        if (s.adv) return PS.build(PS.clean(s.adv, 'online').adv, headCount(p), 'online');
+        return PS.simple(s.chips, s.speed, 'online');
+    }
+    /* where the shared clock is: play time = now - start - pauses */
+    function clockAt(p) {
+        const c = p.clock || {};
+        const elapsed = (c.pausedAt || serverNow()) - p.startedAt - (c.pausedMs || 0);
+        return { S: structureOf(p), elapsed: elapsed, at: PS.at(structureOf(p), elapsed), paused: !!c.pausedAt };
+    }
+    function lateOpen(p) {
+        if (!p || p.status !== 'playing' || !p.settings || !p.settings.structure || !p.settings.structure.late) return false;
+        const c = clockAt(p);
+        return PS.lateOpen(c.S, c.at.index);
+    }
+    function cap(t) { return t ? t.charAt(0).toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.') : ''; }
+
+    function hostSpeed() { return (document.querySelector('input[name="hostSpeed"]:checked') || {}).value || 'regular'; }
+
+    /* the host's last settings come back next time */
+    (function loadHost() {
+        try {
+            const h = JSON.parse(window.localStorage.getItem(HOST_STORE));
+            if (!h) return;
+            if (h.chips) els.hostChips.value = h.chips;
+            if (h.seats && els.hostSeats.querySelector('option[value="' + h.seats + '"]')) els.hostSeats.value = String(h.seats);
+            const r = document.querySelector('input[name="hostSpeed"][value="' + h.speed + '"]');
+            if (r) r.checked = true;
+            els.hostGo.textContent = els.hostSeats.value === 'tournament' ? 'Open the tournament' : 'Open the table';
+        } catch (e) { /* defaults are fine */ }
+    })();
+    function saveHost() {
+        try { window.localStorage.setItem(HOST_STORE, JSON.stringify({ chips: Number(els.hostChips.value) || 1500, seats: els.hostSeats.value, speed: hostSpeed() })); } catch (e) { /* fine */ }
+    }
+
+    const hostAdv = LS ? LS.mount({
+        root: $('hostAdv'),
+        mode: 'online',
+        store: HOST_ADV_STORE,
+        simple: function () { return { chips: Number(els.hostChips.value) || 1500, speed: hostSpeed() }; },
+        simpleEls: [els.hostChips].concat(Array.prototype.slice.call(document.querySelectorAll('input[name="hostSpeed"]'))),
+        players: function () { return els.hostSeats.value === 'tournament' ? 10 : Number(els.hostSeats.value); },
+        tournament: function () { return els.hostSeats.value === 'tournament'; }
+    }) : null;
+    [els.hostChips].concat(Array.prototype.slice.call(document.querySelectorAll('input[name="hostSpeed"]'))).forEach(function (n) {
+        n.addEventListener('change', function () { if (hostAdv) hostAdv.refresh(); });
+    });
 
     /* ---------------------------------------------------------
        Small helpers
@@ -183,20 +257,78 @@
     }
 
     async function host() {
+        const v = hostAdv ? hostAdv.value() : { on: false, errors: [] };
+        if (v.on && v.errors.length) { say(cap(v.errors[0]), 'error'); hostAdv.open(); return; }
+        if (editing) { saveSettings(v); return; }
         let me;
         try { me = profile(); } catch (e) { say(e.message, 'error'); els.name.focus(); return; }
         busy(true);
         say('Opening a table…');
+        saveHost();
         try {
-            const r = await api('create', {
+            const body = {
                 name: me.name, avatar: me.avatar,
                 chips: Number(els.hostChips.value),
                 seats: els.hostSeats.value === 'tournament' ? 'tournament' : Number(els.hostSeats.value),
-                speed: (document.querySelector('input[name="hostSpeed"]:checked') || {}).value || 'regular'
-            });
+                speed: hostSpeed()
+            };
+            if (v.on) body.adv = v.adv;
+            advAsked = v.on;
+            const r = await api('create', body);
             remember(r.code, r.key, r.seat, r.entrant);
             say('');
             enter(r.code, r.key, r.seat, r.table, r.entrant);
+        } catch (e) {
+            say(e.message, 'error');
+        } finally {
+            busy(false);
+        }
+    }
+
+    /* ---------- the host changes the settings before the start ---------- */
+
+    function startEdit() {
+        if (!pub || !key) return;
+        const src = tour || pub;
+        editing = true;
+        els.online.hidden = false;
+        els.online.classList.add('is-editing');
+        els.hostChips.value = src.settings.chips;
+        const r = document.querySelector('input[name="hostSpeed"][value="' + src.settings.speed + '"]');
+        if (r) r.checked = true;
+        els.hostSeats.value = tour ? 'tournament' : String(src.settings.seats);
+        els.hostSeats.disabled = true;
+        if (hostAdv) hostAdv.set(src.settings.adv || null);
+        els.hostGo.textContent = 'Save settings';
+        els.hostCancel.hidden = false;
+        say('Change the settings, then press Save settings. Everyone at the table sees them straight away.');
+        els.online.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+
+    function endEdit() {
+        if (!editing) return;
+        editing = false;
+        els.online.classList.remove('is-editing');
+        els.online.hidden = true;
+        els.hostSeats.disabled = false;
+        els.hostCancel.hidden = true;
+        els.hostGo.textContent = els.hostSeats.value === 'tournament' ? 'Open the tournament' : 'Open the table';
+        say('');
+    }
+
+    async function saveSettings(v) {
+        busy(true);
+        try {
+            const body = { code: code, key: key, chips: Number(els.hostChips.value), speed: hostSpeed() };
+            if (v.on) body.adv = v.adv;
+            advAsked = v.on;
+            const r = await api('settings', body);
+            saveHost();
+            endEdit();
+            rulesKey = '';
+            onPublic(r.table);
+            draw();
+            els.lounge.scrollIntoView({ block: 'start', behavior: 'smooth' });
         } catch (e) {
             say(e.message, 'error');
         } finally {
@@ -259,7 +391,16 @@
         try {
             const s = await api('state', { code: c });
             if (s.table.status === 'waiting') {
+                showLinkInfo(s.table);
                 say((s.table.kind === 'tournament' ? 'Tournament ' : 'Table ') + c + ' — pick a name and a whale, then press Take a seat.');
+                els.name.focus();
+            } else if (lateOpenFor(s.table)) {
+                /* late registration: still time to sit down */
+                showLinkInfo(s.table);
+                els.linkWatch.hidden = false;
+                const at = clockAt(s.table).at;
+                say((s.table.kind === 'tournament' ? 'Tournament ' : 'Table ') + c + ' has started, but late registration is open until level ' +
+                    s.table.settings.structure.late + ' ends (now level ' + (at.index + 1) + '). Pick a name and press Take a seat — or just watch.');
                 els.name.focus();
             } else {
                 watch(c);
@@ -267,6 +408,26 @@
         } catch (e) {
             say(e.message, 'error');
         }
+    }
+
+    /* opened by link: late registration needs the clock, read with this answer's server time */
+    function lateOpenFor(p) {
+        clockOffset = p.now - Date.now();
+        if (!lateOpen(p)) return false;
+        if (p.kind === 'tournament') return p.entrants.filter(Boolean).length < p.settings.max;
+        return p.players.filter(Boolean).length < p.settings.seats;
+    }
+
+    /* the table's settings, before you sit down */
+    function showLinkInfo(p) {
+        if (!LS) return;
+        els.linkInfo.hidden = false;
+        els.linkWatch.hidden = true;
+        els.linkTitle.textContent = (p.kind === 'tournament' ? 'Tournament ' : 'Table ') + p.code + ' · the settings';
+        const S = structureOf(p);
+        LS.card(els.linkRules, S, 'online', {
+            note: !p.settings.structure && p.settings.adv && p.settings.adv.schedule === 'auto' ? 'worked out for ' + headCount(p) + ' players; set at the start' : ''
+        });
     }
 
     /* ---------------------------------------------------------
@@ -290,14 +451,16 @@
         document.dispatchEvent(new CustomEvent('lounge:mode', { detail: 'lobby' }));
         setTab(false);
         els.lounge.hidden = true;
-        if (window.history && window.history.replaceState) window.history.replaceState(null, '', window.location.pathname + (LOCAL ? '?backend=local' : ''));
+        els.linkInfo.hidden = true;
+        if (window.history && window.history.replaceState) window.history.replaceState(null, '', window.location.pathname + (BACKEND ? '?' + BACKEND : ''));
     }
 
     document.addEventListener('lounge:mode', function (e) {
-        if (e.detail !== 'online') stop();
+        if (e.detail !== 'online') { stop(); endEdit(); }
         if (e.detail === 'practice') {
             els.room.hidden = true;
             els.overLobby.hidden = true;
+            els.linkInfo.hidden = true;
         }
     });
 
@@ -342,7 +505,11 @@
         els.room.hidden = false;
         els.over.hidden = true;
         els.roomCode.textContent = c;
-        const link = window.location.origin + window.location.pathname + '?table=' + c + (LOCAL ? '&backend=local' : '');
+        els.linkInfo.hidden = true;
+        els.clock.hidden = true;
+        rulesKey = '';
+        if (offerView) offerView.show(null);
+        const link = window.location.origin + window.location.pathname + '?table=' + c + (BACKEND ? '&' + BACKEND : '');
         els.roomLink.value = link;
         if (window.history && window.history.replaceState) window.history.replaceState(null, '', link.replace(window.location.origin, ''));
         els.lounge.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -353,6 +520,7 @@
     }
 
     function stop() {
+        if (active && offerView) offerView.show(null);
         active = false;
         if (channel) { try { channel.unsubscribe(); } catch (e) { /* gone */ } channel = null; }
         clearInterval(pollTimer);
@@ -363,12 +531,14 @@
 
     function backToLobby() {
         stop();
+        endEdit();
         els.room.hidden = true;
         els.over.hidden = true;
         els.overLobby.hidden = true;
+        els.clock.hidden = true;
         T.hideControls();
         showOnline();
-        if (window.history && window.history.replaceState) window.history.replaceState(null, '', window.location.pathname + (LOCAL ? '?backend=local' : ''));
+        if (window.history && window.history.replaceState) window.history.replaceState(null, '', window.location.pathname + (BACKEND ? '?' + BACKEND : ''));
     }
 
     /* Supabase Realtime pushes every change to pk_public (a table
@@ -431,19 +601,28 @@
     function clock() {
         if (!active || !pub) return;
         draw(true);
+        updateClock();
+        updateOffer();
         if (tour) { tourClock(); return; }
         if (pub.status !== 'playing' || !pub.table) return;
         const h = pub.table.hand;
         let due = 0;
-        if (h && !h.result) due = pub.deadline;
+        /* the dealer says when it next needs a tick (a turn running out, a result,
+           a break ending, a rebuy window closing); older dealers didn't, so work it out */
+        if (pub.wake !== undefined) due = pub.wake;
+        else if (h && !h.result) due = pub.deadline;
         else if (h && h.result) due = pub.resultAt + (h.result.showdown ? SHOWDOWN_MS : RESULT_MS);
         if (!due || ticking) return;
+        if (due === quietDue && Date.now() < quietUntil) return;
         /* each seat waits a little differently, so six browsers don't all call at once */
         const spread = 250 + (mySeat >= 0 ? mySeat : 6) * 180;
         if (serverNow() < due + spread) return;
         ticking = true;
         api('tick', { code: code })
-            .then(function (r) { onPublic(r.table); })
+            .then(function (r) {
+                if (!r.changed) { quietDue = due; quietUntil = Date.now() + 4000; }
+                onPublic(r.table);
+            })
             .catch(function () { /* the next look will try again */ })
             .then(function () { setTimeout(function () { ticking = false; }, 600); });
     }
@@ -451,7 +630,8 @@
     function tourClock() {
         if (tour.status !== 'playing' || ticking) return;
         let due = 0;
-        tour.tables.forEach(function (Tb) {
+        if (tour.wake !== undefined) due = tour.wake;
+        else tour.tables.forEach(function (Tb) {
             if (Tb.closed || Tb.idle || !Tb.table) return;
             const h = Tb.table.hand;
             let d = 0;
@@ -472,6 +652,88 @@
             })
             .catch(function () { /* the next look will try again */ })
             .then(function () { setTimeout(function () { ticking = false; }, 600); });
+    }
+
+    /* ---------- the tournament clock, pause, rebuy and add-on ---------- */
+
+    function amHost() {
+        if (tour) return myEntrant >= 0 && tour.host === myEntrant;
+        return !!pub && mySeat >= 0 && pub.host === mySeat;
+    }
+
+    function updateClock() {
+        const p = tour || pub;
+        if (!clockView || !p || p.status !== 'playing') { els.clock.hidden = true; return; }
+        const c = clockAt(p);
+        const a = c.at;
+        els.clock.hidden = false;
+        clockView.update({
+            index: a.index, level: a.level, next: a.next, inBreak: a.inBreak,
+            left: a.end === Infinity ? Infinity : Math.max(0, a.end - c.elapsed), unit: 'ms',
+            breakIn: a.nextBreak >= 0 && !a.inBreak ? Math.max(0, a.nextBreak - c.elapsed) : -1,
+            paused: c.paused, canPause: amHost() && !!key, onPause: togglePause
+        });
+    }
+
+    let pausing = false;
+    async function togglePause() {
+        const p = tour || pub;
+        if (!p || pausing) return;
+        pausing = true;
+        try { onPublic((await api('pause', { code: code, key: key, on: !(p.clock && p.clock.pausedAt) })).table); }
+        catch (e) { T.status(e.message); }
+        finally { pausing = false; }
+    }
+
+    /* me, as the public table sees me (rebuys, add-on, a bust waiting for an answer) */
+    function meNow() {
+        if (tour) return myEntrant >= 0 ? tour.entrants[myEntrant] : null;
+        return pub && mySeat >= 0 ? pub.players[mySeat] : null;
+    }
+
+    function updateOffer() {
+        if (!offerView) return;
+        const p = tour || pub;
+        const me = meNow();
+        const S = p && p.settings && p.settings.structure;
+        if (!p || p.status !== 'playing' || !key || !me || !S) { offerView.show(null); return; }
+        const b = me.bust;
+        if (b && b.can && !b.declined && serverNow() < b.until) {
+            const left = S.rebuy.max - (me.rebuys || 0);
+            offerView.show({
+                key: 'rebuy' + (me.rebuys || 0) + ':' + b.until,
+                text: 'You’re out of chips. Rebuy for ' + fmt(S.rebuy.chips) + ' play chips? (' + left + ' rebuy' + (left === 1 ? '' : 's') + ' left)',
+                until: b.until - clockOffset,
+                actions: [
+                    { label: 'Rebuy', primary: true, run: function () { return offerCall('rebuy', {}); } },
+                    { label: 'No thanks', run: function () { return offerCall('rebuy', { skip: true }); } }
+                ]
+            });
+            return;
+        }
+        const seat = !tour && pub.table ? pub.table.seats[mySeat] : null;
+        const inGame = tour ? !me.place && !b : (seat && !seat.out && !b);
+        if (S.addon && !me.addon && inGame && PS.addonOpen(S, clockAt(p).at.index)) {
+            offerView.show({
+                key: 'addon',
+                text: 'Add-on: +' + fmt(S.addon.chips) + ' play chips, once — open until level ' + (S.rebuy.levels + 1) + ' ends.',
+                actions: [{ label: 'Take the add-on', primary: true, run: function () { return offerCall('addon', {}); } }]
+            });
+            return;
+        }
+        offerView.show(null);
+    }
+
+    async function offerCall(action, extra) {
+        try {
+            const r = await api(action, Object.assign({ code: code, key: key }, extra));
+            if (action === 'rebuy' && !extra.skip) T.sound('turn', 0.05);
+            onPublic(r.table);
+        } catch (e) {
+            T.status(e.message);
+            await refresh();
+        }
+        updateOffer();
     }
 
     async function fetchMyCards(handNo) {
@@ -582,9 +844,11 @@
         });
         return {
             code: p.code, version: p.version, now: p.now, status: p.status,
-            settings: { chips: p.settings.chips, speed: p.settings.speed, seats: 6 },
+            settings: Object.assign({}, p.settings, { seats: 6 }),
             host: -1, players: players,
-            startedAt: p.startedAt, deadline: Tb ? Tb.deadline : 0, resultAt: Tb ? Tb.resultAt : 0,
+            startedAt: p.startedAt, deadline: Tb ? Tb.deadline : 0, deadlineFrom: Tb ? Tb.deadlineFrom || 0 : 0,
+            bankSeat: Tb && Tb.bankSeat !== undefined ? Tb.bankSeat : -1, resultAt: Tb ? Tb.resultAt : 0,
+            clock: p.clock, wake: p.wake,
             levelMs: p.levelMs, turnMs: p.turnMs, table: Tb ? withPlaces(p, Tb.table) : null, tour: true
         };
     }
@@ -643,9 +907,11 @@
               (amHost ? (list.length < 2 ? 'waiting for at least one more player' : 'start whenever everyone’s in')
                       : 'waiting for the host to start');
         T.status(myEntrant < 0 ? 'Watching' : 'You’re in — waiting for the start');
+        els.roomEdit.hidden = !amHost || tour.status !== 'waiting';
         els.tourney.hidden = false;
         els.tourneyLine.textContent = 'Tournament · up to ' + tour.settings.max + ' players at tables of 6 · ' +
-            fmt(tour.settings.chips) + ' chips each · last whale standing wins';
+            fmt(structureOf(tour).chips) + ' chips each · last whale standing wins';
+        showRules(tour);
         els.tourneyTables.textContent = '';
         els.tourneyList.textContent = '';
         list.forEach(function (i) { els.tourneyList.appendChild(rosterItem(tour.entrants[i], i, '', false)); });
@@ -672,9 +938,15 @@
             if (!level) line += ' · you’re ' + (alive.some(function (i) { return i !== myEntrant && tour.entrants[i].stack === mine; }) ? 'joint ' : '') + ordinal(above + 1) + ' in chips';
         }
         if (notice && Date.now() < notice.until) line = notice.text + ' ' + line;
+        else if (me && me.bust && !me.place) line += ' · you’re out of chips' + (me.bust.can && !me.bust.declined ? ' — rebuy?' : '');
         els.tourneyLine.textContent = line;
-        if (tour.status === 'playing') els.roomStatus.textContent = alive.length + ' of ' + all.length + ' whales still in' + (me && me.sittingOut && !me.place ? ' · you’re sitting out' : '');
+        if (tour.status === 'playing') {
+            els.roomStatus.textContent = alive.length + ' of ' + all.length + ' whales still in' + (me && me.sittingOut && !me.place ? ' · you’re sitting out' : '') +
+                (lateOpen(tour) && all.length < tour.settings.max ? ' · late registration open until level ' + tour.settings.structure.late + ' ends' : '');
+        }
         if (tick) return;
+        els.roomEdit.hidden = true;
+        showRules(tour);
 
         if (me && me.place && tour.status === 'playing' && !outNoted) {
             outNoted = true;
@@ -711,7 +983,9 @@
         els.tourneyList.textContent = '';
         ranked.forEach(function (i) {
             const e = tour.entrants[i];
-            els.tourneyList.appendChild(rosterItem(e, i, fmt(e.stack) + (tour.status === 'playing' && e.table >= 0 ? ' · T' + (e.table + 1) : ''), false));
+            const extra = e.bust ? 'out of chips' + (e.bust.can && !e.bust.declined ? ' · rebuy?' : '')
+                : fmt(e.stack) + (tour.status === 'playing' && e.table >= 0 ? ' · T' + (e.table + 1) : '');
+            els.tourneyList.appendChild(rosterItem(e, i, extra, false));
         });
         all.filter(function (i) { return alive.indexOf(i) < 0; })
             .sort(function (a, b) { return tour.entrants[a].place - tour.entrants[b].place; })
@@ -752,18 +1026,48 @@
 
     function blindsText(p) {
         const t = p.table;
+        const S = structureOf(p);
         if (!t) {
-            T.blinds('Starting chips ' + fmt(p.settings.chips) + ' · blinds start at ' +
-                fmt(E.LEVELS[0][0]) + '/' + fmt(E.LEVELS[0][1]) + ', up every ' + Math.round(p.levelMs / 60000) + ' min');
+            T.blinds('Starting chips ' + fmt(S.chips) + ' · blinds start at ' +
+                fmt(S.levels[0][0]) + '/' + fmt(S.levels[0][1]) + ', up every ' + Math.round(S.levelMs / 60000) + ' min');
             return;
         }
         const lv = t.hand ? t.hand.blinds : E.blinds(t);
-        const next = p.startedAt + (Math.floor((serverNow() - p.startedAt) / p.levelMs) + 1) * p.levelMs;
-        const left = Math.max(0, next - serverNow());
-        const mm = Math.floor(left / 60000);
-        const ss = String(Math.floor((left % 60000) / 1000)).padStart(2, '0');
-        T.blinds('Blinds ' + fmt(lv[0]) + '/' + fmt(lv[1]) + ' · hand ' + t.handNo +
-            (p.status === 'playing' ? ' · next level in ' + mm + ':' + ss : ''));
+        let tail = '';
+        if (p.status === 'playing') {
+            /* the same clock as the dealer's: start time minus pauses */
+            const c = clockAt(p);
+            if (c.paused) tail = ' · clock paused';
+            else if (c.at.inBreak) tail = ' · break, back in ' + PS.clock(c.at.end - c.elapsed);
+            else if (S.simple) {
+                const next = (Math.floor(c.elapsed / p.levelMs) + 1) * p.levelMs;
+                tail = ' · next level in ' + PS.clock(Math.max(0, next - c.elapsed));
+            } else if (c.at.end !== Infinity) tail = ' · next level in ' + PS.clock(Math.max(0, c.at.end - c.elapsed));
+            else tail = ' · last level';
+        }
+        T.blinds('Blinds ' + fmt(lv[0]) + '/' + fmt(lv[1]) + (lv[2] ? ' · ante ' + fmt(lv[2]) : '') + ' · hand ' + t.handNo + tail);
+    }
+
+    /* the table's settings card, in the room, for everyone */
+    function showRules(p) {
+        if (!LS) return;
+        const waiting = p.status === 'waiting';
+        const k = JSON.stringify([p.settings, headCount(p), waiting, advAsked, amHost()]);
+        if (k === rulesKey) return;
+        rulesKey = k;
+        const auto = waiting && p.settings.adv && p.settings.adv.schedule === 'auto';
+        const box = LS.card(els.roomRules, structureOf(p), 'online', {
+            title: waiting ? 'The settings' : 'Table settings',
+            folded: !waiting,
+            open: waiting && amHost(),
+            note: auto ? 'worked out for ' + headCount(p) + ' players; set at the start' : ''
+        });
+        if (advAsked && !p.settings.adv) {
+            const w = document.createElement('p');
+            w.className = 'Rules-warn';
+            w.textContent = 'This copy of the lounge’s server doesn’t know the advanced settings yet, so the table uses the simple options.';
+            box.prepend(w);
+        }
     }
 
     /* tick: true when called by the clock (only times and the status move) */
@@ -790,6 +1094,8 @@
             if (tick) return;
             T.render(lobbyView(p), {});
             T.hideControls();
+            showRules(p);
+            els.roomEdit.hidden = !amHost || p.status !== 'waiting';
             els.roomStart.hidden = !amHost;
             els.roomStart.disabled = seated < 2;
             els.roomBack.hidden = true;
@@ -813,21 +1119,24 @@
 
         const away = p.players.map(function (x, s) { return !!x && !!present && !present[x.pkey || String(s)] && s !== mySeat; });
         const sittingOut = p.players.map(function (x) { return !!(x && x.sittingOut); });
-        const timer = h && !h.result && p.deadline ? { seat: h.toAct, endsAt: p.deadline - clockOffset, total: p.turnMs } : null;
+        /* the bar runs from when this countdown started: the turn, or the time bank after it */
+        const timer = h && !h.result && p.deadline ? { seat: h.toAct, endsAt: p.deadline - clockOffset, total: p.deadlineFrom ? p.deadline - p.deadlineFrom : p.turnMs } : null;
+        const notes = p.players.map(function (x) { return x && x.bust ? (x.bust.can && !x.bust.declined ? 'rebuy?' : 'out of chips') : ''; });
 
         if (!tick) {
             const newHand = !!h && h.no !== handShown;
             if (newHand) {
                 handShown = h.no;
                 logShown = 0;
-                T.log('Hand ' + h.no + ' · blinds ' + fmt(h.blinds[0]) + '/' + fmt(h.blinds[1]), 'is-hand');
+                T.log('Hand ' + h.no + ' · blinds ' + fmt(h.blinds[0]) + '/' + fmt(h.blinds[1]) + (h.blinds[2] ? ' · ante ' + fmt(h.blinds[2]) : ''), 'is-hand');
                 T.say('');
             }
             if (h) {
                 h.log.slice(logShown).forEach(T.entry);
                 logShown = h.log.length;
             }
-            T.render(v, { newHand: newHand, away: away, sittingOut: sittingOut, timer: timer });
+            T.render(v, { newHand: newHand, away: away, sittingOut: sittingOut, timer: timer, notes: notes });
+            showRules(p);
             if (h && h.result && resultShown !== h.no) {
                 resultShown = h.no;
                 T.result(v);
@@ -836,11 +1145,13 @@
 
         /* room bar */
         els.roomStart.hidden = true;
+        els.roomEdit.hidden = true;
         els.roomLeave.hidden = true;
         els.roomBack.hidden = !(meP && meP.sittingOut && p.status === 'playing');
         const left = v.seats.filter(function (x) { return x && !x.out; }).length;
         els.roomStatus.textContent = p.status === 'finished' ? 'Game over'
-            : left + ' whales still in' + (meP && meP.sittingOut ? ' · you’re sitting out' : '');
+            : left + ' whales still in' + (meP && meP.sittingOut ? ' · you’re sitting out' : '') +
+              (lateOpen(p) && seated < p.settings.seats ? ' · late registration open until level ' + p.settings.structure.late + ' ends' : '');
 
         if (p.status === 'finished') {
             T.hideControls();
@@ -848,16 +1159,27 @@
             return;
         }
 
+        /* between hands, held up by the host's pause or a break */
+        const held = (!h || h.result) ? heldText(p) : '';
+
         if (tick) {
             /* keep the countdown in the status line honest */
+            const secs = h && !h.result ? Math.max(0, Math.ceil((p.deadline - serverNow()) / 1000)) : 0;
+            const banked = h && !h.result && p.bankSeat === h.toAct && h.toAct >= 0;
             if (h && !h.result && h.toAct !== mySeat && p.players[h.toAct]) {
-                const secs = Math.max(0, Math.ceil((p.deadline - serverNow()) / 1000));
-                T.status(p.players[h.toAct].name + ' is thinking… ' + secs + 's');
+                T.status(p.players[h.toAct].name + ' is thinking… ' + secs + 's' + (banked ? ' (time bank)' : ''));
+            } else if (banked && h.toAct === mySeat) {
+                T.status('Your turn — on your time bank: ' + secs + 's left');
+            } else if (held && h && h.result && serverNow() > p.resultAt + (h.result.showdown ? SHOWDOWN_MS : RESULT_MS)) {
+                T.status(held);
             }
             return;
         }
 
-        if (meP && meP.sittingOut) {
+        if (held && h && h.result && serverNow() > p.resultAt + (h.result.showdown ? SHOWDOWN_MS : RESULT_MS)) {
+            T.hideControls();
+            T.status(held);
+        } else if (meP && meP.sittingOut) {
             T.hideControls();
             T.status('You’re sitting out — press I’m back to play again');
         } else if (!(h && T.controls(v))) {
@@ -865,6 +1187,18 @@
             else if (h.result) T.status(h.result.showdown ? 'Showdown' : 'Hand over');
             else if (p.players[h.toAct]) T.status(p.players[h.toAct].name + ' is thinking…');
         }
+    }
+
+    /* why no hand is being dealt: the host paused, a break, or a rebuy answer */
+    function heldText(p) {
+        if (p.status !== 'playing') return '';
+        const c = clockAt(p);
+        if (c.paused) return 'Paused by the host — the next hand waits';
+        if (c.at.inBreak) return 'Break — back in ' + PS.clock(c.at.end - c.elapsed) + ' with blinds ' + fmt(c.at.next[0]) + '/' + fmt(c.at.next[1]);
+        const waitingOn = !tour && p.players.filter(function (x) { return x && x.bust && x.bust.can && !x.bust.declined; });
+        const withChips = !tour && p.table ? p.table.seats.filter(function (x) { return x && !x.out && x.stack > 0; }).length : 2;
+        if (waitingOn && waitingOn.length && withChips < 2) return 'Waiting for ' + waitingOn[0].name + ' to decide on a rebuy';
+        return '';
     }
 
     function ordinal(n) { return n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'); }
@@ -902,6 +1236,16 @@
     els.hostGo.addEventListener('click', host);
     els.hostSeats.addEventListener('change', function () {
         els.hostGo.textContent = els.hostSeats.value === 'tournament' ? 'Open the tournament' : 'Open the table';
+        if (hostAdv) hostAdv.refresh();
+    });
+    els.hostCancel.addEventListener('click', function () {
+        endEdit();
+        els.lounge.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
+    els.roomEdit.addEventListener('click', startEdit);
+    els.linkWatch.addEventListener('click', function () {
+        const c = cleanCode(els.joinCode.value);
+        if (c.length === 6) { say(''); watch(c); }
     });
     els.joinGo.addEventListener('click', function () { join(); });
     els.joinCode.addEventListener('input', function () { els.joinCode.value = cleanCode(els.joinCode.value); });
@@ -911,6 +1255,7 @@
         else { els.roomLink.select(); }
     });
     els.roomStart.addEventListener('click', async function () {
+        endEdit();
         els.roomStart.disabled = true;
         try { onPublic((await api('start', { code: code, key: key })).table); }
         catch (e) { els.roomStatus.textContent = e.message; els.roomStart.disabled = false; }
@@ -928,6 +1273,17 @@
         backToLobby();
     });
     els.overLobby.addEventListener('click', backToLobby);
+
+    /* for tests: ?sandbox exposes what this page knows */
+    if (params.has('sandbox')) {
+        window.LoungeOnlineTest = {
+            pub: function () { return pub; },
+            tour: function () { return tour; },
+            seat: function () { return mySeat; },
+            entrant: function () { return myEntrant; },
+            api: API
+        };
+    }
 
     loadProfile();
 

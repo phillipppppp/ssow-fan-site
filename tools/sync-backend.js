@@ -18,8 +18,9 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const SHARED = path.join(ROOT, 'supabase', 'functions', '_shared');
 /* game-sim/game-rules: Whale Road's replays; poker-engine: the Cigar Lounge dealer;
-   whale-2048-sim: Whale 2048's replays; whale-pool-sim: Whale Pool's referee */
-const FILES = ['game-sim.js', 'game-rules.js', 'poker-engine.js', 'whale-2048-sim.js', 'whale-pool-sim.js'];
+   poker-structure: its tournament settings; whale-2048-sim: Whale 2048's replays;
+   whale-pool-sim: Whale Pool's referee */
+const FILES = ['game-sim.js', 'game-rules.js', 'poker-engine.js', 'poker-structure.js', 'whale-2048-sim.js', 'whale-pool-sim.js'];
 const checkOnly = process.argv.includes('--check');
 
 fs.mkdirSync(SHARED, { recursive: true });

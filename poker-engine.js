@@ -172,7 +172,10 @@
         return { seats: seats, button: -1, levelIndex: 0, handNo: 0, hand: null, places: [], finished: false };
     }
 
-    function blinds(t) { return LEVELS[Math.min(t.levelIndex, LEVELS.length - 1)]; }
+    /* [small, big] — or [small, big, ante] when the dealer has set this
+       table's own `level` before the hand (a custom structure). Without
+       one, today's list. */
+    function blinds(t) { return t.level || LEVELS[Math.min(t.levelIndex, LEVELS.length - 1)]; }
 
     function alive(t, s) { const p = t.seats[s]; return !!p && !p.out && p.stack > 0; }
 
@@ -196,6 +199,17 @@
         const a = Math.min(amount, p.stack);
         p.stack -= a;
         h.bets[s] += a;
+        h.total[s] += a;
+        if (p.stack === 0) h.allIn[s] = true;
+        return a;
+    }
+
+    /* an ante: dead money in the pot, not part of anyone's bet */
+    function putDead(t, s, amount) {
+        const h = t.hand;
+        const p = t.seats[s];
+        const a = Math.min(amount, p.stack);
+        p.stack -= a;
         h.total[s] += a;
         if (p.stack === 0) h.allIn[s] = true;
         return a;
@@ -242,8 +256,24 @@
             }
         }
 
+        /* antes: a classic ante comes from everyone, before the blinds; a
+           big-blind ante comes from the big blind alone, after the blind
+           (someone short posts the blind first) */
+        const ante = lv[2] > 0 ? Math.floor(lv[2]) : 0;
+        if (ante && t.anteType !== 'bb') {
+            let paid = 0;
+            players.forEach(function (s) { paid += putDead(t, s, ante); });
+            h.ante = ante;
+            log(t, { type: 'antes', each: ante, amount: paid });
+        }
+
         log(t, { seat: sb, type: 'sb', amount: put(t, sb, lv[0]) });
         log(t, { seat: bb, type: 'bb', amount: put(t, bb, lv[1]) });
+        if (ante && t.anteType === 'bb') {
+            h.ante = ante;
+            const a = putDead(t, bb, ante);
+            if (a) log(t, { seat: bb, type: 'bbante', amount: a });
+        }
 
         h.toAct = nextSeat(bb, function (s) { return needsToAct(t, s); });
         if (h.toAct < 0) advance(t);
@@ -413,6 +443,17 @@
         h.toAct = -1;
         h.street = 'done';
 
+        /* A table with rebuys holds its busted players: they keep their seat
+           with no chips until the dealer tops them up (rebuy) or calls
+           eliminate(). The queue is in finishing order. */
+        if (t.hold) {
+            const broke = [];
+            for (let s = 0; s < SEATS; s++) if (h.dealt[s] && t.seats[s].stack === 0) broke.push(s);
+            broke.sort(function (a, b) { return h.total[a] - h.total[b]; });
+            t.busts = (t.busts || []).concat(broke);
+            return;
+        }
+
         /* who's out — whoever started the hand with more finishes higher */
         const busted = [];
         for (let s = 0; s < SEATS; s++) {
@@ -429,6 +470,43 @@
         if (remaining <= 1) {
             t.finished = true;
             for (let s = 0; s < SEATS; s++) if (alive(t, s)) { t.seats[s].place = 1; t.winner = s; }
+        }
+    }
+
+    /* (a holding table, between hands) seat s is out for good. Everyone not
+       out yet — still playing, or busted and still deciding — finishes above. */
+    function eliminate(t, s) {
+        const p = t.seats[s];
+        if (!p || p.out) return;
+        let standing = 0;
+        for (let x = 0; x < SEATS; x++) if (t.seats[x] && !t.seats[x].out) standing++;
+        p.out = true;
+        p.place = standing;
+        t.places.push(s);
+        if (t.busts) t.busts = t.busts.filter(function (x) { return x !== s; });
+        crown(t);
+    }
+
+    /* (between hands) a busted seat buys back in */
+    function rebuy(t, s, chips) {
+        const p = t.seats[s];
+        if (!p || p.out) return false;
+        p.stack += chips;
+        if (t.busts) t.busts = t.busts.filter(function (x) { return x !== s; });
+        return true;
+    }
+
+    /* one player with chips and nobody left deciding: that's the winner */
+    function crown(t) {
+        let alive = 0, last = -1, deciding = 0;
+        for (let x = 0; x < SEATS; x++) {
+            const q = t.seats[x];
+            if (!q || q.out) continue;
+            if (q.stack > 0) { alive++; last = x; } else deciding++;
+        }
+        if (alive <= 1 && !deciding) {
+            t.finished = true;
+            if (last >= 0) { t.seats[last].place = 1; t.winner = last; }
         }
     }
 
@@ -475,6 +553,9 @@
         pot: pot,
         blinds: blinds,
         buildPots: buildPots,
+        eliminate: eliminate,
+        rebuy: rebuy,
+        crown: crown,
         view: view
     };
 

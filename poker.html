@@ -126,11 +126,18 @@
             </fieldset>
         </div>
 
+        <div class="Adv-slot" id="practiceAdv"></div>
+        <p class="Setup-error" id="setupError" role="status" aria-live="polite"></p>
         <button type="button" class="Btn Btn--primary Setup-go" id="deal">Take a seat</button>
     </section>
 
     <!-- ============ Play with friends: host or join ============ -->
     <section class="Online" id="online" aria-label="Play with friends" hidden>
+        <section class="Panel Link-info" id="linkInfo" aria-labelledby="linkTitle" hidden>
+            <h2 id="linkTitle">Table settings</h2>
+            <div id="linkRules"></div>
+            <button type="button" class="Btn" id="linkWatch" hidden>Just watch</button>
+        </section>
         <div class="Online-pair">
             <div class="Panel Online-host">
                 <h2>Host a table</h2>
@@ -158,7 +165,11 @@
                         <label><input type="radio" name="hostSpeed" value="slow"> <span>Slow<small>every 12 min</small></span></label>
                     </fieldset>
                 </div>
-                <button type="button" class="Btn Btn--primary Setup-go" id="hostGo">Open the table</button>
+                <div class="Adv-slot" id="hostAdv"></div>
+                <div class="Host-go">
+                    <button type="button" class="Btn Btn--primary Setup-go" id="hostGo">Open the table</button>
+                    <button type="button" class="Btn Setup-go" id="hostCancel" hidden>Cancel</button>
+                </div>
             </div>
 
             <div class="Panel Online-join">
@@ -193,12 +204,16 @@
                 <div class="Tourney-tables" id="tourneyTables" role="group" aria-label="Watch a table"></div>
                 <ol class="Tourney-list" id="tourneyList" aria-label="Players"></ol>
             </div>
+            <div class="Room-rules" id="roomRules"></div>
             <div class="Room-actions">
                 <button type="button" class="Btn Btn--primary" id="roomStart" hidden>Start the game</button>
+                <button type="button" class="Btn" id="roomEdit" hidden>Change settings</button>
                 <button type="button" class="Btn" id="roomBack" hidden>I&rsquo;m back</button>
                 <button type="button" class="Btn" id="roomLeave">Leave</button>
             </div>
         </div>
+
+        <div class="Clock" id="tclock" role="group" aria-label="Tournament clock" hidden></div>
 
         <div class="Table" id="table">
             <div class="Rail"><div class="Felt"></div></div>
@@ -226,6 +241,7 @@
         </div>
 
         <div class="Bar" id="bar">
+            <div class="Offer" id="offer" role="group" aria-label="Rebuy or add-on" aria-live="polite" hidden></div>
             <p class="Bar-status" id="status" aria-live="polite"></p>
             <div class="Bar-actions" id="actions" hidden>
                 <div class="Bar-main">
@@ -259,11 +275,13 @@
 <script defer src="strokeText.js"></script>
 <script defer src="game-config.js"></script>
 <script defer src="poker-engine.js"></script>
+<script defer src="poker-structure.js"></script>
 <script defer src="poker-bots.js"></script>
 <script defer src="arcade-sound.js"></script>
 <script defer src="poker-sound.js"></script>
 <script defer src="poker-table.js"></script>
 <script defer src="poker-avatar.js"></script>
+<script defer src="poker-settings.js"></script>
 <script defer src="poker.js"></script>
 <script defer src="poker-online.js"></script>
 <script defer src="footer.js"></script>

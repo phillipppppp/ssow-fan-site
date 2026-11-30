@@ -146,7 +146,8 @@
 
         /* v: a view (engine.view or the server's public table, with this
            player's own cards merged in). opts: { newHand, away: [bool],
-           sittingOut: [bool], timer: { seat, endsAt, total } } */
+           sittingOut: [bool], timer: { seat, endsAt, total },
+           notes: [text] — shown instead of a seat's chips, e.g. "rebuy?" } */
         function render(v, opts) {
             opts = opts || {};
             const h = v.hand;
@@ -165,7 +166,8 @@
                 seat.classList.toggle('is-winner', !!(result && result.won[s] > 0));
                 seat.classList.toggle('is-away', !!(opts.away && opts.away[s]));
                 seat.classList.toggle('is-sitting', !!(opts.sittingOut && opts.sittingOut[s]));
-                seat.querySelector('.Seat-stack').textContent = p.out ? 'out · #' + p.place : fmt(p.stack);
+                seat.querySelector('.Seat-stack').textContent = p.out ? 'out · #' + p.place
+                    : (opts.notes && opts.notes[s] ? opts.notes[s] : fmt(p.stack));
 
                 const cards = seat.querySelector('.Seat-cards');
                 const holes = dealt ? h.holes[s] : null;
@@ -424,6 +426,8 @@
                 return;
             }
             if (e.type === 'sb' || e.type === 'bb') return;
+            if (e.type === 'antes') { log('Antes ' + fmt(e.each) + ' each (' + fmt(e.amount) + ' in the pot)'); return; }
+            if (e.type === 'bbante') { log(nameOf(e.seat) + ' ' + (e.seat === me ? 'post' : 'posts') + ' the big-blind ante, ' + fmt(e.amount)); return; }
             const you = e.seat === me;
             const verb = function (base) { return you ? base : base + 's'; };
             const allIn = e.allIn ? ' (all-in)' : '';

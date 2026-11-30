@@ -34,12 +34,10 @@
     const fmt = window.PokerTable.fmt;
     const CONFIG = window.WHALE_ROAD_CONFIG || {};
     const params = new URLSearchParams(window.location.search);
-    /* poker.html?backend=local talks to tools/dev-poker.ts instead;
-       ?backend=next to the test copy of the dealer (the `poker-next` function) */
+    /* poker.html?backend=local talks to tools/dev-poker.ts instead */
     const LOCAL = params.get('backend') === 'local';
-    const NEXT = params.get('backend') === 'next';
-    const API = LOCAL ? 'http://localhost:8788' : (CONFIG.supabaseUrl ? CONFIG.supabaseUrl + '/functions/v1/' + (NEXT ? 'poker-next' : 'poker') : '');
-    const BACKEND = LOCAL ? 'backend=local' : (NEXT ? 'backend=next' : '');   /* kept in every link */
+    const API = LOCAL ? 'http://localhost:8788' : (CONFIG.supabaseUrl ? CONFIG.supabaseUrl + '/functions/v1/poker' : '');
+    const BACKEND = LOCAL ? 'backend=local' : '';   /* kept in every link */
 
     const SEATS_STORE = 'ssow-lounge-seats';     /* { CODE: { key, seat } } */
     const PROFILE_STORE = 'ssow-lounge-profile'; /* { name } */

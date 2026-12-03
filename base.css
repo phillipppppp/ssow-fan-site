@@ -632,6 +632,13 @@ html.booted .Boot { display: none; }
     .Footer-mark { margin: 0 0 0.5rem; }
 }
 
+/* small laptops: everything on one row, a little closer together */
+@media (min-width: 901px) and (max-width: 1120px) {
+    .Nav a { padding-inline: 0.5rem; font-size: 0.74rem; letter-spacing: 0.02em; }
+    .Nav-links { gap: 0.1rem; }
+    .Nav .Nav-cta { margin-left: 0.3rem; padding-inline: 0.85rem; font-size: 0.92rem; }
+}
+
 /* the links get their own row (or two) under the logo and the button */
 @media (max-width: 900px) {
     /* two rows are too tall to pin to a phone screen, so here the

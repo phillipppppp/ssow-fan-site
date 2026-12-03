@@ -28,7 +28,7 @@ const OUT = path.join(ROOT, '_site');
 /* What ships. Top-level pages, scripts and styles, plus these folders. */
 const TOP_LEVEL = /\.(html|js|css)$/;
 const NEVER = new Set(['config.js', 'config.example.js']);
-const FOLDERS = ['data', 'images'];
+const FOLDERS = ['data', 'images', 'royale'];
 
 function walk(dir) {
     return fs.readdirSync(dir, { withFileTypes: true }).flatMap(function (e) {

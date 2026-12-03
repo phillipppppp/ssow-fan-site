@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <script>
+        /* /royale and /royale/ are the same page, but only the second finds
+           its files. Some hosts don't add the slash, so do it here. */
+        if (!/(\/|\.html)$/.test(location.pathname)) location.replace(location.pathname + '/' + location.search + location.hash);
+    </script>
+    <!--
+        Whale Royale lives in this folder. From the rest of the site it only
+        uses game-config.js, whale-cutout.js and the two favicons (the ../
+        links below), so to move the game to its own domain: copy this folder
+        and those files, then change the addresses in the link preview.
+    -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Whale Royale | Secret Society of Whales</title>
+    <meta name="description" content="Play as your own SSoW whale. 21 whales dive in, and only one swims out.">
+
+    <!-- the card shown when the link is posted on X, Discord and so on -->
+    <link rel="canonical" href="https://ssow-fan-site.vercel.app/royale/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Secret Society of Whales">
+    <meta property="og:title" content="Whale Royale: play as your own SSoW whale">
+    <meta property="og:description" content="Play as your own SSoW whale. 21 whales dive in, and only one swims out.">
+    <meta property="og:url" content="https://ssow-fan-site.vercel.app/royale/">
+    <meta property="og:image" content="https://ssow-fan-site.vercel.app/royale/img/share.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="The Whale Royale logo over a tropical island, with SSoW whales swimming around it">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="theme-color" content="#6fa8ba">
+
+    <link rel="icon" type="image/png" sizes="32x32" href="../images/favicon-32.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="../images/favicon-180.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;800;900&display=swap">
+    <link rel="stylesheet" href="royale.css">
+</head>
+<body>
+<canvas id="sea" aria-hidden="true"></canvas>
+
+<!-- during a match -->
+<div class="Hud" id="hud" hidden>
+    <button class="Round" id="pause" type="button" aria-label="Pause">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>
+    </button>
+    <p class="Fps" id="fps" hidden></p>
+    <canvas class="Minimap" id="minimap" width="320" height="320" role="img" aria-label="Map of the islands, with your whale marked"></canvas>
+    <p class="Tip" id="tip"></p>
+    <div class="Stick Stick--move" id="stickMove" aria-hidden="true"><span></span></div>
+    <div class="Stick Stick--aim" id="stickAim" aria-hidden="true"><span></span></div>
+</div>
+
+<main>
+    <section class="Screen Screen--title" data-screen="title" aria-label="Whale Royale">
+        <a class="Back" href="../index.html">&larr; SSoW</a>
+        <div class="Title">
+            <h1><img src="img/logo.webp" width="1100" height="640" alt="Whale Royale"></h1>
+            <p class="Title-line">21 whales dive in. One swims out.</p>
+            <div class="Title-menu">
+                <button class="Btn Btn--play" type="button" data-do="play">Play</button>
+                <button class="Btn" type="button" data-go="choose">Choose Whale</button>
+                <button class="Btn" type="button" data-go="how">How to Play</button>
+                <button class="Btn" type="button" data-go="settings">Settings</button>
+            </div>
+            <p class="Title-me" id="titleMe" hidden><span class="Swimmer" id="titleArt"></span><span id="titleName"></span></p>
+        </div>
+        <p class="Small">A community fan project &middot; not affiliated with or endorsed by the SSoW team.</p>
+    </section>
+
+    <section class="Screen" data-screen="choose" aria-labelledby="chooseTitle" hidden>
+        <div class="Card Card--wide">
+            <h2 id="chooseTitle" tabindex="-1">Choose your whale</h2>
+
+            <form class="Wallet" id="walletForm">
+                <label for="wallet">Your wallet address</label>
+                <div class="Wallet-row">
+                    <input id="wallet" type="text" placeholder="0x&hellip;" autocomplete="off" autocapitalize="off" spellcheck="false">
+                    <button class="Btn" type="submit" id="walletLoad">Load my whales</button>
+                </div>
+                <p class="Wallet-note" id="walletStatus" role="status">Nothing to sign. The address is only used to look up your whales.</p>
+            </form>
+
+            <div id="mineBox" hidden>
+                <h3>Your whales</h3>
+                <div class="Picks" id="mine"></div>
+            </div>
+
+            <h3>Guest whales</h3>
+            <p class="Muted">No wallet? Any of these will lend you a fin.</p>
+            <div class="Picks" id="guests"></div>
+
+            <div class="Card-foot">
+                <button class="Btn" type="button" data-go="title">Back</button>
+                <button class="Btn Btn--play" type="button" data-do="play" id="choosePlay" disabled>Pick a whale</button>
+            </div>
+        </div>
+    </section>
+
+    <section class="Screen" data-screen="how" aria-labelledby="howTitle" hidden>
+        <div class="Card">
+            <h2 id="howTitle" tabindex="-1">How to Play</h2>
+            <p>You play as a real SSoW whale, against 20 others. The last whale swimming wins.</p>
+            <dl class="Keys">
+                <div><dt>Swim</dt><dd class="for-keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrows</dd><dd class="for-touch">Left thumb</dd></div>
+                <div><dt>Aim</dt><dd class="for-keys">Mouse</dd><dd class="for-touch">Right thumb</dd></div>
+                <div class="for-keys"><dt>Pause</dt><dd><kbd>Esc</kbd></dd></div>
+            </dl>
+            <p>Whales are quickest in open water. The islands are slower, but they have the cover.</p>
+            <p class="Note">Early build: for now you can swim and explore. Weapons, loot and fighting come next.</p>
+            <div class="Card-foot"><button class="Btn" type="button" data-go="title">Back</button></div>
+        </div>
+    </section>
+
+    <section class="Screen" data-screen="settings" aria-labelledby="settingsTitle" hidden>
+        <div class="Card">
+            <h2 id="settingsTitle" tabindex="-1">Settings</h2>
+            <label class="Row">Graphics
+                <select id="setQuality">
+                    <option value="auto">Automatic</option>
+                    <option value="sharp">Sharpest</option>
+                    <option value="fast">Fastest</option>
+                </select>
+            </label>
+            <label class="Row">Swap the thumbs (aim on the left)<input type="checkbox" id="setSwap"></label>
+            <label class="Row">Show frames per second<input type="checkbox" id="setFps"></label>
+            <div class="Card-foot"><button class="Btn" type="button" data-go="title">Back</button></div>
+        </div>
+    </section>
+
+    <section class="Screen" data-screen="loading" aria-labelledby="loadingTitle" hidden>
+        <div class="Card">
+            <h2 id="loadingTitle" tabindex="-1">Gathering the pod</h2>
+            <div class="Crowd" id="crowd" aria-hidden="true"></div>
+            <progress id="progress" max="21" value="0" aria-label="Whales ready"></progress>
+            <p class="Muted" id="loadingText"></p>
+            <div class="Card-foot"><button class="Btn" type="button" data-do="leave">Cancel</button></div>
+        </div>
+    </section>
+
+    <section class="Screen" data-screen="paused" aria-labelledby="pausedTitle" hidden>
+        <div class="Card">
+            <h2 id="pausedTitle" tabindex="-1">Paused</h2>
+            <div class="Card-foot">
+                <button class="Btn" type="button" data-do="leave">Leave match</button>
+                <button class="Btn Btn--play" type="button" data-do="resume">Keep swimming</button>
+            </div>
+        </div>
+    </section>
+</main>
+
+<script defer src="../game-config.js"></script>
+<script defer src="../whale-cutout.js"></script>
+<script defer src="data.js"></script>
+<script defer src="traits.js"></script>
+<script defer src="map.js"></script>
+<script defer src="sim.js"></script>
+<script defer src="bots.js"></script>
+<script defer src="art.js"></script>
+<script defer src="whales.js"></script>
+<script defer src="input.js"></script>
+<script defer src="game.js"></script>
+<script defer src="menu.js"></script>
+</body>
+</html>

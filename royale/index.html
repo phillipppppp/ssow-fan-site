@@ -40,6 +40,8 @@
 </head>
 <body>
 <canvas id="sea" aria-hidden="true"></canvas>
+<canvas id="lobby" aria-hidden="true"></canvas>
+<progress class="Lobby-load" id="lobbyLoad" max="1" value="0" aria-label="Loading the whales"></progress>
 
 <!-- during a match -->
 <div class="Hud" id="hud" hidden>
@@ -59,18 +61,18 @@
         <div class="Title">
             <h1><img src="img/logo.webp" width="1100" height="640" alt="Whale Royale"></h1>
             <p class="Title-line">21 whales dive in. One swims out.</p>
+            <div class="Stage"><p class="Plate" id="titleMe" hidden></p></div>
             <div class="Title-menu">
                 <button class="Btn Btn--play" type="button" data-do="play">Play</button>
                 <button class="Btn" type="button" data-go="choose">Choose Whale</button>
                 <button class="Btn" type="button" data-go="how">How to Play</button>
                 <button class="Btn" type="button" data-go="settings">Settings</button>
             </div>
-            <p class="Title-me" id="titleMe" hidden><span class="Swimmer" id="titleArt"></span><span id="titleName"></span></p>
         </div>
         <p class="Small">A community fan project &middot; not affiliated with or endorsed by the SSoW team.</p>
     </section>
 
-    <section class="Screen" data-screen="choose" aria-labelledby="chooseTitle" hidden>
+    <section class="Screen Screen--choose" data-screen="choose" aria-labelledby="chooseTitle" hidden>
         <div class="Card Card--wide">
             <h2 id="chooseTitle" tabindex="-1">Choose your whale</h2>
 
@@ -80,7 +82,7 @@
                     <input id="wallet" type="text" placeholder="0x&hellip;" autocomplete="off" autocapitalize="off" spellcheck="false">
                     <button class="Btn" type="submit" id="walletLoad">Load my whales</button>
                 </div>
-                <p class="Wallet-note" id="walletStatus" role="status">Nothing to sign. The address is only used to look up your whales.</p>
+                <p class="Wallet-note" id="walletStatus" role="status">OG Whales and Pixel Whales both count. Nothing to sign: the address is only used to look them up.</p>
             </form>
 
             <div id="mineBox" hidden>
@@ -97,6 +99,7 @@
                 <button class="Btn Btn--play" type="button" data-do="play" id="choosePlay" disabled>Pick a whale</button>
             </div>
         </div>
+        <div class="Stage"></div>
     </section>
 
     <section class="Screen" data-screen="how" aria-labelledby="howTitle" hidden>
@@ -153,6 +156,7 @@
 
 <script defer src="../game-config.js"></script>
 <script defer src="../whale-cutout.js"></script>
+<script defer src="lib/three.js"></script>
 <script defer src="data.js"></script>
 <script defer src="traits.js"></script>
 <script defer src="map.js"></script>
@@ -160,6 +164,9 @@
 <script defer src="bots.js"></script>
 <script defer src="art.js"></script>
 <script defer src="whales.js"></script>
+<script defer src="outfits.js"></script>
+<script defer src="whale3d.js"></script>
+<script defer src="lobby.js"></script>
 <script defer src="input.js"></script>
 <script defer src="game.js"></script>
 <script defer src="menu.js"></script>

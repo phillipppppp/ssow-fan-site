@@ -17,8 +17,8 @@ SPINE = [('Hips', (0, 0.02, 0.50), (0, 0.02, 0.60), None), ('Spine', (0, 0.02, 0
          ('Neck', (0, 0.03, 0.95), (0, 0.03, 1.08), 'Spine2'), ('Head', (0, 0.03, 1.08), (0, 0.03, 1.78), 'Neck')]
 SIDE = [('Shoulder', (0.06, 0.02, 0.90), (0.26, 0.02, 0.885), 'Spine2'), ('Arm', (0.26, 0.02, 0.885), (0.52, 0.02, 0.878), 'Shoulder'),
         ('ForeArm', (0.52, 0.02, 0.878), (0.77, 0.015, 0.87), 'Arm'), ('Hand', (0.77, 0.015, 0.87), (0.98, 0.0, 0.865), 'ForeArm'),
-        ('UpLeg', (0.145, 0.015, 0.48), (0.155, 0.018, 0.28), 'Hips'), ('Leg', (0.155, 0.018, 0.28), (0.165, 0.02, 0.11), 'UpLeg'),
-        ('Foot', (0.165, 0.02, 0.11), (0.178, -0.14, 0.045), 'Leg'), ('ToeBase', (0.178, -0.14, 0.045), (0.178, -0.28, 0.04), 'Foot')]
+        ('UpLeg', (0.150, 0.012, 0.49), (0.172, 0.016, 0.29), 'Hips'), ('Leg', (0.172, 0.016, 0.29), (0.184, 0.02, 0.11), 'UpLeg'),
+        ('Foot', (0.184, 0.02, 0.11), (0.192, -0.14, 0.045), 'Leg'), ('ToeBase', (0.192, -0.14, 0.045), (0.192, -0.28, 0.04), 'Foot')]
 
 
 def skeleton():
@@ -32,6 +32,8 @@ def skeleton():
             parent = p if p in ('Hips', 'Spine2') else tag + p
             bones.append((tag + n, (a[0] * s, a[1], a[2]), (b[0] * s, b[1], b[2]), parent))
     for n, a, b, p in bones:
+        a = body.stretch(a, 'head' if n == 'Head' else 'cloth')
+        b = body.stretch(b, 'head' if n in ('Neck', 'Head') else 'cloth')
         e = arm.data.edit_bones.new(P + n)
         e.head, e.tail = a, b
         if p:
@@ -49,7 +51,7 @@ def weights(p, kind='body'):
         return {('Head' if kind == 'head' else 'RightHand'): np.ones(n)}
     q = body.mirror(p)
     x, y, z = q[:, 0], q[:, 1], q[:, 2]
-    left = step(-0.035, 0.035, p[:, 0])
+    left = step(-0.022, 0.022, p[:, 0]) if kind != 'skirt' else step(-0.24, 0.24, p[:, 0])
     out = {}
 
     def add(name, w):
@@ -57,8 +59,7 @@ def weights(p, kind='body'):
 
     rest = np.ones(n)
     if kind == 'body':
-        other = np.minimum(body.torso(q), body.arm(q))
-        h = step(0.02, 0.12, other - body.head(q)) * step(0.95, 1.03, z)
+        h = body.headness(p)
         add('Head', h)
         rest = rest - h
     a = step(0.235, 0.375, x) * step(0.62, 0.72, z) * rest
@@ -70,11 +71,15 @@ def weights(p, kind='body'):
         add(tag + 'Arm', a * s * (1 - elbow) * (1 - shoulder * 0.6))
         add(tag + 'ForeArm', a * s * elbow * (1 - wrist))
         add(tag + 'Hand', a * s * wrist)
-    l = (1 - step(0.40, 0.55, z)) * rest
+    l = (1 - step(0.40, 0.55, z)) * rest * (0.62 if kind == 'skirt' else 1)
     rest = rest - l
     knee, ankle = 1 - step(0.21, 0.34, z), 1 - step(0.085, 0.17, z)
+    if kind == 'skirt':
+        knee = knee * 0
     ankle = np.maximum(ankle, step(-0.12, -0.19, y) * (z < 0.25))
     toe = 1 - step(-0.22, -0.12, y)
+    if kind == 'cloth':                                                # trouser legs end above the foot
+        ankle = ankle * 0
     for tag, s in (('Left', left), ('Right', 1 - left)):
         add(tag + 'UpLeg', l * s * (1 - knee))
         add(tag + 'Leg', l * s * knee * (1 - ankle))
@@ -102,6 +107,9 @@ def attach(o, arm, kind='body'):
         g = o.vertex_groups.new(name=P + name)
         for v in np.nonzero(vals[i])[0]:
             g.add([int(v)], float(vals[i][v]), 'REPLACE')
+    long = body.stretch(pts, kind)                                    # only now does the whale get its height
+    o.data.vertices.foreach_set('co', long.ravel())
+    o.data.update()
     o.parent = arm
     o.modifiers.new('rig', 'ARMATURE').object = arm
 

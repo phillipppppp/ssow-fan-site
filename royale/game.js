@@ -313,6 +313,7 @@
         setup: setup,
         watch: function (pod) { begin('watch', pod.whales, 7); },
         play: function (o) { begin('play', [o.me].concat(o.others), Math.floor(Math.random() * 1e9)); R.input.reset(); },
+        stop: function () { mode = 'off'; },
         pause: function (on) { paused = !!on; last = performance.now(); R.input.reset(); },
         quality: function (q) { quality = q; slow = 0; ratio = topRatio(); if (canvas) size(); },
         /* for tests */

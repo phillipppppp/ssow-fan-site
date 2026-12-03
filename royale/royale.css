@@ -85,7 +85,19 @@ h2:focus { outline: none; }
 }
 .Screen:not(.Screen--title) { background: rgba(29, 60, 72, 0.5); }
 
-.Screen--title { flex-direction: column; align-items: center; text-align: center; }
+/* the title: logo and menu beside the whale; on a phone, above and below it */
+.Screen--title { flex-direction: column; text-align: center; pointer-events: none; }
+.Screen--title > *, .Title > * { pointer-events: auto; }
+
+#lobby { position: fixed; inset: 0; width: 100%; height: 100%; display: none; }
+.is-lobby #lobby { display: block; }
+.is-lobby #sea { display: none; }
+.Lobby-load { position: fixed; left: 50%; top: 46%; width: min(60vw, 16rem); margin: 0; transform: translateX(-50%); }
+body:not(.is-lobby) .Lobby-load { display: none; }
+
+.Stage { position: relative; min-height: 0; cursor: grab; touch-action: pan-y; }
+.Stage:active { cursor: grabbing; }
+.Plate { position: absolute; left: 50%; bottom: 0; padding: 0 1.1rem; font: 400 1.5rem/1.5 var(--display); color: var(--ink); background: var(--gold); border: 3px solid var(--ink); border-radius: 999px; box-shadow: 3px 3px 0 var(--ink); transform: translateX(-50%); pointer-events: none; }
 
 .Back {
     align-self: flex-start;
@@ -99,18 +111,29 @@ h2:focus { outline: none; }
     box-shadow: 2px 2px 0 var(--ink);
 }
 
-.Title { margin: auto; width: min(100%, 34rem); padding: 0.5rem 0; }
-.Title h1 img { display: block; width: min(100%, 30rem, 62vh); height: auto; margin: 0 auto; }
-.Title-line { margin: 0.2rem 0 1.1rem; font: 400 1.25rem/1.25 var(--display); color: var(--paper); text-shadow: 0 2px 0 var(--ink), 2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 -2px 0 var(--ink), 2px 2px 0 var(--ink), -2px 2px 0 var(--ink), 2px -2px 0 var(--ink), -2px -2px 0 var(--ink); }
+.Title { flex: 1; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; justify-items: center; width: 100%; min-height: 0; pointer-events: none; }
+.Title h1 img { display: block; width: min(64vw, 15rem, 30vh); height: auto; margin: -0.6rem auto 0; }
+.Title-line { margin: 0; font: 400 1.1rem/1.25 var(--display); color: var(--paper); text-shadow: 0 2px 0 var(--ink), 2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 -2px 0 var(--ink), 2px 2px 0 var(--ink), -2px 2px 0 var(--ink), 2px -2px 0 var(--ink), -2px -2px 0 var(--ink); }
+.Title h1 { grid-row: 1; }
+.Title-line { grid-row: 2; }
+.Title .Stage { grid-row: 3; width: 100%; }
+.Title-menu { grid-row: 4; }
+.Title-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; width: min(100%, 22rem); margin-top: 0.8rem; }
+.Title-menu .Btn { padding: 0.5rem 0.4rem; }
+.Title-menu .Btn--play { grid-column: 1 / -1; padding: 0.6rem; font-size: 1.8rem; }
+.Title-menu .Btn:nth-child(2) { grid-column: 1 / -1; }
 
-.Title-menu { display: grid; gap: 0.7rem; width: min(100%, 18rem); margin: 0 auto; }
-.Title-menu .Btn--play { padding: 0.75rem; font-size: 1.8rem; }
+@media (min-width: 860px) {
+    .Title { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1fr); grid-template-rows: 1fr auto auto 1.2fr; column-gap: 2rem; max-width: 80rem; margin: 0 auto; }
+    .Title > :not(.Stage) { grid-column: 1; }
+    .Title h1 { align-self: end; }
+    .Title h1 img { width: min(100%, 28rem, 58vh); }
+    .Title-line { grid-row: 2; margin: 0.2rem 0 1rem; font-size: 1.3rem; }
+    .Title .Stage { grid-column: 2; grid-row: 1 / -1; align-self: stretch; }
+    .Title-menu { grid-row: 3; width: 18rem; margin: 0; }
+}
 
-.Title-me { display: inline-flex; align-items: center; gap: 0.5rem; margin-top: 1rem; padding: 0.2rem 1rem 0.2rem 0.4rem; background: rgba(255, 250, 241, 0.92); border: 2px solid var(--ink); border-radius: 999px; }
-.Swimmer { display: grid; place-items: center; width: 2.6rem; height: 2.6rem; }
-.Swimmer canvas { max-width: 100%; max-height: 100%; }
-
-.Small { margin-top: 0.6rem; padding: 0.1rem 0.8rem; font-size: 0.78rem; color: var(--ink); background: rgba(255, 250, 241, 0.75); border-radius: 999px; }
+.Small { align-self: center; margin-top: 0.6rem; padding: 0.1rem 0.8rem; font-size: 0.78rem; color: var(--ink); background: rgba(255, 250, 241, 0.75); border-radius: 999px; }
 
 .Card {
     width: min(100%, 30rem);
@@ -130,6 +153,13 @@ h2:focus { outline: none; }
 .Note { padding: 0.6rem 0.9rem; background: #fdecc4; border: 2px solid var(--ink); border-radius: 12px; }
 
 /* ---------- choose your whale ---------- */
+
+.Screen--choose .Stage { display: none; }
+@media (min-width: 1000px) {
+    .is-lobby .Screen--choose { gap: 1rem; background: none; }
+    .is-lobby .Screen--choose .Card { width: min(56%, 42rem); margin: auto 0 auto 2vw; }
+    .is-lobby .Screen--choose .Stage { display: block; flex: 1; }
+}
 
 .Wallet label { display: block; font-weight: 900; }
 .Wallet-row { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.3rem; }
@@ -226,17 +256,28 @@ progress::-moz-progress-bar { background: var(--gold); }
     .Picks { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
 }
 
-/* a phone on its side: logo on the left, menu on the right */
-@media (max-height: 560px) and (min-width: 620px) {
-    .Title { display: grid; grid-template-columns: 1.25fr 1fr; align-items: center; column-gap: 1.5rem; width: min(100%, 48rem); padding: 0; }
-    .Title h1 { grid-row: 1; }
-    .Title h1 img { width: min(100%, 62vh + 6rem); }
-    .Title-menu { grid-column: 2; grid-row: 1 / span 3; gap: 0.5rem; }
-    .Title-menu .Btn { padding: 0.4rem; }
-    .Title-menu .Btn--play { font-size: 1.5rem; }
-    .Title-line { margin: 0; font-size: 1.05rem; }
-    .Title-me { justify-self: center; margin-top: 0.4rem; }
-    .Back { position: absolute; }
+/* short phones: the whale matters more than the small print */
+@media (max-height: 640px) and (max-width: 559px) {
+    .Title-line, .Small { display: none; }
+    .Title h1 { justify-self: end; }
+    .Title h1 img { width: 9.5rem; margin-top: -2.6rem; }
+    .Title-menu .Btn { padding-block: 0.3rem; }
+    .Plate { font-size: 1.15rem; }
+}
+
+/* a phone on its side: the menu beside the whale, with a small logo */
+@media (max-height: 560px) and (min-width: 560px) {
+    .Title { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: 1rem; align-content: center; max-width: 60rem; margin: 0 auto; }
+    .Title > :not(.Stage) { grid-column: 1; grid-row: auto; }
+    .Title h1 { align-self: auto; }
+    .Title h1 img { width: min(100%, 38vh); margin-top: -1rem; }
+    .Title-line { margin: 0; font-size: 1rem; }
+    .Title .Stage { grid-column: 2; grid-row: 1 / -1; align-self: stretch; }
+    .Title-menu { width: min(100%, 20rem); margin-top: 0.5rem; gap: 0.4rem; align-self: start; }
+    .Title-menu .Btn { padding: 0.25rem; font-size: 1rem; }
+    .Title-menu .Btn--play { padding: 0.3rem; font-size: 1.4rem; }
+    .Small { display: none; }
+    .Back { position: absolute; z-index: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {

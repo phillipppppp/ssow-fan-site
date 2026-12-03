@@ -19,6 +19,7 @@
     let me = read(WHALE, null);                 /* { id, image, guest } */
     let pod = null;                             /* the other whales, loading since the title screen */
     let at = 'title', start = 0;
+    let solid = false;                          /* can this device show the 3D lobby? */
 
     /* ---------- moving between screens ---------- */
 
@@ -28,6 +29,9 @@
         const playing = name === 'match' || name === 'paused';
         $('hud').hidden = !playing;
         document.body.classList.toggle('is-playing', name === 'match');
+        document.body.classList.toggle('is-lobby', solid && !playing);
+        R.lobby.run(solid && !playing);
+        R.lobby.size();
         const h = document.querySelector('[data-screen="' + name + '"] h2');
         if (h) h.focus({ preventScroll: true });
         if (name === 'choose' && $('wallet').value && !$('mine').children.length) findWhales();
@@ -46,13 +50,9 @@
         $('choosePlay').disabled = !me;
         $('choosePlay').textContent = me ? 'Play as #' + me.id : 'Pick a whale';
         $('titleMe').hidden = !me;
-        if (!me) return;
-        const mine = me;
-        $('titleName').textContent = 'Swimming as #' + me.id;
-        $('titleArt').replaceChildren();
-        R.whales.load(me).then(function (s) {
-            if (me === mine) $('titleArt').replaceChildren(copy(s));
-        });
+        $('titleMe').textContent = me ? '#' + me.id : '';
+        R.lobby.whale(me ? me.id : D.guests[0]);
+        if (me) R.whales.load(me);              /* ready for Play */
     }
 
     function copy(s) {
@@ -73,18 +73,26 @@
         img.alt = '';
         img.loading = 'lazy';
         img.width = img.height = 96;
-        if (w.image) {
+        function fill() {
+            if (!w.image) return;
             img.crossOrigin = 'anonymous';      /* so the game can reuse this very download */
             img.onerror = function () { img.onerror = null; img.removeAttribute('crossorigin'); img.src = w.image; };
             img.src = w.image;
-            b.appendChild(img);
+            b.prepend(img);
         }
+        fill();
+        b.need = !w.image && function () { R.whales.picture(w.id).then(function (u) { w.image = u; fill(); }); };
         const tag = document.createElement('span');
         tag.textContent = '#' + w.id;
         b.appendChild(tag);
         b.addEventListener('click', function () { choose(w); });
         return b;
     }
+
+    /* pictures that aren't known yet are looked up when you scroll to them */
+    const seen = new IntersectionObserver(function (list) {
+        list.forEach(function (e) { if (e.isIntersecting) { seen.unobserve(e.target); e.target.need(); } });
+    }, { rootMargin: '120px' });
 
     function say(text, kind) {
         $('walletStatus').textContent = text;
@@ -104,10 +112,11 @@
             write(WALLET, address);
             $('mine').replaceChildren.apply($('mine'), list.map(pick));
             $('mineBox').hidden = !list.length;
+            Array.from($('mine').children).forEach(function (b) { if (b.need) seen.observe(b); });
             if (list.length) say(list.length === 1 ? 'Found 1 whale.' : 'Found ' + list.length + ' whales.', 'ok');
-            else say('No OG whales in that wallet. Pick a guest whale below.');
+            else say('No SSoW whales in that wallet. Pick a guest whale below.');
             /* sold it? then it isn't yours to swim as any more */
-            if (me && !me.guest && !list.some(function (w) { return w.id === me.id; })) { me = null; write(WHALE, null); }
+            if (list.complete && me && !me.guest && !list.some(function (w) { return w.id === me.id; })) { me = null; write(WHALE, null); }
             mark();
         } catch (e) {
             say('Couldn’t load your whales (' + e.message + '). Try again in a minute, or pick a guest whale.', 'error');
@@ -160,7 +169,8 @@
 
     function leave() {
         start++;
-        R.game.watch(pod || newPod());
+        if (!pod) newPod();
+        if (solid) R.game.stop(); else R.game.watch(pod);
         show('title');
     }
 
@@ -229,7 +239,12 @@
     $('guests').replaceChildren.apply($('guests'), D.guests.map(function (id) { return pick(R.whales.guest(id)); }));
     $('wallet').value = read(WALLET, '');
     newPod();
-    R.game.watch(pod);
+    const weak = navigator.deviceMemory <= 3 || (touch.matches && navigator.hardwareConcurrency <= 4);
+    solid = R.lobby.setup({
+        canvas: $('lobby'), progress: $('lobbyLoad'), stages: Array.from(document.querySelectorAll('.Stage')),
+        low: options.quality === 'fast' || (options.quality === 'auto' && weak)
+    });
+    if (!solid) { $('lobbyLoad').hidden = true; R.game.watch(pod); }
     mark();
     show('title');
 })(typeof globalThis !== 'undefined' ? globalThis : this);

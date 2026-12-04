@@ -156,6 +156,7 @@
         }).then(function () {
             els.progress.hidden = true;
             if (want !== null) swap(want);
+            els.ready();
         }, function () {
             els.progress.hidden = true;                              /* the menus still work without it */
         });

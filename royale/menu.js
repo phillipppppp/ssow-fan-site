@@ -52,7 +52,15 @@
         $('titleMe').hidden = !me;
         $('titleMe').textContent = me ? '#' + me.id : '';
         R.lobby.whale(me ? me.id : D.guests[0]);
+        soon();
         if (me) R.whales.load(me);              /* ready for Play */
+    }
+
+    /* traits that don't have a 3D model yet */
+    function soon() {
+        const list = me ? R.whale3d.missing(me.id) : [];
+        $('soon').hidden = !list.length;
+        $('soon').textContent = 'Coming soon: ' + list.join(', ');
     }
 
     function copy(s) {
@@ -241,7 +249,7 @@
     newPod();
     const weak = navigator.deviceMemory <= 3 || (touch.matches && navigator.hardwareConcurrency <= 4);
     solid = R.lobby.setup({
-        canvas: $('lobby'), progress: $('lobbyLoad'), stages: Array.from(document.querySelectorAll('.Stage')),
+        canvas: $('lobby'), progress: $('lobbyLoad'), ready: soon, stages: Array.from(document.querySelectorAll('.Stage')),
         low: options.quality === 'fast' || (options.quality === 'auto' && weak)
     });
     if (!solid) { $('lobbyLoad').hidden = true; R.game.watch(pod); }

@@ -113,12 +113,22 @@ def hold_upright(world, rest, turns, f):
     world[P + 'RightHand'] = Matrix.Rotation(math.radians(38), 3, 'Z').to_quaternion() @ Matrix.Rotation(math.radians(-90), 3, 'X').to_quaternion() @ rest[P + 'RightHand']
 
 
+def carry(world, rest, turns, f):
+    """both hands hold something in front of the chest"""
+    sway = math.sin(f / 298 * math.tau * 3) * 0.015
+    for side, s in (('Left', 1), ('Right', -1)):
+        for name, way, roll in (('Arm', (s * 0.34, -0.22, -0.90), -25), ('ForeArm', (s * -0.42, -0.86, 0.30 + sway), -62), ('Hand', (s * -0.30, -0.90, 0.32 + sway), -80)):
+            n = P + side + name
+            world[n] = swing((s, 0, 0), way) @ Quaternion((1, 0, 0), math.radians(roll)) @ rest[n]
+
+
 def from_mixamo(arm):
     for ours, (name, span, every, still) in CLIPS.items():
         frames, point = sample(name, span, every, still, arm.data.bones[P + 'Hips'].head_local.z)
         write(arm, ours, frames, point)
         if ours == 'idle':
             write(arm, 'hold', frames, point, hold_upright)
+            write(arm, 'carry', frames, point, carry)
     arm.animation_data.action = None
     for b in arm.pose.bones:
         b.rotation_quaternion = Quaternion()

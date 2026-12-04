@@ -148,6 +148,7 @@ body:not(.is-lobby) .Lobby-load { display: none; }
 .Card h2 { margin-bottom: 0.7rem; font: 400 2.1rem/1.1 var(--display); }
 .Card h3 { margin-top: 1.1rem; font: 400 1.3rem/1.2 var(--display); }
 .Card p + p { margin-top: 0.7rem; }
+.Soon { flex: 1 0 100%; margin: 0; font-weight: 800; text-align: right; }
 .Card-foot { position: sticky; bottom: calc(-1 * var(--bottom)); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.7rem; margin-top: 1.2rem; padding: 0.7rem 0 0.4rem; background: var(--paper); }
 .Muted { color: var(--ink-3); }
 .Note { padding: 0.6rem 0.9rem; background: #fdecc4; border: 2px solid var(--ink); border-radius: 12px; }

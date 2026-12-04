@@ -92,12 +92,16 @@ def put(o):
     return settle(o, ON_HEAD @ o.matrix_world)
 
 
-def hat(fn, target, step=0.014, low=0.0):
+def on_seat(fn, low=0.0):
     """a soft shape given in the hat's own space: fn(x, y, z, r, angle, points). low: pulled down this far"""
     def shape(p):
         q = seat(p)
         return fn(q[..., 0], q[..., 1], q[..., 2] + low, np.sqrt(q[..., 0] ** 2 + q[..., 1] ** 2), np.arctan2(q[..., 1], q[..., 0]), p)
-    return kit.skin('hat', shape, *H, step, target, hidden)
+    return shape
+
+
+def hat(fn, target, step=0.014, low=0.0, room=H):
+    return kit.skin('hat', on_seat(fn, low), *room, step, target, hidden)
 
 
 def crown(r, z, r0, r1, height, soft=0.05):
@@ -125,13 +129,6 @@ def fisherman_hat():
     return [('khaki', hat(f, 1200, 0.013)), ('cord', kit.skin('c', cord, *H, 0.0085, 420, hidden))]
 
 
-def seaman_hat():
-    cup = lambda x, y, z, r, a, p: join(crown(r, z, 0.262, 0.215, 0.165, 0.08), np.maximum(np.abs(r - 0.285 - 0.10 * z) - 0.020, np.abs(z - 0.065) - 0.070), 0.02)
-    lines = [np.array([0.085, 0.108])]
-    stripe = lambda x, y, z, r, a, p: np.maximum(np.minimum(np.abs(z - 0.088), np.abs(z - 0.113)) - 0.0055, np.abs(r - 0.287 - 0.10 * z) - 0.024)
-    return [('white', hat(cup, 1000, 0.013)), ('navy', hat(stripe, 520, 0.0075))]
-
-
 CAP = 0.055                                             # soft caps are pulled down over the head
 
 
@@ -139,13 +136,9 @@ def cap_shape(thick, low_back=0.0, low_front=0.0, grow=0.0):
     """a soft cap that hugs the back of the head"""
     def f(x, y, z, r, a, p):
         edge = low_back * np.clip(y / 0.3, 0, 1) + low_front * np.clip(-y / 0.3, 0, 1)
-        return both(body.head(mirror(p)) - thick - grow * np.clip(z, 0, 0.3), np.maximum(-z - edge, -y - 0.34), 0.02)
+        full = grow * np.clip(z, 0, 0.3) * (0.15 + 0.85 * body.step(-0.36, 0.0, y))                 # lower towards the forehead
+        return both(body.head(mirror(p)) - thick - full, np.maximum(-z - edge, -y - 0.34), 0.03)
     return f
-
-
-def beanie():
-    cuff = lambda x, y, z, r, a, p: both(body.head(mirror(p)) - 0.060, np.maximum(np.abs(z - 0.028) - 0.036, -y - 0.33), 0.02)
-    return [('charcoal', hat(cap_shape(0.040, 0.02, 0, 0.14), 900, low=CAP)), ('charcoal2', hat(cuff, 600, 0.013, CAP))]
 
 
 def cowboy_hat():
@@ -159,35 +152,9 @@ def cowboy_hat():
     return [('leather', hat(f, 1500, 0.012)), ('leather2', hat(band, 360, 0.011))]
 
 
-def knot(at, size, tails):
-    out = [blob(at, (size, size * 0.8, size * 0.8), 12)]
-    for t in tails:
-        a = Vector(at)
-        out.append(bend([a, a + Vector((t[0] * 0.4, 0.05, t[2] * 0.4)), a + Vector(t)], size * 0.75, size * 0.35, 6, 3))
-    return out
-
-
-def sushi_chef():
-    roll = lambda x, y, z, r, a, p: both(body.head(mirror(p)) - 0.056, np.maximum(np.abs(z - 0.030) - 0.034, -y - 0.31), 0.02)
-    return [('navy', merge([hat(cap_shape(0.036, 0.03, 0, 0.18), 900, low=CAP)] + knot((0, 0.440, 1.53), 0.060, [(0.10, 0.05, -0.05), (-0.10, 0.05, -0.05)]), 60)), ('indigo', hat(roll, 560, 0.013, CAP))]
-
-
-def bandana():
-    return [('blue', merge([hat(cap_shape(0.028, 0.16, 0.07), 1000, low=CAP)] + knot((0.0, 0.440, 1.40), 0.052, [(0.11, 0.08, -0.20), (-0.07, 0.10, -0.24)]), 60)),
-            ('sky', hat(lambda x, y, z, r, a, p: both(body.head(mirror(p)) - 0.033, np.maximum(np.abs(z + 0.035 + 0.12 * np.clip(y / 0.3, 0, 1)) - 0.011, -y - 0.33), 0.004), 420, 0.0085, CAP))]
-
-
-def graduation_cap():
-    board = put(prim('cube', (0, 0, 0.142), (0, 0, 45), (0.335, 0.335, 0.014)))
-    button = put(blob((0, 0, 0.160), (0.03, 0.03, 0.018), 10))
-    string = put(bend([(0, 0, 0.19), (0.20, 0.14, 0.195), (0.36, 0.26, 0.17), (0.375, 0.28, 0.02)], 0.010, 0.010, 6, 3))
-    tassel = put(rod((0.375, 0.28, 0.03), (0.378, 0.285, -0.13), 0.018, 0.038, 10))
-    return [('navy', merge([hat(cap_shape(0.030, 0.02, 0, 0.42), 700, low=CAP), board, button], 30)), ('gold', merge([string, tassel]))]
-
-
 def fez():
     cone = hat(lambda x, y, z, r, a, p: crown(r, z, 0.225, 0.172, 0.285, 0.022), 700)
-    t = [put(bend([(0, 0, 0.29), (0.06, 0.10, 0.31), (0.11, 0.20, 0.22), (0.115, 0.215, 0.12)], 0.009, 0.009, 6, 3)), put(rod((0.115, 0.215, 0.13), (0.118, 0.222, 0.0), 0.014, 0.030, 10))]
+    t = [put(bend([(0, 0, 0.29), (-0.07, 0.08, 0.315), (-0.145, 0.16, 0.26), (-0.160, 0.175, 0.18)], 0.011, 0.011, 6, 3)), put(rod((-0.160, 0.175, 0.20), (-0.178, 0.196, 0.02), 0.016, 0.034, 10))]
     return [('maroon', cone), ('black', merge(t))]
 
 
@@ -201,32 +168,6 @@ def jesters_hat():
         out.setdefault(c, []).append(put(bend(pts, 0.135, 0.036, 12, 5)))
         bells.append(put(blob(Vector(pts[-1]) + Vector((0, 0, -0.02)), 0.042, 12)))
     return [(c, merge(o, 60)) for c, o in out.items()] + [('gold', merge(bells, 60))]
-
-
-def pirate_hat():
-    def f(x, y, z, r, a, p):
-        flap = np.abs(y + 0.215 - 0.10 * (z / 0.3) + 0.50 * x * x) - 0.022                           # the front, folded up
-        back = np.abs(y - 0.200 + 0.06 * (z / 0.3) - 0.35 * x * x) - 0.022
-        edge = np.maximum(np.abs(x) - 0.47, z - 0.27 + 0.75 * x * x)
-        sides = np.maximum(np.minimum(flap, back), np.maximum(edge, -z - 0.03))
-        return join(sides, crown(r, z, 0.270, 0.205, 0.19, 0.06), 0.03)
-    trim = lambda x, y, z, r, a, p: np.maximum(np.minimum(np.abs(y + 0.215 - 0.10 * (z / 0.3) + 0.50 * x * x), np.abs(y - 0.200 + 0.06 * (z / 0.3) - 0.35 * x * x)) - 0.030, np.maximum(np.abs(z - 0.262 + 0.75 * x * x) - 0.014, np.abs(x) - 0.46))
-    skull = [put(blob((0, -0.222, 0.155), (0.052, 0.020, 0.048), 12)), put(blob((0, -0.222, 0.108), (0.030, 0.018, 0.024), 10))]
-    for s in (1, -1):
-        skull.append(put(rod((-s * 0.095, -0.215, 0.055), (s * 0.095, -0.205, 0.125), 0.011, 0.011, 6)))
-    return [('black', hat(f, 1800, 0.0115)), ('white', merge([hat(trim, 420, 0.0105)] + skull, 60))]
-
-
-def mohawk():
-    def f(p):
-        q = p - np.array((0, 0.03, 1.40))
-        a = np.arctan2(q[..., 2], q[..., 1])                                           # 0 = straight back, 90 = straight up
-        d = np.sqrt(q[..., 1] ** 2 + q[..., 2] ** 2)
-        along = np.clip((a - 0.15) / 1.75, 0, 1)
-        tall = 0.415 + 0.335 * along ** 0.75 + 0.010 * np.abs(np.sin(a * 14))
-        side = np.abs(q[..., 0]) - 0.052 + 0.035 * np.clip((d - 0.38) / 0.3, 0, 1)
-        return both(side, np.maximum(d - tall, np.maximum(0.30 - d, np.abs(a - 1.02) * 0.45 - 0.40)), 0.02)
-    return [('red', kit.skin('m', f, *H, 0.014, 900, hidden))]
 
 
 def headphones():
@@ -255,57 +196,11 @@ def vr():
     def led(p):
         d, x, y, z = around(p)
         return both(d - 0.081, np.maximum(np.abs(y + 0.16 * (z - 1.42) + 0.36) - 0.009, np.abs(z - 1.45) - 0.12), 0.004)
-    strap = lambda p: both(around(p)[0] - 0.026, np.maximum(np.abs(p[..., 2] - 1.455) - 0.045, -0.08 - p[..., 1]), 0.012)
+    strap = lambda p: both(around(p)[0] - 0.018, np.maximum(np.abs(p[..., 2] - 1.455) - 0.045, -0.08 - p[..., 1]), 0.008)
     return [('visor', kit.skin('v', visor, *H, 0.018, 1000, hidden)), ('led', kit.skin('l', led, *H, 0.0075, 160, hidden)), ('rubber', kit.skin('s', strap, *H, 0.018, 320, hidden))]
 
 
-def turtle_glasses():
-    """big dark triangles, wrapped round the face and meeting over the nose"""
-    def lens(p):
-        d, x, y, z = around(p)
-        v = 1.235 + 0.86 * np.clip(y + 0.20, 0, 1) + 0.92 * np.clip(-0.20 - y, 0, 1)      # the V, lowest under the eye
-        region = np.maximum(v - z, z - 1.665)
-        return np.maximum(both(d - 0.070, region, 0.026), -(d - 0.004))
-    def bar(p):
-        d, x, y, z = around(p)
-        return both(d - 0.046, np.maximum(np.abs(y + 0.450) - 0.050, 1.585 - z), 0.02)
-    def shine(p):
-        d, x, y, z = around(p)
-        k = y - 0.42 * (z - 1.5)
-        return both(d - 0.077, np.maximum(np.minimum(np.abs(k + 0.13) - 0.036, np.abs(k + 0.215) - 0.015), np.abs(z - 1.530) - 0.110), 0.004)
-    return [('gloss', merge([kit.skin('t', lens, *H, 0.0145, 1500, hidden), kit.skin('b', bar, *H, 0.016, 300, hidden)], 60)), ('shine', kit.skin('s', shine, *H, 0.0085, 320, hidden))]
-
-
-def glasses():
-    frame, lens, glint = [], [], []
-    for s in (1, -1):
-        at, look = Vector(body.EYE) * Vector((s, 1, 1)), (Vector(body.EYE_LOOK) * Vector((s, 1, 1))).normalized()
-        m = Matrix.LocRotScale(at + look * 0.118, look.to_track_quat('Z', 'Y'), Vector((1.12, 0.94, 1)))
-        bpy.ops.mesh.primitive_torus_add(major_segments=24, minor_segments=6, major_radius=0.132, minor_radius=0.017)
-        frame.append(settle(bpy.context.object, m))
-        bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=0.130, depth=0.010)
-        lens.append(settle(bpy.context.object, m))
-        bpy.ops.mesh.primitive_cube_add(size=1)
-        glint.append(settle(bpy.context.object, m @ Matrix.Translation((-0.035, 0.02, 0.006)) @ Matrix.Rotation(0.6, 4, 'Z') @ Matrix.Diagonal((0.022, 0.15, 0.004, 1))))
-        frame.append(bend([at + look * 0.115 + Vector((s * 0.09, 0.10, 0.02)), (s * 0.445, -0.02, 1.45), (s * 0.405, 0.16, 1.45)], 0.013, 0.013, 6, 3))
-    over = [(0.345, -0.36, 1.50), (0.325, -0.40, 1.70), (0.17, -0.42, 1.812), (0, -0.42, 1.822), (-0.17, -0.42, 1.812), (-0.325, -0.40, 1.70), (-0.345, -0.36, 1.50)]
-    frame.append(bend([on_skin(p, 0.018) for p in over], 0.013, 0.013, 6, 4))
-    for o in lens + glint:                                  # open frames: the eye has to show
-        bpy.data.objects.remove(o)
-    return [('rubber', merge(frame, 60))]
-
-
-# ---------- at the mouth ----------
-
-def cigar():
-    a, d = Vector((0.175, -0.69, 1.145)), Vector((0.42, -0.90, 0.02)).normalized()
-    return [('cigar', merge([rod(a, a + d * 0.27, 0.040, 0.044, 14)], 40)), ('paper', rod(a + d * 0.06, a + d * 0.095, 0.046, 0.046, 14)), ('ember', merge([rod(a + d * 0.268, a + d * 0.30, 0.044, 0.034, 14)], 40))]
-
-
-def toothpick():
-    a = Vector((0.20, -0.67, 1.145))
-    return [('wood', rod(a, a + Vector((0.16, -0.24, -0.02)), 0.0115, 0.004, 6))]
-
+# ---------- finding places on the head ----------
 
 def on_skin(p, off=0.0):
     """the nearest place on the head's skin"""
@@ -438,14 +333,14 @@ def tears():
     out = []
     for s in (1, -1):
         e, look = Vector(body.EYE) * Vector((s, 1, 1)), (Vector(body.EYE_LOOK) * Vector((s, 1, 1))).normalized()
-        out.append(blob(on_skin(e + look * 0.062 + Vector((0, 0, -0.125)), 0.010), (0.026, 0.026, 0.048), 12))
-        out.append(blob(on_skin(e + look * 0.045 + Vector((s * 0.01, -0.02, -0.215)), 0.008), (0.019, 0.019, 0.034), 12))
+        out.append(blob(on_skin(e + look * 0.062 + Vector((0, 0, -0.125)), 0.010), (0.025, 0.025, 0.040), 12))
+        out.append(blob(on_skin(e + look * 0.055 + Vector((s * 0.005, -0.016, -0.178)), 0.013), (0.017, 0.017, 0.026), 12))
     return [('tear', merge(out, 60))]
 
 
 # ---------- in the right hand. Built upright (Z up, facing -Y), then laid in the fist ----------
 
-FIST = Matrix.Translation((-0.885, 0.0, 0.865)) @ Matrix.Rotation(math.radians(90), 4, 'X') @ Matrix.Rotation(math.radians(-38), 4, 'Z')
+FIST = Matrix.Translation((-0.885, 0.0, 0.865)) @ Matrix.Rotation(math.radians(90), 4, 'X') @ Matrix.Rotation(math.radians(-80), 4, 'Z')
 
 
 def held(parts):
@@ -463,6 +358,17 @@ def shaft(top):
     return g
 
 
+def turned(profile, n=14):
+    """a solid of ovals on top of each other: (height, half width, half depth)"""
+    v = [(math.cos(t) * a, math.sin(t) * b, z) for z, a, b in profile for t in np.linspace(0, math.tau, n + 1)[:-1]]
+    f = [(k * n + i, k * n + (i + 1) % n, (k + 1) * n + (i + 1) % n, (k + 1) * n + i) for k in range(len(profile) - 1) for i in range(n)]
+    return kit.obj('turned', v, f + [tuple(range(n))[::-1], tuple(range((len(profile) - 1) * n, len(profile) * n))])
+
+
+def put_at(o, at, turn):
+    return settle(o, Matrix.LocRotScale(Vector(at), Euler([math.radians(t) for t in turn]), Vector((1, 1, 1))))
+
+
 def trident():
     """the NFT's squid: arms wrapped round the shaft, eyes, a tall mantle with the gem, and two barbed prongs"""
     g = shaft(0.62)
@@ -472,35 +378,38 @@ def trident():
         g.append(bend([(c * 0.03, s * 0.03, 0.70), (c * 0.085, s * 0.085, 0.62), (c * 0.062, s * 0.062, 0.52), (c * 0.105, s * 0.105, 0.45), (c * 0.135, s * 0.135, 0.50)], 0.025, 0.008, 6, 3))
     g.append(blob((0, 0, 0.72), (0.078, 0.066, 0.062), 14))                             # head
     for s in (1, -1):
-        g.append(blob((s * 0.068, -0.030, 0.735), 0.031, 12))                           # eyes
-    g.append(rod((0, 0, 0.76), (0, 0, 0.96), 0.052, 0.098, 14))                         # mantle, widening upwards
-    g.append(rod((0, 0, 0.955), (0, 0, 1.19), 0.104, 0.0, 14))
+        g.append(blob((s * 0.064, -0.034, 0.735), 0.031, 12))                           # eyes
+    g.append(turned([(0.750, 0.030, 0.030), (0.780, 0.084, 0.070), (0.830, 0.100, 0.078), (0.890, 0.068, 0.062), (0.950, 0.048, 0.050), (1.000, 0.060, 0.050),
+                     (1.030, 0.136, 0.036), (1.062, 0.140, 0.034), (1.130, 0.090, 0.038), (1.200, 0.042, 0.030), (1.240, 0.004, 0.004)]))               # mantle, with its fins at the top
     for s in (1, -1):
-        g.append(rod((s * 0.045, 0, 1.02), (s * 0.155, 0, 0.965), 0.060, 0.012, 8))     # the squid's fins
-        g.append(bend([(s * 0.04, 0, 0.705), (s * 0.17, 0, 0.70), (s * 0.285, 0, 0.80), (s * 0.265, 0, 0.97), (s * 0.215, 0, 1.08)], 0.034, 0.042, 8, 5))
-        g.append(rod((s * 0.220, 0, 1.06), (s * 0.250, 0, 1.25), 0.052, 0.0, 10))       # points
-        g.append(rod((s * 0.232, 0, 1.09), (s * 0.150, 0, 1.015), 0.030, 0.0, 8))       # barbs
+        g.append(bend([(s * 0.04, 0, 0.705), (s * 0.17, 0, 0.70), (s * 0.275, 0, 0.78), (s * 0.275, 0, 0.91), (s * 0.262, 0, 1.00)], [0.034, 0.034, 0.034, 0.032, 0.020], 8, 5))
+        rim = [(0.292, 0.92), (0.298, 1.03), (0.278, 1.14), (0.222, 1.265), (0.196, 1.15), (0.168, 1.05), (0.172, 0.965), (0.232, 0.960)]                  # the blades, barbed inside
+        g.append(kit.obj('blade', [(s * x, 0, z) for x, z in rim] + [(s * 0.238, t, 1.05) for t in (-0.040, 0.040)],
+                         [((i, (i + 1) % 8, 8) if s > 0 else ((i + 1) % 8, i, 8)) for i in range(8)] + [(((i + 1) % 8, i, 9) if s > 0 else (i, (i + 1) % 8, 9)) for i in range(8)]))
     for s in (1, -1):                                                                   # a bezel on each side
-        g.append(prim('torus', (0, s * 0.082, 0.905), (90, 0, 0), (0.80, 1.18, 1), major_segments=18, minor_segments=6, major_radius=0.044, minor_radius=0.012))
-    return held([('gold', g), ('gem', [blob((0, s * 0.084, 0.905), (0.034, 0.022, 0.050), 12) for s in (1, -1)])])
+        g.append(prim('torus', (0, s * 0.048, 0.985), (90, 0, 0), (0.80, 1.18, 1), major_segments=18, minor_segments=6, major_radius=0.040, minor_radius=0.010))
+    return held([('gold', g), ('gem', [blob((0, s * 0.050, 0.985), (0.032, 0.020, 0.046), 12) for s in (1, -1)])])
 
 
 def staff():
     """a golden kraken gripping an amethyst"""
     g = shaft(0.66)
-    g.append(blob((0, 0.035, 0.84), (0.150, 0.130, 0.165), 16))                          # the kraken's head, behind the gem
+    g.append(put_at(blob((0, 0, 0), (0.150, 0.150, 0.200), 16), (0.015, 0.030, 1.02), (12, 0, 0)))                                                      # the kraken's head
     for s in (1, -1):
-        g.append(blob((s * 0.095, -0.055, 0.93), 0.030, 10))
-    for k in range(7):
-        a = k / 7 * math.tau + 0.2
+        g.append(blob((s * 0.082, -0.112, 0.955), 0.037, 10))
+    g.append(bend([(0.06, 0.05, 0.83), (0.20, 0.06, 0.74), (0.265, 0.06, 0.86), (0.225, 0.06, 1.02), (0.190, 0.06, 1.12)], [0.052, 0.050, 0.044, 0.034, 0.008], 8, 4))            # one arm raised
+    g.append(bend([(-0.05, 0.11, 1.10), (-0.13, 0.09, 1.25), (-0.29, 0.05, 1.12), (-0.28, 0.03, 0.90), (-0.12, -0.01, 0.88)], [0.030, 0.045, 0.058, 0.050, 0.030], 8, 4))      # one over its head
+    for k in range(6):                                                                   # the others hold the gem
+        a = k / 6 * math.tau + 0.52
         c, s = math.cos(a), math.sin(a)
-        g.append(bend([(c * 0.04, s * 0.04, 0.66), (c * 0.155, s * 0.155, 0.70), (c * 0.225, s * 0.195, 0.84), (c * 0.180, s * 0.165, 0.985), (c * 0.235, s * 0.205, 1.07)], 0.036, 0.011, 6, 4))
-    return held([('gold', g), ('gem', [blob((0, -0.095, 0.835), (0.078, 0.062, 0.088), 14)])])
+        g.append(bend([(c * 0.05, s * 0.05, 0.89), (c * 0.150, s * 0.150, 0.84), (c * 0.170, s * 0.170, 0.72), (c * 0.075, s * 0.075, 0.64), (c * 0.120, s * 0.120, 0.575)], 0.040, 0.014, 6, 4))
+    return held([('gold', g), ('gem', [blob((0, -0.140, 0.815), (0.070, 0.056, 0.092), 14)])])
 
 
-ALL = {'straw_hat': straw_hat, 'fisherman_hat': fisherman_hat, 'seaman_hat': seaman_hat, 'beanie': beanie, 'cowboy_hat': cowboy_hat, 'sushi_chef': sushi_chef, 'bandana': bandana,
-       'graduation_cap': graduation_cap, 'fez': fez, 'jesters_hat': jesters_hat, 'pirate_hat': pirate_hat, 'mohawk': mohawk, 'headphones': headphones, 'vr': vr,
-       'turtle_glasses': turtle_glasses, 'glasses': glasses, 'cigar': cigar, 'toothpick': toothpick, 'stud': stud, 'hoop': hoop, 'round_diamond': round_diamond, 'diamond': diamond, 'cross': cross, 'chandelier': chandelier,
+ALL = {'straw_hat': straw_hat, 'fisherman_hat': fisherman_hat, 'cowboy_hat': cowboy_hat, 'fez': fez, 'jesters_hat': jesters_hat, 'headphones': headphones, 'vr': vr,
+       'stud': stud, 'hoop': hoop, 'round_diamond': round_diamond, 'diamond': diamond, 'cross': cross, 'chandelier': chandelier,
        'third_eye': third_eye, 'tears': tears, 'trident': trident, 'staff': staff}
-IN_HAND = {'trident', 'staff'}
-TINY = {'stud', 'hoop', 'diamond', 'round_diamond', 'cross', 'chandelier', 'third_eye'}          # already as simple as they can be
+KIND = {'trident': 'righthand', 'staff': 'righthand'}       # what each one moves with: the head, unless it says so here
+NEAT = set()                                            # modelled with few triangles from the start: only simplified for Low graphics
+RINGS = {'stud', 'hoop', 'diamond', 'round_diamond', 'cross', 'chandelier', 'third_eye'}
+TINY = set(RINGS)                                       # already as simple as they can be

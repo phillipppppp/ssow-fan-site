@@ -74,9 +74,10 @@ def trim(o, gone):
 DETAIL = 1.0                        # the Low graphics model uses fewer triangles
 
 
-def skin(name, fn, lo, hi, step, target, hidden=None, bends=None):
+def skin(name, fn, lo, hi, step, target, hidden=None, bends=None, edges=None):
     """Wrap a shape, then bring it down to about `target` triangles.
-    hidden(points): where it is True the surface can't be seen and is thrown away."""
+    hidden(points): where it is True the surface can't be seen and is thrown away.
+    edges(points): 1 along a cut edge that has to stay neat."""
     pts, quads = clay.mesh(fn, lo, hi, step)
     if hidden is not None:
         gone = hidden(pts)
@@ -93,6 +94,8 @@ def skin(name, fn, lo, hi, step, target, hidden=None, bends=None):
             w = {n: np.broadcast_to(v, len(pts)) for n, v in rig.weights(pts, bends).items()}
             care = np.clip(1.6 * (1 - np.max(list(w.values()), axis=0)), 0, 1)
             care = np.maximum(care, sum(v * 0.6 for n, v in w.items() if n.endswith(('Head', 'Hand', 'Foot', 'ToeBase'))))
+            if edges:
+                care = np.maximum(care, edges(pts))
             g = o.vertex_groups.new(name='bends')
             for k in range(11):
                 g.add([int(i) for i in np.nonzero(np.round(care * 10) == k)[0]], k / 10, 'REPLACE')
@@ -105,7 +108,7 @@ def skin(name, fn, lo, hi, step, target, hidden=None, bends=None):
 
 def finish(o, shape=body.whale, cloth=None, zap=None, under=None, fn=None):
     """Vertex colours: red = soft shading in the creases, green = how close a lightning bolt is.
-    cloth: 'top' or 'legs', how it lies on the outfit's picture: its front half above, its back half below.
+    cloth: 'top' or 'legs', how it lies on the outfit's picture: the front at the top, the back below it. 'neck' or 'ring': on the strip at the bottom.
     under: the clothes; which of them hide each point of the skin goes where the picture would (the game leaves those bits out)."""
     m = o.data
     pts = points(o)
@@ -128,13 +131,17 @@ def finish(o, shape=body.whale, cloth=None, zap=None, under=None, fn=None):
             uv[l.index].uv = (hid[l.vertex_index], 0)
     if cloth is None:
         return
+    if cloth in ('neck', 'ring'):
+        a, d = body.round_neck(pts, cloth == 'ring')
+        for l in m.loops:
+            uv[l.index].uv = ((0.05 + a[l.vertex_index] * 2.35) / 2.1, (0.4 - d[l.vertex_index] * 2) / 2.8)
+        return
     drop = 0.14 if cloth == 'legs' else 0.0
     for f in m.polygons:
         back = f.center.y > 0.02
         for i in f.loop_indices:
             x, _, z = pts[m.loops[i].vertex_index]
-            v = (z - drop + 0.05) / 2.4
-            uv[i].uv = (((-x if back else x) + 1.05) / 2.1, v if back else 0.5 + v)
+            uv[i].uv = (((-x if back else x) + 1.05) / 2.1, (z - drop + 0.05 + (0.4 if back else 1.6)) / 2.8)
 
 
 def colour(name, rgb, rough=0.6, metal=0.0, glow=None):

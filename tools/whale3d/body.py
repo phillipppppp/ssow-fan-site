@@ -132,23 +132,6 @@ def whale(p):
     return np.maximum(w, -p[..., 2])                       # flat soles
 
 
-# ---------- mouths: thin pieces laid on the face ----------
-
-def mouth(half, out, up=0.0, back=-0.055):
-    """A band along the mouth: half = half its height, out = how far it stands off the skin."""
-    def fn(p):
-        q = mirror(p)
-        h = half * (1 - 0.85 * step(back - 0.22, back, q[..., 1]))                      # thinner towards the corner
-        band = np.maximum(np.abs(q[..., 2] - middle(q[..., 1], up, back)) - h, q[..., 1] - back)
-        return both(head(q) - out, band, 0.006)
-    return fn
-
-
-def middle(y, up=0.0, back=-0.055):
-    """how high the middle of the mouth is"""
-    return 1.141 + smile(y) + up * step(-0.42, back, y) ** 1.6
-
-
 # ---------- clothes: the body's own shape, a little bigger ----------
 
 def neck_hole(q, wider=0.0):
@@ -166,6 +149,23 @@ def top(sleeve=0.74, hem=0.50, thick=0.024, neck=1.0, v=0.0):
         region = np.maximum(np.maximum(hem - q[..., 2], q[..., 2] - 1.095), q[..., 0] - sleeve)
         return cut(both(b, region, 0.02), hole, 0.02)
     return fn
+
+
+def tank(p):
+    """Sleeveless: straps over the shoulders, bare arms."""
+    q = mirror(p)
+    b = join(join(torso(q), arm(q), 0.07), leg(q), 0.045) - 0.037
+    region = np.maximum(np.maximum(0.44 - q[..., 2], q[..., 2] - 1.095), q[..., 0] - armhole(q[..., 2]))
+    return cut(both(b, region, 0.006), neck_hole(q), 0.02)
+
+
+def armhole(z):
+    return 0.252 + 0.060 * step(0.90, 0.74, z)
+
+
+def tank_edge(p):
+    q = mirror(p)
+    return (np.abs(q[..., 0] - armhole(q[..., 2])) < 0.012) * (q[..., 2] > 0.74) * 0.55
 
 
 def bottoms(end=0.15, waist=0.56, thick=0.018, wide=0.0):
@@ -193,6 +193,15 @@ def soles(p):
 BAG = Drawn([(0.10, 1.00), (0.12, 1.085), (0.34, 1.135), (0.555, 1.125), (0.520, 1.00), (0.34, 0.67), (0.27, 0.62), (0.20, 0.86)], 2)      # the hood from the side
 
 
+def round_neck(p, ring=False):
+    """Where a point of a collar is on its strip of the outfit's picture: how far round from the front, and how far down from the neck (metres)."""
+    q = mirror(p)
+    down = neck_hole(q) + 0.02
+    if ring:                                             # a fold round the neck: from its top edge
+        down = 1.175 + 0.035 * step(0.0, 0.25, q[..., 1]) - 0.10 * step(0.0, -0.22, q[..., 1]) - q[..., 2]
+    return np.clip(np.arctan2(q[..., 0], 0.03 - q[..., 1]) * 0.27, 0, 0.848), np.clip(down, 0.004, 0.196)
+
+
 def neck_ring(q, r, thick, dip):
     """a soft ring lying round the neck, higher behind. dip: how far it drops to a V in front"""
     x, y, z = q[..., 0], q[..., 1], q[..., 2]
@@ -211,12 +220,20 @@ def hood(p):
     return join(ring, bag, 0.05)
 
 
-def collar(p):
-    """A turned-down shirt collar, open at the front."""
+def shawl(p):
+    """The turned-over edge of a robe or a soft coat, crossing low in front."""
     q = mirror(p)
+    x, y, z = q[..., 0], q[..., 1], q[..., 2]
     over = join(join(torso(q), arm(q), 0.07), leg(q), 0.045) - 0.062
-    opening = 0.040 + 0.45 * np.clip(0.98 - q[..., 2], 0, 1) - q[..., 0] - 2 * step(-0.10, 0.0, q[..., 1])
-    return cut(both(over, np.maximum(neck_hole(q) - 0.078, opening), 0.012), neck_hole(q), 0.010)
+    down = np.clip(1.02 - z, 0, 1)
+    band = np.abs(x - 0.215 + 0.62 * down) - 0.050 + 2 * step(-0.10, 0.02, y)
+    front = both(over, np.maximum(band, 0.66 - z), 0.016)
+    return join(cut(front, neck_hole(q), 0.01), neck_ring(q, 0.284, 0.056, 0.090), 0.03)
+
+
+def cowl(p):
+    """A big, soft fold round the neck: chain mail, fur."""
+    return neck_ring(mirror(p), 0.312, 0.074, 0.050)
 
 
 def skirt(end=0.24, start=0.60, thick=0.030, flare=0.055):
@@ -235,12 +252,26 @@ def rollneck(p):
     return neck_ring(mirror(p), 0.282, 0.058, 0.0)
 
 
-def cape(p):
+def scarf(p):
+    """the end of a hood: round the neck, with a point hanging in front"""
     q = mirror(p)
-    fall = np.clip(1.0 - q[..., 2], 0, 1)
-    back = np.maximum(np.abs(q[..., 1] - 0.285 - 0.13 * fall + 0.35 * q[..., 0] ** 2) - 0.018, np.maximum(q[..., 0] - 0.31 - 0.12 * fall, np.maximum(0.16 - q[..., 2], q[..., 2] - 1.0)))
-    wrap = both(join(torso(q), arm(q), 0.07) - 0.060, np.maximum(0.80 + 0.35 * np.clip(0.2 - q[..., 1], 0, 1) * (0.42 - q[..., 0]) - q[..., 2], q[..., 0] - 0.42), 0.02)
-    return join(back, cut(wrap, neck_hole(q), 0.02), 0.05)
+    x, y, z = q[..., 0], q[..., 1], q[..., 2]
+    point = both(join(join(torso(q), arm(q), 0.07) - 0.078, neck_ring(q, 0.30, 0.03, 0.05), 0.03), np.maximum(0.74 + 1.05 * x - z, np.maximum(z - 1.02, y + 0.02)), 0.025)
+    return join(neck_ring(q, 0.292, 0.072, 0.035), point, 0.045)
+
+
+def mantle(p):
+    """The part of a cape that lies on the shoulders."""
+    q = mirror(p)
+    low = 0.74 + 0.80 * np.clip(0.30 - q[..., 0], 0, 1) * step(0.05, -0.05, q[..., 1]) - 0.08 * step(0.05, 0.20, q[..., 1])
+    return cut(both(join(torso(q), arm(q), 0.07) - 0.062, np.maximum(low - q[..., 2], q[..., 0] - 0.46), 0.012), neck_hole(q) - 0.045, 0.02)
+
+
+def mantle_edge(p):
+    """1 along its lower edge and the ends of the sleeves"""
+    q = mirror(p)
+    low = 0.74 + 0.80 * np.clip(0.30 - q[..., 0], 0, 1) * step(0.05, -0.05, q[..., 1]) - 0.08 * step(0.05, 0.20, q[..., 1])
+    return np.where(q[..., 0] > 0.42, 0.85, 0.6 * (np.abs(q[..., 2] - low) < 0.045))
 
 
 def pack(p):

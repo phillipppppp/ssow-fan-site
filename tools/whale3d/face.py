@@ -71,36 +71,50 @@ def eye_rims():
     return items.merge([items.bend([tuple(v) for v in ring * (side, 1, 1)], 0.0105, 0.0105, 3, 2) for side in (1, -1)], 80)
 
 
-def gaps(half, out, up=0.0):
-    """the dark lines between the teeth"""
-    at = [(x, -0.80) for x in (0.0, 0.078, 0.156, 0.234)] + [(0.34, y) for y in (-0.665, -0.585, -0.505, -0.425, -0.345, -0.265, -0.19)]
-    pts, faces = [], []
-    for side in (1, -1):
-        for x, y in at[0 if side > 0 else 1:]:
-            c, n = onto([(side * x, y, float(body.middle(np.array(y), up)))], lambda q: head(q) - out)
-            n = n[0] * (1, 1, 0) / np.linalg.norm(n[0][:2])
-            h = half * (1 - 0.85 * float(body.step(-0.275, -0.055, np.array(y))))
-            c = np.array((c[0][0], c[0][1], float(body.middle(c[0][1], up)))) + n * 0.009
-            t = np.cross((0, 0, 1), n) * 0.0048
-            faces.append(range(len(pts), len(pts) + 4))
-            pts += [c - t - (0, 0, h), c + t - (0, 0, h), c + t + (0, 0, h), c - t + (0, 0, h)]
-    return kit.obj('gaps', pts, faces)
+def gaze(side):
+    """an eye's middle, which way it looks, the way to the front across it, and up"""
+    flip = Vector((side, 1, 1))
+    look = (Vector(body.EYE_LOOK) * flip).normalized()
+    across = look.cross(Vector((0, 0, 1))).normalized() * side
+    return Vector(body.EYE) * flip, look, across, look.cross(across) * -side
 
 
-def eye_part(size, push, squash, lid=None, tip=0.0, seg=16):
-    """both eyeballs (or pupils, or lids). lid: how far down a lid stays open; tip: slanted"""
+def on_eye(side, pts, off=0.004, size=1.0, push=0.0, squash=0.8):
+    """flat places (towards the front, up) -> on the eyeball, or on a lid"""
+    at, look, across, up = gaze(side)
+    s = body.EYE_SIZE * size
+    return [tuple(at + look * (body.EYE_SIZE * push + off + s * squash * math.sqrt(max(0.0, 1 - (u * u + v * v) / (s * s)))) + across * u + up * v) for u, v in pts]
+
+
+def lash(smile):
+    """the line of a closed eye: hanging down, or arched up when it smiles"""
+    across = np.linspace(-1, 1, 9)
+    line = [(a * 0.098, 0.030 * (1 - a * a) - 0.016 if smile else -0.040 * (1 - a * a) - 0.010) for a in across]
+    thick = [0.016 * (1 - 0.75 * abs(a) ** 3) for a in across]
+    return items.merge([items.bend(on_eye(side, line, 0.003, 1.1, 0.04, 0.86), thick, None, 3, 2) for side in (1, -1)], 80)
+
+
+def spiral():
+    t = np.linspace(0, 1, 46)
+    line = [(math.cos(k * 3.4 * math.tau) * k * 0.103, math.sin(k * 3.4 * math.tau) * k * 0.103) for k in t]
+    return items.merge([items.bend(on_eye(side, line, 0.002), 0.0068, 0.0068, 3, 1) for side in (1, -1)], 80)
+
+
+def eye_part(size, push, squash, lid=None, tip=0.0, seg=16, low=None, turn=0.0, sides=(1, -1)):
+    """both eyeballs (or pupils, or lids). lid: how far down a lid stays open; tip: slanted; low: the lower lid instead; turn: looking to the front"""
     parts = []
-    for side in (1, -1):
-        flip = Vector((side, 1, 1))
-        at, look = Vector(body.EYE) * flip, (Vector(body.EYE_LOOK) * flip).normalized()
+    if low is not None:
+        lid = low
+    for side in sides:
+        at, look, front, _ = gaze(side)
+        look = look * math.cos(turn) + front * math.sin(turn)
         s = body.EYE_SIZE * size
         bpy.ops.mesh.primitive_uv_sphere_add(segments=seg, ring_count=seg * 2 // 3, radius=1)
         b = items.settle(bpy.context.object, Matrix.LocRotScale(at + look * body.EYE_SIZE * push, look.to_track_quat('Z', 'Y'), Vector((s, s, s * squash))))
         if lid is not None:
             bm = bmesh.new()
             bm.from_mesh(b.data)
-            across = look.cross(Vector((0, 0, 1))).normalized() * side
-            bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=at + Vector((0, 0, lid)), plane_no=(Vector((0, 0, -1)) + across * tip).normalized(), clear_outer=True)
+            bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=at + Vector((0, 0, lid)), plane_no=(Vector((0, 0, -1 if low is None else 1)) + front * tip).normalized(), clear_outer=True)
             bm.to_mesh(b.data)
             bm.free()
         parts.append(b)
@@ -110,19 +124,19 @@ def eye_part(size, push, squash, lid=None, tip=0.0, seg=16):
 
 
 def stubble():
-    r, spots = random.Random(4), []
-    for _ in range(150):
-        a = r.uniform(-1, 1)
-        y = -0.62 + 0.34 * max(0, abs(a) - 0.55) / 0.45 if abs(a) > 0.55 else -0.70
-        spots.append((a * 0.29, y, r.uniform(0.985, 1.11) if r.random() < 0.72 else r.uniform(1.185, 1.235)))
-    p, n = onto(spots, head)
-    pts, faces = [], []
-    for c, up in zip(p, n):
-        u = np.cross(up, (0.3, 0.1, 0.9))
-        u /= np.linalg.norm(u)
-        w = np.cross(up, u)
+    """short hairs on the lower lip and chin"""
+    import mouths
+    r, pts, faces = random.Random(4), [], []
+    u = [abs(r.uniform(-0.62, 0.62)) for _ in range(190)]
+    z = [1.118 - 0.105 * r.random() ** 0.8 + body.smile(np.array(-0.8 + max(0, k - 0.36) * 0.9)) * 0.9 for k in u]
+    for n, c in enumerate(mouths.cast(np.array(u), np.array(z), 0.0045)):
+        c = c * (1 if n % 2 else -1, 1, 1)
+        up = onto([c], head)[1][0]
+        a = np.cross(up, (0.25 * math.sin(n * 7.1), 0.1, 1.0))
+        a /= np.linalg.norm(a)
+        b = np.cross(up, a)
         faces.append(range(len(pts), len(pts) + 4))
-        pts += [c + up * 0.004 + (u * a + w * b) * 0.0085 for a, b in ((1, 0), (0, 1), (-1, 0), (0, -1))]
+        pts += [c + a * x + b * y for x, y in ((0.0062, 0), (0, 0.0125), (-0.0062, 0), (0, -0.0125))]
     return kit.obj('stubble', pts, faces)
 
 
@@ -136,7 +150,7 @@ BOLTS = [   # from, to, how many zigzags; mirrored to the other side unless it i
 def bolts():
     """flat zigzag ribbons just off the skin; also returns points along them, for the glow around"""
     r, along = random.Random(11), []
-    layers = [([], [], 0.013, 0.0055), ([], [], 0.0, 0.0100)]          # edge, core: points, faces, how much wider, how far off the skin
+    layers = [([], [], 0.008, 0.0055), ([], [], 0.0, 0.0100)]          # edge, core: points, faces, how much wider, how far off the skin
     for a, b, n in BOLTS:
         for side in ((1, -1) if a[0] * b[0] > 0 else (1,)):
             a1, b1 = np.array(a) * (side, 1, 1), np.array(b) * (side, 1, 1)
@@ -161,7 +175,7 @@ def bolts():
                     d = path[min(k + 1, m)] - path[max(k - 1, 0)]
                     w = np.cross(up[k], d)
                     w /= np.linalg.norm(w)
-                    size = 0.003 + (0.020 + more) * min(1, 2.6 * k / m, 2.6 * (m - k) / m) * (1.35 if 0 < k < m and k % 3 == 0 else 1)
+                    size = 0.003 + (0.0115 + more) * min(1, 2.6 * k / m, 2.6 * (m - k) / m) * (1.35 if 0 < k < m and k % 3 == 0 else 1)
                     i = len(pts)
                     pts += [path[k] + up[k] * off + w * size, path[k] + up[k] * off - w * size]
                     if last is not None:

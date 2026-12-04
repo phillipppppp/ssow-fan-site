@@ -15,9 +15,14 @@ import sys
 import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import body
+import collar
+import eyewear
 import face
+import fins
+import hats
 import items
 import kit
+import mouths
 import moves
 import rig
 
@@ -44,7 +49,7 @@ def piece(group, material, o, kind='body', shape=body.whale, cloth=None, zap=Non
 
 
 # clothes that hide the skin under them. The game (UNDER in whale3d.js) counts on this order.
-TOPS = {'long': body.top(sleeve=0.755, thick=0.038, hem=0.44), 'short': body.top(sleeve=0.545, thick=0.038, hem=0.44), 'tank': body.top(sleeve=0.335, thick=0.037, hem=0.44)}
+TOPS = {'long': body.top(sleeve=0.755, thick=0.038, hem=0.44), 'short': body.top(sleeve=0.545, thick=0.038, hem=0.44), 'tank': body.tank}
 LEGS = {'trousers': body.bottoms(end=0.145, thick=0.021, wide=0.016), 'shorts': body.bottoms(end=0.285, thick=0.020, wide=0.016)}
 UNDER = list(TOPS.values()) + list(LEGS.values()) + [body.shoes]
 
@@ -55,38 +60,46 @@ piece('bolts', 'spark', edge, shape=None, under=UNDER)
 piece('bolts', 'bolt', core, shape=None, under=UNDER)
 
 # the face
-small = kit.DETAIL ** -0.7                               # thin teeth can't spare as many triangles as the rest on Low
 piece('mouth_line', 'line', face.mouth_line(), 'head', None)
-piece('grin', 'gum', kit.skin('m', body.mouth(0.042, 0.006), *H, 0.009, 180 * small, buried), 'head', None)
-piece('grin', 'teeth', kit.skin('m', body.mouth(0.031, 0.009), *H, 0.007, 240 * small, buried), 'head', None)
-piece('grin', 'gum', face.gaps(0.028, 0.009), 'head', None)
-piece('laugh', 'gum', kit.skin('m', body.mouth(0.066, 0.006, up=0.035), *H, 0.009, 180 * small, buried), 'head', None)
-piece('laugh', 'teeth', kit.skin('m', body.mouth(0.050, 0.013, up=0.035), *H, 0.0075, 240 * small, buried), 'head', None)
-piece('laugh', 'gum', face.gaps(0.046, 0.013, 0.035), 'head', None)
 piece('blowhole', 'ink', face.blowhole(), 'head', None)
 piece('stubble', 'stubble', face.stubble(), 'head', None)
 piece('eyes', 'eye', face.eye_part(1, 0, 0.8), 'head', None)
 piece('eyes', 'line', face.eye_rims(), 'head', None)
-piece('eyes', 'pupil', face.eye_part(0.52, 0.62, 0.5, seg=12), 'head', None)
-for name, lid, tip in (('half', 0.012, 0), ('sad', 0.030, 0.42), ('angry', 0.030, -0.42), ('sleepy', -0.018, 0), ('wide', 0.058, 0), ('closed', -0.064, 0)):
+piece('pupil', 'pupil', face.eye_part(0.52, 0.62, 0.5, seg=12), 'head', None)
+piece('pupil_front', 'pupil', face.eye_part(0.46, 0.66, 0.5, seg=12, turn=0.52), 'head', None)
+piece('spiral', 'spiral', face.spiral(), 'head', None)
+#                          upper lid: how open, slant;   lower lid: how open, slant
+for name, lid, tip, low, dip in (('half', 0.012, 0, None, 0), ('haughty', 0.016, 0.36, -0.052, 0.12), ('skeptical', 0.014, 0.10, -0.034, 0.10), ('angry', 0.026, -0.46, None, 0),
+                                 ('sleepy', -0.016, 0.04, -0.066, 0), ('sad', 0.026, 0.40, None, 0), ('wide', 0.058, 0, None, 0), ('shut', -0.14, 0, None, 0)):
     piece('lid_' + name, 'skin', face.eye_part(1.1, 0.04, 0.86, lid, tip), 'head', None)
+    if low is not None:
+        piece('lid_' + name, 'skin', face.eye_part(1.1, 0.04, 0.86, tip=-dip, low=low), 'head', None)
+piece('lash_closed', 'ink', face.lash(False), 'head', None)
+piece('lash_shy', 'ink', face.lash(True), 'head', None)
 
 
-# clothes
-def cloth(group, material, fn, step, target, kind='cloth', wrap=None, hide=True):
-    piece(group, material, kit.skin('c', fn, *T, step, target, inside if hide else None, kind if kind in ('cloth', 'skirt') else None), kind, cloth=wrap, fn=fn)
+# clothes. With fewer triangles they're a little roomier, so that nothing pokes through
+def cloth(group, material, shape, step, target, kind='cloth', wrap=None, hide=True, edges=None):
+    fn = shape if kit.DETAIL == 1 else lambda p: shape(p) - {'short': 0.0075}.get(group, 0.011)
+    if kit.DETAIL < 1:
+        target *= {'tank': 1.6, 'cape': 2.6}.get(group, 1)
+    piece(group, material, kit.skin('c', fn, *T, step, target, inside if hide else None, kind if kind in ('cloth', 'skirt') else None, edges), kind, cloth=wrap, fn=fn)
 
 
 for name, fn in TOPS.items():
-    cloth(name, 'cloth', fn, 0.015, {'long': 1300, 'short': 1100, 'tank': 900}[name], wrap='top', hide=False)
+    cloth(name, 'cloth', fn, 0.0125 if name == 'tank' else 0.015, {'long': 1300, 'short': 1100, 'tank': 1150}[name], wrap='top', hide=name == 'tank', edges=body.tank_edge if name == 'tank' else None)
 for name, fn in LEGS.items():
     cloth(name, 'cloth', fn, 0.015, {'trousers': 800, 'shorts': 640}[name], wrap='legs', hide=False)
 cloth('skirt', 'cloth', body.skirt(), 0.02, 700, 'skirt', 'legs')
 cloth('mini', 'cloth', body.skirt(end=0.365, flare=0.03), 0.02, 560, 'skirt', 'legs')
-cloth('hood', 'trim', body.hood, 0.017, 420, 'chest', hide=False)
-cloth('collar', 'trim', body.collar, 0.012, 360, 'chest', hide=False)
-cloth('rollneck', 'trim', body.rollneck, 0.016, 360, 'chest')
-cloth('cape', 'trim', body.cape, 0.0165, 800, 'skirt')
+cloth('hood', 'cloth', body.hood, 0.017, 420, 'chest', 'neck', hide=False)
+piece('collar', 'cloth', collar.collar(), 'chest', None, cloth='neck')
+cloth('shawl', 'cloth', body.shawl, 0.014, 460, 'chest', 'neck')
+cloth('rollneck', 'cloth', body.rollneck, 0.016, 360, 'chest', 'ring')
+cloth('cowl', 'cloth', body.cowl, 0.016, 420, 'chest', 'ring')
+cloth('scarf', 'scarf', body.scarf, 0.016, 620, 'chest')
+piece('cape', 'trim', collar.cape(), 'skirt')
+cloth('cape', 'trim', body.mantle, 0.0150, 900, edges=body.mantle_edge)
 cloth('pack', 'trim', body.pack, 0.022, 300)
 cloth('shoes', 'shoe', body.shoes, 0.015, 440, 'shoe')
 cloth('shoes', 'sole', body.soles, 0.012, 200, 'shoe', hide=False)
@@ -111,17 +124,22 @@ for s in (1, -1):
     ears.append(items.prim('cylinder', (s * 0.385, 0.16, 1.40), (0, 90, 0), vertices=18, radius=0.125, depth=0.09))
     rings.append(items.prim('cylinder', (s * 0.432, 0.16, 1.40), (0, 90, 0), vertices=18, radius=0.070, depth=0.02))
 piece('robot', 'steel', items.merge(ears, 30), 'head', None)
-piece('robot', 'led', items.merge(rings, 30), 'head', None)
+piece('robot', 'earlight', items.merge(rings, 30), 'head', None)
 piece('robot', 'red', items.merge([items.blob((0, 0.02, 1.800), (0.075, 0.095, 0.035), 12)], 60), 'head', None)
 
+low, kit.DETAIL = kit.DETAIL < 1, 1.0 if kit.DETAIL == 1 else 0.68                       # things on the head are small already
 for group, make in items.ALL.items():
     for material, o in make():
-        if group in items.TINY:
+
+        if group in items.RINGS:
             kit.trim(o, items.hidden(kit.points(o)))
         n = kit.triangles(o)
-        if n > 220 and group not in items.TINY:                                           # these are small on screen
+        if group in items.NEAT:
+            if low and n > 400 and material != 'bowl':
+                kit.apply(o, 'DECIMATE', ratio=max(0.8, 400 / n))
+        elif n > 220 and group not in items.TINY:                                         # these are small on screen
             kit.apply(o, 'DECIMATE', ratio=max(0.45, 220 / n))
-        piece(group, material, o, 'righthand' if group in items.IN_HAND else 'head', None)
+        piece(group, material, o, items.KIND.get(group, 'head'), None)
 
 if moves.ready():
     moves.from_mixamo(arm)

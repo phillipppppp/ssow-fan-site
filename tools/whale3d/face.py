@@ -44,13 +44,16 @@ def part(k):
     return lambda p: body.face(body.mirror(p))[k]
 
 
-def nose_line():
-    return stroke(part(0), part(1), [(0, -0.78, 1.42), (0.08, -0.77, 1.42), (0.15, -0.75, 1.44), (0.20, -0.71, 1.48), (0.225, -0.64, 1.53), (0.235, -0.56, 1.58), (0.24, -0.48, 1.62)])
-
-
 def mouth_line():
     ys = (-0.60, -0.48, -0.36, -0.25, -0.15, -0.07)
     return stroke(part(0), part(2), [(0, -0.74, 1.15), (0.12, -0.74, 1.15), (0.24, -0.72, 1.15), (0.31, -0.68, 1.15)] + [(0.35, y, 1.15 + body.smile(y)) for y in ys])
+
+
+def blowhole():
+    """a short crescent slit on top of the head, like a smile from the front"""
+    across = np.linspace(-1, 1, 9)
+    back, front = ([items.on_top(a * 0.080, 0.022 - bow * (1 - a * a), 0.0035) for a in across] for bow in (0.012, 0.056))
+    return kit.obj('slit', back + front, [(i, i + 9, i + 10, i + 1) for i in range(8)])
 
 
 FACING = np.array(Vector(body.EYE_LOOK).to_track_quat('Z', 'Y').to_matrix())

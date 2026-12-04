@@ -268,7 +268,7 @@ def turtle_glasses():
         return np.maximum(both(d - 0.070, region, 0.026), -(d - 0.004))
     def bar(p):
         d, x, y, z = around(p)
-        return both(d - 0.062, np.maximum(np.abs(y + 0.545) - 0.050, 1.585 - z), 0.02)
+        return both(d - 0.046, np.maximum(np.abs(y + 0.450) - 0.050, 1.585 - z), 0.02)
     def shine(p):
         d, x, y, z = around(p)
         k = y - 0.42 * (z - 1.5)
@@ -288,13 +288,14 @@ def glasses():
         bpy.ops.mesh.primitive_cube_add(size=1)
         glint.append(settle(bpy.context.object, m @ Matrix.Translation((-0.035, 0.02, 0.006)) @ Matrix.Rotation(0.6, 4, 'Z') @ Matrix.Diagonal((0.022, 0.15, 0.004, 1))))
         frame.append(bend([at + look * 0.115 + Vector((s * 0.09, 0.10, 0.02)), (s * 0.445, -0.02, 1.45), (s * 0.405, 0.16, 1.45)], 0.013, 0.013, 6, 3))
-    frame.append(bend([(0.345, -0.36, 1.50), (0.325, -0.40, 1.70), (0.17, -0.42, 1.812), (0, -0.42, 1.822), (-0.17, -0.42, 1.812), (-0.325, -0.40, 1.70), (-0.345, -0.36, 1.50)], 0.013, 0.013, 6, 4))
+    over = [(0.345, -0.36, 1.50), (0.325, -0.40, 1.70), (0.17, -0.42, 1.812), (0, -0.42, 1.822), (-0.17, -0.42, 1.812), (-0.325, -0.40, 1.70), (-0.345, -0.36, 1.50)]
+    frame.append(bend([on_skin(p, 0.018) for p in over], 0.013, 0.013, 6, 4))
     for o in lens + glint:                                  # open frames: the eye has to show
         bpy.data.objects.remove(o)
     return [('rubber', merge(frame, 60))]
 
 
-# ---------- at the mouth and the blowhole ----------
+# ---------- at the mouth ----------
 
 def cigar():
     a, d = Vector((0.175, -0.69, 1.145)), Vector((0.42, -0.90, 0.02)).normalized()
@@ -311,26 +312,126 @@ def on_skin(p, off=0.0):
     return Vector(kit.onto(np.array([tuple(p)], float), lambda q: body.head(mirror(q)) - off)[0][0])
 
 
-HOLE = on_skin((0.0, -0.50, 1.80))
+def out_of(p):
+    """which way is out of the skin there"""
+    return Vector(kit.onto(np.array([tuple(p)], float), lambda q: body.head(mirror(q)))[1][0])
+
+
+# ---------- pierced through the blowhole ----------
+
+HOLE = on_skin((0.0, -0.625, 1.80))                     # on top of the head, towards the front
+
+
+def on_top(x, y, off=0.0):
+    """a place beside the blowhole. y: towards the back"""
+    return on_skin(HOLE + Vector((x, y, 0)), off)
+
+
+def front_line():
+    """places every 0.01 from the blowhole down the front of the head"""
+    line = [HOLE]
+    while len(line) < 45:
+        n = out_of(line[-1])
+        line.append(on_skin(line[-1] + Vector((0, -n.z, n.y)) * 0.01))
+    return line
+
+
+FRONT = front_line()
+
+
+def down(v, u=0.0, off=0.0):
+    """a place v down the front of the head from the blowhole, and u to the side"""
+    return on_skin(FRONT[round(v * 100)] + Vector((u, 0, 0)), off)
+
+
+def pierced(r, wide, turn, thick, parts=14):
+    """A ring that goes into the blowhole, under the skin, and comes back out `wide` further on. Only the part you
+    can see is made. Also gives the hole it comes out of, and a way to find places on the ring, from there up."""
+    a = on_top(0, -0.016)
+    b = on_skin(a + Vector((math.cos(math.radians(turn)), -math.sin(math.radians(turn)), 0)) * wide)
+    along = (b - a).normalized()
+    up = out_of(a) + out_of(b)
+    up = (up - along * up.dot(along)).normalized()
+    half = (b - a).length / 2
+    c, gone = (a + b) / 2 + up * math.sqrt(r * r - half * half), math.asin(half / r)
+    at = lambda t: c + (along * math.sin(t + gone) - up * math.cos(t + gone)) * r
+    ring = bend([at(-0.25 + (math.tau - 2 * gone + 0.50) * k / parts) for k in range(parts + 1)], thick, thick, 4, 1)
+    n = out_of(b)
+    bpy.ops.mesh.primitive_circle_add(vertices=10, radius=thick * 1.8, fill_type='NGON')
+    return ring, settle(bpy.context.object, Matrix.Translation(b + n * 0.0035) @ n.to_track_quat('Z', 'Y').to_matrix().to_4x4()), at
 
 
 def stud():
-    return [('ring', merge([blob(on_skin(HOLE + Vector((0.10, -0.05, 0)), 0.008), 0.040, 12)], 60))]
+    return [('ring', merge([blob(on_top(0, -0.014, 0.012), 0.046, 14)], 60))]
 
 
 def hoop():
-    ring = prim('torus', HOLE + Vector((0, 0, 0.103)), (0, 90, 0), (1, 1, 1), major_segments=26, minor_segments=8, major_radius=0.115, minor_radius=0.0135)
-    return [('ring', merge([ring, blob(HOLE + Vector((0, 0, 0.218)), 0.029, 12)], 60))]
+    ring, exit, at = pierced(0.150, 0.195, 35, 0.0185, 16)
+    return [('ring', merge([ring, blob(at(1.75), 0.041, 10)], 80)), ('ink', exit)]
+
+
+def hanging():
+    """the little gold ring that the charms hang from, with a short chain"""
+    ring, exit, at = pierced(0.056, 0.066, 62, 0.0145, 10)
+    return [ring] + [blob(p, 0.0185, 6) for p in (at(0.55), down(0.122, 0.034, 0.018))], exit
+
+
+def facing(p):
+    """a flat thing lying on the skin there"""
+    return Matrix.Translation(p) @ out_of(p).to_track_quat('Z', 'Y').to_matrix().to_4x4()
+
+
+def diamond():
+    gold, exit = hanging()
+    a, b = down(0.140, 0.034, 0.026), down(0.270, 0.034, 0.030)
+    d, n = (b - a).normalized(), out_of(a)
+    flat = Matrix.Translation(a) @ Matrix.Scale(0.55, 4, n) @ Matrix.Translation(-a)                   # so it lies against the head
+    cut_gem = lambda more: [rod(a + d * (0.010 - more / 2), a + d * 0.042, 0.054 + more, 0.088 + more, 8), rod(a + d * 0.042, a + d * (0.145 + more * 1.5), 0.088 + more, 0.0, 8)]
+    cap, gem, edge = rod(a - d * 0.010, a + d * 0.012, 0.036, 0.060, 8), merge(cut_gem(0), 10), merge(cut_gem(0.013))
+    for o in (cap, gem, edge):
+        o.data.transform(flat)
+    edge.data.flip_normals()                                                                           # its outline: a bigger gem, inside out
+    return [('trinket', merge(gold + [cap], 60)), ('sapphire', gem), ('ink', merge([exit, edge]))]
 
 
 def round_diamond():
-    a = on_skin(HOLE + Vector((0.10, -0.10, 0)), 0.010)
-    return [('gold', merge([prim('torus', a, (65, 0, 20), (1, 1, 1), major_segments=18, minor_segments=6, major_radius=0.040, minor_radius=0.010)], 60)), ('aqua', merge([blob(a + Vector((0.02, -0.085, -0.045)), 0.042, 8)], 10))]
+    gold, exit = hanging()
+    m = facing(down(0.205, 0.034, 0.014))
+    gold.append(settle(prim('torus', major_segments=16, minor_segments=6, major_radius=0.070, minor_radius=0.016), m))
+    return [('trinket', merge(gold, 60)), ('sapphire', merge([settle(rod((0, 0, -0.01), (0, 0, 0.026), 0.068, 0.042, 8), m)], 10)), ('ink', exit)]
+
+
+def cross():
+    gold, exit = hanging()
+    a, b, c = (down(v, 0.034, 0.022) for v in (0.130, 0.310, 0.195))
+    out = out_of(c)
+    for p, q, w in ((a, b, 0.021), (c - Vector((0.064, 0, 0)), c + Vector((0.064, 0, 0)), 0.021)):          # two flat bars
+        d = (q - p).normalized()
+        m = Matrix((out.cross(d), out - d * out.dot(d), d)).transposed().to_4x4()
+        gold.append(settle(prim('cube'), Matrix.Translation((p + q) / 2) @ m @ Matrix.Diagonal((w, 0.016, (q - p).length / 2, 1))))
+    return [('trinket', merge(gold, 100)), ('ink', exit)]
+
+
+def chandelier():
+    gold, exit = hanging()
+    curl = lambda pts, r=0.0135: gold.append(bend([down(v, 0.034 + u, 0.016) for u, v in pts], r, r, 0, 3))
+    drops = []
+    for s in (1, -1):
+        curl([(0, 0.130), (s * 0.048, 0.150), (s * 0.044, 0.190), (0, 0.200)])
+        curl([(0, 0.200), (s * 0.05, 0.270), (s * 0.13, 0.265), (s * 0.150, 0.205), (s * 0.105, 0.185)], 0.0155)
+        curl([(s * 0.10, 0.262), (s * 0.06, 0.312), (0, 0.325)])
+        for u, v in ((0.160, 0.262), (0.103, 0.318), (0.040, 0.362)):
+            drops.append(blob(down(v, 0.034 + s * u, 0.016), (0.022, 0.022, 0.033), 6))
+    return [('trinket', merge(gold, 180)), ('bead', merge(drops, 60)), ('ink', exit)]
 
 
 def third_eye():
-    a = HOLE + Vector((0, -0.03, 0.004))
-    return [('gold', merge([blob(a, (0.125, 0.066, 0.024), 18)], 60)), ('emerald', merge([blob(a + Vector((0, 0, 0.016)), (0.056, 0.042, 0.024), 14)], 60))]
+    """a golden eye set into the blowhole"""
+    m = facing(on_top(0, -0.014))
+    lie = lambda *a: settle(blob(*a), m)
+    gold = [lie((0, 0, 0.008), (0.140, 0.092, 0.030), 16)] + [lie((s * 0.140, t * 0.025, 0.010), 0.030, 6) for s in (1, -1) for t in (1, -1)]
+    return [('trinket', merge(gold, 60)), ('ink', merge([lie((0, 0, 0.014), (0.108, 0.069, 0.032), 12)])),
+            ('cream', merge([lie((0, 0, 0.018), (0.097, 0.058, 0.034), 12)], 60)), ('emerald', merge([lie((0, 0, 0.034), (0.052, 0.046, 0.026), 10)], 60))]
 
 
 def tears():
@@ -399,6 +500,7 @@ def staff():
 
 ALL = {'straw_hat': straw_hat, 'fisherman_hat': fisherman_hat, 'seaman_hat': seaman_hat, 'beanie': beanie, 'cowboy_hat': cowboy_hat, 'sushi_chef': sushi_chef, 'bandana': bandana,
        'graduation_cap': graduation_cap, 'fez': fez, 'jesters_hat': jesters_hat, 'pirate_hat': pirate_hat, 'mohawk': mohawk, 'headphones': headphones, 'vr': vr,
-       'turtle_glasses': turtle_glasses, 'glasses': glasses, 'cigar': cigar, 'toothpick': toothpick, 'stud': stud, 'hoop': hoop, 'round_diamond': round_diamond,
+       'turtle_glasses': turtle_glasses, 'glasses': glasses, 'cigar': cigar, 'toothpick': toothpick, 'stud': stud, 'hoop': hoop, 'round_diamond': round_diamond, 'diamond': diamond, 'cross': cross, 'chandelier': chandelier,
        'third_eye': third_eye, 'tears': tears, 'trident': trident, 'staff': staff}
 IN_HAND = {'trident', 'staff'}
+TINY = {'stud', 'hoop', 'diamond', 'round_diamond', 'cross', 'chandelier', 'third_eye'}          # already as simple as they can be

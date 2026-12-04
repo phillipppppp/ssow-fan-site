@@ -20,7 +20,7 @@
     const ink = { value: 0.0135 };
     let file = null, loading = null;
 
-    /* ---------- what things are made of: colour, metal, roughness, glow; noInk: no outline ---------- */
+    /* ---------- what things are made of: colour, metal, roughness, glow; noInk: no outline, fine: a thin outline for small things lying on the skin ---------- */
 
     const SKINS = {
         'Light Blue': { c: '#8cc3d4' }, 'Light Gray': { c: '#c3c9c8' }, Tan: { c: '#ecdab2' }, 'Dark Gray': { c: '#6c777e' }, White: { c: '#f3f3ef' },
@@ -33,17 +33,17 @@
     };
 
     const PAINT = {
-        eye: { c: '#f7f5ee', rough: 0.25 }, pupil: { c: '#0b0b10', rough: 0.1, noInk: 1 }, line: { c: '#2b2f36', noInk: 1 }, gum: { c: '#231b20', noInk: 1 },
+        eye: { c: '#f7f5ee', rough: 0.25 }, pupil: { c: '#0b0b10', rough: 0.1, noInk: 1 }, line: { c: '#2b2f36', noInk: 1 }, gum: { c: '#231b20', noInk: 1 }, ink: { c: '#060608', rough: 1, noInk: 1, flat: 1 },
         teeth: { c: '#ffffff', rough: 0.3, glow: 0.16, noInk: 1 }, stubble: { c: '#4a4a50', noInk: 1 }, bolt: { c: '#fffdf2', glow: 1, noInk: 1 }, spark: { c: '#ff8410', glow: 0.5, noInk: 1 },
         shoe: { c: '#17181d' }, sole: { c: '#ece8df' }, pearl: { c: '#f3efe6', rough: 0.2, metal: 0.1 }, steel: { c: '#3a7fb5', metal: 0.5, rough: 0.35 },
-        gold: { c: '#ffc338', metal: 1, rough: 0.4 }, gem: { c: '#7b3fe0', rough: 0.1, glow: 0.22 }, ring: { c: '#dfe4ea', metal: 0.8, rough: 0.35 },
+        gold: { c: '#ffc338', metal: 1, rough: 0.4 }, gem: { c: '#7b3fe0', rough: 0.1, glow: 0.22 }, ring: { c: '#b9c2cc', metal: 0.9, rough: 0.35, fine: 1 },
         straw: { c: '#e9c667', rough: 0.9 }, red: { c: '#c4262b' }, khaki: { c: '#cdb6a0', rough: 0.9 }, cord: { c: '#3f3026', noInk: 1 }, white: { c: '#f5f4f0' },
         navy: { c: '#22356b' }, indigo: { c: '#4a60a8' }, charcoal: { c: '#33383f', rough: 0.95 }, charcoal2: { c: '#434a53', rough: 0.95 },
         leather: { c: '#8c4a22', rough: 0.75 }, leather2: { c: '#4e2812', noInk: 1 }, blue: { c: '#1f74b8' }, sky: { c: '#9ad0f0', noInk: 1 }, maroon: { c: '#8a1f2d', rough: 0.85 },
         black: { c: '#1b1c22' }, green: { c: '#4a9c44' }, yellow: { c: '#f9d12a', rough: 0.35 },
         visor: { c: '#181b24', rough: 0.12 }, led: { c: '#8fd6ff', glow: 0.7, noInk: 1 }, rubber: { c: '#23262e' }, gloss: { c: '#14151b', rough: 0.14 }, shine: { c: '#eef4fa', glow: 0.35, noInk: 1 },
         lens: { c: '#bfe6f2', rough: 0.05, noInk: 1 }, cigar: { c: '#5a3122', rough: 0.85 }, paper: { c: '#d9a441', noInk: 1 }, ember: { c: '#ff5a2a', glow: 0.9 },
-        wood: { c: '#d8a468' }, aqua: { c: '#2fd0c8', rough: 0.08, glow: 0.2 }, emerald: { c: '#1fa85c', rough: 0.08, glow: 0.15 }, tear: { c: '#39a6e6', rough: 0.05, glow: 0.15, noInk: 1 }
+        wood: { c: '#d8a468' }, sapphire: { c: '#12699f', rough: 0.08, glow: 0.1, noInk: 1 }, bead: { c: '#12699f', rough: 0.08, glow: 0.1, fine: 1 }, cream: { c: '#f3e6bd', rough: 0.3, noInk: 1 }, emerald: { c: '#146b38', rough: 0.08, glow: 0.08, fine: 1 }, trinket: { c: '#ffc338', metal: 1, rough: 0.4, fine: 1 }, tear: { c: '#39a6e6', rough: 0.05, glow: 0.15, noInk: 1 }
     };
 
     /* ---------- faces ---------- */
@@ -60,7 +60,7 @@
 
     /* a whale's traits -> { piece: paints that differ from the usual } */
     function wardrobe(t) {
-        const wear = { body: 0, nose: 0, eyes: {} };
+        const wear = { body: 0, eyes: {} };
         function add(name, paints) { if (name && file.pieces[name]) wear[name] = paints || wear[name] || 0; }
 
         const e = EYES[t.Eyes] || {};
@@ -78,8 +78,9 @@
 
         add(slug(t.Hat || ''));
         add(slug(t.Fin || ''));
+        add('blowhole');
         const ring = t['Blowhole Ring'] || '';
-        if (/Stud|Hoop/.test(ring)) add(slug(ring.split(' ')[1]), /Gold/.test(ring) ? { ring: PAINT.gold } : 0);
+        if (/Stud|Hoop/.test(ring)) add(slug(ring.split(' ')[1]), /Gold/.test(ring) ? { ring: PAINT.trinket } : 0);
         else add(slug(ring));
 
         if (t.Skin === 'Lightning') add('bolts');
@@ -184,7 +185,7 @@
             s.uniforms.ink = ink;
             s.vertexShader = s.vertexShader.replace('void main() {', 'uniform float ink; attribute vec4 tag;\nvoid main() {')
                 .replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += normalize(normal) * ink * tag.z;')
-                .replace('#include <project_vertex>', '#include <project_vertex>\n gl_Position = projectionMatrix * vec4(mvPosition.xyz + normalize(mvPosition.xyz) * 0.045, 1.0);');
+                .replace('#include <project_vertex>', '#include <project_vertex>\n gl_Position = projectionMatrix * vec4(mvPosition.xyz + normalize(mvPosition.xyz) * mix(0.045, 0.004, tag.w), 1.0);');
         };
         return inkPaint;
     }
@@ -234,10 +235,11 @@
                 look[v * 4] = 255 * (p.metal || 0);
                 look[v * 4 + 1] = 255 * (p.rough === undefined ? 0.62 : p.rough);
                 look[v * 4 + 2] = 255 * Math.min(1, shineOut);
-                look[v * 4 + 3] = 255 * (a.color ? a.color.getX(i) : 1);
+                look[v * 4 + 3] = p.flat ? 0 : 255 * (a.color ? a.color.getX(i) : 1);
                 tag[v * 4] = isSkin || isCloth ? 255 : 0;
                 tag[v * 4 + 1] = isCloth ? 255 : 0;
-                tag[v * 4 + 2] = p.noInk ? 0 : 255;
+                tag[v * 4 + 2] = p.noInk ? 0 : p.fine ? 140 : 255;
+                tag[v * 4 + 3] = p.fine ? 255 : 0;
             }
             const ix = m.geometry.index, skinny = worn && (entry[2] === 'body' || entry[2] === 'bolts');
             const hid = function (i) { return skinny && Math.round(a.uv.getX(i)) & worn; };

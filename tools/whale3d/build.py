@@ -55,14 +55,15 @@ piece('bolts', 'spark', edge, shape=None, under=UNDER)
 piece('bolts', 'bolt', core, shape=None, under=UNDER)
 
 # the face
+small = kit.DETAIL ** -0.7                               # thin teeth can't spare as many triangles as the rest on Low
 piece('mouth_line', 'line', face.mouth_line(), 'head', None)
-piece('grin', 'gum', kit.skin('m', body.mouth(0.042, 0.006), *H, 0.009, 180, buried), 'head', None)
-piece('grin', 'teeth', kit.skin('m', body.mouth(0.031, 0.009), *H, 0.007, 240, buried), 'head', None)
+piece('grin', 'gum', kit.skin('m', body.mouth(0.042, 0.006), *H, 0.009, 180 * small, buried), 'head', None)
+piece('grin', 'teeth', kit.skin('m', body.mouth(0.031, 0.009), *H, 0.007, 240 * small, buried), 'head', None)
 piece('grin', 'gum', face.gaps(0.028, 0.009), 'head', None)
-piece('laugh', 'gum', kit.skin('m', body.mouth(0.066, 0.006, up=0.035), *H, 0.009, 180, buried), 'head', None)
-piece('laugh', 'teeth', kit.skin('m', body.mouth(0.050, 0.011, up=0.035), *H, 0.0075, 200, buried), 'head', None)
-piece('laugh', 'gum', face.gaps(0.046, 0.011, 0.035), 'head', None)
-piece('nose', 'line', face.nose_line(), 'head', None)
+piece('laugh', 'gum', kit.skin('m', body.mouth(0.066, 0.006, up=0.035), *H, 0.009, 180 * small, buried), 'head', None)
+piece('laugh', 'teeth', kit.skin('m', body.mouth(0.050, 0.013, up=0.035), *H, 0.0075, 240 * small, buried), 'head', None)
+piece('laugh', 'gum', face.gaps(0.046, 0.013, 0.035), 'head', None)
+piece('blowhole', 'ink', face.blowhole(), 'head', None)
 piece('stubble', 'stubble', face.stubble(), 'head', None)
 piece('eyes', 'eye', face.eye_part(1, 0, 0.8), 'head', None)
 piece('eyes', 'line', face.eye_rims(), 'head', None)
@@ -115,8 +116,10 @@ piece('robot', 'red', items.merge([items.blob((0, 0.02, 1.800), (0.075, 0.095, 0
 
 for group, make in items.ALL.items():
     for material, o in make():
+        if group in items.TINY:
+            kit.trim(o, items.hidden(kit.points(o)))
         n = kit.triangles(o)
-        if n > 220:                                           # these are small on screen
+        if n > 220 and group not in items.TINY:                                           # these are small on screen
             kit.apply(o, 'DECIMATE', ratio=max(0.45, 220 / n))
         piece(group, material, o, 'righthand' if group in items.IN_HAND else 'head', None)
 

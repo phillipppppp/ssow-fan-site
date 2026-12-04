@@ -77,7 +77,7 @@ def smile(y):
 
 def face(q):
     """The three parts of the head: a blunt wedge, widest at the cheeks; the big nose on top at the front; the jaw.
-    The creases where they meet get an ink line (face.py)."""
+    The mouth, where the jaw meets the rest, gets an ink line (face.py)."""
     x, y, z = q[..., 0], q[..., 1], q[..., 2]
     wide = 0.388 - 0.125 * step(1.22, 1.88, z) - 0.022 * step(-0.15, -0.75, y)
     skull = both(SKULL(y, z), (x - wide) * 0.97, 0.22)
@@ -93,7 +93,7 @@ def face(q):
 def head(q):
     """q is already mirrored"""
     skull, nose, jaw = face(q)
-    h = join(join(skull, nose, 0.014), ball(q, (0.298, -0.215, 1.545), (0.070, 0.125, 0.040)), 0.10)      # with a brow
+    h = join(join(skull, nose, 0.12), ball(q, (0.298, -0.215, 1.545), (0.070, 0.125, 0.040)), 0.10)      # with a brow
     return join(join(h, jaw, 0.012), ball(q, (0.275, 0.02, 1.235), (0.115, 0.120, 0.125)), 0.06)          # and a cheek at the corner of the smile
 
 

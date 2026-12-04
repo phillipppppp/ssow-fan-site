@@ -14,7 +14,7 @@ import kit
 from clay import ball, tube, box, join, cut, both, tilt, mirror
 
 H = ((-0.62, -0.95, 0.9), (0.62, 0.72, 2.2))
-hidden = lambda p: body.whale(p) < -0.012
+hidden = lambda p: body.head(mirror(p)) < -0.012
 
 
 # ---------- simple solid shapes ----------
@@ -44,15 +44,15 @@ def rod(a, b, r0, r1=None, sides=10):
 
 
 def bend(points, r, r_end=None, sides=8, smooth=4):
-    """a smooth bent tube through points, that can thin out"""
+    """a smooth bent tube through points, that can thin out (r can also be a list, one for each point)"""
     c = bpy.data.curves.new('c', 'CURVE')
     c.dimensions = '3D'
-    c.bevel_depth, c.bevel_resolution, c.resolution_u, c.use_fill_caps = 1.0, max(1, sides // 4), smooth, True
+    c.bevel_depth, c.bevel_resolution, c.resolution_u, c.use_fill_caps = 1.0, sides // 4, smooth, True
     s = c.splines.new('NURBS')
     s.points.add(len(points) - 1)
     for i, p in enumerate(points):
         s.points[i].co = (*p, 1)
-        s.points[i].radius = r + ((r if r_end is None else r_end) - r) * i / (len(points) - 1)
+        s.points[i].radius = r[i] if isinstance(r, list) else r + ((r if r_end is None else r_end) - r) * i / (len(points) - 1)
     s.use_endpoint_u, s.order_u = True, 3
     o = bpy.data.objects.new('c', c)
     bpy.context.scene.collection.objects.link(o)
@@ -77,14 +77,14 @@ def merge(objs, smooth=45):
 
 # ---------- the hat socket: the back of the head, tipped back like in the art ----------
 
-SEAT, LEAN = (0.0, 0.118, 1.625), 24
-HATBAND = 0.300                                         # how wide the head is there
-ON_HEAD = Matrix.Translation(SEAT) @ Matrix.Rotation(math.radians(-LEAN), 4, 'X')
+SEAT, LEAN = (0.0, 0.092, 1.668), 20
+BIG = 1.10                                              # hats are a little oversized, to be seen from the game's camera
+ON_HEAD = Matrix.Translation(SEAT) @ Matrix.Rotation(math.radians(-LEAN), 4, 'X') @ Matrix.Scale(BIG, 4)
 
 
 def seat(p):
     """points -> the hat's own space: middle of the head opening at 0, up is +Z, the front is -Y"""
-    return tilt(p, SEAT, LEAN) - np.array(SEAT)
+    return (tilt(p, SEAT, LEAN) - np.array(SEAT)) / BIG
 
 
 def put(o):
@@ -92,11 +92,11 @@ def put(o):
     return settle(o, ON_HEAD @ o.matrix_world)
 
 
-def hat(fn, target, step=0.014):
-    """a soft shape given in the hat's own space: fn(x, y, z, r, angle, points)"""
+def hat(fn, target, step=0.014, low=0.0):
+    """a soft shape given in the hat's own space: fn(x, y, z, r, angle, points). low: pulled down this far"""
     def shape(p):
         q = seat(p)
-        return fn(q[..., 0], q[..., 1], q[..., 2], np.sqrt(q[..., 0] ** 2 + q[..., 1] ** 2), np.arctan2(q[..., 1], q[..., 0]), p)
+        return fn(q[..., 0], q[..., 1], q[..., 2] + low, np.sqrt(q[..., 0] ** 2 + q[..., 1] ** 2), np.arctan2(q[..., 1], q[..., 0]), p)
     return kit.skin('hat', shape, *H, step, target, hidden)
 
 
@@ -132,6 +132,9 @@ def seaman_hat():
     return [('white', hat(cup, 1000, 0.013)), ('navy', hat(stripe, 520, 0.0075))]
 
 
+CAP = 0.055                                             # soft caps are pulled down over the head
+
+
 def cap_shape(thick, low_back=0.0, low_front=0.0, grow=0.0):
     """a soft cap that hugs the back of the head"""
     def f(x, y, z, r, a, p):
@@ -141,8 +144,8 @@ def cap_shape(thick, low_back=0.0, low_front=0.0, grow=0.0):
 
 
 def beanie():
-    cuff = lambda x, y, z, r, a, p: both(body.head(mirror(p)) - 0.052, np.maximum(np.abs(z - 0.028) - 0.036, -y - 0.33), 0.02)
-    return [('charcoal', hat(cap_shape(0.032, 0.02, 0, 0.12), 900)), ('charcoal2', hat(cuff, 600, 0.013))]
+    cuff = lambda x, y, z, r, a, p: both(body.head(mirror(p)) - 0.060, np.maximum(np.abs(z - 0.028) - 0.036, -y - 0.33), 0.02)
+    return [('charcoal', hat(cap_shape(0.040, 0.02, 0, 0.14), 900, low=CAP)), ('charcoal2', hat(cuff, 600, 0.013, CAP))]
 
 
 def cowboy_hat():
@@ -166,12 +169,12 @@ def knot(at, size, tails):
 
 def sushi_chef():
     roll = lambda x, y, z, r, a, p: both(body.head(mirror(p)) - 0.056, np.maximum(np.abs(z - 0.030) - 0.034, -y - 0.31), 0.02)
-    return [('navy', merge([hat(cap_shape(0.034, 0.03, 0, 0.16), 900)] + knot((0, 0.455, 1.53), 0.060, [(0.10, 0.05, -0.05), (-0.10, 0.05, -0.05)]), 60)), ('indigo', hat(roll, 560, 0.013))]
+    return [('navy', merge([hat(cap_shape(0.036, 0.03, 0, 0.18), 900, low=CAP)] + knot((0, 0.440, 1.53), 0.060, [(0.10, 0.05, -0.05), (-0.10, 0.05, -0.05)]), 60)), ('indigo', hat(roll, 560, 0.013, CAP))]
 
 
 def bandana():
-    return [('blue', merge([hat(cap_shape(0.026, 0.16, 0.07), 1000)] + knot((0.0, 0.440, 1.40), 0.052, [(0.11, 0.08, -0.20), (-0.07, 0.10, -0.24)]), 60)),
-            ('sky', hat(lambda x, y, z, r, a, p: both(body.head(mirror(p)) - 0.033, np.maximum(np.abs(z + 0.035 + 0.12 * np.clip(y / 0.3, 0, 1)) - 0.011, -y - 0.33), 0.004), 420, 0.0085))]
+    return [('blue', merge([hat(cap_shape(0.028, 0.16, 0.07), 1000, low=CAP)] + knot((0.0, 0.440, 1.40), 0.052, [(0.11, 0.08, -0.20), (-0.07, 0.10, -0.24)]), 60)),
+            ('sky', hat(lambda x, y, z, r, a, p: both(body.head(mirror(p)) - 0.033, np.maximum(np.abs(z + 0.035 + 0.12 * np.clip(y / 0.3, 0, 1)) - 0.011, -y - 0.33), 0.004), 420, 0.0085, CAP))]
 
 
 def graduation_cap():
@@ -179,7 +182,7 @@ def graduation_cap():
     button = put(blob((0, 0, 0.160), (0.03, 0.03, 0.018), 10))
     string = put(bend([(0, 0, 0.19), (0.20, 0.14, 0.195), (0.36, 0.26, 0.17), (0.375, 0.28, 0.02)], 0.010, 0.010, 6, 3))
     tassel = put(rod((0.375, 0.28, 0.03), (0.378, 0.285, -0.13), 0.018, 0.038, 10))
-    return [('navy', merge([hat(cap_shape(0.030, 0.02, 0, 0.42), 700), board, button], 30)), ('gold', merge([string, tassel]))]
+    return [('navy', merge([hat(cap_shape(0.030, 0.02, 0, 0.42), 700, low=CAP), board, button], 30)), ('gold', merge([string, tassel]))]
 
 
 def fez():
@@ -232,7 +235,7 @@ def headphones():
         shell.append(prim('cylinder', (s * 0.430, 0.13, 1.39), (0, 90, 0), (1, 1, 1), vertices=20, radius=0.165, depth=0.11))
         pad.append(prim('cylinder', (s * 0.487, 0.13, 1.39), (0, 90, 0), (1, 1, 1), vertices=20, radius=0.125, depth=0.022))
         dot.append(blob((s * 0.492, 0.13, 1.39), (0.036, 0.076, 0.076), 14))
-    arch = bend([(0.44 * math.cos(t), 0.13 - 0.04 * math.sin(t), 1.42 + 0.415 * math.sin(t)) for t in np.linspace(0, math.pi, 9)], 0.034, 0.034, 8, 3)
+    arch = bend([(0.44 * math.cos(t), 0.13 - 0.04 * math.sin(t), 1.42 + 0.450 * math.sin(t)) for t in np.linspace(0, math.pi, 9)], 0.034, 0.034, 8, 3)
     return [('white', merge(shell + [arch], 40)), ('navy', merge(pad, 40)), ('yellow', merge(dot, 60))]
 
 
@@ -248,10 +251,10 @@ def vr():
     def visor(p):
         d, x, y, z = around(p)
         lean = y + 0.16 * (z - 1.42)
-        return both(d - 0.090, np.maximum(np.abs(lean + 0.235) - 0.175, 1.265 - z), 0.045)
+        return both(d - 0.074, np.maximum(np.abs(lean + 0.235) - 0.175, 1.265 - z), 0.045)
     def led(p):
         d, x, y, z = around(p)
-        return both(d - 0.097, np.maximum(np.abs(y + 0.16 * (z - 1.42) + 0.36) - 0.009, np.abs(z - 1.45) - 0.12), 0.004)
+        return both(d - 0.081, np.maximum(np.abs(y + 0.16 * (z - 1.42) + 0.36) - 0.009, np.abs(z - 1.45) - 0.12), 0.004)
     strap = lambda p: both(around(p)[0] - 0.026, np.maximum(np.abs(p[..., 2] - 1.455) - 0.045, -0.08 - p[..., 1]), 0.012)
     return [('visor', kit.skin('v', visor, *H, 0.018, 1000, hidden)), ('led', kit.skin('l', led, *H, 0.0075, 160, hidden)), ('rubber', kit.skin('s', strap, *H, 0.018, 320, hidden))]
 
@@ -277,15 +280,15 @@ def glasses():
     frame, lens, glint = [], [], []
     for s in (1, -1):
         at, look = Vector(body.EYE) * Vector((s, 1, 1)), (Vector(body.EYE_LOOK) * Vector((s, 1, 1))).normalized()
-        m = Matrix.LocRotScale(at + look * 0.088, look.to_track_quat('Z', 'Y'), Vector((1.12, 0.94, 1)))
+        m = Matrix.LocRotScale(at + look * 0.118, look.to_track_quat('Z', 'Y'), Vector((1.12, 0.94, 1)))
         bpy.ops.mesh.primitive_torus_add(major_segments=24, minor_segments=6, major_radius=0.132, minor_radius=0.017)
         frame.append(settle(bpy.context.object, m))
         bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=0.130, depth=0.010)
         lens.append(settle(bpy.context.object, m))
         bpy.ops.mesh.primitive_cube_add(size=1)
         glint.append(settle(bpy.context.object, m @ Matrix.Translation((-0.035, 0.02, 0.006)) @ Matrix.Rotation(0.6, 4, 'Z') @ Matrix.Diagonal((0.022, 0.15, 0.004, 1))))
-        frame.append(bend([at + look * 0.085 + Vector((s * 0.09, 0.10, 0.02)), (s * 0.425, -0.02, 1.45), (s * 0.405, 0.16, 1.45)], 0.013, 0.013, 6, 3))
-    frame.append(bend([(0.335, -0.36, 1.48), (0.325, -0.40, 1.68), (0.17, -0.42, 1.775), (0, -0.42, 1.785), (-0.17, -0.42, 1.775), (-0.325, -0.40, 1.68), (-0.335, -0.36, 1.48)], 0.013, 0.013, 6, 4))
+        frame.append(bend([at + look * 0.115 + Vector((s * 0.09, 0.10, 0.02)), (s * 0.445, -0.02, 1.45), (s * 0.405, 0.16, 1.45)], 0.013, 0.013, 6, 3))
+    frame.append(bend([(0.345, -0.36, 1.50), (0.325, -0.40, 1.70), (0.17, -0.42, 1.812), (0, -0.42, 1.822), (-0.17, -0.42, 1.812), (-0.325, -0.40, 1.70), (-0.345, -0.36, 1.50)], 0.013, 0.013, 6, 4))
     for o in lens + glint:                                  # open frames: the eye has to show
         bpy.data.objects.remove(o)
     return [('rubber', merge(frame, 60))]
@@ -294,20 +297,25 @@ def glasses():
 # ---------- at the mouth and the blowhole ----------
 
 def cigar():
-    a, d = Vector((0.175, -0.64, 1.145)), Vector((0.42, -0.90, 0.02)).normalized()
+    a, d = Vector((0.175, -0.69, 1.145)), Vector((0.42, -0.90, 0.02)).normalized()
     return [('cigar', merge([rod(a, a + d * 0.27, 0.040, 0.044, 14)], 40)), ('paper', rod(a + d * 0.06, a + d * 0.095, 0.046, 0.046, 14)), ('ember', merge([rod(a + d * 0.268, a + d * 0.30, 0.044, 0.034, 14)], 40))]
 
 
 def toothpick():
-    a = Vector((0.20, -0.62, 1.145))
+    a = Vector((0.20, -0.67, 1.145))
     return [('wood', rod(a, a + Vector((0.16, -0.24, -0.02)), 0.0115, 0.004, 6))]
 
 
-HOLE = Vector((0.0, -0.50, 1.762))
+def on_skin(p, off=0.0):
+    """the nearest place on the head's skin"""
+    return Vector(kit.onto(np.array([tuple(p)], float), lambda q: body.head(mirror(q)) - off)[0][0])
+
+
+HOLE = on_skin((0.0, -0.50, 1.80))
 
 
 def stud():
-    return [('ring', merge([blob(HOLE + Vector((0.10, -0.03, -0.012)), 0.034, 12)], 60))]
+    return [('ring', merge([blob(on_skin(HOLE + Vector((0.10, -0.05, 0)), 0.008), 0.040, 12)], 60))]
 
 
 def hoop():
@@ -316,7 +324,7 @@ def hoop():
 
 
 def round_diamond():
-    a = HOLE + Vector((0.10, -0.10, -0.015))
+    a = on_skin(HOLE + Vector((0.10, -0.10, 0)), 0.010)
     return [('gold', merge([prim('torus', a, (65, 0, 20), (1, 1, 1), major_segments=18, minor_segments=6, major_radius=0.040, minor_radius=0.010)], 60)), ('aqua', merge([blob(a + Vector((0.02, -0.085, -0.045)), 0.042, 8)], 10))]
 
 
@@ -329,8 +337,8 @@ def tears():
     out = []
     for s in (1, -1):
         e, look = Vector(body.EYE) * Vector((s, 1, 1)), (Vector(body.EYE_LOOK) * Vector((s, 1, 1))).normalized()
-        out.append(blob(e + look * 0.062 + Vector((0, 0, -0.115)), (0.026, 0.026, 0.048), 12))
-        out.append(blob(e + look * 0.045 + Vector((s * 0.01, -0.02, -0.205)), (0.019, 0.019, 0.034), 12))
+        out.append(blob(on_skin(e + look * 0.062 + Vector((0, 0, -0.125)), 0.010), (0.026, 0.026, 0.048), 12))
+        out.append(blob(on_skin(e + look * 0.045 + Vector((s * 0.01, -0.02, -0.215)), 0.008), (0.019, 0.019, 0.034), 12))
     return [('tear', merge(out, 60))]
 
 

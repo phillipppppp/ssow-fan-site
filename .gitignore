@@ -21,3 +21,8 @@ _site/
 .env*
 
 __pycache__/
+
+# Blender references and sources: too big, and not ours to publish
+*.blend
+*.blend1
+royale/reference/

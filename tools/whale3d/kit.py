@@ -9,6 +9,7 @@ import numpy as np
 from mathutils import Vector
 import clay
 import body
+import rig
 
 
 def obj(name, pts, faces):
@@ -44,10 +45,36 @@ def points(o):
     return a.reshape(-1, 3)
 
 
+def slope(p, fn, e=0.002):
+    p = np.asarray(p, float)
+    return np.stack([fn(p + np.eye(3)[k] * e) - fn(p - np.eye(3)[k] * e) for k in range(3)], axis=-1) / (2 * e)
+
+
+def onto(p, fn=body.whale):
+    """slide points onto the surface; returns them and which way is out"""
+    p = np.array(p, float)
+    for _ in range(5):
+        g = slope(p, fn)
+        p = p - fn(p)[..., None] * g / np.maximum((g ** 2).sum(-1), 0.05)[..., None]
+    g = slope(p, fn)
+    return p, g / np.linalg.norm(g, axis=-1, keepdims=True)
+
+
+def trim(o, gone):
+    """Throw away the faces whose points are all gone."""
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bm.verts.ensure_lookup_table()
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(gone[v.index] for v in f.verts)], context='FACES')
+    bm.to_mesh(o.data)
+    bm.free()
+    return o
+
+
 DETAIL = 1.0                        # the Low graphics model uses fewer triangles
 
 
-def skin(name, fn, lo, hi, step, target, hidden=None):
+def skin(name, fn, lo, hi, step, target, hidden=None, bends=None):
     """Wrap a shape, then bring it down to about `target` triangles.
     hidden(points): where it is True the surface can't be seen and is thrown away."""
     pts, quads = clay.mesh(fn, lo, hi, step)
@@ -62,49 +89,27 @@ def skin(name, fn, lo, hi, step, target, hidden=None):
     target *= DETAIL
     have = triangles(o)
     if have > target:
-        apply(o, 'DECIMATE', ratio=target / have, use_symmetry=True, symmetry_axis='X')
+        if bends:                                        # keep more of them where it bends (between two bones), and on the face, hands and feet
+            w = {n: np.broadcast_to(v, len(pts)) for n, v in rig.weights(pts, bends).items()}
+            care = np.clip(1.6 * (1 - np.max(list(w.values()), axis=0)), 0, 1)
+            care = np.maximum(care, sum(v * 0.6 for n, v in w.items() if n.endswith(('Head', 'Hand', 'Foot', 'ToeBase'))))
+            g = o.vertex_groups.new(name='bends')
+            for k in range(11):
+                g.add([int(i) for i in np.nonzero(np.round(care * 10) == k)[0]], k / 10, 'REPLACE')
+        apply(o, 'DECIMATE', ratio=target / have, use_symmetry=True, symmetry_axis='X', **(dict(vertex_group='bends', vertex_group_factor=0.3, invert_vertex_group=True) if bends else {}))
+        o.vertex_groups.clear()
+        o.data.vertices.foreach_set('co', onto(points(o), fn)[0].ravel())          # some slide off flat ends: back onto the surface
     o.data.shade_smooth()
     return o
 
 
-def quads(name, fn, lo, hi, step, target, hidden=None):
-    """Like skin(), but rebuilt as even quads: for the body, which has to bend."""
-    target = int(target * DETAIL)
-    for k in range(8):                                  # it is picky about the raw surface: nudge the grid until it's happy
-        o = obj(name, *clay.mesh(fn, lo, hi, step * (1 + k * 0.037)))
-        only(o)
-        bpy.ops.object.quadriflow_remesh(use_mesh_symmetry=True, smooth_normals=True, mode='FACES', target_faces=target // 2, seed=3)
-        if triangles(o) < target * 1.3:
-            break
-        bpy.data.objects.remove(o)
-    else:
-        print('NOTE', name, 'was simplified instead of rebuilt as quads')
-        return skin(name, fn, lo, hi, step * 0.9, target / DETAIL, hidden)
-    # it shrinks round shapes a little: pull every point back onto the true surface
-    pts, e = points(o), 0.002
-    for _ in range(3):
-        slope = np.stack([fn(pts + np.eye(3)[k] * e) - fn(pts - np.eye(3)[k] * e) for k in range(3)], axis=1) / (2 * e)
-        pts = pts - fn(pts)[:, None] * slope / np.maximum((slope ** 2).sum(axis=1), 0.05)[:, None]
-    o.data.vertices.foreach_set('co', pts.ravel())
-    if hidden is not None:
-        bm = bmesh.new()
-        bm.from_mesh(o.data)
-        bm.verts.ensure_lookup_table()
-        gone = hidden(pts)
-        bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(gone[v.index] for v in f.verts)], context='FACES')
-        bm.to_mesh(o.data)
-        bm.free()
-    o.data.update()
-    o.data.shade_smooth()
-    return o
-
-
-def finish(o, shape=body.whale, cloth=None, zap=None):
+def finish(o, shape=body.whale, cloth=None, zap=None, under=None, fn=None):
     """Vertex colours: red = soft shading in the creases, green = how close a lightning bolt is.
-    cloth: 'top' or 'legs', how it lies on the outfit's picture: its front half above, its back half below."""
+    cloth: 'top' or 'legs', how it lies on the outfit's picture: its front half above, its back half below.
+    under: the clothes; which of them hide each point of the skin goes where the picture would (the game leaves those bits out)."""
     m = o.data
     pts = points(o)
-    nor = np.array([v.normal for v in m.vertices])
+    nor = onto(pts, fn)[1] if fn else np.array([v.normal for v in m.vertices])
     dark = np.zeros(len(pts))
     if shape is not None:
         for d, w in ((0.03, 0.35), (0.07, 0.35), (0.16, 0.30)):
@@ -117,6 +122,10 @@ def finish(o, shape=body.whale, cloth=None, zap=None):
         rgba[:, 1] = np.exp(-(near / 0.062) ** 2)
     m.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT').data.foreach_set('color', rgba.ravel())
     uv = m.uv_layers.new(name='UVMap').data
+    if under:
+        hid = sum((fn(pts) < -0.014) * 2 ** k for k, fn in enumerate(under))
+        for l in m.loops:
+            uv[l.index].uv = (hid[l.vertex_index], 0)
     if cloth is None:
         return
     drop = 0.14 if cloth == 'legs' else 0.0

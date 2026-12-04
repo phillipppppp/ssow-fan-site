@@ -15,7 +15,7 @@
     const R = root.Royale = root.Royale || {};
     const T3 = root.THREE;
 
-    const TALL = 3.15;                   /* room for a whale and its hat */
+    const TALL = 2.72;                   /* room for a whale and its hat */
     let els, gl, scene, camera, table, whale = null, want = null, on = false, last = 0, spin = 0.5, held = null, grow = 1, low = false;
 
     /* scenery fills the screen, so it gets the cheap kind of shading; only the whale gets the good kind */
@@ -98,8 +98,8 @@
         const fit = Math.min(s.height / TALL, s.width / 2.5);
         const away = h / fit / 2 / Math.tan(camera.fov * Math.PI / 360);
         camera.aspect = w / h;
-        camera.position.set(0, 1.0 + away * 0.17, away);
-        camera.lookAt(0, 1.0, 0);
+        camera.position.set(0, 0.86 + away * 0.17, away);
+        camera.lookAt(0, 0.86, 0);
         camera.setViewOffset(w, h, w / 2 - (s.left + s.width / 2), h / 2 - (s.top + s.height / 2), w, h);
     }
 

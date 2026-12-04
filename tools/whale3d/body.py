@@ -5,20 +5,25 @@
 # ============================================================
 
 import numpy as np
-from clay import ball, tube, box, join, cut, both, tilt, mirror
+from clay import Drawn, ball, tube, box, join, cut, both, mirror
 
-LO, HI = (-1.14, -0.94, -0.04), (1.14, 0.60, 1.94)      # room for the whole whale
+LO, HI = (-1.14, -0.66, -0.04), (1.14, 0.50, 1.66)      # room for the whole whale
 
 # where things sit on the head (the +X side)
-EYE = (0.318, -0.212, 1.415)
-EYE_SIZE = 0.110
-EYE_LOOK = (0.70, -0.70, 0.12)                          # which way the eyeball bulges out
+EYE = (0.314, -0.205, 1.415)
+EYE_SIZE = 0.120
+EYE_LOOK = (0.80, -0.59, 0.10)                          # which way the eyeball bulges out
 
 
 # ---------- proportions ----------
-# Everything is modelled on a short, stocky whale. These make it taller:
-# how much longer the legs, the body and each arm get. The head never changes.
-LEGS, WAIST, ARMS, NECK = 0.30, 0.10, 0.19, 0.055
+# Everything is modelled on one short, stocky whale, then stretched by these numbers,
+# so clothes and the skeleton always follow. The head, and whatever goes on it, is
+# modelled big and then seated on the shoulders.
+LEGS, WAIST, ARMS = 0.20, 0.03, -0.07           # how much longer each gets
+SHOULDERS = 0.085                               # how much further out each shoulder sits
+HEAD, SINK = 0.74, -0.030                       # the head's size, and how low it sits
+NECK = np.array((0.0, 0.03, 1.0))               # where the head meets the body
+FIST = (-0.885, 0.0, 0.865)
 
 
 def step(a, b, v):
@@ -26,20 +31,28 @@ def step(a, b, v):
     return t * t * (3 - 2 * t)
 
 
+def seat(p):
+    """a point on the big head -> where that is on the whale"""
+    return (np.asarray(p, float) - NECK) * HEAD + NECK - (0, 0, SINK)
+
+
+def unseat(p):
+    return (p + (0, 0, SINK) - NECK) / HEAD + NECK
+
+
 def stretch(p, kind='body'):
     """Points on the stocky whale -> where they end up. Things on the head or in the hand move as one piece."""
     p = np.array(p, float)
+    if kind == 'head':
+        return seat(p) + (0, 0, LEGS + WAIST)
+    if kind == 'righthand':
+        return (p - FIST) * 0.78 + stretch(FIST)
     out = p.copy()
-    if kind in ('head', 'righthand'):
-        out[..., 2] += LEGS + WAIST + (NECK if kind == 'head' else 0)
-        if kind == 'righthand':
-            out[..., 0] -= ARMS
-        return out
-    x, z = np.abs(p[..., 0]), p[..., 2]
+    x, y, z = np.abs(p[..., 0]), p[..., 1], p[..., 2]
     out[..., 2] += LEGS * step(0.12, 0.47, z) + WAIST * step(0.48, 0.76, z)
-    out[..., 0] += np.sign(p[..., 0]) * ARMS * step(0.33, 0.77, x) * step(0.60, 0.70, z) * (1 - step(1.06, 1.12, z))
-    if kind == 'body':
-        out[..., 2] += NECK * headness(p)
+    wide = SHOULDERS * step(0.16, 0.37, x) * step(0.52, 0.80, z) * (1 - step(0.97, 1.10, z)) * step(-0.34, -0.24, y)
+    long = ARMS * step(0.37, 0.77, x) * step(0.60, 0.70, z)
+    out[..., 0] += np.sign(p[..., 0]) * (wide + long)
     return out
 
 
@@ -47,50 +60,73 @@ def headness(p):
     """1 on the head, 0 on the body, blending in the neck"""
     q = mirror(np.asarray(p, float))
     other = np.minimum(torso(q), arm(q))
-    return step(0.02, 0.12, other - head(q)) * step(0.95, 1.03, q[..., 2])
+    return step(-0.01, 0.105, other - head(unseat(q)) * HEAD) * step(0.90, 0.98, q[..., 2])
+
+
+# the head from the side, as (y, z) points
+SKULL = Drawn([(0.40, 1.02), (0.425, 1.34), (0.34, 1.64), (0.10, 1.795), (-0.20, 1.820), (-0.54, 1.770), (-0.720, 1.65), (-0.755, 1.40), (-0.760, 1.10), (-0.42, 1.06), (0.10, 1.02)])
+NOSE = Drawn([(-0.30, 1.62), (-0.32, 1.790), (-0.56, 1.800), (-0.750, 1.720), (-0.825, 1.56), (-0.800, 1.43), (-0.66, 1.42), (-0.42, 1.50)])
+JAW = Drawn([(0.05, 1.17), (-0.40, 1.15), (-0.710, 1.165), (-0.715, 1.085), (-0.600, 1.005), (-0.36, 0.985), (0.05, 0.96)])
+LIP = Drawn([(0.05, 1.085), (0.05, 1.155), (-0.710, 1.160), (-0.742, 1.115), (-0.705, 1.075)])
+
+
+def smile(y):
+    """how much higher the mouth is towards its corner"""
+    return 0.085 * step(-0.46, -0.03, y) ** 1.5
+
+
+def face(q):
+    """The three parts of the head: a blunt wedge, widest at the cheeks; the big nose on top at the front; the jaw.
+    The creases where they meet get an ink line (face.py)."""
+    x, y, z = q[..., 0], q[..., 1], q[..., 2]
+    wide = 0.388 - 0.125 * step(1.22, 1.88, z) - 0.022 * step(-0.15, -0.75, y)
+    skull = both(SKULL(y, z), (x - wide) * 0.97, 0.22)
+    skull = both(skull, 1.150 + smile(y) - z - 0.4 * step(-0.10, 0.10, y), 0.030)              # ends at the mouth
+    nose = both(NOSE(y, z), x - 0.195 - 0.20 * (z - 1.47), 0.15)
+    r = z - smile(y)
+    side = 0.366 - 0.034 * step(-0.2, -0.66, y)
+    jaw = both(JAW(y, r), (x - side + 0.016) * 0.97, 0.11)
+    lip = both(LIP(y, r), x - side, 0.05)
+    return skull, nose, join(jaw, lip, 0.035)
 
 
 def head(q):
-    """q is already mirrored."""
-    skull = ball(q, (0, 0.02, 1.40), (0.385, 0.39, 0.375))
-    snout = box(tilt(q, (0, -0.30, 1.39), -5), (0, -0.335, 1.405), (0.31, 0.395, 0.315), 0.20)
-    h = join(skull, snout, 0.10)
-    pad = ball(tilt(q, (0, -0.50, 1.66), -12), (0, -0.50, 1.66), (0.225, 0.19, 0.105))    # the nose on top
-    h = join(h, pad, 0.028)
-    jaw = box(tilt(q, (0, -0.2, 1.07), 4), (0, -0.262, 1.075), (0.262, 0.395, 0.105), 0.098)
-    h = join(h, jaw, 0.022)
-    cheek = ball(q, (0.25, -0.02, 1.17), (0.135, 0.19, 0.13))
-    return join(h, cheek, 0.11)
+    """q is already mirrored"""
+    skull, nose, jaw = face(q)
+    h = join(join(skull, nose, 0.014), ball(q, (0.298, -0.215, 1.545), (0.070, 0.125, 0.040)), 0.10)      # with a brow
+    return join(join(h, jaw, 0.012), ball(q, (0.275, 0.02, 1.235), (0.115, 0.120, 0.125)), 0.06)          # and a cheek at the corner of the smile
 
 
 def torso(q):
-    t = ball(q, (0, 0.02, 0.83), (0.325, 0.225, 0.27))                                     # chest
-    t = join(t, tube(q, (0, 0.0, 0.635), (0, 0.01, 0.74), 0.245, 0.245), 0.12)              # waist
-    t = join(t, ball(q, (0, -0.05, 0.615), (0.262, 0.232, 0.175)), 0.09)                    # belly
-    t = join(t, ball(q, (0.275, 0.02, 0.885), (0.155, 0.15, 0.135)), 0.09)                 # shoulders
-    return join(t, tube(q, (0, 0.04, 0.88), (0, 0.01, 1.16), 0.25, 0.285), 0.12)           # a thick neck
+    t = ball(q, (0, 0.02, 0.865), (0.325, 0.215, 0.185))                                       # chest
+    t = join(t, tube(q, (0, 0.010, 0.60), (0, 0.015, 0.76), 0.196, 0.206), 0.13)               # waist
+    t = join(t, ball(q, (0, -0.020, 0.600), (0.226, 0.205, 0.160)), 0.08)                      # belly
+    t = join(t, ball(q, (0.285, 0.02, 0.895), (0.128, 0.130, 0.116)), 0.08)                    # shoulders
+    t = join(t, tube(q, (0.02, 0.06, 0.970), (0.28, 0.03, 0.920), 0.125, 0.108), 0.07)         # up to the neck
+    return join(t, tube(q, (0, 0.060, 0.92), (0, 0.050, 1.10), 0.235, 0.228), 0.09)            # a short, thick neck
 
 
 def arm(q):
-    a = tube(q, (0.28, 0.02, 0.885), (0.76, 0.015, 0.87), 0.132, 0.104)
-    hand = ball(q, (0.875, 0.0, 0.865), (0.155, 0.128, 0.092))
-    thumb = tube(q, (0.805, -0.075, 0.865), (0.865, -0.17, 0.86), 0.055, 0.046)
+    a = tube(q, (0.28, 0.02, 0.892), (0.77, 0.015, 0.87), 0.120, 0.084)
+    hand = ball(q, (0.875, 0.0, 0.865), (0.140, 0.112, 0.082))
+    thumb = tube(q, (0.805, -0.065, 0.865), (0.865, -0.155, 0.86), 0.050, 0.041)
     return join(a, join(hand, thumb, 0.035), 0.045)
 
 
 def shin(q):
-    return tube(q, (0.163, 0.01, 0.50), (0.182, 0.02, 0.15), 0.145, 0.118)
+    l = tube(q, (0.146, 0.005, 0.49), (0.162, 0.015, 0.27), 0.150, 0.112)
+    return join(l, tube(q, (0.162, 0.020, 0.27), (0.172, 0.020, 0.12), 0.112, 0.084), 0.02)
 
 
 def leg(q):
     l = shin(q)
-    foot = ball(q, (0.192, -0.08, 0.08), (0.132, 0.22, 0.108))
+    foot = ball(q, (0.182, -0.07, 0.075), (0.112, 0.190, 0.095))
     return join(l, foot, 0.06)
 
 
 def whale(p):
     q = mirror(p)
-    w = join(head(q), torso(q), 0.05)
+    w = join(head(unseat(q)) * HEAD, torso(q), 0.045 + 0.050 * step(-0.05, 0.20, q[..., 1]))
     w = join(w, arm(q), 0.07)
     w = join(w, leg(q), 0.045)
     return np.maximum(w, -p[..., 2])                       # flat soles
@@ -98,33 +134,36 @@ def whale(p):
 
 # ---------- mouths: thin pieces laid on the face ----------
 
-def mouth(half, out, up=0.075, back=-0.055, teeth=False):
+def mouth(half, out, up=0.0, back=-0.055):
     """A band along the mouth: half = half its height, out = how far it stands off the skin."""
     def fn(p):
         q = mirror(p)
-        along = step(-0.42, back, q[..., 1])                        # 0 at the front, 1 at the corner
-        middle = 1.15 + up * along ** 1.6
-        h = half * (1 - 0.85 * step(back - 0.22, back, q[..., 1]))  # thinner towards the corner
-        band = np.maximum(np.abs(q[..., 2] - middle) - h, q[..., 1] - back)
-        skin = head(q) - out
-        if teeth:                                                   # little gaps between the teeth
-            run = np.where(q[..., 1] < -0.62, q[..., 0], 0.26 + (q[..., 1] + 0.62))
-            skin = skin + 0.010 * np.exp(-((np.mod(run, 0.078) - 0.039) / 0.007) ** 2)
-        return both(skin, band, 0.006)
+        h = half * (1 - 0.85 * step(back - 0.22, back, q[..., 1]))                      # thinner towards the corner
+        band = np.maximum(np.abs(q[..., 2] - middle(q[..., 1], up, back)) - h, q[..., 1] - back)
+        return both(head(q) - out, band, 0.006)
     return fn
 
 
+def middle(y, up=0.0, back=-0.055):
+    """how high the middle of the mouth is"""
+    return 1.141 + smile(y) + up * step(-0.42, back, y) ** 1.6
+
+
 # ---------- clothes: the body's own shape, a little bigger ----------
+
+def neck_hole(q, wider=0.0):
+    return ball(q, (0, 0.01, 1.215 + wider), (0.262, 0.285, 0.235))
+
 
 def top(sleeve=0.74, hem=0.50, thick=0.024, neck=1.0, v=0.0):
     """A shirt, jumper or jacket. sleeve: where it ends along the arm. v: how deep the neckline dips."""
     def fn(p):
         q = mirror(p)
         b = np.maximum(join(join(torso(q), arm(q), 0.07), leg(q), 0.045), -1) - thick
-        hole = ball(q, (0, -0.02, 1.23 + (neck - 1.0)), (0.315, 0.34, 0.27))
+        hole = neck_hole(q, neck - 1.0)
         if v:
             hole = join(hole, tube(q, (0, -0.30, 1.02), (0, -0.30, 1.02 - v), 0.13, 0.02), 0.03)
-        region = np.maximum(hem - q[..., 2], q[..., 0] - sleeve)
+        region = np.maximum(np.maximum(hem - q[..., 2], q[..., 2] - 1.095), q[..., 0] - sleeve)
         return cut(both(b, region, 0.02), hole, 0.02)
     return fn
 
@@ -141,32 +180,43 @@ def bottoms(end=0.15, waist=0.56, thick=0.018, wide=0.0):
 
 def shoes(p):
     q = mirror(p)
-    foot = ball(q, (0.194, -0.085, 0.085), (0.149, 0.238, 0.122))
-    ankle = tube(q, (0.182, 0.02, 0.16), (0.182, 0.02, 0.06), 0.137, 0.132)
-    return np.maximum(join(foot, ankle, 0.05), np.maximum(-q[..., 2], q[..., 2] - 0.150))
+    foot = ball(q, (0.183, -0.075, 0.082), (0.130, 0.210, 0.116))
+    ankle = tube(q, (0.172, 0.02, 0.18), (0.176, 0.015, 0.07), 0.104, 0.112)
+    return np.maximum(join(foot, ankle, 0.05), np.maximum(-q[..., 2], q[..., 2] - 0.172))
 
 
 def soles(p):
     q = mirror(p)
-    return both(ball(q, (0.194, -0.085, 0.06), (0.163, 0.254, 0.16)), np.abs(q[..., 2] - 0.022) - 0.024, 0.012)
+    return both(ball(q, (0.183, -0.075, 0.06), (0.143, 0.224, 0.16)), np.abs(q[..., 2] - 0.022) - 0.024, 0.012)
+
+
+BAG = Drawn([(0.10, 1.00), (0.12, 1.085), (0.34, 1.135), (0.555, 1.125), (0.520, 1.00), (0.34, 0.67), (0.27, 0.62), (0.20, 0.86)], 2)      # the hood from the side
+
+
+def neck_ring(q, r, thick, dip):
+    """a soft ring lying round the neck, higher behind. dip: how far it drops to a V in front"""
+    x, y, z = q[..., 0], q[..., 1], q[..., 2]
+    front = step(0.0, -0.22, y)
+    lie = 1.075 + 0.035 * step(0.0, 0.25, y) - front * (0.050 + dip * (1 - step(0.0, 0.17, x)))
+    return np.sqrt((np.sqrt(x ** 2 + (y - 0.045) ** 2) - r + 0.010 * front) ** 2 + ((z - lie) / 1.25) ** 2) - thick
 
 
 def hood(p):
-    """Bunched up behind the neck."""
+    """A wide collar that dips at the front, and the hood hanging behind in a point."""
     q = mirror(p)
-    ring = np.sqrt((np.sqrt((q[..., 0] / 0.95) ** 2 + (q[..., 1] - 0.01) ** 2) - 0.31) ** 2 + ((q[..., 2] - 1.0 - 0.16 * (q[..., 1] - 0.01)) / 1.1) ** 2)
-    ring = ring - (0.058 + 0.05 * step(-0.1, 0.3, q[..., 1]))
-    bag = ball(q, (0, 0.335, 0.97), (0.22, 0.12, 0.165))
-    return join(ring, bag, 0.09)
+    x, y, z = q[..., 0], q[..., 1], q[..., 2]
+    ring = neck_ring(q, 0.272, 0.042, 0.110)
+    point = 0.300 * step(0.60, 0.98, z) ** 0.8 + 0.015
+    bag = both(BAG(y + 0.75 * x ** 2, z), x - point, 0.07)
+    return join(ring, bag, 0.05)
 
 
 def collar(p):
     """A turned-down shirt collar, open at the front."""
     q = mirror(p)
-    r = np.sqrt((q[..., 0] / 0.98) ** 2 + (q[..., 1] - 0.02) ** 2)
-    c = np.sqrt((r - 0.315 - 0.06 * (1.05 - q[..., 2])) ** 2) - 0.020
-    band = np.maximum(np.abs(q[..., 2] - 1.0 - 0.10 * (q[..., 1])) - 0.075, -(q[..., 1] + 0.20 + 0.55 * (0.16 - q[..., 0])))
-    return both(c, band, 0.015)
+    over = join(join(torso(q), arm(q), 0.07), leg(q), 0.045) - 0.062
+    opening = 0.040 + 0.45 * np.clip(0.98 - q[..., 2], 0, 1) - q[..., 0] - 2 * step(-0.10, 0.0, q[..., 1])
+    return cut(both(over, np.maximum(neck_hole(q) - 0.078, opening), 0.012), neck_hole(q), 0.010)
 
 
 def skirt(end=0.24, start=0.60, thick=0.030, flare=0.055):
@@ -182,9 +232,7 @@ def skirt(end=0.24, start=0.60, thick=0.030, flare=0.055):
 
 def rollneck(p):
     """A high, soft neck ring: wetsuits, space suits, scarves."""
-    q = mirror(p)
-    r = np.sqrt((q[..., 0] / 0.97) ** 2 + (q[..., 1] - 0.01) ** 2)
-    return np.sqrt((r - 0.318) ** 2 + ((q[..., 2] - 1.0) / 1.5) ** 2) - 0.046
+    return neck_ring(mirror(p), 0.282, 0.058, 0.0)
 
 
 def cape(p):
@@ -192,7 +240,7 @@ def cape(p):
     fall = np.clip(1.0 - q[..., 2], 0, 1)
     back = np.maximum(np.abs(q[..., 1] - 0.285 - 0.13 * fall + 0.35 * q[..., 0] ** 2) - 0.018, np.maximum(q[..., 0] - 0.31 - 0.12 * fall, np.maximum(0.16 - q[..., 2], q[..., 2] - 1.0)))
     wrap = both(join(torso(q), arm(q), 0.07) - 0.060, np.maximum(0.80 + 0.35 * np.clip(0.2 - q[..., 1], 0, 1) * (0.42 - q[..., 0]) - q[..., 2], q[..., 0] - 0.42), 0.02)
-    return join(back, cut(wrap, ball(q, (0, -0.02, 1.23), (0.315, 0.34, 0.27)), 0.02), 0.05)
+    return join(back, cut(wrap, neck_hole(q), 0.02), 0.05)
 
 
 def pack(p):

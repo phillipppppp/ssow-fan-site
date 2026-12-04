@@ -35,7 +35,7 @@ def swing(a, b):
     return Vector(a).normalized().rotation_difference(Vector(b).normalized())
 
 
-def sample(name, span, every, still):
+def sample(name, span, every, still, hips):
     """one Mixamo file -> [ ({bone: turn from its T-pose}, where the hips went) ] """
     before = set(bpy.data.objects), set(bpy.data.actions)
     bpy.ops.import_scene.fbx(filepath=os.path.join(HERE, name + '.fbx'))
@@ -47,13 +47,14 @@ def sample(name, span, every, still):
     rest = {b.name: turn @ b.matrix_local.to_quaternion() for b in src.data.bones}
     point = {b.name: turn @ (b.tail_local - b.head_local) for b in src.data.bones}
     home = src.data.bones[P + 'Hips'].head_local.copy()
+    legs = hips / (turn @ (home * size)).z                             # our legs are shorter than the whale Mixamo saw
     frames = []
     for f in list(range(first, last, every)) + [last]:
         bpy.context.scene.frame_set(f)
         turns = {b.name: turn @ b.matrix.to_quaternion() @ rest[b.name].inverted() for b in src.pose.bones}
         # such a big snout hides the face when it nods: keep half of the nodding, chin a little up
         turns[P + 'Head'] = Quaternion((1, 0, 0), math.radians(-7)) @ Quaternion().slerp(turns[P + 'Head'], 0.5)
-        frames.append((f - first, turns, turn @ ((src.pose.bones[P + 'Hips'].matrix.translation - home) * size)))
+        frames.append((f - first, turns, turn @ ((src.pose.bones[P + 'Hips'].matrix.translation - home) * size) * legs))
     if still:                                                          # take out the walking away
         a, b, n = frames[0][2].copy(), frames[-1][2].copy(), frames[-1][0]
         for f, _, at in frames:
@@ -114,7 +115,7 @@ def hold_upright(world, rest, turns, f):
 
 def from_mixamo(arm):
     for ours, (name, span, every, still) in CLIPS.items():
-        frames, point = sample(name, span, every, still)
+        frames, point = sample(name, span, every, still, arm.data.bones[P + 'Hips'].head_local.z)
         write(arm, ours, frames, point)
         if ours == 'idle':
             write(arm, 'hold', frames, point, hold_upright)

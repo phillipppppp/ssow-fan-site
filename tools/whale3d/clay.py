@@ -37,10 +37,40 @@ def box(p, c, half, soft):
     return np.linalg.norm(np.maximum(q, 0), axis=-1) + np.minimum(q.max(axis=-1), 0) - soft
 
 
+class Drawn:
+    """A flat shape drawn as points, its corners rounded off. drawn(a, b): how far (a, b) is from its edge."""
+
+    def __init__(self, pts, times=3, cell=0.004, room=0.45):
+        v = np.array(pts, float)
+        for _ in range(times):
+            w = np.roll(v, -1, axis=0)
+            v = np.stack([v * 0.75 + w * 0.25, v * 0.25 + w * 0.75], axis=1).reshape(-1, 2)
+        self.lo, self.cell = v.min(axis=0) - room, cell                       # worked out once on a grid, then looked up
+        n = ((v.max(axis=0) + room - self.lo) / cell).astype(int) + 2
+        a, b = np.meshgrid(self.lo[0] + np.arange(n[0]) * cell, self.lo[1] + np.arange(n[1]) * cell, indexing='ij')
+        far, inside = np.full(a.shape, 1e9), np.zeros(a.shape, bool)
+        for (x0, y0), (x1, y1) in zip(v, np.roll(v, -1, axis=0)):
+            dx, dy = x1 - x0, y1 - y0
+            t = np.clip(((a - x0) * dx + (b - y0) * dy) / (dx * dx + dy * dy), 0, 1)
+            far = np.minimum(far, (a - x0 - dx * t) ** 2 + (b - y0 - dy * t) ** 2)
+            if dy:
+                inside ^= ((b < y0) != (b < y1)) & (a < x0 + dx * (b - y0) / dy)
+        self.grid = np.where(inside, -1, 1) * np.sqrt(far)
+
+    def __call__(self, a, b):
+        u, v = (a - self.lo[0]) / self.cell, (b - self.lo[1]) / self.cell
+        i = np.clip(u.astype(int), 0, self.grid.shape[0] - 2)
+        j = np.clip(v.astype(int), 0, self.grid.shape[1] - 2)
+        s, t, g = np.clip(u - i, 0, 1), np.clip(v - j, 0, 1), self.grid
+        near = (g[i, j] * (1 - t) + g[i, j + 1] * t) * (1 - s) + (g[i + 1, j] * (1 - t) + g[i + 1, j + 1] * t) * s
+        off = np.hypot(np.maximum(np.maximum(-u, u - self.grid.shape[0] + 1), 0), np.maximum(np.maximum(-v, v - self.grid.shape[1] + 1), 0))
+        return near + off * self.cell * 0.8                                   # far outside: only roughly
+
+
 # ---------- putting them together: k is how much they melt ----------
 
 def join(a, b, k=0.0):
-    if k <= 0:
+    if np.ndim(k) == 0 and k <= 0:
         return np.minimum(a, b)
     h = np.clip(0.5 + 0.5 * (b - a) / k, 0, 1)
     return b + (a - b) * h - k * h * (1 - h)

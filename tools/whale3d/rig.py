@@ -44,14 +44,16 @@ def skeleton():
 
 # ---------- which bones move which bit of skin ----------
 
+STUCK = {'head': 'Head', 'righthand': 'RightHand', 'chest': 'Spine2'}      # these move as one piece
+
 def weights(p, kind='body'):
-    """kind: body, cloth (never follows the head), head or hand (stuck to it)."""
+    """kind: body, cloth (never follows the head), shoe, skirt, or one of STUCK."""
     n = len(p)
-    if kind in ('head', 'righthand'):
-        return {('Head' if kind == 'head' else 'RightHand'): np.ones(n)}
+    if kind in STUCK:
+        return {STUCK[kind]: np.ones(n)}
     q = body.mirror(p)
     x, y, z = q[:, 0], q[:, 1], q[:, 2]
-    left = step(-0.022, 0.022, p[:, 0]) if kind != 'skirt' else step(-0.24, 0.24, p[:, 0])
+    left = step(-0.045, 0.045, p[:, 0]) if kind != 'skirt' else step(-0.24, 0.24, p[:, 0])
     out = {}
 
     def add(name, w):
@@ -64,7 +66,7 @@ def weights(p, kind='body'):
         rest = rest - h
     a = step(0.235, 0.375, x) * step(0.62, 0.72, z) * rest
     rest = rest - a
-    elbow, wrist = step(0.46, 0.58, x), step(0.735, 0.80, x)
+    elbow, wrist = step(0.37, 0.67, x), step(0.735, 0.80, x)
     shoulder = 1 - step(0.27, 0.36, x)
     for tag, s in (('Left', left), ('Right', 1 - left)):
         add(tag + 'Shoulder', a * s * shoulder * 0.6)
@@ -96,7 +98,8 @@ def weights(p, kind='body'):
     return out
 
 
-def attach(o, arm, kind='body'):
+def attach(o, arm, kind='body', fn=None):
+    """fn: the true shape. Few triangles, but shaded as smoothly as that."""
     pts = np.array([o.matrix_world @ v.co for v in o.data.vertices])
     w = weights(pts, kind)
     names, vals = list(w), np.stack([np.broadcast_to(v, len(pts)) for v in w.values()])
@@ -110,6 +113,15 @@ def attach(o, arm, kind='body'):
     long = body.stretch(pts, kind)                                    # only now does the whale get its height
     o.data.vertices.foreach_set('co', long.ravel())
     o.data.update()
+    if fn:
+        e = 0.002
+        n = np.stack([fn(pts + np.eye(3)[k] * e) - fn(pts - np.eye(3)[k] * e) for k in range(3)], axis=1)
+        n /= np.linalg.norm(n, axis=1, keepdims=True)
+        u = np.cross(n, np.where(np.abs(n[:, 2:]) < 0.8, (0, 0, 1), (1, 0, 0)))
+        u /= np.linalg.norm(u, axis=1, keepdims=True)
+        w = np.cross(n, u)
+        n = np.cross(body.stretch(pts + u * e, kind) - long, body.stretch(pts + w * e, kind) - long)
+        o.data.normals_split_custom_set_from_vertices([tuple(v) for v in n / np.linalg.norm(n, axis=1, keepdims=True)])
     o.parent = arm
     o.modifiers.new('rig', 'ARMATURE').object = arm
 

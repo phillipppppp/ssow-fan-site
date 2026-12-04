@@ -60,7 +60,7 @@
 
     /* a whale's traits -> { piece: paints that differ from the usual } */
     function wardrobe(t) {
-        const wear = { body: 0, eyes: {} };
+        const wear = { body: 0, nose: 0, eyes: {} };
         function add(name, paints) { if (name && file.pieces[name]) wear[name] = paints || wear[name] || 0; }
 
         const e = EYES[t.Eyes] || {};
@@ -193,13 +193,18 @@
 
     const tint = new T3.Color(), glow = new T3.Color('#fff3b0');
 
+    /* skin that can't be seen under clothes is left out. Every bit of skin knows what hides it
+       (tools/whale3d/build.py, in this same order). */
+    const UNDER = ['long', 'short', 'tank', 'trousers', 'shorts', 'shoes'];
+
     function fuse(t) {
         const wear = wardrobe(t), skin = SKINS[t.Skin] || SKINS['Light Blue'];
+        const worn = UNDER.reduce(function (bits, name, i) { return bits | (wear[name] === undefined ? 0 : 1 << i); }, 0);
         const list = [];
         let verts = 0, faces = 0;
         Object.keys(wear).forEach(function (name) {
             file.pieces[name].forEach(function (m) {
-                list.push([m, (wear[name] || {})[m.paint]]);
+                list.push([m, (wear[name] || {})[m.paint], name]);
                 verts += m.geometry.attributes.position.count;
                 faces += m.geometry.index.count;
             });
@@ -234,16 +239,20 @@
                 tag[v * 4 + 1] = isCloth ? 255 : 0;
                 tag[v * 4 + 2] = p.noInk ? 0 : 255;
             }
-            const ix = m.geometry.index;
-            for (let i = 0; i < ix.count; i++) idx[f0 + i] = ix.getX(i) + v0;
+            const ix = m.geometry.index, skinny = worn && (entry[2] === 'body' || entry[2] === 'bolts');
+            const hid = function (i) { return skinny && Math.round(a.uv.getX(i)) & worn; };
+            for (let i = 0; i < ix.count; i += 3) {
+                const p0 = ix.getX(i), p1 = ix.getX(i + 1), p2 = ix.getX(i + 2);
+                if (hid(p0) && hid(p1) && hid(p2)) continue;
+                idx[f0++] = p0 + v0; idx[f0++] = p1 + v0; idx[f0++] = p2 + v0;
+            }
             v0 += n;
-            f0 += ix.count;
         });
         const g = new T3.BufferGeometry();
         const set = function (name, array, size, norm) { g.setAttribute(name, new T3.BufferAttribute(array, size, !!norm)); };
         set('position', pos, 3); set('normal', nor, 3); set('uv', uv, 2); set('paint', paint, 3);
         set('look', look, 4, true); set('tag', tag, 4, true); set('skinIndex', si, 4); set('skinWeight', sw, 4);
-        g.setIndex(new T3.BufferAttribute(idx, 1));
+        g.setIndex(new T3.BufferAttribute(idx.slice(0, f0), 1));
         g.boundingSphere = new T3.Sphere(new T3.Vector3(0, 1.1, 0), 2.2);       /* roomy: it moves */
         return g;
     }

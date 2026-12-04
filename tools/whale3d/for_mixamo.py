@@ -11,7 +11,7 @@ out = os.path.join(HERE, '..', '..', 'originals', 'whale3d')
 os.makedirs(out, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.context.scene.unit_settings.system = 'METRIC'
-o = kit.quads('Whale', body.whale, body.LO, body.HI, 0.02, 6400)
+o = kit.skin('Whale', body.whale, body.LO, body.HI, 0.016, 6400)
 o.data.vertices.foreach_set('co', body.stretch(kit.points(o)).ravel())
 o.data.update()
 o.data.materials.append(kit.colour('skin', kit.hexa('#8cc3d4')))

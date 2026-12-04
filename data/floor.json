@@ -1,8 +1,8 @@
 {
   "collection": "Secret Society of Whales",
   "slug": "secretsocietyofwhales",
-  "capturedAt": "2026-12-03T05:04:58.801Z",
-  "currentFloorEth": 0.00919,
+  "capturedAt": "2026-12-04T05:58:58.994Z",
+  "currentFloorEth": 0.008787,
   "totalVolumeEth": 1567.36,
   "owners": 4033,
   "note": "series = lowest completed sale per day (floor proxy); currentFloorEth is the live listing floor",

@@ -3,6 +3,8 @@
 
        Royale.input.attach(canvas, { move: element, aim: element });
        const cmd = Royale.input.read(x, y);      // x, y: your whale on screen
+       const cmd = Royale.input.read(x, y, toMap);   // 3D: x, y on the map, and
+                                                 // toMap(screenX, screenY) -> { x, y } on the map
 
    Desktop: WASD or arrows swim, the mouse aims.
    Phone: one thumb swims, the other aims. A stick jumps to
@@ -20,7 +22,7 @@
     const held = {};
     const mouse = { x: 0, y: 0, used: false };
     const sticks = { move: null, aim: null };
-    let canvas = null, swapped = false, aim = 0;
+    let swapped = false, aim = 0;
 
     function stick(el) { return { el: el, knob: el.firstElementChild, id: null, ox: 0, oy: 0, x: 0, y: 0 }; }
 
@@ -47,7 +49,7 @@
         const r = s.el.parentNode.getBoundingClientRect();
         s.dx = e.clientX - r.left - s.el.offsetLeft - s.el.offsetWidth / 2;
         s.dy = e.clientY - r.top - s.el.offsetTop - s.el.offsetHeight / 2;
-        try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* fine */ }
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) { /* fine */ }
         show(s);
     }
 
@@ -72,11 +74,11 @@
         drop(sticks.aim);
     }
 
+    /* el: the canvas, or a list of them (the 2D sea and the 3D one) */
     function attach(el, parts) {
-        canvas = el;
+        [].concat(el).forEach(function (c) { c.addEventListener('pointerdown', down); });
         sticks.move = stick(parts.move);
         sticks.aim = stick(parts.aim);
-        el.addEventListener('pointerdown', down);
         window.addEventListener('pointermove', moved);
         window.addEventListener('pointerup', up);
         window.addEventListener('pointercancel', up);
@@ -90,12 +92,15 @@
 
     function push(s) { return Math.sqrt(s.x * s.x + s.y * s.y) > DEAD; }
 
-    function read(x, y) {
+    function read(x, y, toMap) {
         let mx = (held.right ? 1 : 0) - (held.left ? 1 : 0);
         let my = (held.down ? 1 : 0) - (held.up ? 1 : 0);
         if (push(sticks.move)) { mx = sticks.move.x; my = sticks.move.y; }
         if (push(sticks.aim)) aim = Math.atan2(sticks.aim.y, sticks.aim.x);
-        else if (mouse.used) aim = Math.atan2(mouse.y - y, mouse.x - x);
+        else if (mouse.used) {
+            const at = toMap ? toMap(mouse.x, mouse.y) : mouse;
+            if (at && (at.x !== x || at.y !== y)) aim = Math.atan2(at.y - y, at.x - x);
+        }
         else if (mx || my) aim = Math.atan2(my, mx);           /* no second thumb: look where you're going */
         return { mx: mx, my: my, aim: aim };
     }

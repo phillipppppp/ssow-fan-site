@@ -5,6 +5,7 @@
        Royale.lobby.setup({ canvas, stages, progress })   false if this device can't do 3D
        Royale.lobby.whale(5271)        who stands there
        Royale.lobby.run(true / false)  only draws while it's on screen
+       Royale.lobby.renderer()         its WebGL renderer, which the match borrows
 
    A stage is an empty element: the whale is drawn over whichever one
    is showing, as big as it allows.
@@ -93,6 +94,11 @@
         const shown = els.stages.find(function (e) { return e.offsetWidth && e.offsetHeight; }), s = shown ? shown.getBoundingClientRect() : { width: 0 };
         gl.setPixelRatio(low ? 1 : Math.min(window.devicePixelRatio || 1, 2));
         gl.setSize(w, h, false);
+        R.whale3d.ink.value = 0.0135;                               /* the match draws them further off, with thicker ink */
+        if (gl.shadowMap.enabled !== !low) {                         /* ...and may have turned the shadows off */
+            gl.shadowMap.enabled = !low;
+            scene.traverse(function (m) { if (m.material) [].concat(m.material).forEach(function (x) { x.needsUpdate = true; }); });
+        }
         if (!s.width || !s.height) return;
         /* far enough back for the whale to fit the stage, then slide the view so it lands there */
         const fit = Math.min(s.height / TALL, s.width / 2.5);
@@ -144,7 +150,7 @@
         build();
         size();
         decorate();
-        window.addEventListener('resize', size);
+        window.addEventListener('resize', function () { if (on) size(); });
         /* drag to turn the whale yourself */
         els.stages.forEach(function (st) {
             st.addEventListener('pointerdown', function (e) { held = { x: e.clientX, spin: spin }; st.setPointerCapture(e.pointerId); });
@@ -165,7 +171,8 @@
 
     R.lobby = {
         setup: setup,
-        size: function () { if (gl) size(); },
+        size: function () { if (gl && on) size(); },
+        renderer: function () { return gl; },
         whale: function (id) {
             if (want === id) return;
             want = id;

@@ -292,23 +292,44 @@
             m.castShadow = m.receiveShadow = i === 0;
         });
         const mixer = new T3.AnimationMixer(rig);
+        let acting = [];
         const out = {
             id: id, root: new T3.Group(), body: parts[0], mixer: mixer, traits: t, now: '',
             triangles: g.parts.reduce(function (n, s) { return n + s.index.count; }, g.index.count) / 3,
-            play: function (name, fade) {
+            /* arms: take the arms from another clip, like running while holding a trident */
+            play: function (name, fade, arms) {
                 const stand = R.wardrobe.stand(t);
                 if (name === 'idle' && file.clips[stand]) name = stand;
-                held.forEach(function (m) { m.visible = name === 'carry'; });
-                if (out.now === name || !file.clips[name]) return;
-                const next = mixer.clipAction(file.clips[name]).reset().play();
-                if (out.now) mixer.clipAction(file.clips[out.now]).crossFadeTo(next, fade === undefined ? 0.2 : fade, false);
-                out.now = name;
+                if (arms === name || !file.clips[arms]) arms = '';
+                held.forEach(function (m) { m.visible = name === 'carry' || arms === 'carry'; });
+                const key = name + '+' + arms;
+                if (out.now === key || !file.clips[name]) return;
+                const f = fade === undefined ? 0.2 : fade;
+                const next = arms ? [mixer.clipAction(part(name, false)), mixer.clipAction(part(arms, true))] : [mixer.clipAction(file.clips[name])];
+                acting.forEach(function (a) { if (next.indexOf(a) < 0) a.fadeOut(f); });
+                next.forEach(function (a) { if (acting.indexOf(a) < 0) a.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).fadeIn(f).play(); });
+                acting = next;
+                out.now = key;
             },
+            /* how fast the legs go: 1 is the clip's own speed */
+            pace: function (k) { acting[0] && acting[0].setEffectiveTimeScale(k); },
             update: function (dt) { mixer.update(dt); },
             dispose: function () { mixer.stopAllAction(); g.dispose(); g.parts.forEach(function (s) { s.dispose(); }); skeleton.dispose(); if (out.root.parent) out.root.parent.remove(out.root); }
         };
         out.root.add(rig);
         return out;
+    }
+
+    /* half a clip: only the arms, or everything but the arms */
+    const ARMS = /(Shoulder|Arm|Hand)/;
+    function part(name, arms) {
+        const key = name + (arms ? '|arms' : '|rest');
+        file.parts = file.parts || {};
+        if (!file.parts[key]) {
+            const c = file.clips[name];
+            file.parts[key] = new T3.AnimationClip(key, c.duration, c.tracks.filter(function (k) { return ARMS.test(k.name.split('.')[0]) === arms; }));
+        }
+        return file.parts[key];
     }
 
     /* which of a whale's traits can't be shown yet */

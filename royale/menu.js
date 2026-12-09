@@ -20,6 +20,7 @@
     let pod = null;                             /* the other whales, loading since the title screen */
     let at = 'title', start = 0;
     let solid = false;                          /* can this device show the 3D lobby? */
+    let three = false;                          /* ...and the match in 3D? */
 
     /* ---------- moving between screens ---------- */
 
@@ -29,6 +30,7 @@
         const playing = name === 'match' || name === 'paused';
         $('hud').hidden = !playing;
         document.body.classList.toggle('is-playing', name === 'match');
+        document.body.classList.toggle('in-match', playing);
         document.body.classList.toggle('is-lobby', solid && !playing);
         R.lobby.run(solid && !playing);
         R.lobby.size();
@@ -148,25 +150,49 @@
             hero = { id: me.id, sprite: s };
             $('crowd').prepend(copy(s));
         });
-        const progress = function () {
+        const others = all.whales.filter(function (w) { return w.id !== me.id; }).slice(0, D.match.players - 1);
+        /* the whales' pictures gather on the loading screen as they arrive */
+        const crowd = function () {
             all.whales.forEach(function (w) {
                 if (w.sprite && !shown.has(w.id) && w.id !== me.id && shown.size < D.match.players - 1) { shown.add(w.id); $('crowd').appendChild(copy(w.sprite)); }
             });
-            const n = shown.size + (hero ? 1 : 0);
-            $('progress').value = n;
-            $('loadingText').textContent = n + ' of ' + D.match.players + ' whales ready';
+            return shown.size + (hero ? 1 : 0);
+        };
+        const say = function (share, words) { $('progress').value = share; $('loadingText').textContent = words; };
+        const progress = function () {
+            const n = crowd();
+            if (!three) say(n / D.match.players, n + ' of ' + D.match.players + ' whales ready');
         };
         progress();
         const timer = setInterval(progress, 120);
-        const got = await Promise.all([
-            R.whales.load(me),
-            all.ready,
-            Promise.race([document.fonts ? document.fonts.load('400 34px "Lilita One"') : null, new Promise(function (r) { setTimeout(r, 2500); })]).catch(function () { /* another font will do */ })
-        ]);
+        const font = Promise.race([document.fonts ? document.fonts.load('400 34px "Lilita One"') : null, new Promise(function (r) { setTimeout(r, 2500); })]).catch(function () { /* another font will do */ });
+        if (three) {
+            /* 3D needs the models, not the pictures: build the islands and dress everyone */
+            let made = null;
+            try {
+                await R.sea3d.load(function (k, words) { if (mine === start) say(k, words + '…'); });
+                if (mine !== start) { clearInterval(timer); return; }
+                await font;
+                made = await R.sea3d.dress([me].concat(others), function (k, words) { if (mine === start) say(k, words); }, function () { return mine !== start; });
+            } catch (e) {
+                made = null;
+            }
+            clearInterval(timer);
+            if (mine !== start) { if (made) made.forEach(function (w) { w.dispose(); }); return; }
+            if (!made) { say(0, 'Couldn’t load the 3D sea. Check your connection and try again.'); return; }
+            say(1, 'Diving in…');
+            await new Promise(function (r) { requestAnimationFrame(function () { setTimeout(r, 0); }); });
+            if (mine !== start) { made.forEach(function (w) { w.dispose(); }); return; }
+            R.game.play({ me: { id: me.id, sprite: null }, others: others, made: made });
+            pod = null;
+            show('match');
+            tip();
+            return;
+        }
+        const got = await Promise.all([R.whales.load(me), all.ready, font]);
         clearInterval(timer);
         if (mine !== start) return;
         hero = { id: me.id, sprite: got[0] };
-        const others = all.whales.filter(function (w) { return w.id !== me.id; }).slice(0, D.match.players - 1);
         R.game.play({ me: hero, others: others });
         pod = null;                             /* new opponents next time */
         show('match');
@@ -198,9 +224,12 @@
     /* ---------- settings ---------- */
 
     const options = Object.assign({ quality: 'auto', swap: false, fps: false }, read(OPTIONS, {}));
+    options.quality = { sharp: 'high', fast: 'low' }[options.quality] || options.quality;      /* the old names */
+    if (['auto', 'high', 'medium', 'low'].indexOf(options.quality) < 0) options.quality = 'auto';
+    let guess = 'high';                         /* what Automatic starts at on this device */
 
     function apply() {
-        R.game.quality(options.quality);
+        R.game.quality(options.quality, guess);
         R.input.swap(options.swap);
         document.body.classList.toggle('is-swapped', options.swap);
         $('fps').hidden = !options.fps;
@@ -220,10 +249,6 @@
     /* a laptop with a touch screen: follow whichever is used */
     window.addEventListener('pointerdown', function (e) { document.body.classList.toggle('is-touch', e.pointerType !== 'mouse'); }, true);
 
-    R.game.setup({ canvas: $('sea'), mini: $('minimap'), fps: $('fps') });
-    R.input.attach($('sea'), { move: $('stickMove'), aim: $('stickAim') });
-    apply();
-
     document.addEventListener('click', function (e) {
         const b = e.target.closest('[data-go], [data-do]');
         if (!b) return;
@@ -242,16 +267,22 @@
     document.addEventListener('visibilitychange', function () { if (document.hidden) pause(); });
     /* phones: no pinch-zoom or long-press menu in the middle of a match */
     document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
-    $('sea').addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    [$('sea'), $('lobby')].forEach(function (c) { c.addEventListener('contextmenu', function (e) { e.preventDefault(); }); });
 
     $('guests').replaceChildren.apply($('guests'), D.guests.map(function (id) { return pick(R.whales.guest(id)); }));
     $('wallet').value = read(WALLET, '');
     newPod();
     const weak = navigator.deviceMemory <= 3 || (touch.matches && navigator.hardwareConcurrency <= 4);
+    guess = weak ? 'low' : touch.matches ? 'medium' : 'high';
     solid = R.lobby.setup({
         canvas: $('lobby'), progress: $('lobbyLoad'), ready: soon, stages: Array.from(document.querySelectorAll('.Stage')),
-        low: options.quality === 'fast' || (options.quality === 'auto' && weak)
+        low: options.quality === 'low' || (options.quality === 'auto' && weak)
     });
+    R.game.setup({ canvas: $('sea'), mini: $('minimap'), fps: $('fps'), three: solid && R.lobby.renderer() });
+    three = R.game.three();
+    document.body.classList.toggle('is-3d', three);
+    R.input.attach([$('sea'), $('lobby')], { move: $('stickMove'), aim: $('stickAim') });
+    apply();
     if (!solid) { $('lobbyLoad').hidden = true; R.game.watch(pod); }
     mark();
     show('title');

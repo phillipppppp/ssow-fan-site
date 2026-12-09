@@ -124,8 +124,9 @@
             <label class="Row">Graphics
                 <select id="setQuality">
                     <option value="auto">Automatic</option>
-                    <option value="sharp">Sharpest</option>
-                    <option value="fast">Fastest</option>
+                    <option value="high">High</option>
+                    <option value="medium">Medium</option>
+                    <option value="low">Low (fastest)</option>
                 </select>
             </label>
             <label class="Row">Swap the thumbs (aim on the left)<input type="checkbox" id="setSwap"></label>
@@ -138,7 +139,7 @@
         <div class="Card">
             <h2 id="loadingTitle" tabindex="-1">Gathering the pod</h2>
             <div class="Crowd" id="crowd" aria-hidden="true"></div>
-            <progress id="progress" max="21" value="0" aria-label="Whales ready"></progress>
+            <progress id="progress" max="1" value="0" aria-label="Loading the match"></progress>
             <p class="Muted" id="loadingText"></p>
             <div class="Card-foot"><button class="Btn" type="button" data-do="leave">Cancel</button></div>
         </div>
@@ -169,6 +170,7 @@
 <script defer src="wardrobe.js"></script>
 <script defer src="whale3d.js"></script>
 <script defer src="lobby.js"></script>
+<script defer src="sea3d.js"></script>
 <script defer src="input.js"></script>
 <script defer src="game.js"></script>
 <script defer src="menu.js"></script>

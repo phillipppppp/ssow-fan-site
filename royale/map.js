@@ -106,6 +106,19 @@
         return best;
     }
 
+    /* how far a spot is from the nearest shore, the way terrain() measures it: below 0 on
+       land, SHALLOWS where the shallows end. Only for drawing; the rules use terrain(). */
+    function coast(x, y) {
+        let best = 1e9;
+        for (const isle of ISLANDS) {
+            const dx = x - isle.x, dy = y - isle.y;
+            if (Math.abs(dx) > isle.reach + 400 || Math.abs(dy) > isle.reach + 400) continue;
+            const ux = dx / isle.wide, uy = dy / isle.tall;
+            best = Math.min(best, Math.sqrt(ux * ux + uy * uy) - shore(isle, Math.atan2(uy, ux)));
+        }
+        return best;
+    }
+
     /* ---------- cover ---------- */
 
     const solids = [];
@@ -186,6 +199,6 @@
         SIZE: SIZE, EDGE: EDGE, SHALLOWS: SHALLOWS,
         DEEP: DEEP, SHALLOW: SHALLOW, SAND: SAND, DOCK: DOCK,
         islands: ISLANDS, docks: DOCKS, solids: solids,
-        dice: dice, outline: outline, terrain: terrain, near: near, clear: clear
+        dice: dice, outline: outline, terrain: terrain, coast: coast, near: near, clear: clear
     };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

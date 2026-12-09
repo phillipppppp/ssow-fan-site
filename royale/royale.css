@@ -92,6 +92,9 @@ h2:focus { outline: none; }
 #lobby { position: fixed; inset: 0; width: 100%; height: 100%; display: none; }
 .is-lobby #lobby { display: block; }
 .is-lobby #sea { display: none; }
+.is-3d.in-match #lobby { display: block; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }      /* the match borrows the lobby's 3D canvas */
+.is-3d #sea { display: none; }
+.is-playing #lobby { cursor: crosshair; }
 .Lobby-load { position: fixed; left: 50%; top: 46%; width: min(60vw, 16rem); margin: 0; transform: translateX(-50%); }
 body:not(.is-lobby) .Lobby-load { display: none; }
 

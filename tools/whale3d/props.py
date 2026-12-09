@@ -4,7 +4,8 @@
 import bpy, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.join(HERE, '..', '..', 'originals', 'packs', 'pirate-kit', 'Models', 'GLB format')
-PROPS = ['palm-detailed-bend', 'palm-detailed-straight', 'barrel', 'crate', 'chest', 'rocks-sand-a', 'rocks-sand-b', 'grass-plant']
+PROPS = ['palm-detailed-bend', 'palm-detailed-straight', 'palm-bend', 'barrel', 'crate', 'crate-bottles', 'chest', 'rocks-a', 'rocks-b', 'rocks-c',
+         'rocks-sand-a', 'rocks-sand-b', 'rocks-sand-c', 'grass-plant', 'patch-grass-foliage', 'patch-sand-foliage', 'structure-platform-dock']
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 shared = None

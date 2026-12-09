@@ -6,7 +6,8 @@
        Royale.game.pause(true / false)
 
    The rules are in sim.js and run 60 times a second whatever the
-   screen does; this file only draws what they say.
+   screen does; this file only draws what they say: in 3D through
+   sea3d.js where the device can, otherwise flat on a canvas.
    ============================================================ */
 
 (function (root) {
@@ -21,7 +22,8 @@
     let W = 0, H = 0, zoom = 1, ratio = 1;
     let game = null, whales = [], commands = [];
     let mode = 'off', paused = false, last = 0, owed = 0, clock = 0, frames = 0;
-    let quality = 'auto', slow = 0;
+    let quality = 'auto', slow = 0, three = false, level = 'high', guess = 'high';
+    const LEVELS = ['low', 'medium', 'high'];
     const cam = { x: M.SIZE / 2, y: M.SIZE / 2 };
     const view = { x0: 0, y0: 0, x1: 0, y1: 0 };
     const wakes = [];
@@ -32,7 +34,7 @@
 
     function topRatio() {
         const most = Math.min(window.devicePixelRatio || 1, 2);
-        return quality === 'fast' ? 1 : most;
+        return quality === 'low' ? 1 : quality === 'medium' ? Math.min(most, 1.5) : most;
     }
 
     function size() {
@@ -43,11 +45,18 @@
         canvas.width = Math.round(W * ratio);
         canvas.height = Math.round(H * ratio);
         stale = true;                    /* resizing wipes the canvas */
+        if (three) R.sea3d.size();
     }
 
     /* "auto" trades sharpness for smoothness on a phone that can't keep up */
     function watchSpeed(dt) {
-        if (quality !== 'auto' || ratio <= 1) return;
+        if (quality !== 'auto' || clock < 3) return;           /* the first seconds of a match always stutter */
+        if (three) {                                            /* in 3D, a level down: fewer shadows and waves */
+            slow = dt > 1 / 42 ? slow + 1 : Math.max(0, slow - 0.5);
+            if (slow > 45 && level !== 'low') { level = LEVELS[LEVELS.indexOf(level) - 1]; R.sea3d.level(level); slow = 0; }
+            return;
+        }
+        if (ratio <= 1) return;
         slow = dt > 1 / 42 ? slow + 1 : Math.max(0, slow - 0.5);
         if (slow > 45) { ratio = Math.max(1, ratio - 0.5); slow = 0; size(); }
     }
@@ -175,6 +184,7 @@
             w.by = w.y + FEET;
             w.p = p;
         });
+        if (three && hero) { R.sea3d.draw(t, part); return; }
         if (hero) {
             cam.x = hero.x;
             cam.y = hero.y;
@@ -233,7 +243,16 @@
         miniG.drawImage(miniMap, 0, 0);
         miniG.lineWidth = 3;
         miniG.strokeStyle = 'rgba(255, 250, 241, 0.9)';
-        miniG.strokeRect(view.x0 * k, view.y0 * k, (view.x1 - view.x0) * k, (view.y1 - view.y0) * k);
+        if (three) {                     /* the camera leans, so what it sees is wider at the top */
+            const f = R.sea3d.footprint();
+            miniG.beginPath();
+            f.forEach(function (c, i) { if (i) miniG.lineTo(c.x * k, c.y * k); else miniG.moveTo(c.x * k, c.y * k); });
+            miniG.closePath();
+            miniG.save();
+            miniG.clip(new Path2D('M0 0H' + s + 'V' + s + 'H0Z'));
+            miniG.stroke();
+            miniG.restore();
+        } else miniG.strokeRect(view.x0 * k, view.y0 * k, (view.x1 - view.x0) * k, (view.y1 - view.y0) * k);
         miniG.beginPath();
         miniG.arc(p.x * k, p.y * k, 8, 0, Math.PI * 2);
         miniG.fillStyle = '#ffcd5e';
@@ -247,8 +266,9 @@
 
     function tick() {
         for (let i = 0; i < game.players.length; i++) {
+            const p = game.players[0];
             commands[i] = mode === 'play' && i === 0
-                ? R.input.read((game.players[0].x - view.x0) * zoom, (game.players[0].y - view.y0) * zoom)
+                ? (three ? R.input.read(p.x, p.y, R.sea3d.toMap) : R.input.read((p.x - view.x0) * zoom, (p.y - view.y0) * zoom))
                 : R.bots.think(game, i);
         }
         SIM.step(game, commands);
@@ -273,8 +293,11 @@
         if (els.fps && !els.fps.hidden && frames % 20 === 0) els.fps.textContent = Math.round(1 / Math.max(dt, 0.001)) + ' fps';
     }
 
-    function begin(how, list, seed) {
+    function begin(how, list, seed, made) {
+        if (three) R.sea3d.stop();
         mode = how;
+        clock = 0;
+        slow = 0;
         paused = false;
         owed = 0;
         wakes.length = 0;
@@ -284,6 +307,7 @@
         commands = [];
         cast(list);
         if (how === 'watch') gather();
+        if (three && how === 'play') R.sea3d.start(game, whales.map(function (w) { return { id: w.look.id, label: w.label }; }), made);
     }
 
     /* behind the menus, everyone hangs out around the middle island */
@@ -303,6 +327,7 @@
         miniG = mini.getContext('2d');
         A.build();
         miniMap = A.minimap(mini.width);
+        three = !!parts.three && R.sea3d.setup(parts.three);
         ratio = topRatio();
         size();
         window.addEventListener('resize', size);
@@ -312,11 +337,21 @@
     R.game = {
         setup: setup,
         watch: function (pod) { begin('watch', pod.whales, 7); },
-        play: function (o) { begin('play', [o.me].concat(o.others), Math.floor(Math.random() * 1e9)); R.input.reset(); },
-        stop: function () { mode = 'off'; },
+        play: function (o) { begin('play', [o.me].concat(o.others), Math.floor(Math.random() * 1e9), o.made); R.input.reset(); },
+        stop: function () { mode = 'off'; if (three) R.sea3d.stop(); },
         pause: function (on) { paused = !!on; last = performance.now(); R.input.reset(); },
-        quality: function (q) { quality = q; slow = 0; ratio = topRatio(); if (canvas) size(); },
+        /* 'auto', 'high', 'medium' or 'low'; auto starts at the level this device looks able for */
+        quality: function (q, start) {
+            quality = q;
+            guess = start || guess;
+            level = q === 'auto' ? guess : q;
+            slow = 0;
+            ratio = topRatio();
+            if (three) R.sea3d.level(level);
+            if (canvas) size();
+        },
+        three: function () { return three; },
         /* for tests */
-        peek: function () { return { mode: mode, paused: paused, game: game, whales: whales, view: view, zoom: zoom, ratio: ratio, frames: frames }; }
+        peek: function () { return { mode: mode, paused: paused, game: game, whales: whales, view: view, zoom: zoom, ratio: ratio, frames: frames, three: three, level: level }; }
     };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

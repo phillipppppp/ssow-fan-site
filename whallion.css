@@ -265,6 +265,49 @@
 }
 .Wh-share-status { min-height: 1.4em; font-weight: 800; color: var(--accent); }
 
+/* the board and your name */
+.Wh-board { display: grid; gap: 0.6rem; margin-top: 1.2rem; padding-top: 1.1rem; border-top: var(--line-thin) dashed var(--ink); }
+.Wh-board-title { font-family: var(--font-display); font-size: 1.35rem; line-height: 1.1; }
+.Wh-board-you { font-weight: 900; }
+.Wh-board-you:empty, .Wh-name-status:empty { display: none; }
+.Wh-name { display: grid; gap: 0.4rem; }
+.Wh-name-label { font-weight: 900; }
+.Wh-name-label span { display: block; font-size: 0.8rem; font-weight: 700; color: var(--ink-3); }
+.Wh-name-row { display: flex; gap: 0.5rem; min-width: 0; }
+.Wh-name-row input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.6rem 0.8rem;
+    font-family: var(--font-body);
+    font-size: 1rem;              /* 16px so phones don't zoom in */
+    font-weight: 800;
+    color: var(--ink);
+    background: var(--bg);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: var(--radius-sm);
+}
+.Wh-name-row input:focus { outline: none; box-shadow: 0 0 0 4px var(--bg-turquoise); }
+.Wh-name-row .Btn { width: auto; flex-shrink: 0; }
+.Wh-name-status { font-weight: 800; color: var(--accent); overflow-wrap: anywhere; }
+.Wh-board-list { display: grid; gap: 0.4rem; list-style: none; }
+.Wh-brow {
+    display: grid;
+    grid-template-columns: 2rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.45rem 0.7rem;
+    background: var(--paper);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: var(--radius-sm);
+}
+.Wh-brow.is-you { background: var(--bg-turquoise); }
+.Wh-brow.is-empty { display: block; font-weight: 800; color: var(--ink-3); }
+.Wh-brow-place { font-family: var(--font-display); font-size: 1.15rem; text-align: center; }
+.Wh-brow-main { display: grid; min-width: 0; }
+.Wh-brow-name { font-weight: 900; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.Wh-brow-marks { font-size: 0.85rem; letter-spacing: 0.05em; }
+.Wh-brow-depth { font-family: var(--font-display); font-size: 1.15rem; }
+
 /* ------------------------------------------------------------
    The tier list under the game
    ------------------------------------------------------------ */

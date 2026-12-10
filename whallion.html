@@ -117,6 +117,19 @@
                         <button type="button" class="Btn Btn--primary" id="share">Share your dive</button>
                         <p class="Wh-share-status" id="shareStatus" role="status" aria-live="polite"></p>
                     </div>
+                    <div class="Wh-board">
+                        <h3 class="Wh-board-title">Today&rsquo;s board</h3>
+                        <p class="Wh-board-you" id="boardYou"></p>
+                        <form class="Wh-name" id="nameForm" novalidate hidden>
+                            <label class="Wh-name-label" for="nameInput">Pick a name for the board <span>2&ndash;16 letters, numbers, spaces, _ . -</span></label>
+                            <div class="Wh-name-row">
+                                <input type="text" id="nameInput" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="deez">
+                                <button type="submit" class="Btn" id="nameSave">Save</button>
+                            </div>
+                        </form>
+                        <p class="Wh-name-status" id="nameStatus" role="status" aria-live="polite"></p>
+                        <ol class="Wh-board-list" id="boardList"></ol>
+                    </div>
                     <p class="Wh-next" id="resNext"></p>
                 </div>
             </div>
@@ -135,7 +148,7 @@
 
 <script defer src="strokeText.js"></script>
 <script defer src="whallion-match.js"></script>
-<script defer src="whallion-demo.js"></script>
+<script defer src="game-config.js"></script>
 <script defer src="whallion-dive.js"></script>
 <script defer src="whallion.js"></script>
 <script defer src="footer.js"></script>

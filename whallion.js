@@ -1,13 +1,13 @@
-/* Whallion: the page. Home, the dive and the results, driven by a
-   source (whallion-demo.js for now; the server in milestone 3).
-   Everything the source sends is shown with textContent. */
+/* Whallion: the page. Home, the dive, the results and the board, driven
+   by the whallion function on Supabase (or tools/dev-whallion.ts with
+   ?backend=local). Everything the server sends is shown with textContent. */
 (function () {
     'use strict';
     const TIERS = window.WhallionMatch.TIERS;
     const MISS = '\u{1FAE7}';
     const URL = 'https://ssow-fan-site.vercel.app/whallion.html';
     const PAUSE = 1500;                 // how long an outcome stays up
-    const source = window.WhallionDemo.create();
+    const source = serverSource();
     const $ = function (id) { return document.getElementById(id); };
     const game = $('game'), input = $('answer');
     const scene = window.WhallionDive.create($('sea'), { whale: 'images/pfp/whale-0.svg' });
@@ -16,9 +16,72 @@
     let offset = 0;                     // server clock minus this browser's
     let day = null;                     // the last today()
     let dive = null, step = 0, endsAt = 0, state = 'idle', busy = false, shownDepth = 0, raf = 0;
+    let myName = null;                  // your board name, once picked
 
     function sync(r) { if (r && typeof r.now === 'number') offset = r.now - Date.now(); return r; }
     function now() { return Date.now() + offset; }
+    function wait(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+
+    /* ---------- the server: one POST per action, with this browser's key ---------- */
+    function serverSource() {
+        const cfg = window.WHALE_ROAD_CONFIG || {};
+        const local = /[?&]backend=local(&|$)/.test(location.search);
+        const api = local ? 'http://localhost:8790'
+            : cfg.supabaseUrl ? cfg.supabaseUrl.replace(/\/+$/, '') + '/functions/v1/whallion' : '';
+        const STORE = 'ssow-whallion-key';
+        let key = null;
+
+        /* a random key that stands for this browser; the server keeps only its hash */
+        function playerKey() {
+            if (key) return key;
+            try { key = localStorage.getItem(STORE); } catch (e) { key = null; }
+            if (!key || !/^[0-9a-f]{64}$/.test(key)) {
+                const a = new Uint8Array(32);
+                crypto.getRandomValues(a);
+                key = Array.from(a, function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+                try { localStorage.setItem(STORE, key); } catch (e) { /* private mode: this page only */ }
+            }
+            return key;
+        }
+
+        async function call(body) {
+            if (!api) throw new Error('The game server isn’t set up yet.');
+            const ctl = new AbortController();
+            const timer = setTimeout(function () { ctl.abort(); }, 10000);
+            let res;
+            try {
+                res = await fetch(api, {
+                    method: 'POST',
+                    headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify(Object.assign({ key: playerKey() }, body)),
+                    signal: ctl.signal
+                });
+            } catch (e) {
+                const err = new Error('Can’t reach the sea right now.');
+                err.offline = true;
+                throw err;
+            } finally {
+                clearTimeout(timer);
+            }
+            const data = await res.json().catch(function () { return null; });
+            if (!res.ok || !data) {
+                const err = new Error((data && data.error) || 'Something went wrong.');
+                err.status = res.status;
+                throw err;
+            }
+            return data;
+        }
+
+        return {
+            today: function () { return call({ action: 'today' }); },
+            start: function () { return call({ action: 'start' }); },
+            answer: function (d, text, s) { return call({ action: 'answer', dive: d, text: text, step: s }); },
+            next: function (d, s) { return call({ action: 'next', dive: d, step: s }); },
+            result: function (d) { return call({ action: 'result', dive: d }); },
+            name: function (n) { return call({ action: 'name', name: n }); },
+            board: function (d) { return call({ action: 'board', day: d }); }
+        };
+    }
 
     /* ---------- the share text: spoiler-free ---------- */
     function mark(a) { return a.tier ? TIERS[a.tier - 1].mark : MISS; }
@@ -64,7 +127,9 @@
     async function home() {
         state = 'home';
         try { day = sync(await source.today()); } catch (e) { return trouble(e); }
-        $('diveNo').textContent = '#' + day.number;
+        myName = day.name || null;
+        // a dive still going from before midnight keeps its own number
+        $('diveNo').textContent = '#' + (day.active || day.number);
         const played = day.played;
         $('fresh').hidden = !!played;
         $('played').hidden = !played;
@@ -115,7 +180,7 @@
         busy = false;
         $('step').textContent = 'Prompt ' + (p.step + 1) + ' of ' + (p.total || 7);
         $('prompt').textContent = p.prompt.text;
-        input.value = '';
+        // the box isn't cleared here: anything typed during the pause is kept
         say('', '');
         if (typeof p.depth === 'number' && p.depth !== shownDepth) { scene.set(p.depth); depthLabel(p.depth); }
         tick();
@@ -152,6 +217,7 @@
 
     function timeUp() {
         state = 'outcome';
+        input.value = '';
         say('Time’s up!', 'miss', '0 m');
         setTimeout(advance, PAUSE);
     }
@@ -171,7 +237,21 @@
         if (!text.trim()) { nudge(); return; }
         busy = true;
         let r;
-        try { r = sync(await source.answer(dive, text)); } catch (err) { busy = false; return advance(); }
+        try {
+            r = sync(await source.answer(dive, text, step));
+        } catch (err) {
+            busy = false;
+            if (err.status === 409) {
+                // the server has moved on from this prompt (another tab, or it's over)
+                state = 'outcome';
+                input.value = '';
+                return advance();
+            }
+            // nothing was counted: keep the prompt and the text, and let them send it again
+            say('That didn’t send. Try again.', 'hint', err.offline ? 'Check your connection, then press Dive.' : err.message);
+            input.focus({ preventScroll: true });
+            return;
+        }
         busy = false;
         if (!r.final) {
             if (r.kind === 'spell') say('Check your spelling?', 'hint', 'Fix it and dive again, or send it as it is.');
@@ -180,6 +260,7 @@
             return;
         }
         state = 'outcome';
+        input.value = '';
         if (r.kind === 'answer') {
             const tier = TIERS[r.tier - 1];
             const same = window.WhallionMatch.key(text) === window.WhallionMatch.key(r.name);
@@ -202,7 +283,17 @@
 
     async function advance() {
         let n;
-        try { n = sync(await source.next(dive, step)); } catch (e) { return trouble(e); }
+        for (let i = 0; ; i++) {
+            try {
+                n = sync(await source.next(dive, step));
+                break;
+            } catch (e) {
+                // next is safe to repeat: it only moves on from the prompt shown
+                if (!e.offline || i >= 2) return trouble(e);
+                say('Lost the connection. Trying again…', 'hint');
+                await wait(1500);
+            }
+        }
         if (n.done) return results();
         prompt(n);
     }
@@ -213,7 +304,7 @@
         let res = given;
         if (!res) {
             try { res = sync(await source.result(dive)); } catch (e) { return trouble(e); }
-            try { day = sync(await source.today()); } catch (e) { /* the countdown waits */ }
+            try { day = sync(await source.today()); myName = day.name || null; } catch (e) { /* the countdown waits */ }
         }
         $('resNo').textContent = '#' + res.number;
         $('resDepth').textContent = res.depth + ' m';
@@ -256,6 +347,10 @@
         });
         $('shareText').textContent = shareText(res);
         $('shareStatus').textContent = '';
+        boardDay = res.day || null;
+        $('nameForm').hidden = !!myName;
+        $('nameStatus').textContent = '';
+        loadBoard();
         scene.set(res.depth);
         depthLabel(res.depth);
         show('results');
@@ -266,6 +361,17 @@
     async function share() {
         const text = $('shareText').textContent;
         const status = $('shareStatus');
+        // phones: the share sheet; a cancelled sheet is fine, any other failure copies instead
+        const phone = window.matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
+        if (navigator.share && phone) {
+            try {
+                await navigator.share({ text: text });
+                status.textContent = 'Shared!';
+                return;
+            } catch (e) {
+                if (e && e.name === 'AbortError') { status.textContent = ''; return; }
+            }
+        }
         try {
             // some browsers wait on a permission prompt forever: give up after 1.5 s
             await Promise.race([navigator.clipboard.writeText(text), new Promise(function (ok, no) { setTimeout(no, 1500); })]);
@@ -277,6 +383,64 @@
             sel.removeAllRanges();
             sel.addRange(range);
             status.textContent = 'Select the text above and copy it.';
+        }
+    }
+
+    /* ---------- the board and your name ---------- */
+    let boardDay = null;
+    async function loadBoard() {
+        const list = $('boardList'), you = $('boardYou');
+        let b;
+        try { b = await source.board(boardDay); } catch (e) { you.textContent = 'The board isn’t reachable right now.'; return; }
+        you.textContent = b.you ? 'You’re #' + b.you.place + ' on the board.' + (b.you.name ? '' : ' Pick a name to show up on it.') : '';
+        list.textContent = '';
+        if (!b.rows.length) {
+            const li = document.createElement('li');
+            li.className = 'Wh-brow is-empty';
+            li.textContent = 'No names on the board yet. Pick one and be the first!';
+            list.appendChild(li);
+        }
+        b.rows.forEach(function (r, i) {
+            const li = document.createElement('li');
+            li.className = 'Wh-brow' + (r.you ? ' is-you' : '');
+            const place = document.createElement('span');
+            place.className = 'Wh-brow-place';
+            place.textContent = String(i + 1);
+            const main = document.createElement('span');
+            main.className = 'Wh-brow-main';
+            const n = document.createElement('span');
+            n.className = 'Wh-brow-name';
+            n.textContent = r.name;
+            const marks = document.createElement('span');
+            marks.className = 'Wh-brow-marks';
+            marks.setAttribute('aria-hidden', 'true');
+            marks.textContent = (r.marks || []).map(function (t) { return t ? TIERS[t - 1].mark : MISS; }).join('');
+            main.appendChild(n);
+            main.appendChild(marks);
+            const d = document.createElement('span');
+            d.className = 'Wh-brow-depth';
+            d.textContent = r.depth + ' m';
+            li.appendChild(place);
+            li.appendChild(main);
+            li.appendChild(d);
+            list.appendChild(li);
+        });
+    }
+
+    async function saveName(e) {
+        e.preventDefault();
+        const status = $('nameStatus');
+        const name = $('nameInput').value.trim();
+        if (!name) { status.textContent = 'Type a name first.'; return; }
+        status.textContent = 'Saving…';
+        try {
+            const r = await source.name(name);
+            myName = r.name;
+            status.textContent = 'Saved! You’re on the board as ' + r.name + '.';
+            $('nameForm').hidden = true;
+            loadBoard();
+        } catch (err) {
+            status.textContent = err.offline ? 'Can’t reach the sea right now. Try again.' : err.message;
         }
     }
 
@@ -330,6 +494,7 @@
     });
     $('seeResults').addEventListener('click', function () { if (day && day.played) results(day.played); });
     $('share').addEventListener('click', share);
+    $('nameForm').addEventListener('submit', saveName);
     setInterval(countdown, 1000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden && state === 'dive') tick(); });
     home();

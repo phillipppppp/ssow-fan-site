@@ -192,6 +192,15 @@
         resize();
         if (!still) raf = root.requestAnimationFrame(frame);
 
+        /* off-screen, the sea stops (phone batteries); set() and dive() still draw */
+        if (root.IntersectionObserver && !still) {
+            new root.IntersectionObserver(function (seen) {
+                const on = seen[seen.length - 1].isIntersecting;
+                if (on && !raf) { last = 0; raf = root.requestAnimationFrame(frame); }
+                if (!on && raf) { root.cancelAnimationFrame(raf); raf = 0; }
+            }).observe(canvas);
+        }
+
         function burst() {
             if (still) return;
             rings.push({ t: 0 });

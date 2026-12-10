@@ -12,6 +12,8 @@
 //
 // WHALLION_NOW=2027-03-05T23:59:30Z starts the clock there (it
 // still runs), for trying midnight without waiting for it.
+// POST /__clock {"add": ms} moves it on while it runs (for tests);
+// it answers with the new time. Local only: not in the function.
 // ============================================================
 
 import { makeLocalDb } from './dev-backend.ts';
@@ -29,7 +31,12 @@ try {
 }
 
 const start = Deno.env.get('WHALLION_NOW');
-const shift = start ? Date.parse(start) - Date.now() : 0;
+let shift = start ? Date.parse(start) - Date.now() : 0;
 const port = Number(Deno.env.get('PORT') ?? 8790);
-Deno.serve({ port, onListen: () => console.log(`Whallion dev backend on http://localhost:${port}`) },
-    createHandler(client, { now: () => Date.now() + shift }));
+const handle = createHandler(client, { now: () => Date.now() + shift });
+const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type', 'content-type': 'application/json' };
+Deno.serve({ port, onListen: () => console.log(`Whallion dev backend on http://localhost:${port}`) }, async (req) => {
+    if (new URL(req.url).pathname !== '/__clock') return handle(req);
+    if (req.method === 'POST') shift += Number((await req.json().catch(() => ({}))).add) || 0;
+    return new Response(JSON.stringify({ now: Date.now() + shift }), { headers: cors });
+});

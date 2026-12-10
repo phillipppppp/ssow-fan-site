@@ -1,0 +1,329 @@
+/* Whallion: the page. Home, the dive and the results, driven by a
+   source (whallion-demo.js for now; the server in milestone 3).
+   Everything the source sends is shown with textContent. */
+(function () {
+    'use strict';
+    const TIERS = window.WhallionMatch.TIERS;
+    const MISS = '\u{1FAE7}';
+    const URL = 'https://ssow-fan-site.vercel.app/whallion.html';
+    const PAUSE = 1500;                 // how long an outcome stays up
+    const source = window.WhallionDemo.create();
+    const $ = function (id) { return document.getElementById(id); };
+    const game = $('game'), input = $('answer');
+    const scene = window.WhallionDive.create($('sea'), { whale: 'images/pfp/whale-0.svg' });
+    const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    let offset = 0;                     // server clock minus this browser's
+    let day = null;                     // the last today()
+    let dive = null, endsAt = 0, state = 'idle', busy = false, shownDepth = 0, raf = 0;
+
+    function sync(r) { if (r && typeof r.now === 'number') offset = r.now - Date.now(); return r; }
+    function now() { return Date.now() + offset; }
+
+    /* ---------- the share text: spoiler-free ---------- */
+    function mark(a) { return a.tier ? TIERS[a.tier - 1].mark : MISS; }
+    function shareText(result) {
+        return 'Whallion Dive #' + result.number + ' · ' + result.depth + ' m\n' +
+            result.answers.map(mark).join('') + '\n#TogetherWeWhale\n' + URL;
+    }
+
+    /* ---------- screens ---------- */
+    function show(id) {
+        ['home', 'dive', 'results'].forEach(function (s) { $(s).hidden = s !== id; });
+        document.body.classList.toggle('is-diving', id === 'dive');
+        if (id === 'dive') fit();
+    }
+
+    function clockText(ms) {
+        const s = Math.max(0, Math.floor(ms / 1000));
+        const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60;
+        return h + ':' + (m < 10 ? '0' : '') + m + ':' + (x < 10 ? '0' : '') + x;
+    }
+    function countdown() {
+        if (!day) return;
+        const left = day.resetsAt - now();
+        const at = new Date(day.resetsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        const text = 'Next dive in ' + clockText(left) + ', at ' + at + ' your time';
+        $('countdown').textContent = text;
+        $('resNext').textContent = text;
+        if (left <= 0 && state !== 'dive') { day = null; home(); }
+    }
+
+    function depthLabel(m) {
+        const from = shownDepth;
+        shownDepth = m;
+        if (still || m <= from) { $('depth').textContent = m + ' m'; return; }
+        const t0 = performance.now();
+        (function step(t) {
+            const p = Math.min(1, (t - t0) / 900);
+            $('depth').textContent = Math.round(from + (m - from) * (1 - Math.pow(1 - p, 3))) + ' m';
+            if (p < 1 && shownDepth === m) requestAnimationFrame(step);
+        })(t0);
+    }
+
+    async function home() {
+        state = 'home';
+        try { day = sync(await source.today()); } catch (e) { return trouble(e); }
+        $('diveNo').textContent = '#' + day.number;
+        const played = day.played;
+        $('fresh').hidden = !!played;
+        $('played').hidden = !played;
+        if (played) {
+            $('playedDepth').textContent = played.depth + ' m';
+            $('playedMarks').textContent = played.answers.map(mark).join(' ');
+            scene.set(played.depth);
+            depthLabel(played.depth);
+        } else {
+            $('play').textContent = day.active ? 'Carry on with your dive' : 'Start today’s dive';
+            scene.set(0);
+            shownDepth = 0;
+            $('depth').textContent = '0 m';
+        }
+        show('home');
+        countdown();
+    }
+
+    /* ---------- the dive ---------- */
+    function say(text, kind, sub, icon) {
+        const el = $('say');
+        el.className = 'Wh-say' + (kind ? ' is-' + kind : '');
+        el.textContent = '';
+        const line = document.createElement('span');
+        if (icon) {
+            const i = document.createElement('span');
+            i.className = 'Wh-say-mark';
+            i.setAttribute('aria-hidden', 'true');
+            i.textContent = icon;
+            line.appendChild(i);
+        }
+        line.appendChild(document.createTextNode(text));
+        if (text) el.appendChild(line);
+        if (sub) {
+            const s = document.createElement('small');
+            s.textContent = sub;
+            el.appendChild(s);
+        }
+        if (!still && kind) { void el.offsetWidth; el.classList.add('is-pop'); }
+    }
+
+    function prompt(p) {
+        dive = p.dive || dive;
+        endsAt = p.endsAt;
+        state = 'dive';
+        busy = false;
+        $('step').textContent = 'Prompt ' + (p.step + 1) + ' of ' + (p.total || 7);
+        $('prompt').textContent = p.prompt.text;
+        input.value = '';
+        say('', '');
+        if (typeof p.depth === 'number' && p.depth !== shownDepth) { scene.set(p.depth); depthLabel(p.depth); }
+        tick();
+        input.focus({ preventScroll: true });
+    }
+
+    async function play() {
+        // show the dive and focus the box inside the tap, so phones open the keyboard
+        $('step').textContent = 'Prompt 1 of 7';
+        $('prompt').textContent = '';
+        input.value = '';
+        say('', '');
+        show('dive');
+        input.focus({ preventScroll: true });
+        if (!window.matchMedia('(max-width: 859px)').matches) game.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' });
+        let s;
+        try { s = sync(await source.start()); } catch (e) { return trouble(e); }
+        if (s.done) return home();
+        if (s.step === 0) scene.start();
+        prompt(s);
+    }
+
+    function tick() {
+        if (state !== 'dive' && state !== 'outcome') return;
+        const left = endsAt - now();
+        const secs = Math.max(0, Math.ceil(left / 1000));
+        $('secs').textContent = String(secs);
+        const ring = $('ring');
+        ring.style.strokeDashoffset = String(125.66 * (1 - Math.max(0, Math.min(1, left / 25000))));
+        game.classList.toggle('is-low', state === 'dive' && left < 5000);
+        if (state === 'dive' && left <= 0 && !busy) return timeUp();
+        if (state === 'dive' && !raf) raf = requestAnimationFrame(function () { raf = 0; tick(); });
+    }
+
+    function timeUp() {
+        state = 'outcome';
+        say('Time’s up!', 'miss', '0 m');
+        setTimeout(advance, PAUSE);
+    }
+
+    const MISSES = {
+        late: ['Time’s up!', '0 m'],
+        blank: ['No answer', '0 m'],
+        not: ['That one doesn’t count here', '0 m'],
+        which: ['Too vague to count', '0 m'],
+        unlisted: ['Not on our list yet', '0 m']
+    };
+
+    async function submit(e) {
+        e.preventDefault();
+        if (state !== 'dive' || busy) return;
+        const text = input.value;
+        if (!text.trim()) { nudge(); return; }
+        busy = true;
+        let r;
+        try { r = sync(await source.answer(dive, text)); } catch (err) { busy = false; return advance(); }
+        busy = false;
+        if (!r.final) {
+            if (r.kind === 'spell') say('Check your spelling?', 'hint', 'Fix it and dive again, or send it as it is.');
+            else say('Which one?', 'hint', 'Be a bit more exact.');
+            input.focus({ preventScroll: true });
+            return;
+        }
+        state = 'outcome';
+        if (r.kind === 'answer') {
+            const tier = TIERS[r.tier - 1];
+            const same = window.WhallionMatch.key(text) === window.WhallionMatch.key(r.name);
+            say(tier.name + '! +' + r.points + ' m', 'tier t' + r.tier, same ? '' : 'Counted as ' + r.name, tier.mark);
+            scene.dive(r.depth);
+            depthLabel(r.depth);
+        } else {
+            const m = MISSES[r.kind] || MISSES.unlisted;
+            say(m[0], 'miss', r.kind === 'unlisted' && r.logged ? 'Sent for review. 0 m for now.' : m[1]);
+        }
+        setTimeout(advance, PAUSE);
+    }
+
+    function nudge() {
+        input.classList.remove('is-nudge');
+        void input.offsetWidth;
+        input.classList.add('is-nudge');
+        input.focus({ preventScroll: true });
+    }
+
+    async function advance() {
+        let n;
+        try { n = sync(await source.next(dive)); } catch (e) { return trouble(e); }
+        if (n.done) return results();
+        prompt(n);
+    }
+
+    /* ---------- results ---------- */
+    async function results(given) {
+        state = 'results';
+        let res = given;
+        if (!res) {
+            try { res = sync(await source.result(dive)); } catch (e) { return trouble(e); }
+            try { day = sync(await source.today()); } catch (e) { /* the countdown waits */ }
+        }
+        $('resNo').textContent = '#' + res.number;
+        $('resDepth').textContent = res.depth + ' m';
+        const list = $('resList');
+        list.textContent = '';
+        res.answers.forEach(function (a) {
+            const li = document.createElement('li');
+            li.className = 'Wh-row' + (a.tier ? ' t' + a.tier : ' is-miss');
+            const m = document.createElement('span');
+            m.className = 'Wh-row-mark';
+            m.setAttribute('aria-hidden', 'true');
+            m.textContent = mark(a);
+            const main = document.createElement('div');
+            main.className = 'Wh-row-main';
+            const p = document.createElement('p');
+            p.className = 'Wh-row-prompt';
+            p.textContent = a.prompt;
+            const said = document.createElement('p');
+            said.className = 'Wh-row-said';
+            said.textContent = a.said ? '“' + a.said + '”' : 'No answer';
+            if (a.name && window.WhallionMatch.key(a.said) !== window.WhallionMatch.key(a.name)) said.textContent += ' → ' + a.name;
+            main.appendChild(p);
+            main.appendChild(said);
+            if (a.rarer) {
+                const r = document.createElement('p');
+                r.className = 'Wh-row-rarer';
+                r.textContent = 'Rarer: ' + a.rarer;
+                main.appendChild(r);
+            }
+            const pts = document.createElement('span');
+            pts.className = 'Wh-row-pts';
+            pts.textContent = a.tier ? '+' + a.points + ' m' : '0 m';
+            const label = document.createElement('small');
+            label.textContent = a.tier ? TIERS[a.tier - 1].name : (MISSES[a.kind] || MISSES.unlisted)[0];
+            pts.appendChild(label);
+            li.appendChild(m);
+            li.appendChild(main);
+            li.appendChild(pts);
+            list.appendChild(li);
+        });
+        $('shareText').textContent = shareText(res);
+        $('shareStatus').textContent = '';
+        scene.set(res.depth);
+        depthLabel(res.depth);
+        show('results');
+        countdown();
+        game.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' });
+    }
+
+    async function share() {
+        const text = $('shareText').textContent;
+        const status = $('shareStatus');
+        try {
+            // some browsers wait on a permission prompt forever: give up after 1.5 s
+            await Promise.race([navigator.clipboard.writeText(text), new Promise(function (ok, no) { setTimeout(no, 1500); })]);
+            status.textContent = 'Copied! Paste it anywhere.';
+        } catch (e) {
+            const range = document.createRange();
+            range.selectNodeContents($('shareText'));
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(range);
+            status.textContent = 'Select the text above and copy it.';
+        }
+    }
+
+    function trouble(e) {
+        state = 'error';
+        show('dive');
+        document.body.classList.remove('is-diving');
+        say('Something went wrong. Reload the page to carry on.', 'miss', e && e.message ? e.message : '');
+    }
+
+    /* ---------- phones: keep the dive above the on-screen keyboard ---------- */
+    function fit() {
+        const vv = window.visualViewport;
+        const h = vv ? vv.height : window.innerHeight, top = vv ? vv.offsetTop : 0;
+        game.style.setProperty('--vv-h', h + 'px');
+        game.style.setProperty('--vv-top', top + 'px');
+        game.classList.toggle('is-short', h < 600);
+    }
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', fit);
+        window.visualViewport.addEventListener('scroll', fit);
+    }
+    window.addEventListener('resize', fit);
+
+    /* ---------- the tier list ---------- */
+    TIERS.forEach(function (t, i) {
+        const li = document.createElement('li');
+        li.className = 'Wh-tier t' + (i + 1);
+        const m = document.createElement('span');
+        m.className = 'Wh-tier-mark';
+        m.setAttribute('aria-hidden', 'true');
+        m.textContent = t.mark;
+        const n = document.createElement('strong');
+        n.textContent = t.name;
+        const p = document.createElement('span');
+        p.textContent = '+' + t.points + ' m';
+        li.appendChild(m);
+        li.appendChild(n);
+        li.appendChild(p);
+        $('tiers').appendChild(li);
+    });
+
+    $('play').addEventListener('click', play);
+    $('answerForm').addEventListener('submit', submit);
+    $('seeResults').addEventListener('click', function () { if (day && day.played) results(day.played); });
+    $('share').addEventListener('click', share);
+    setInterval(countdown, 1000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden && state === 'dive') tick(); });
+    home();
+
+    window.WhallionPage = { shareText: shareText };
+})();

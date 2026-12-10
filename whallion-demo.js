@@ -3,9 +3,9 @@
    never used in the real bank. In milestone 3 the page swaps this for
    the server source, which has the same calls:
      today()  -> { number, day, resetsAt, now, played, active }
-     start()  -> { dive, step, total, prompt: { text }, endsAt, now } | { done: true, now }
+     start()  -> { dive, step, total, prompt: { text }, endsAt, depth, now } | { done: true, now }
      answer(dive, text) -> { kind, final, tier?, points?, name?, depth, now }
-     next(dive) -> { step, prompt: { text }, endsAt, now } | { done: true, now }
+     next(dive) -> { step, prompt: { text }, endsAt, depth, now } | { done: true, now }
      result(dive) -> { number, depth, answers: [{ prompt, said, kind, tier, points, name, ms, rarer }] }
    Needs whallion-match.js first. */
 (function (root) {
@@ -186,7 +186,7 @@
         function issue(dive, now) {
             dive.issued = now;
             dive.tried = null;
-            return { dive: dive.id, step: dive.step, total: PROMPTS, prompt: { text: prompt(dive).text }, endsAt: now + TIME, now: now };
+            return { dive: dive.id, step: dive.step, total: PROMPTS, prompt: { text: prompt(dive).text }, endsAt: now + TIME, depth: dive.depth, now: now };
         }
         function record(dive, entry, now) {
             entry.ms = Math.min(now - dive.issued, TIME + GRACE);
@@ -251,7 +251,7 @@
                 } else if (dive.answers[dive.step]) {
                     out = advance(dive, now);
                 } else {
-                    out = { dive: dive.id, step: dive.step, total: PROMPTS, prompt: { text: prompt(dive).text }, endsAt: dive.issued + TIME, now: now };
+                    out = { dive: dive.id, step: dive.step, total: PROMPTS, prompt: { text: prompt(dive).text }, endsAt: dive.issued + TIME, depth: dive.depth, now: now };
                 }
                 save(st, now);
                 return out;

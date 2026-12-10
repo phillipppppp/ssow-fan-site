@@ -5,7 +5,8 @@
      today()  -> { number, day, resetsAt, now, played, active }
      start()  -> { dive, step, total, prompt: { text }, endsAt, depth, now } | { done: true, now }
      answer(dive, text) -> { kind, final, tier?, points?, name?, depth, now }
-     next(dive) -> { step, prompt: { text }, endsAt, depth, now } | { done: true, now }
+     next(dive, step) -> { step, prompt: { text }, endsAt, depth, now } | { done: true, now }
+       (moves on only from the given step, so a repeat never skips a prompt)
      result(dive) -> { number, depth, answers: [{ prompt, said, kind, tier, points, name, ms, rarer }] }
    Needs whallion-match.js first. */
 (function (root) {
@@ -285,9 +286,12 @@
                 if (entry.id) out.name = p.answers[entry.id - 1].name;
                 return out;
             },
-            next: async function (id) {
+            next: async function (id, step) {
                 const now = clock(), st = load(), dive = find(st, id);
-                const out = dive.done ? { done: true, now: now } : advance(dive, now);
+                let out;
+                if (dive.done) out = { done: true, now: now };
+                else if (typeof step === 'number' && dive.step > step) out = { dive: dive.id, step: dive.step, total: PROMPTS, prompt: { text: prompt(dive).text }, endsAt: dive.issued + TIME, depth: dive.depth, now: now };
+                else out = advance(dive, now);
                 save(st, now);
                 return out;
             },

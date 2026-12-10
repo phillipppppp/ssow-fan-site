@@ -15,7 +15,7 @@
 
     let offset = 0;                     // server clock minus this browser's
     let day = null;                     // the last today()
-    let dive = null, endsAt = 0, state = 'idle', busy = false, shownDepth = 0, raf = 0;
+    let dive = null, step = 0, endsAt = 0, state = 'idle', busy = false, shownDepth = 0, raf = 0;
 
     function sync(r) { if (r && typeof r.now === 'number') offset = r.now - Date.now(); return r; }
     function now() { return Date.now() + offset; }
@@ -46,7 +46,7 @@
         const text = 'Next dive in ' + clockText(left) + ', at ' + at + ' your time';
         $('countdown').textContent = text;
         $('resNext').textContent = text;
-        if (left <= 0 && state !== 'dive') { day = null; home(); }
+        if (left <= 0 && (state === 'home' || state === 'results')) { day = null; home(); }
     }
 
     function depthLabel(m) {
@@ -107,7 +107,9 @@
     }
 
     function prompt(p) {
+        if ($('dive').hidden) show('dive');
         dive = p.dive || dive;
+        step = p.step;
         endsAt = p.endsAt;
         state = 'dive';
         busy = false;
@@ -200,7 +202,7 @@
 
     async function advance() {
         let n;
-        try { n = sync(await source.next(dive)); } catch (e) { return trouble(e); }
+        try { n = sync(await source.next(dive, step)); } catch (e) { return trouble(e); }
         if (n.done) return results();
         prompt(n);
     }
@@ -319,6 +321,13 @@
 
     $('play').addEventListener('click', play);
     $('answerForm').addEventListener('submit', submit);
+    /* tapping Dive must not take focus from the box: on phones that closes
+       the keyboard, and it won't reopen without another tap */
+    $('send').addEventListener('mousedown', function (e) { e.preventDefault(); });
+    $('send').addEventListener('touchend', function (e) {
+        e.preventDefault();
+        $('answerForm').dispatchEvent(new Event('submit', { cancelable: true }));
+    });
     $('seeResults').addEventListener('click', function () { if (day && day.played) results(day.played); });
     $('share').addEventListener('click', share);
     setInterval(countdown, 1000);

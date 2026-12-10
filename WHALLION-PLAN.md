@@ -27,6 +27,7 @@ After each milestone: commit, push to the `whallion` branch, and give steps for 
 - **Server:** the site's existing free Supabase project (Whale-road), like the other games. There's no Vercel database.
 - **Answer bank:** private and git-ignored, loaded into the database by a script. The repo is public, so answers in the code could be read on GitHub.
 - **Tiers:** Minnow 10, Clownfish 20, Dolphin 35, Orca 50, Blue Whale 75, Whallion 100. Points are meters of depth.
+- **A good mix every day** (2026-12-10): a day's 7 prompts are 7 different kinds, never two of the same kind (no two country prompts, no two food prompts).
 - **Spelling:** careful typo rules. A near miss shows "Check your spelling?" and the player can try again while the timer runs; it doesn't score 0 straight away.
 - **Unlisted answers:** they're logged for review. If the owner approves one the same day, that day's Daily scores and leaderboard update.
 - **Network cap:** very loose. Many players share one internet address on mobile data or Wi-Fi, so a network is **never blocked**; only obvious abuse is flagged.
@@ -106,7 +107,27 @@ Each answer starts with the tier set in the bank. Real answers then take over.
 
 ### Picking each day's prompts
 
-- The first request after 00:00 UTC creates the day. It picks 6 General Knowledge prompts and 1 Ocean & Sea Life prompt at random from the unused Daily prompts, and stores them.
+- The first request after 00:00 UTC creates the day. It picks 6 General Knowledge prompts and 1 Ocean & Sea Life prompt from the unused Daily prompts, and stores them.
+- **Seven different kinds.** Every prompt has a `kind`, and a day never has two prompts of the same kind. The kinds are:
+
+  | Kind | Covers |
+  |---|---|
+  | `geography` | Countries, capitals, states, seas, rivers, cities |
+  | `food` | Fruit, vegetables, toppings, dishes, drinks |
+  | `animals` | Any animal, breeds included, sea life included |
+  | `nature` | Plants, trees, flowers, weather |
+  | `science` | Elements, the body, inventions |
+  | `space` | Constellations, planets and moons |
+  | `music` | Instruments, genres |
+  | `sports` | Sports and games |
+  | `home` | Things in a house, tools, clothes |
+  | `people` | Jobs and roles |
+  | `words` | Letter and word prompts that aren't about a topic |
+  | `culture` | Languages, holidays, currencies |
+  | `transport` | Vehicles and ways to travel |
+
+  The packs add `crypto` and `ssow`. The Ocean prompt's kind is usually `animals` or `geography`, so on that day the six others avoid it.
+- **How the picker keeps the mix.** It first picks the Ocean prompt, then 6 more kinds, favouring the kinds with the most unused prompts left (weighted at random), then one random unused prompt of each kind. Favouring the fullest kinds stops the pool from ending up as all one kind. If no 7 different kinds are left, it reuses the oldest-used prompts of the missing kinds, and logs a warning.
 - Because the day is stored, everyone gets the same dive. Because the pick is random, nobody can work out tomorrow's dive from the code.
 - **Running out:** if fewer than 7 unused Daily prompts are left, the oldest-used ones are reused and the server logs a warning. Version 1 ships with at least 14 days (98 prompts); version 2 brings the bank to 60+ days.
 - Crypto and SSoW prompts are for their packs only (version 2), because newcomers would score 0 on them. This is my call and is listed on the review page.
@@ -177,7 +198,7 @@ Whallion pays less than Whale Pool, so it adds to the economy without flooding i
 
 | Table | Holds |
 |---|---|
-| `wh_prompts` | id, pack, use (`daily`, `bank`), the prompt text, when it was last a Daily |
+| `wh_prompts` | id, pack, kind, use (`daily`, `bank`), the prompt text, when it was last a Daily |
 | `wh_answers` | prompt, the canonical name, aliases, the keys to match, starting tier, hidden, the real count `n`, where it came from (bank or review) |
 | `wh_marks` | each prompt's `which` and `not` words |
 | `wh_days` | UTC date, dive number, the 7 prompt ids, the day's fixed rarity table |
@@ -235,11 +256,12 @@ Whallion pays less than Whale Pool, so it adds to the economy without flooding i
   - `tools/whallion-bank.js sql` writes the private upload file.
   - The tool itself is public code with no answers in it.
 - **Format:** one block per prompt.
-  - `== id`, then `pack:`, `use:`, `prompt:` and any number of `note:` lines.
+  - `== id`, then `pack:`, `kind:`, `use:`, `prompt:` and any number of `note:` lines.
   - Tier lines (`minnow:` … `whallion:`) with answers separated by `;`. Aliases are separated by ` / `, and a leading `!` marks an answer that's accepted but never shown as an example.
   - `which:` for vague words, and `not:` for known wrong answers.
 - **Uploading never deletes counts.** It adds new prompts and answers and updates tiers, aliases and text. A removed answer is marked retired, not deleted, so old dives still read.
 - **The checker refuses:**
+  - a missing or unknown `kind`;
   - two entries sharing a key;
   - a `which` target that isn't an answer;
   - a `not` word that matches an answer.
@@ -343,7 +365,7 @@ The algorithm is in [Matching an answer](#matching-an-answer). The scratchpad pr
 - `source.next(dive) → { step, prompt: { text }, endsAt, now } | { done: true }`
 - `source.result(dive) → Result`, where `Result = { number, depth, answers: [{ prompt, said, kind, tier, points, name, ms, rarer }], place?: number }`
 
-- [ ] **Failing test:** `demo-test.js` plays a full demo dive with fake time. The total equals the sum of points, a second `start()` resumes (review focus 3), and an answer after `endsAt + 2000` is `late` with 0 points.
+- [ ] **Failing test:** `demo-test.js` checks that the demo day's 7 prompts are 7 different kinds, then plays a full demo dive with fake time. The total equals the sum of points, a second `start()` resumes (review focus 3), and an answer after `endsAt + 2000` is `late` with 0 points.
 - [ ] **Implement:**
   - About 10 throwaway prompts (e.g. "Name something in a lunchbox"), never used in the real bank.
   - The day number counts from the first visit in this browser.
@@ -397,6 +419,7 @@ All of these are callable by the service role only.
 - [ ] **Failing tests in `server-test.ts`** (Deno and PGlite):
   - the anonymous role is refused on every `wh_*` table and function;
   - `wh_new_day` returns the same prompts twice and never reuses an unused-pool prompt;
+  - every day has 7 different kinds, over 14 simulated days of a 98-prompt pool;
   - `wh_accept` re-scores today's matching dives and leaves yesterday's alone.
 - [ ] **Implement the migration** and run it with PGlite.
 - [ ] **Commit.**
@@ -427,7 +450,7 @@ All of these are callable by the service role only.
 
 **Files:**
 - Create `tools/whallion-bank.js` (`check`, `sql`), moving the scratchpad parser and checker there.
-- Add at least 98 Daily prompts to `originals/whallion/bank/*.txt` (private, never committed). These are the reviewed samples plus new ones, split about 84 General Knowledge and 14 Ocean & Sea Life.
+- Add at least 98 Daily prompts to `originals/whallion/bank/*.txt` (private, never committed). These are the reviewed samples plus new ones, split about 84 General Knowledge and 14 Ocean & Sea Life, spread over at least 10 kinds with no kind more than 15% of the pool, so 14 days of 7 different kinds always fit.
 
 - [ ] **Failing test:** `node tools/whallion-bank.js check` reports 0 problems on the samples, and exits 1 on a small broken file (duplicate key, missing tier).
 - [ ] **Implement the tool.** `sql` writes `originals/whallion/out/bank.sql` as upserts that never delete counts.

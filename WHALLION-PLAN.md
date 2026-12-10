@@ -10,8 +10,8 @@ This file is the plan, the status and the notes for whoever builds the next step
 |---|---|---|
 | **Version 1** | released first, before Whale Royale | |
 | 1 | This plan, the database setup steps, and 20 sample prompts for review | **Done** (the 20 prompts are on a private review page, not in git) |
-| 2 | Daily Dive playable, with the results screen, share text and the minigames card | Next, after the sample prompts are reviewed |
-| 3 | The server: answer checking, real rarity, the server timer, the daily leaderboard and 14 days of Daily prompts | |
+| 2 | Daily Dive playable, with the results screen, share text and the minigames card | **Done** (plays a browser demo with 11 throwaway prompts until milestone 3) |
+| 3 | The server: answer checking, real rarity, the server timer, the daily leaderboard and 14 days of Daily prompts | Next, after the owner's OK (it deploys to Supabase) |
 | | **STOP: the owner tests Version 1 before it goes to the live site** | |
 | **Version 2** | after release | |
 | 4 | Unlimited Dive, themed packs, Pearls (`pearls.js`) and "Use my whale" | |
@@ -360,9 +360,9 @@ The algorithm is in [Matching an answer](#matching-an-answer). The scratchpad pr
 
 **Interfaces, produced:** the source is used by `whallion.js`. All calls return promises, and times are server epoch ms plus `now` for clock offset.
 - `source.today() → { number, day, resetsAt, now, played: Result|null }`
-- `source.start() → { dive, step: 0, total: 7, prompt: { text }, endsAt, now }`. A second call the same day resumes.
+- `source.start() → { dive, step: 0, total: 7, prompt: { text }, endsAt, depth, now }`. A second call the same day resumes.
 - `source.answer(dive, text) → { kind, final: boolean, tier?, points?, name?, depth }`. `final` is false for `spell` and `which`.
-- `source.next(dive) → { step, prompt: { text }, endsAt, now } | { done: true }`
+- `source.next(dive, step) → { step, prompt: { text }, endsAt, depth, now } | { done: true }`. It moves on only from `step`, the prompt the page is showing, so a repeated or retried call never skips a prompt.
 - `source.result(dive) → Result`, where `Result = { number, depth, answers: [{ prompt, said, kind, tier, points, name, ms, rarer }], place?: number }`
 
 - [ ] **Failing test:** `demo-test.js` checks that the demo day's 7 prompts are 7 different kinds, then plays a full demo dive with fake time. The total equals the sum of points, a second `start()` resumes (review focus 3), and an answer after `endsAt + 2000` is `late` with 0 points.

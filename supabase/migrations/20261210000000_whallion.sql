@@ -403,10 +403,12 @@ begin
     return v;
 end $$;
 
--- prompts with their answers (tiers from that day's fixed table) and words
-create or replace function public.wh_bundle(p_ids text[], p_day date)
+-- prompts with their answers (tiers from that day's fixed table) and
+-- words; p_ids is a JSON array of prompt ids, in the order wanted
+create or replace function public.wh_bundle(p_ids jsonb, p_day date)
 returns jsonb
 language sql stable security definer set search_path = public as $$
+    with ids as (select array(select jsonb_array_elements_text(p_ids)) as a)
     select coalesce(jsonb_agg(jsonb_build_object(
         'id', p.id, 'text', p.text, 'kind', p.kind,
         'answers', (select coalesce(jsonb_agg(jsonb_build_object(
@@ -416,9 +418,9 @@ language sql stable security definer set search_path = public as $$
                     from wh_answers a where a.prompt_id = p.id and not a.retired),
         'which', (select coalesce(jsonb_agg(m.word), '[]') from wh_marks m where m.prompt_id = p.id and m.kind = 'which'),
         'not', (select coalesce(jsonb_agg(m.word), '[]') from wh_marks m where m.prompt_id = p.id and m.kind = 'not')
-    ) order by array_position(p_ids, p.id)), '[]')
-    from wh_prompts p left join wh_days d on d.day = p_day
-    where p.id = any (p_ids);
+    ) order by array_position(ids.a, p.id)), '[]')
+    from ids cross join wh_prompts p left join wh_days d on d.day = p_day
+    where p.id = any (ids.a);
 $$;
 
 -- the day's board: named players' finished dives, deepest first; ties go

@@ -469,3 +469,15 @@ begin
         execute format('grant execute on function %s to service_role', f);
     end loop;
 end $$;
+
+-- the id sequences too: Supabase's default grants would give them to anon
+do $$
+declare s regclass;
+begin
+    for s in select c.oid::regclass from pg_class c join pg_namespace n on n.oid = c.relnamespace
+             where n.nspname = 'public' and c.relkind = 'S' and c.relname like 'wh\_%'
+    loop
+        execute format('revoke all on sequence %s from public, anon, authenticated', s);
+        execute format('grant usage, select on sequence %s to service_role', s);
+    end loop;
+end $$;

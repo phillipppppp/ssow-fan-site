@@ -9,6 +9,9 @@
      which     a vague word the prompt lists ("Korea"): "Which one?"
      not       a known wrong answer: 0 points, not logged
      unlisted  anything else: 0 points, logged for review
+     letter    on a letter prompt ("... starting with B"), something
+               that isn't listed and doesn't start with that letter:
+               0 points, not logged
      blank     nothing typed
 
    The server uses this exact file (supabase/functions/_shared,
@@ -56,6 +59,17 @@
         return words.join('');
     }
 
+    /* the letters a text can be said to start with: its first letter,
+       and its key's (so "The Gambia" starts with T and with G) */
+    function initials(text) {
+        const out = [];
+        const raw = String(text == null ? '' : text).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().match(/[a-z]/);
+        if (raw) out.push(raw[0]);
+        const k = key(text).charAt(0);
+        if (/[a-z]/.test(k) && out.indexOf(k) < 0) out.push(k);
+        return out;
+    }
+
     /* Damerau-Levenshtein (adjacent swaps count as one edit); stops
        early and returns max + 1 once the distance must exceed max */
     function distance(a, b, max) {
@@ -80,7 +94,7 @@
 
     function allowance(length) { return length <= 4 ? 0 : length <= 8 ? 1 : 2; }
 
-    /* prompt: { answers: [{ id, name, aliases }], which: [word], not: [word] }
+    /* prompt: { answers: [{ id, name, aliases }], which: [word], not: [word], letter?: 'B' }
        The first entry to claim a key keeps it; the bank checker refuses
        banks where two entries share one. */
     function index(prompt) {
@@ -96,7 +110,7 @@
         });
         (prompt.which || []).forEach(function (w) { put(w, { kind: 'which', entry: 'which' }); });
         (prompt.not || []).forEach(function (w) { put(w, { kind: 'not', entry: 'not' }); });
-        return { keys: keys };
+        return { keys: keys, letter: prompt.letter ? String(prompt.letter).toLowerCase() : null };
     }
 
     function result(value, typo) {
@@ -106,7 +120,14 @@
         return r;
     }
 
+    /* a letter prompt: what isn't listed and doesn't start with the letter is just the wrong letter */
     function match(ix, text) {
+        const r = matchKey(ix, text);
+        if (ix.letter && (r.kind === 'unlisted' || r.kind === 'spell') && initials(text).indexOf(ix.letter) < 0) return { kind: 'letter' };
+        return r;
+    }
+
+    function matchKey(ix, text) {
         const k = key(text);
         if (!k) return { kind: 'blank' };
         const exact = ix.keys.get(k);
@@ -128,5 +149,5 @@
         return { kind: 'spell' };
     }
 
-    root.WhallionMatch = { TIERS: TIERS, key: key, distance: distance, allowance: allowance, index: index, match: match };
+    root.WhallionMatch = { TIERS: TIERS, key: key, initials: initials, distance: distance, allowance: allowance, index: index, match: match };
 })(typeof window !== 'undefined' ? window : globalThis);

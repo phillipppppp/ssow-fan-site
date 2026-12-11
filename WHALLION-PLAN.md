@@ -13,12 +13,13 @@ This file is the plan, the status and the notes for whoever builds the next step
 | 2 | Daily Dive playable, with the results screen, share text and the minigames card | **Done** (plays a browser demo with 11 throwaway prompts until milestone 3) |
 | 3 | The server: answer checking, real rarity, the server timer, the daily leaderboard and 14 days of Daily prompts | **Done** (live on Whale-road; board names have a word filter and a hide flag; a wrong answer keeps the prompt open; 300 Dives a day per network; on release day run `tools/whallion-release-reset.sql`) |
 | | **STOP: the owner tests Version 1 before it goes to the live site** | **Released 2026-12-11.** The owner tested it and said to publish. The release reset ran first, so 2026-12-11 is Dive #1. |
-| **Version 2** | after release | |
-| 4 | Unlimited Dive (endless: 1,000+ prompts, no repeats; see [Unlimited Dive](#unlimited-dive-version-2-the-endless-plan)), themed packs, Pearls (`pearls.js`) and "Use my whale" | Planned only. **Not started until the owner says so.** |
-| 5 | 1v1 best of 3, the winner screen and the Discord post | |
-| 6 | The admin page, the full 60-day bank, sounds and polish | |
+| **Version 2** | started 2026-12-11; each milestone is released on its own | |
+| A | The bigger bank: 1,079 prompts and 36,904 answers, the Daily pool lasts about 77 days; fast or flagged dives no longer count toward rarity; approving can't overwrite a bank answer, and rejected words survive a re-upload. See [The bigger bank](#the-bigger-bank-milestone-a). | **Built and tested locally (2026-12-11). Not live yet.** It goes live when the owner says "publish it" ([release steps](#milestone-a-release)), and it must be live before Dive #14 on 2026-12-24, when the old pool runs out. |
+| B | Unlimited Dive (endless, no repeats; see [Unlimited Dive](#unlimited-dive-version-2-the-endless-plan)), themed packs, Pearls (`pearls.js`) and "Use my whale" | Not started |
+| C | 1v1 best of 3, the winner screen and the Discord post | Not started |
+| D | The admin page, same-day re-scoring, sounds and polish | Not started |
 
-After each milestone: commit, push to the `whallion` branch, and give steps for testing it on the Vercel preview. Nothing goes to `main` until the owner says "publish it". Deploying the server to Supabase needs the owner's OK first.
+After each milestone: commit, push to the `whallion` branch, and give steps for testing it. Nothing goes to `main` until the owner says "publish it". Deploying the server to Supabase needs the owner's OK first. Since Version 1 is live, a milestone only **adds** to the database (new columns, tables and functions, or a function replaced by one that does everything the old one did) and never breaks the live game. The security parts (the admin page, 1v1) get a separate reviewer before release.
 
 ## Decisions already made by the owner
 
@@ -54,6 +55,7 @@ After each milestone: commit, push to the `whallion` branch, and give steps for 
 | A vague word the prompt lists ("Korea", "Dolphin", "Berry") | "Which one?" | — |
 | The same text again after a "Check your spelling?" | "Not on our list, try another!" It's logged. | — |
 | A known wrong answer on the prompt's `not:` list ("Big Dipper" for a constellation) | "That one doesn't count here, try another!" | — |
+| On a letter prompt ("Name an animal starting with K"), an answer that isn't on the list and doesn't start with the letter | "That doesn't start with K, try another!" It's not logged. | — |
 | Anything else | "Not on our list, try another!" It's logged for review (once per dive). | — |
 | A server or connection error | "Connection problem, try again". Nothing is counted, and the text stays in the box. | — |
 | Time runs out without a right answer | "Time's up", then the next prompt | 0 |
@@ -93,6 +95,7 @@ These rules are the same in the browser demo and on the server (`whallion-match.
    - Accept when the closest keys are within their allowance and all belong to **one** entry.
    - Ask **"Check your spelling?"** when the closest keys are within the allowance plus one but don't qualify: too far, or tied between different entries.
 4. Otherwise the answer is **unlisted**: logged and scored 0.
+5. **Letter prompts** (milestone A). A prompt can have a `letter` ("Name an animal starting with K"). If the result would be unlisted or "Check your spelling?" and the answer doesn't start with that letter, the result is `letter` instead ("That doesn't start with K, try another!"), and nothing is logged. "Starts with" means the first letter, or the first letter after a leading "the", "a" or "an", so "The Gambia" counts for T and for G. A listed answer always counts, because the bank tool checks that every name on a letter prompt starts with its letter.
 
 Tested on the samples:
 - Accepted: "Phillipines" → Philippines, "Masachusets" → Massachusetts.
@@ -107,6 +110,7 @@ Each answer starts with the tier set in the bank. Real answers then take over.
 - **The blend.** For an answer given `n` times out of `N` valid answers to its prompt, its share is `(n + K·s₀) / (N + K)`, with `K = 40` and `s₀` its starting tier's share. With few players the starting tier decides; with hundreds, the players do.
 - **From share to tier.** Minnow at 12.6% and up, Clownfish 5.3%, Dolphin 2.3%, Orca 0.95%, Blue Whale 0.35%, and Whallion below that. These are the midpoints between the starting shares.
 - **Fair Daily scoring.** Everyone in a day's dive is scored with the same table, fixed when the day is created. That day's answers then update the counts for when the prompt comes back in Unlimited, packs or 1v1.
+- **Only finished, fair dives count** (milestone A). An answer's `n` grows only when its Daily Dive finishes and isn't flagged (too fast, or a busy network). A database trigger (`wh_count_finished`) adds them at the finish. Version 1 added each answer as it was given, so an abandoned dive, or one flagged as too fast when it finished, had already counted. `tools/whallion-recount.sql` rebuilds every count from the dives once, at release, and is safe to run again.
 - **Daily prompts are fresh.** A prompt marked `daily` is never seen in Unlimited before its day. After its day it joins the Unlimited bank, so Unlimited keeps growing.
 
 ### Picking each day's prompts
@@ -133,7 +137,8 @@ Each answer starts with the tier set in the bank. Real answers then take over.
   The packs add `crypto` and `ssow`. The Ocean prompt's kind is usually `animals` or `geography`, so on that day the six others avoid it.
 - **How the picker keeps the mix.** It first picks the Ocean prompt, then 6 more kinds, favouring the kinds with the most unused prompts left (weighted at random), then one random unused prompt of each kind. Favouring the fullest kinds stops the pool from ending up as all one kind. If no 7 different kinds are left, it reuses the oldest-used prompts of the missing kinds, and logs a warning.
 - Because the day is stored, everyone gets the same dive. Because the pick is random, nobody can work out tomorrow's dive from the code.
-- **Running out:** if fewer than 7 unused Daily prompts are left, the oldest-used ones are reused and the server logs a warning. Version 1 ships with at least 14 days (98 prompts); version 2 brings the bank to 60+ days.
+- **No letter twice** (milestone A). A day avoids two letter prompts with the same letter, so a dive never has two "…starting with B" prompts. If nothing else is left, it allows it.
+- **Running out:** if fewer than 7 unused Daily prompts are left, the oldest-used ones are reused and the server logs a warning. Version 1 shipped with 14 days (98 prompts). Milestone A brings the Daily pool to 586 prompts (470 General, 116 Ocean): about 77 days when the picker is played out with all its rules. The bank tool refuses a pool that lasts fewer than 60 days.
 - Crypto and SSoW prompts are for their packs only (version 2), because newcomers would score 0 on them. This is my call and is listed on the review page.
 
 ### Unlisted answers and same-day approval
@@ -142,7 +147,8 @@ Each answer starts with the tier set in the bank. Real answers then take over.
 - **Approving one** goes through the server's `accept` step (the admin page in version 2; before that, I run it on request). It adds the answer with a tier.
   - If the prompt is in **today's** Daily, the new answer joins today's fixed table, so it counts for everyone who gives it after that.
   - Since a wrong answer keeps the prompt open (2026-12-11), a dive never stores an unlisted answer, so approving doesn't re-score dives already played. (`wh_accept` still has the re-scoring step; it simply finds nothing to change.)
-- **Rejecting one** adds it to the prompt's `not` list, so it's never logged again.
+- **Rejecting one** adds it to the prompt's `not` list, so it's never logged again. Since milestone A that `not` word is marked as coming from review, and re-uploading the bank only replaces the bank's own `not` words, so a rejection is never lost.
+- **Approving can't change the bank** (milestone A). `wh_accept` refuses a name that's already a bank answer ("change it in the bank files") and refuses keys that already belong to another answer. Before, approving a name that was in the bank could overwrite its tier and aliases.
 
 ## Fair play
 
@@ -162,7 +168,7 @@ Each answer starts with the tier set in the bank. Real answers then take over.
 
 ## Unlimited Dive (version 2): the endless plan
 
-The owner's plan (2026-12-11). **Planned only: nothing here is built until the owner says so.**
+The owner's plan (2026-12-11). The bigger bank is built ([milestone A](#the-bigger-bank-milestone-a)); the rest is milestone B.
 
 Unlimited Dive should feel endless.
 
@@ -218,9 +224,9 @@ Whallion pays less than Whale Pool, so it adds to the economy without flooding i
 
 | Table | Holds |
 |---|---|
-| `wh_prompts` | id, pack, kind, use (`daily`, `bank`), the prompt text, when it was last a Daily |
+| `wh_prompts` | id, pack, kind, use (`daily`, `bank`), the prompt text, its letter on a letter prompt (milestone A), when it was last a Daily |
 | `wh_answers` | prompt, the canonical name, aliases, the keys to match, starting tier, hidden, the real count `n`, where it came from (bank or review) |
-| `wh_marks` | each prompt's `which` and `not` words |
+| `wh_marks` | each prompt's `which` and `not` words, and where each came from (`bank`, or `review` for a rejection; milestone A) |
 | `wh_days` | UTC date, dive number, the 7 prompt ids, the day's fixed rarity table |
 | `wh_players` | key hash, name, avatar (version 2), created |
 | `wh_dives` | player, mode, day, prompts, the current step and when its clock started, the answers (raw, key, result, tier, points, ms, tries), depth, finished, network hash, flagged |
@@ -254,6 +260,17 @@ Whallion pays less than Whale Pool, so it adds to the economy without flooding i
 4. `npx supabase@2.119.0 functions deploy whallion --project-ref brinxceqiczxanmxvoph --use-api --no-verify-jwt`.
 5. Check with the public key that every `wh_*` table is refused, then run the live tests with Zz test names and delete them afterwards.
 
+### Milestone A release
+
+When the owner says "publish it", in this order (the live game keeps working between every step):
+
+1. Apply `supabase/migrations/20261214000000_whallion_bank_v2.sql` (adds the `letter` and `source` columns, the finish trigger, and the new `wh_bundle`, `wh_new_day`, `wh_accept` and `wh_reject`).
+2. Deploy the function. From then on, answers count at the finish, and letter prompts get their message.
+3. Upload the bank: `node tools/whallion-bank.js sql`, then apply `originals/whallion/out/bank.sql` (about 5 MB).
+4. Run `tools/whallion-recount.sql` once.
+5. Check that every `wh_*` table and function is still closed to the public key, run the live tests with Zz names, and delete them.
+6. Merge `whallion` into `main`.
+
 **Version 2: two secrets, which you add yourself so I never see them.**
 
 1. Go to supabase.com, sign in and open the project **Whale-road**.
@@ -279,15 +296,33 @@ Whallion pays less than Whale Pool, so it adds to the economy without flooding i
   - `== id`, then `pack:`, `kind:`, `use:`, `prompt:` and any number of `note:` lines.
   - Tier lines (`minnow:` … `whallion:`) with answers separated by `;`. Aliases are separated by ` / `, and a leading `!` marks an answer that's accepted but never shown as an example.
   - `which:` for vague words, and `not:` for known wrong answers.
+  - `letters:` (milestone A) turns on letter variations and sets their wording, with `{L}` for the letter: `letters: Name an animal starting with {L}`. Without it the wording is the prompt plus " starting with B". `letters: no` turns variations off for a list.
+  - `letter:` marks a hand-written letter prompt (`letter: K`). Every name, alias, `which` and `not` word on it must start with K.
 - **Uploading never deletes counts.** It adds new prompts and answers and updates tiers, aliases and text. A removed answer is marked retired, not deleted, so old dives still read.
 - **The checker refuses:**
   - a missing or unknown `kind`;
   - two entries sharing a key;
   - a `which` target that isn't an answer;
-  - a `not` word that matches an answer.
+  - a `not` word that matches an answer;
+  - on a letter prompt, any name or word that doesn't start with its letter;
+  - a Daily pool that lasts fewer than 60 days (it plays the day picker out to count).
 
   It also lists close pairs (like Zambia and Gambia) for a human to look at.
 - **The 20 samples:** 1,894 answers, 16 Daily and 4 for packs. They're in `originals/whallion/bank/samples.txt`. The private review page is built from that file by a scratchpad script.
+- **Backups:** zip the `bank` folder into Downloads after every big change (the newest is `whallion-answer-bank-backup-2026-12-11b.zip`, made for milestone A).
+
+### The bigger bank (milestone A)
+
+The owner asked for at least 60 days of Daily and 1,000+ prompts in all, made as variations of the master lists, each with a checked answer list, keeping the daily mix.
+
+- **Letter variations.** `tools/whallion-bank.js` cuts each master list by first letter when it uploads: "Name a country in Africa starting with C" gets every country on the Africa list whose name or alias starts with C (after a leading "the", "a" or "an", too). Nothing is typed twice, so every variation's answers are as checked as its master's.
+  - The first name that starts with the letter is shown; the master's other names that do become aliases. `which` and `not` words are kept only if they start with the letter.
+  - Tiers are worked out again inside the smaller list: each answer's starting share, out of the letter's total. Keeping one letter takes the other answers away, so an answer can get more common but never rarer than on its master list (a long letter list whose shares add up to over 100% keeps the master tiers). Usually a letter's best-known answers become its Minnows.
+  - A letter makes a prompt only with 8+ answers, at least 2 of them easy (Minnow to Dolphin on the master, not hidden), and when no more than 30% of its answers start with the letter only through "The", "A" or "An". It's **Daily** when its master is Daily and it has 15+ answers; otherwise it's **Unlimited only**.
+  - The id is the master's id plus the letter (`gk-africa-country-c`), so re-uploading updates it in place.
+- **The result:** 102 master lists (98 Daily) and 977 letter variations (488 Daily, 489 Unlimited only), so 1,079 prompts and 36,904 answers: 876 General, 186 Ocean, 14 Crypto, 3 SSoW. 99 of the 102 masters have variations; `gk-asia-country` and `ss-hat` have no letter with 8 answers, and `gk-k-animal` is already a letter prompt.
+- **The mix stays good.** The picker still takes 7 different kinds a day and favours the fullest kinds, and now also avoids a repeated letter. Played out, the pool lasts about 77 days, mixing broad prompts and letter prompts.
+- **Regions.** The bank already has region lists of its own (countries in Africa, the Americas, Asia and Europe), and they get letter variations too. More region cuts of other lists would need a region for every answer, which those lists don't have, so they're left for later; letters already pass both targets.
 
 ## Files
 

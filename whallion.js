@@ -258,6 +258,10 @@
             if (r.kind === 'spell') say('Check your spelling?', 'hint', 'Fix it and dive again, or send it as it is.');
             else if (r.kind === 'which') say('Which one?', 'hint', 'Be a bit more exact.');
             else if (r.kind === 'blank') { nudge(); return; }
+            else if (r.kind === 'letter') {
+                say('That doesn’t start with ' + (r.letter || 'that letter') + ', try another!', 'hint', '');
+                input.value = '';
+            }
             else {
                 say(r.kind === 'not' ? 'That one doesn’t count here, try another!' : 'Not on our list, try another!', 'hint',
                     r.kind === 'unlisted' && r.logged ? 'Sent for review.' : '');

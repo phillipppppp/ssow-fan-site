@@ -1,0 +1,387 @@
+/* ============================================================
+   Whallion — the daily dive. The sea column on one side, the
+   prompt on the other; on phones the dive takes the whole screen
+   and stays above the on-screen keyboard (see fit() in whallion.js).
+   Shared chrome comes from base.css.
+   ============================================================ */
+
+.Wh { max-width: 1100px; margin: 0 auto; }
+
+.Wh-intro h1 { --title-h: clamp(3.6rem, 9vw, 6.5rem); }
+
+/* ------------------------------------------------------------
+   The game card: scene + panel
+   ------------------------------------------------------------ */
+
+.Wh-game {
+    display: grid;
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    min-height: 34rem;
+    overflow: hidden;
+    background: var(--paper);
+    border: var(--line) solid var(--ink);
+    border-radius: var(--radius);
+    box-shadow: var(--pop-lg);
+    scroll-margin-top: 5.5rem;
+}
+
+.Wh-scene {
+    position: relative;
+    min-height: 0;
+    background: var(--bg-turquoise);
+    border-right: var(--line) solid var(--ink);
+}
+
+.Wh-scene canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+
+.Wh-depth {
+    position: absolute;
+    top: 0.75rem;
+    left: 0.75rem;
+    padding: 0.2rem 0.8rem;
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    line-height: 1.2;
+    color: var(--ink);
+    background: var(--gold);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: 999px;
+    box-shadow: var(--pop-sm);
+    pointer-events: none;
+}
+
+.Wh-panel {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    padding: clamp(1.1rem, 3vw, 2rem);
+}
+
+.Wh-screen { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.Wh-screen[hidden], .Wh-screen [hidden] { display: none; }
+
+.Wh-kicker {
+    align-self: flex-start;
+    padding: 0.25rem 0.85rem;
+    font-size: 0.78rem;
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    background: var(--bg-lightblue);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: 999px;
+    box-shadow: var(--pop-sm);
+    transform: rotate(-1.5deg);
+}
+
+.Wh-title {
+    font-family: var(--font-display);
+    font-size: clamp(1.8rem, 4.5vw, 2.6rem);
+    font-weight: 400;
+    line-height: 1.05;
+}
+
+.Wh-rules { display: grid; gap: 0.45rem; margin: 0.25rem 0 0.5rem; list-style: none; font-weight: 700; color: var(--ink-2); }
+.Wh-rules li { position: relative; padding-left: 1.6rem; }
+.Wh-rules li::before {
+    content: '';
+    position: absolute;
+    top: 0.42em;
+    left: 0.2rem;
+    width: 0.75rem;
+    height: 0.75rem;
+    background: var(--bg-turquoise);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: 50%;
+}
+
+.Wh-block { display: flex; flex-direction: column; gap: 1rem; }
+.Wh-block[hidden] { display: none; }
+.Wh-play { font-size: 1.3rem; padding-block: 0.9rem; }
+
+.Wh-marks { font-size: 1.8rem; letter-spacing: 0.08em; line-height: 1.2; }
+
+.Wh-next { font-size: 0.9rem; font-weight: 800; color: var(--ink-3); }
+
+/* ------------------------------------------------------------
+   The dive
+   ------------------------------------------------------------ */
+
+.Wh-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+
+.Wh-step {
+    font-size: 0.8rem;
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+}
+
+.Wh-timer { position: relative; flex-shrink: 0; width: 3.6rem; height: 3.6rem; }
+.Wh-ring { display: block; width: 100%; height: 100%; transform: rotate(-90deg); }
+.Wh-ring-bg { fill: var(--paper); stroke: var(--paper-2); stroke-width: 6; }
+.Wh-ring-fg {
+    fill: none;
+    stroke: var(--bg-turquoise);
+    stroke-width: 6;
+    stroke-linecap: round;
+    stroke-dasharray: 125.66;
+    stroke-dashoffset: 0;
+}
+.Wh-timer::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border: var(--line) solid var(--ink);
+    border-radius: 50%;
+    box-shadow: var(--pop-sm);
+}
+.Wh-secs {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-family: var(--font-display);
+    font-size: 1.35rem;
+    line-height: 1;
+}
+.Wh-game.is-low .Wh-ring-fg { stroke: var(--bg-coral); }
+.Wh-game.is-low .Wh-secs { color: var(--error); }
+
+.Wh-prompt {
+    min-height: 2.3em;
+    font-family: var(--font-display);
+    font-size: clamp(1.6rem, 4.6vw, 2.4rem);
+    line-height: 1.12;
+    overflow-wrap: anywhere;
+}
+
+.Wh-form { display: flex; gap: 0.6rem; min-width: 0; }
+.Wh-form input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.75rem 1rem;
+    font-family: var(--font-body);
+    font-size: 1.3rem;            /* 16px+ so phones don't zoom in */
+    font-weight: 800;
+    color: var(--ink);
+    background: var(--bg);
+    border: var(--line) solid var(--ink);
+    border-radius: var(--radius-sm);
+}
+.Wh-form input:focus { outline: none; box-shadow: 0 0 0 4px var(--bg-turquoise); }
+.Wh-form input.is-nudge { animation: whNudge 0.3s ease; }
+.Wh-send { width: auto; flex-shrink: 0; padding-inline: 1.3rem; font-size: 1.2rem; }
+
+.Wh-say {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 3.6rem;
+    padding: 0.5rem 0.9rem;
+    font-family: var(--font-display);
+    font-size: 1.45rem;
+    line-height: 1.15;
+    border: var(--line-thin) solid transparent;
+    border-radius: var(--radius-sm);
+}
+.Wh-say:empty { visibility: hidden; }
+.Wh-say-mark {
+    display: inline-grid;
+    place-items: center;
+    width: 1.7em;
+    height: 1.7em;
+    margin-right: 0.35em;
+    font-size: 0.85em;
+    vertical-align: middle;
+    background: var(--paper);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: 50%;
+}
+.Wh-say small { font-family: var(--font-body); font-size: 0.85rem; font-weight: 800; color: var(--ink-2); }
+.Wh-say.is-hint { background: var(--paper-2); border-color: var(--ink); }
+.Wh-say.is-miss { background: var(--bg-lightgray); border-color: var(--ink); }
+.Wh-say.is-tier { border-color: var(--ink); box-shadow: var(--pop-sm); }
+.Wh-say.is-pop { animation: whPop 0.35s cubic-bezier(.3, 1.6, .5, 1); }
+
+/* the six depths */
+.t1 { --tier: var(--bg-lightgray); }
+.t2 { --tier: var(--bg-orange); }
+.t3 { --tier: var(--bg-lightblue); }
+.t4 { --tier: var(--bg-purple); }
+.t5 { --tier: #6f9fd0; }
+.t6 { --tier: var(--gold); }
+.Wh-say.is-tier { background: var(--tier); }
+
+/* ------------------------------------------------------------
+   Results
+   ------------------------------------------------------------ */
+
+.Wh-list { display: grid; gap: 0.6rem; list-style: none; }
+
+.Wh-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.6rem 0.75rem;
+    background: var(--paper);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: var(--radius-sm);
+}
+.Wh-row-mark {
+    display: grid;
+    place-items: center;
+    width: 2.4rem;
+    height: 2.4rem;
+    font-size: 1.3rem;
+    background: var(--paper);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 4px var(--tier, var(--paper-2));
+}
+.Wh-row-main { min-width: 0; }
+.Wh-row-prompt { font-size: 0.78rem; font-weight: 800; color: var(--ink-3); line-height: 1.3; }
+.Wh-row-said { font-weight: 900; line-height: 1.3; overflow-wrap: anywhere; }
+.Wh-row-rarer { font-size: 0.8rem; font-weight: 700; color: var(--accent); line-height: 1.3; }
+.Wh-row-pts { display: grid; justify-items: end; font-family: var(--font-display); font-size: 1.2rem; line-height: 1.1; }
+.Wh-row-pts small { font-family: var(--font-body); font-size: 0.68rem; font-weight: 900; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-3); }
+.Wh-row.is-miss .Wh-row-said { color: var(--ink-3); }
+
+.Wh-share { display: grid; gap: 0.6rem; margin-top: 0.4rem; }
+.Wh-share-text {
+    margin: 0;
+    padding: 0.75rem 0.9rem;
+    font-family: var(--font-body);
+    font-size: 0.95rem;
+    font-weight: 800;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background: var(--bg);
+    border: var(--line-thin) dashed var(--ink);
+    border-radius: var(--radius-sm);
+}
+.Wh-share-status { min-height: 1.4em; font-weight: 800; color: var(--accent); }
+
+/* the board and your name */
+.Wh-board { display: grid; gap: 0.6rem; margin-top: 1.2rem; padding-top: 1.1rem; border-top: var(--line-thin) dashed var(--ink); }
+.Wh-board-title { font-family: var(--font-display); font-size: 1.35rem; line-height: 1.1; }
+.Wh-board-you { font-weight: 900; }
+.Wh-board-you:empty, .Wh-name-status:empty { display: none; }
+.Wh-name { display: grid; gap: 0.4rem; }
+.Wh-name-label { font-weight: 900; }
+.Wh-name-label span { display: block; font-size: 0.8rem; font-weight: 700; color: var(--ink-3); }
+.Wh-name-row { display: flex; gap: 0.5rem; min-width: 0; }
+.Wh-name-row input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.6rem 0.8rem;
+    font-family: var(--font-body);
+    font-size: 1rem;              /* 16px so phones don't zoom in */
+    font-weight: 800;
+    color: var(--ink);
+    background: var(--bg);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: var(--radius-sm);
+}
+.Wh-name-row input:focus { outline: none; box-shadow: 0 0 0 4px var(--bg-turquoise); }
+.Wh-name-row .Btn { width: auto; flex-shrink: 0; }
+.Wh-name-status { font-weight: 800; color: var(--accent); overflow-wrap: anywhere; }
+.Wh-board-list { display: grid; gap: 0.4rem; list-style: none; }
+.Wh-brow {
+    display: grid;
+    grid-template-columns: 2rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.45rem 0.7rem;
+    background: var(--paper);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: var(--radius-sm);
+}
+.Wh-brow.is-you { background: var(--bg-turquoise); }
+.Wh-brow.is-empty { display: block; font-weight: 800; color: var(--ink-3); }
+.Wh-brow-place { font-family: var(--font-display); font-size: 1.15rem; text-align: center; }
+.Wh-brow-main { display: grid; min-width: 0; }
+.Wh-brow-name { font-weight: 900; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.Wh-brow-marks { font-size: 0.85rem; letter-spacing: 0.05em; }
+.Wh-brow-depth { font-family: var(--font-display); font-size: 1.15rem; }
+
+/* ------------------------------------------------------------
+   The tier list under the game
+   ------------------------------------------------------------ */
+
+.Wh-tiers { margin-top: clamp(2.5rem, 6vw, 4rem); }
+.Wh-tier-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 0.75rem; list-style: none; }
+.Wh-tier {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    grid-template-rows: auto auto;
+    column-gap: 0.7rem;
+    align-items: center;
+    padding: 0.7rem 0.85rem;
+    background: var(--tier);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--pop-sm);
+}
+.Wh-tier-mark {
+    grid-row: span 2;
+    display: grid;
+    place-items: center;
+    width: 2.6rem;
+    height: 2.6rem;
+    font-size: 1.5rem;
+    line-height: 1;
+    background: var(--paper);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: 50%;
+}
+.Wh-tier strong { font-family: var(--font-display); font-size: 1.15rem; font-weight: 400; line-height: 1.1; }
+.Wh-tier span:last-child { font-size: 0.85rem; font-weight: 900; }
+.Wh-tier-note { margin-top: 1rem; max-width: 40rem; font-weight: 700; color: var(--ink-2); }
+
+/* ------------------------------------------------------------
+   Phones: the scene on top; the dive fills the visible screen
+   ------------------------------------------------------------ */
+
+@media (max-width: 859px) {
+    .Wh-intro { padding-block: 1.25rem 1.25rem; }
+    .Wh-intro .Tagline { display: none; }   /* the rules on the card say the same */
+    .Wh-intro h1 { --title-h: 3.4rem; }
+    .Wh-game { display: flex; flex-direction: column; min-height: 0; }
+    .Wh-scene { flex: 0 0 auto; height: 8.5rem; border-right: 0; border-bottom: var(--line) solid var(--ink); }
+
+    body.is-diving { overflow: hidden; }
+    body.is-diving .Wh-game {
+        position: fixed;
+        z-index: 3000;
+        top: var(--vv-top, 0px);
+        left: 0;
+        right: 0;
+        height: var(--vv-h, 100vh);
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+    }
+    body.is-diving .Wh-scene { flex: 1 1 auto; height: auto; min-height: 3rem; }
+    body.is-diving .Wh-panel { flex: 0 0 auto; padding: 0.9rem 1rem 1rem; }
+    .Wh-dive { gap: 0.7rem; }
+
+    /* the keyboard is open: tighten up */
+    .Wh-game.is-short .Wh-depth { top: 0.4rem; font-size: 1.1rem; padding: 0.05rem 0.6rem; }
+    .Wh-game.is-short .Wh-dive { gap: 0.5rem; }
+    .Wh-game.is-short .Wh-prompt { min-height: 0; font-size: 1.45rem; }
+    .Wh-game.is-short .Wh-timer { width: 3rem; height: 3rem; }
+    .Wh-game.is-short .Wh-say { min-height: 2.8rem; font-size: 1.2rem; padding-block: 0.3rem; }
+}
+
+@media (max-width: 420px) {
+    .Wh-row { grid-template-columns: auto minmax(0, 1fr); }
+    .Wh-row-pts { grid-column: 2; justify-items: start; display: flex; align-items: baseline; gap: 0.5rem; }
+    .Wh-send { padding-inline: 1rem; }
+}
+
+@keyframes whPop { from { transform: scale(0.85); } to { transform: none; } }
+@keyframes whNudge { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }

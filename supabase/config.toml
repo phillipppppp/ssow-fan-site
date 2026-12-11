@@ -435,3 +435,7 @@ verify_jwt = false
 # Whale Pool online: players are checked by their own browser key.
 [functions.pool]
 verify_jwt = false
+
+# Whallion: players are checked by their own browser key.
+[functions.whallion]
+verify_jwt = false

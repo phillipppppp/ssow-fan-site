@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Whallion | Secret Society of Whales</title>
+    <meta name="description" content="A daily dive of seven prompts. Common answers sink a little, rare ones sink a lot. A Secret Society of Whales minigame.">
+    <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="images/favicon-180.png">
+    <link rel="stylesheet" href="base.css">
+    <link rel="stylesheet" href="whallion.css">
+    <script>
+        /* Runs before <body> paints: if the boot screen already played
+           this session, mark the document so CSS skips it outright. */
+        try {
+            if (sessionStorage.getItem('ssow-booted')) {
+                document.documentElement.classList.add('booted');
+            }
+            sessionStorage.setItem('ssow-booted', '1');
+        } catch (e) { /* private mode - the intro just plays again */ }
+    </script>
+</head>
+<body>
+<div class="Boot" aria-hidden="true">
+    <div class="Boot-inner">
+        <p class="Boot-mark">Secret Society of Whales</p>
+        <div class="Boot-bar"><span></span></div>
+    </div>
+</div>
+
+<header>
+
+    <nav class="Nav" aria-label="Main">
+        <a class="Nav-logo" href="index.html" aria-label="Secret Society of Whales — home">
+            <img src="images/OG_logo-nav.webp" alt="" width="46" height="39">
+            <span class="Nav-brand" aria-hidden="true">SSoW</span>
+        </a>
+        <div class="Nav-links">
+            <a href="index.html">Home</a>
+            <a href="history.html">Whalestory</a>
+            <a href="meme.html">Meme</a>
+            <a href="idcard.html">ID Generator</a>
+            <a href="minigames.html" aria-current="page">Minigames</a>
+        </div>
+        <a class="Nav-cta" href="game.html">Play Whale Road</a>
+    </nav>
+
+</header>
+
+<main>
+    <div class="Wh">
+        <section class="Intro Wh-intro">
+            <p class="Crumbs"><a href="minigames.html">&larr; Minigames</a></p>
+            <h1 data-stroke-text>Whallion</h1>
+            <p class="Tagline">
+                Seven prompts a day, 25 seconds each. Name something most people
+                won&rsquo;t think of &mdash; the rarer your answer, the deeper your whale dives.
+            </p>
+        </section>
+
+        <!-- ============ The game ============ -->
+        <section class="Wh-game" id="game" aria-label="Whallion">
+            <div class="Wh-scene">
+                <canvas id="sea" aria-hidden="true"></canvas>
+                <p class="Wh-depth" aria-live="off"><span id="depth">0 m</span></p>
+            </div>
+
+            <div class="Wh-panel">
+                <!-- home -->
+                <div class="Wh-screen" id="home">
+                    <p class="Wh-kicker">Daily Dive <span id="diveNo">#1</span></p>
+                    <div class="Wh-block" id="fresh">
+                        <h2 class="Wh-title">How deep can you go?</h2>
+                        <ul class="Wh-rules">
+                            <li>7 prompts, the same for everyone today.</li>
+                            <li>25 seconds for each answer.</li>
+                            <li>Common answers sink a little. Rare ones sink a lot.</li>
+                        </ul>
+                        <button type="button" class="Btn Btn--primary Wh-play" id="play">Start today&rsquo;s dive</button>
+                    </div>
+                    <div class="Wh-block" id="played" hidden>
+                        <h2 class="Wh-title">Today&rsquo;s dive: <span id="playedDepth">0 m</span></h2>
+                        <p class="Wh-marks" id="playedMarks"></p>
+                        <button type="button" class="Btn Btn--primary" id="seeResults">See your answers</button>
+                    </div>
+                    <p class="Wh-next" id="countdown"></p>
+                </div>
+
+                <!-- the dive -->
+                <div class="Wh-screen Wh-dive" id="dive" hidden>
+                    <div class="Wh-top">
+                        <p class="Wh-step" id="step"></p>
+                        <div class="Wh-timer" aria-hidden="true">
+                            <svg class="Wh-ring" viewBox="0 0 48 48">
+                                <circle class="Wh-ring-bg" cx="24" cy="24" r="20"></circle>
+                                <circle class="Wh-ring-fg" id="ring" cx="24" cy="24" r="20"></circle>
+                            </svg>
+                            <span class="Wh-secs" id="secs">25</span>
+                        </div>
+                    </div>
+                    <p class="Wh-prompt" id="prompt"></p>
+                    <form class="Wh-form" id="answerForm" autocomplete="off" novalidate>
+                        <input type="text" id="answer" maxlength="60" autocomplete="off" autocapitalize="sentences"
+                               autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="Your answer" aria-label="Your answer">
+                        <button type="submit" class="Btn Btn--primary Wh-send" id="send">Dive</button>
+                    </form>
+                    <p class="Wh-say" id="say" role="status" aria-live="polite"></p>
+                </div>
+
+                <!-- results -->
+                <div class="Wh-screen" id="results" hidden>
+                    <p class="Wh-kicker">Daily Dive <span id="resNo"></span></p>
+                    <h2 class="Wh-title">You dived <span id="resDepth">0 m</span></h2>
+                    <ol class="Wh-list" id="resList"></ol>
+                    <div class="Wh-share">
+                        <pre class="Wh-share-text" id="shareText"></pre>
+                        <button type="button" class="Btn Btn--primary" id="share">Share your dive</button>
+                        <p class="Wh-share-status" id="shareStatus" role="status" aria-live="polite"></p>
+                    </div>
+                    <div class="Wh-board">
+                        <h3 class="Wh-board-title">Today&rsquo;s board</h3>
+                        <p class="Wh-board-you" id="boardYou"></p>
+                        <form class="Wh-name" id="nameForm" novalidate hidden>
+                            <label class="Wh-name-label" for="nameInput">Pick a name for the board <span>2&ndash;16 letters, numbers, spaces, _ . -</span></label>
+                            <div class="Wh-name-row">
+                                <input type="text" id="nameInput" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="deez">
+                                <button type="submit" class="Btn" id="nameSave">Save</button>
+                            </div>
+                        </form>
+                        <p class="Wh-name-status" id="nameStatus" role="status" aria-live="polite"></p>
+                        <ol class="Wh-board-list" id="boardList"></ol>
+                    </div>
+                    <p class="Wh-next" id="resNext"></p>
+                </div>
+            </div>
+        </section>
+
+        <!-- ============ The depths ============ -->
+        <section class="Wh-tiers" aria-labelledby="tiersTitle">
+            <h2 class="Label" id="tiersTitle">How deep each answer sinks</h2>
+            <ol class="Wh-tier-list" id="tiers"></ol>
+            <p class="Wh-tier-note">An answer&rsquo;s depth comes from how many players give it. A typo of a listed answer still counts.</p>
+        </section>
+    </div>
+</main>
+
+<footer class="Footer" data-footer></footer>
+
+<script defer src="strokeText.js"></script>
+<script defer src="whallion-match.js"></script>
+<script defer src="game-config.js"></script>
+<script defer src="whallion-dive.js"></script>
+<script defer src="whallion.js"></script>
+<script defer src="footer.js"></script>
+<script defer src="data/gold.js"></script>
+<script defer src="easteregg.js"></script>
+</body>
+</html>

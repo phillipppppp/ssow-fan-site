@@ -1,0 +1,489 @@
+# Whallion: plan and status
+
+Whallion is a small daily word game for the minigames page. Each prompt is an open category ("Name a fruit"). You type any valid answer within 25 seconds. Rare answers sink your whale deeper; obvious ones barely count.
+
+This file is the plan, the status and the notes for whoever builds the next step. It lives in the repo but is never published: the site build only ships top-level `.html`, `.js` and `.css` files plus `data/` and `images/`. **The answer bank is not in this repo.** It sits in the git-ignored `originals/whallion/` folder (see [The answer bank](#the-answer-bank)).
+
+## Status
+
+| # | Milestone | State |
+|---|---|---|
+| **Version 1** | released first, before Whale Royale | |
+| 1 | This plan, the database setup steps, and 20 sample prompts for review | **Done** (the 20 prompts are on a private review page, not in git) |
+| 2 | Daily Dive playable, with the results screen, share text and the minigames card | **Done** (plays a browser demo with 11 throwaway prompts until milestone 3) |
+| 3 | The server: answer checking, real rarity, the server timer, the daily leaderboard and 14 days of Daily prompts | **Done** (live on Whale-road; board names have a word filter and a hide flag; a wrong answer keeps the prompt open; 300 Dives a day per network; on release day run `tools/whallion-release-reset.sql`) |
+| | **STOP: the owner tests Version 1 before it goes to the live site** | |
+| **Version 2** | after release | |
+| 4 | Unlimited Dive (endless: 1,000+ prompts, no repeats; see [Unlimited Dive](#unlimited-dive-version-2-the-endless-plan)), themed packs, Pearls (`pearls.js`) and "Use my whale" | Planned only. **Not started until the owner says so.** |
+| 5 | 1v1 best of 3, the winner screen and the Discord post | |
+| 6 | The admin page, the full 60-day bank, sounds and polish | |
+
+After each milestone: commit, push to the `whallion` branch, and give steps for testing it on the Vercel preview. Nothing goes to `main` until the owner says "publish it". Deploying the server to Supabase needs the owner's OK first.
+
+## Decisions already made by the owner
+
+- **Not the main game.** Whale Royale is the site's main game. Whallion gets **only a card on the minigames page**: no homepage banner, no main-menu link.
+- **Its own game.** It's inspired only by the idea that rare answers score more. It has its own name, look, wording, prompts and tier names. Never copy another game's design, text or prompts.
+- **Server:** the site's existing free Supabase project (Whale-road), like the other games. There's no Vercel database.
+- **Answer bank:** private and git-ignored, loaded into the database by a script. The repo is public, so answers in the code could be read on GitHub.
+- **Tiers:** Minnow 10, Clownfish 20, Dolphin 35, Orca 50, Blue Whale 75, Whallion 100. Points are meters of depth.
+- **A good mix every day** (2026-12-10): a day's 7 prompts are 7 different kinds, never two of the same kind (no two country prompts, no two food prompts).
+- **Spelling:** careful typo rules. A near miss shows "Check your spelling?" and the player can try again while the timer runs; it doesn't score 0 straight away.
+- **Stay on the prompt** (2026-12-11): a wrong, unlisted or near-miss answer, or a server or connection error, never moves on. The player stays on the same prompt and can try another answer until the 25 seconds run out, with a short message ("Not on our list, try another!", "Connection problem, try again"). Only a right answer or the timer running out moves to the next prompt. Unlisted answers are still logged for review, and only the first right answer scores.
+- **Unlisted answers:** they're logged for review. If the owner approves one, it joins the bank, and today's table if the prompt is in today's Daily, so it counts for everyone who gives it after that.
+- **Network cap** (2026-12-11): very high, only to protect the free Supabase plan from scripts. A network can start **300** Daily Dives a day; after that, a new start gets "Too many Dives from this network today. Please try again tomorrow." A player who already started can carry on. Normal shared Wi-Fi or mobile data never gets near it. A network with more than 30 is flagged.
+- **Pearls:** balanced against Whale Pool's Cue Shop so they don't flood the economy. 1v1 Pearl rewards are limited to a few matches a day. When Whale Pool switches to `pearls.js`, existing balances must carry over exactly.
+- **No accounts:** players type a display name. "Use my whale" (version 2) works like the other games: paste a wallet, and the wallet is never stored or shown.
+- **SSoW prompts** come only from the real trait data, never invented lore.
+- **Family-friendly** prompts and examples; check every fact.
+
+## How it plays (version 1)
+
+**The Daily Dive**
+- It has 7 prompts, the same for everyone.
+- There's one try per day. The day changes at 00:00 UTC, and the countdown shows the reset in the player's local time ("Next dive in 5:12:09, at 8:00 AM your time").
+- Each prompt has 25 seconds, timed by the server. The server sends one prompt at a time, so nobody can see the next one early.
+- Each answer becomes depth. The whale dives further with every answer, with bubbles and a splash. The final depth is the sum, from 0 m to 700 m.
+
+**What can happen to an answer**
+
+| The player types | What they see | Points |
+|---|---|---|
+| A listed answer, or a small typo of exactly one | The answer's tier and depth, then the next prompt | 10 to 100 |
+| Something close to an answer, or between two answers ("Nigera": Niger or Nigeria?) | "Check your spelling?" | — |
+| A vague word the prompt lists ("Korea", "Dolphin", "Berry") | "Which one?" | — |
+| The same text again after a "Check your spelling?" | "Not on our list, try another!" It's logged. | — |
+| A known wrong answer on the prompt's `not:` list ("Big Dipper" for a constellation) | "That one doesn't count here, try another!" | — |
+| Anything else | "Not on our list, try another!" It's logged for review (once per dive). | — |
+| A server or connection error | "Connection problem, try again". Nothing is counted, and the text stays in the box. | — |
+| Time runs out without a right answer | "Time's up", then the next prompt | 0 |
+
+Every row marked — keeps the same prompt open and the timer running: the player can try again until the 25 seconds run out. Only the first right answer scores. On the results screen a prompt without a right answer shows "Time's up".
+
+**The results screen**
+- For each prompt: your answer, its tier and its depth, plus one rarer answer you could have given (never a hidden one; my call, because it's the fun "oh!" moment). It's one tier up and never above Orca, so Blue Whale and Whallion answers stay secret all day. Otherwise a few throwaway dives could climb to them tier by tier.
+- The total depth.
+- Your place on today's board.
+- Share, which copies a spoiler-free result:
+
+```
+Whallion Dive #12 · 412 m
+🐠🐬🫧🐳🐟🔱🐬
+#TogetherWeWhale
+https://ssow-fan-site.vercel.app/whallion.html
+```
+
+Each prompt gets one mark: 🐟 Minnow, 🐠 Clownfish, 🐬 Dolphin, 🐳 Orca, 🐋 Blue Whale, 🔱 Whallion (the Trident, a real SSoW Fin trait), and 🫧 for a miss.
+
+**The daily leaderboard**
+- It shows today's top 20 and your own place.
+- Ties are broken by the rarest single answer, then by the faster total time.
+- You name yourself after your first dive, like Whale 2048. Names are 2 to 16 characters, unique regardless of capitals, and the characters `< > & "` aren't allowed. They're always shown as text.
+- Dive #1 is release day. Test days are cleared at release.
+
+## Answers and rarity
+
+### Matching an answer
+
+These rules are the same in the browser demo and on the server (`whallion-match.js`, synced into the function by `tools/sync-backend.js`).
+
+1. **Key.** Remove accents, lowercase, turn `&` into "and", drop apostrophes, turn every other non-letter or non-digit into a space, and drop a leading "the", "a" or "an". The last word is made singular (`-ies` → `-y`, `-oes` → `-o`, `-ches/-shes/-xes/-zes/-sses` → drop `-es`, otherwise drop one `-s`, except after `ss`, `us` or `is`). Then remove the spaces. So "the  STRAWBERRIES" and "Strawberry" are the same key.
+2. **Exact.** If the key belongs to an answer, alias, `which` word or `not` entry, that's the result.
+3. **Typo.** Distance is Damerau-Levenshtein (a swap of two letters counts as one edit). The allowance depends on the length of the listed key: 4 letters or fewer allow none, 5–8 allow 1, 9 or more allow 2.
+   - Accept when the closest keys are within their allowance and all belong to **one** entry.
+   - Ask **"Check your spelling?"** when the closest keys are within the allowance plus one but don't qualify: too far, or tied between different entries.
+4. Otherwise the answer is **unlisted**: logged and scored 0.
+
+Tested on the samples:
+- Accepted: "Phillipines" → Philippines, "Masachusets" → Massachusetts.
+- "Check your spelling?": "Nigera" (Niger or Nigeria), "Iram" (Iran or Iraq), "Lapus" (Lupus, Lepus or Apus).
+- "Which one?": "Korea", "Dakota".
+
+### Rarity
+
+Each answer starts with the tier set in the bank. Real answers then take over.
+
+- **Starting shares.** Each tier has an expected share of players: Minnow 20%, Clownfish 8%, Dolphin 3.5%, Orca 1.5%, Blue Whale 0.6%, Whallion 0.2%.
+- **The blend.** For an answer given `n` times out of `N` valid answers to its prompt, its share is `(n + K·s₀) / (N + K)`, with `K = 40` and `s₀` its starting tier's share. With few players the starting tier decides; with hundreds, the players do.
+- **From share to tier.** Minnow at 12.6% and up, Clownfish 5.3%, Dolphin 2.3%, Orca 0.95%, Blue Whale 0.35%, and Whallion below that. These are the midpoints between the starting shares.
+- **Fair Daily scoring.** Everyone in a day's dive is scored with the same table, fixed when the day is created. That day's answers then update the counts for when the prompt comes back in Unlimited, packs or 1v1.
+- **Daily prompts are fresh.** A prompt marked `daily` is never seen in Unlimited before its day. After its day it joins the Unlimited bank, so Unlimited keeps growing.
+
+### Picking each day's prompts
+
+- The first request after 00:00 UTC creates the day. It picks 6 General Knowledge prompts and 1 Ocean & Sea Life prompt from the unused Daily prompts, and stores them.
+- **Seven different kinds.** Every prompt has a `kind`, and a day never has two prompts of the same kind. The kinds are:
+
+  | Kind | Covers |
+  |---|---|
+  | `geography` | Countries, capitals, states, seas, rivers, cities |
+  | `food` | Fruit, vegetables, toppings, dishes, drinks |
+  | `animals` | Any animal, breeds included, sea life included |
+  | `nature` | Plants, trees, flowers, weather |
+  | `science` | Elements, the body, inventions |
+  | `space` | Constellations, planets and moons |
+  | `music` | Instruments, genres |
+  | `sports` | Sports and games |
+  | `home` | Things in a house, tools, clothes |
+  | `people` | Jobs and roles |
+  | `words` | Letter and word prompts that aren't about a topic |
+  | `culture` | Languages, holidays, currencies |
+  | `transport` | Vehicles and ways to travel |
+
+  The packs add `crypto` and `ssow`. The Ocean prompt's kind is usually `animals` or `geography`, so on that day the six others avoid it.
+- **How the picker keeps the mix.** It first picks the Ocean prompt, then 6 more kinds, favouring the kinds with the most unused prompts left (weighted at random), then one random unused prompt of each kind. Favouring the fullest kinds stops the pool from ending up as all one kind. If no 7 different kinds are left, it reuses the oldest-used prompts of the missing kinds, and logs a warning.
+- Because the day is stored, everyone gets the same dive. Because the pick is random, nobody can work out tomorrow's dive from the code.
+- **Running out:** if fewer than 7 unused Daily prompts are left, the oldest-used ones are reused and the server logs a warning. Version 1 ships with at least 14 days (98 prompts); version 2 brings the bank to 60+ days.
+- Crypto and SSoW prompts are for their packs only (version 2), because newcomers would score 0 on them. This is my call and is listed on the review page.
+
+### Unlisted answers and same-day approval
+
+- An unlisted answer is stored with its prompt, its key and the raw text. A count per key adds up repeats.
+- **Approving one** goes through the server's `accept` step (the admin page in version 2; before that, I run it on request). It adds the answer with a tier.
+  - If the prompt is in **today's** Daily, the new answer joins today's fixed table, so it counts for everyone who gives it after that.
+  - Since a wrong answer keeps the prompt open (2026-12-11), a dive never stores an unlisted answer, so approving doesn't re-score dives already played. (`wh_accept` still has the re-scoring step; it simply finds nothing to change.)
+- **Rejecting one** adds it to the prompt's `not` list, so it's never logged again.
+
+## Fair play
+
+- **The timer.** The server starts a prompt's clock when it sends the prompt (`next`) and rejects answers that arrive more than 25 s + 2 s grace later. The 2 s is for slow phone connections (my call).
+- **Reloading.** Reloading mid-dive resumes the current prompt with its real time left, never a fresh 25 s.
+- **One try per day per browser.** A random key in localStorage identifies the browser, and only its SHA-256 is stored. Clearing the browser gives another try; that's the honest limit of having no accounts.
+- **Networks: flagged at 30, capped at 300** (the owner's call, 2026-12-11).
+  - Each dive stores a hash of the IP address with a salt that changes every day (the salt is deleted the next day, so the hash can't be traced back later).
+  - A network that starts more than **30** Daily Dives in one day gets flagged.
+  - At **300** in one day, that network can't start new Daily Dives until 00:00 UTC ("Too many Dives from this network today. Please try again tomorrow."). It's checked before anything is written, and a player who already started carries on. It's only there to stop scripts filling the free plan; it trusts the same forwarded address as the flag, so a script that forges it isn't stopped (the daily cleanup still trims what it leaves).
+  - So does a dive where every answer arrives under 0.6 s after its prompt.
+  - Flagged dives stay on the board until the owner reviews them (admin page, version 2).
+- **Daily cleanup** (the owner asked for it before release, to protect the shared free plan): when a day's row is made, a trigger clears unfinished dives from before yesterday and unnamed players from before yesterday who have no dive left. Finished dives, named players and the rarity counts never change (`supabase/migrations/20261212000000_whallion_cleanup.sql`). It keeps the database small; it doesn't limit how many calls a script makes.
+- **Names** are checked and always rendered as text. A name can't be taken twice.
+  - **Word filter** (`supabase/functions/whallion/names.ts`): Whale 2048's rule plus a longer list of rude words, in English and Filipino. Some are refused anywhere in a name ("sh1thead", "bigdick"); others only as a word of the name, so "Big Dick" is refused but "Dickens", "Hancock", "Moby Dick" and "Sperm Whale" are fine. Accents, fancy and full-width letters, Cyrillic and Greek look-alikes, look-alike digits and stretched letters ("fuuuck") don't get round it. A name uses one alphabet and no stacked accent marks, and a plain number stays a number ("Whale 455"). It's a simple filter: anything that slips through gets hidden.
+  - **Hiding a name** (until the admin page in version 2): in the Supabase dashboard for Whale-road, open **Table Editor → wh_players**, find the name and tick **hidden**. Or in the **SQL Editor**: `update wh_players set hidden = true where name = 'The Name' returning name, hidden;` (capitals don't matter). It should list the name with hidden true; an empty result means no name matched, so copy the name from the board and try again. Set it back to false to show the name again. A hidden player still plays and sees their own place, but nobody else sees the name, it doesn't count in anyone else's place, and it stays hidden if they rename.
+
+## Unlimited Dive (version 2): the endless plan
+
+The owner's plan (2026-12-11). **Planned only: nothing here is built until the owner says so.**
+
+Unlimited Dive should feel endless.
+
+- **A much bigger bank: 1,000+ prompts.**
+  - Built from the master lists (countries, capitals, elements, animals, foods and the rest) by making many variations of each one, for example by letter ("Name a country starting with B") or by region ("Name a country in Africa").
+  - Every variation gets its own checked answer list, cut from its master list, so no prompt is missing answers or has wrong ones. A variation with too few answers to be fun is dropped.
+  - The same rules as today: family-friendly, every fact checked, and the bank stays private in `originals/whallion/`.
+- **No repeats.** A player never gets the same prompt again until they've seen most of the bank. Then their list starts over.
+- **Every Daily prompt joins Unlimited the day after** its Daily, so the bank keeps growing.
+- **The home screen shows the size**, like "1,000+ prompts · 50,000+ answers" (worked out from the bank, rounded down), and counts the prompts the player has answered in Unlimited.
+
+## Pearls (version 2): the economy check
+
+What Pearls are worth today, from `whale-pool-cues.js`:
+
+- **Cue Shop prices:**
+  - Rare cues cost 600 (900 for Neon Arcade).
+  - Epic cues cost 2,000–2,200.
+  - Legendary cues cost 5,000.
+  - Buying every cue costs 21,100.
+  - A new locker starts with 200.
+- **Whale Pool is the only game that pays Pearls so far.** A bot game pays:
+  - Easy 40, Normal 90, Hard 180;
+  - a loss 10;
+  - +50% with no aim lines;
+  - +100 for the first win of the day;
+  - +150 for a break and run.
+- **A regular Whale Pool player** (about four games against Normal a day) earns about **250–400 Pearls a day**.
+- **Whale Royale** also plans to pay Pearls, in its milestone 4.
+
+Whallion pays less than Whale Pool, so it adds to the economy without flooding it:
+
+| Source | Pearls | Limit |
+|---|---|---|
+| Daily Dive | 15 + 1 per 10 m (15–85, about 40 typical) | Once a day |
+| Unlimited Dive | 5 + 1 per 25 m (5–33) | Only the first 3 dives each UTC day |
+| 1v1 match, finished | Winner 50, loser 10 | The first 3 finished matches per player per UTC day |
+
+- **The most a day can pay** is about 330 Pearls. A typical day pays about 100–130, so a rare cue takes about five days of regular Whallion.
+- **Anti-farming:** a 1v1 match pays only when both players played every round, and the daily cap counts every match a player finishes (playing yourself in two browsers still hits the cap).
+- **Paying out.** Pearls live in the player's browser (`ssow-pool-locker`). The server says what a dive or match earned and gives it a claim id. The page adds the Pearls once and remembers the claim id, so a reload never pays twice.
+- **The shared file.** `pearls.js` (`window.SSoWPearls`) takes over the locker functions from `whale-pool-cues.js`:
+  - It uses the same storage key and the same `{ v: 1, pearls, owned, equipped, daily, legend, wallet }` format.
+  - Whale Pool keeps its own API and calls `pearls.js` underneath.
+  - Whale Royale's milestone 4 uses the same file, so the two branches don't clash.
+  - The test copies real lockers (several balances, owned cues, the legend flags, a broken one) and checks that the balance and cues are exactly the same after the switch.
+
+## Server and database
+
+**Where:** the existing Supabase project "Whale-road" (ref `brinxceqiczxanmxvoph`, the one in the public `game-config.js`), next to the other games. It adds one function, `whallion`, and one migration with `wh_*` tables. Nothing else changes.
+
+**Tables.** Row-level security is on and every grant is revoked, as in Whale 2048: only the function, using the service role, can read or write.
+
+| Table | Holds |
+|---|---|
+| `wh_prompts` | id, pack, kind, use (`daily`, `bank`), the prompt text, when it was last a Daily |
+| `wh_answers` | prompt, the canonical name, aliases, the keys to match, starting tier, hidden, the real count `n`, where it came from (bank or review) |
+| `wh_marks` | each prompt's `which` and `not` words |
+| `wh_days` | UTC date, dive number, the 7 prompt ids, the day's fixed rarity table |
+| `wh_players` | key hash, name, avatar (version 2), created |
+| `wh_dives` | player, mode, day, prompts, the current step and when its clock started, the answers (raw, key, result, tier, points, ms, tries), depth, finished, network hash, flagged |
+| `wh_unlisted` | prompt, key, an example of the raw text, count, first and last seen, status (new, accepted, rejected) |
+| `wh_salt` | today's network salt (one row, replaced daily) |
+
+**Function actions.** Each is a POST with `{ action, key, … }`, where `key` is the browser key.
+
+| Action | What it does |
+|---|---|
+| `today` | Today's dive number, the reset time, and your finished dive if you've played |
+| `start` | Starts (or resumes) your Daily Dive and returns prompt 1 with its deadline |
+| `answer` | Takes `{ dive, text }` and returns the outcome. A near miss keeps the prompt open. |
+| `next` | Sends the next prompt and starts its clock, or says the dive is done |
+| `result` | Your finished dive, with the rarer-answer examples |
+| `name` | Sets your board name (once you've finished a dive) |
+| `board` | Today's top 20 and your place |
+| `accept` / `reject` | Review a logged answer. Only with the admin password in version 2; before that, called by `tools/whallion-bank.js` through the database. |
+
+**Secrets:**
+- Version 1 needs none beyond the ones Supabase gives every function.
+- Version 2 adds `WHALLION_ADMIN_PASSWORD` and `WHALLION_DISCORD_WEBHOOK`.
+
+## Database setup steps
+
+**Version 1: nothing for you to click.** After you OK the deploy in milestone 3, I run these from this PC (the Supabase CLI is already logged in):
+
+1. `node tools/sync-backend.js` copies `whallion-match.js` into the function.
+2. Apply `supabase/migrations/<date>_whallion.sql` with `npx supabase@2.119.0 db query --linked --project-ref brinxceqiczxanmxvoph -f <file>`.
+3. Load the bank: `node tools/whallion-bank.js sql` writes `originals/whallion/out/bank.sql` (private), applied the same way.
+4. `npx supabase@2.119.0 functions deploy whallion --project-ref brinxceqiczxanmxvoph --use-api --no-verify-jwt`.
+5. Check with the public key that every `wh_*` table is refused, then run the live tests with Zz test names and delete them afterwards.
+
+**Version 2: two secrets, which you add yourself so I never see them.**
+
+1. Go to supabase.com, sign in and open the project **Whale-road**.
+2. In the left menu, open **Edge Functions**, then **Secrets**.
+3. **Add new secret:** name `WHALLION_ADMIN_PASSWORD`. For the value, choose a long password you don't use anywhere else. Save.
+4. In Discord, open **Server Settings → Integrations → Webhooks → New Webhook**. Name it "Whallion", pick the channel for match results, and press **Copy Webhook URL**. This needs the Manage Webhooks permission; ask Champ or Doc if you don't have it.
+5. Back in Supabase, add a secret named `WHALLION_DISCORD_WEBHOOK` with that URL as the value.
+6. Tell me they're there. Functions read new secrets without a redeploy.
+
+**Free plan headroom:**
+- The limits are 500 MB of database and 500,000 function calls a month.
+- A Daily Dive takes about 17 calls, so the cap allows roughly 29,000 dives a month.
+- A dive's stored answers take well under 2 KB.
+- The daily keep-alive job (`.github/workflows/keep-alive.yml`) already stops the project from pausing.
+
+## The answer bank
+
+- **Where:** `originals/whallion/bank/*.txt`. The folder is git-ignored, and OneDrive backs it up.
+  - `tools/whallion-bank.js check` validates the files.
+  - `tools/whallion-bank.js sql` writes the private upload file.
+  - The tool itself is public code with no answers in it.
+- **Format:** one block per prompt.
+  - `== id`, then `pack:`, `kind:`, `use:`, `prompt:` and any number of `note:` lines.
+  - Tier lines (`minnow:` … `whallion:`) with answers separated by `;`. Aliases are separated by ` / `, and a leading `!` marks an answer that's accepted but never shown as an example.
+  - `which:` for vague words, and `not:` for known wrong answers.
+- **Uploading never deletes counts.** It adds new prompts and answers and updates tiers, aliases and text. A removed answer is marked retired, not deleted, so old dives still read.
+- **The checker refuses:**
+  - a missing or unknown `kind`;
+  - two entries sharing a key;
+  - a `which` target that isn't an answer;
+  - a `not` word that matches an answer.
+
+  It also lists close pairs (like Zambia and Gambia) for a human to look at.
+- **The 20 samples:** 1,894 answers, 16 Daily and 4 for packs. They're in `originals/whallion/bank/samples.txt`. The private review page is built from that file by a scratchpad script.
+
+## Files
+
+**Version 1**
+- `whallion.html`, `whallion.css`: the page. It reuses `base.css` (comic look, fonts, nav, footer) and `arcade.css` (name field).
+- `whallion.js`: the screens and flow (home, dive, results, name, board), using a *source* object (below).
+- `whallion-dive.js`: the dive scene (sea column, whale, bubbles, splash, depth marks), drawn on one canvas.
+- `whallion-match.js`: the matcher (`window.WhallionMatch` / `globalThis.WhallionMatch`).
+- `whallion-demo.js`: milestone 2 only. A small throwaway demo bank of prompts that will never be in the real game, plus a local source. It's deleted in milestone 3.
+- `images/games/whallion.webp` and a card in `minigames.html`. The card's line shows today's deepest dive through `minigames.js` (`data-game-top="whallion"`).
+- `supabase/migrations/<date>_whallion.sql`, `supabase/functions/whallion/handler.ts` and `index.ts`, `[functions.whallion]` in `supabase/config.toml`, `whallion-match.js` added to `tools/sync-backend.js`.
+- `tools/dev-whallion.ts`: a local stand-in using Deno and PGlite on port 8790. The page uses it with `?backend=local`.
+- `tools/whallion-bank.js`: checks the bank and writes the SQL.
+
+**Version 2 adds** `pearls.js`, the shared "your whale" panel on the page, `whallion-admin.html` (unlisted and password-protected) and the 1v1 screens.
+
+---
+
+## Build plan for version 1
+
+> **For agentic workers:** use superpowers:executing-plans to implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking. The owner's workflow: one milestone at a time, commit and push to `whallion`, then preview test steps.
+
+**Goal:** a playable Daily Dive with server-checked answers, real rarity, a server timer and a daily leaderboard, ready for the owner to test.
+
+**Architecture:**
+- A static page drives the dive through a *source* object.
+  - In milestone 2 the source is a local demo.
+  - In milestone 3 it's the `whallion` Supabase function, which keeps the bank, the clock and the scores.
+- The matcher is one file shared by both, kept identical by `tools/sync-backend.js`.
+
+**Tech stack:**
+- Plain JS IIFEs on `window.*` (like the other games), the comic CSS in `base.css`, and canvas for the scene.
+- Deno edge function with supabase-js 2.117.2 and Postgres.
+- Tests in Node and Deno with PGlite, plus puppeteer with installed Edge.
+
+**Spec:** this file, sections above.
+
+### Global constraints
+
+- 25 s per prompt, plus 2 s server grace. 7 prompts per Daily Dive. The day changes at 00:00 UTC.
+- Tier names and points are exactly: Minnow 10, Clownfish 20, Dolphin 35, Orca 50, Blue Whale 75, Whallion 100.
+- The page must work on a 360 px wide phone, with the on-screen keyboard open, without sideways scrolling.
+- Player names and any text from the server are set with `textContent`, never `innerHTML`.
+- No answer list ever ships to the browser. The demo bank in milestone 2 has throwaway prompts only.
+- Never commit anything in `originals/`.
+- Commit messages end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+
+### Review focus
+
+1. **A slow phone connection mid-answer.** An answer sent at 24.5 s that arrives at 26.3 s still counts. A reload mid-dive resumes with the real time left.
+2. **The on-screen keyboard.** On a phone, the prompt, timer and input stay visible above the keyboard, and the page doesn't jump when it opens.
+3. **Two tabs, one day.** A second tab resumes the same dive. It never starts a second try.
+4. **Midnight UTC during a dive.** The dive stays on the day it started, and its results go on that day's board.
+5. **Odd names.** Upper and lower case duplicates, emoji, `<b>` and very long text are refused or shown safely, and the board renders them as text.
+
+### Task 1 (M2): the matcher
+
+**Files:** create `whallion-match.js`. Tests go in the scratchpad (`whallion/match-test.js`), like the other games.
+
+**Interfaces, produced:**
+- `WhallionMatch.TIERS`: `[{ name, points, mark }] × 6`, in tier order.
+- `WhallionMatch.key(text: string) → string`
+- `WhallionMatch.index(prompt: { answers: { id, name, aliases: string[] }[], which: string[], not: string[] }) → Index`
+- `WhallionMatch.match(index, text) → { kind: 'answer'|'spell'|'which'|'not'|'unlisted'|'blank', id?: number, typo?: number }`
+
+The algorithm is in [Matching an answer](#matching-an-answer). The scratchpad prototype `whallion/match.js` is the reference.
+
+- [ ] **Write the failing tests.** Each line is an input → the expected outcome:
+
+| Test | Input → expected |
+|---|---|
+| `key` | `key('the  STRAWBERRIES') === key('Strawberry')`; `key('Côte d’Ivoire') === 'cotedivoire'` |
+| plurals | `Mangoes` → Mango; `Glasses` → `glass` |
+| typo accepted | `Phillipines` → Philippines (typo 2); `Veitnam` → Vietnam (typo 1) |
+| spelling | `Nigera` → `spell`; `Iram` → `spell` |
+| which | `Korea` → `which` |
+| not | `Big Dipper` → `not` |
+| blank | `'   '` → `blank` |
+| unlisted | `Fe` (elements) → `unlisted` |
+| short keys | `Pech` → Peach (allowed by the 5-letter key); `Pea` never matches `Peach` |
+
+- [ ] **Run them and see them fail:** `node whallion/match-test.js` reports `whallion-match.js` missing.
+- [ ] **Implement** `whallion-match.js`, working in both the browser and Deno (`(typeof window !== 'undefined' ? window : globalThis).WhallionMatch = …`).
+- [ ] **Run the tests and the sample bank checker:** all pass, and `check.js` still reports 0 problems.
+- [ ] **Commit:** "Whallion: the answer matcher".
+
+### Task 2 (M2): the dive source and the demo
+
+**Files:** create `whallion-demo.js`.
+
+**Interfaces, produced:** the source is used by `whallion.js`. All calls return promises, and times are server epoch ms plus `now` for clock offset.
+- `source.today() → { number, day, resetsAt, now, played: Result|null }`
+- `source.start() → { dive, step: 0, total: 7, prompt: { text }, endsAt, depth, now }`. A second call the same day resumes.
+- `source.answer(dive, text) → { kind, final: boolean, tier?, points?, name?, depth }`. `final` is true only for a right answer or a late one; every other kind keeps the prompt open (2026-12-11).
+- `source.next(dive, step) → { step, prompt: { text }, endsAt, depth, now } | { done: true }`. It moves on only from `step`, the prompt the page is showing, so a repeated or retried call never skips a prompt.
+- `source.result(dive) → Result`, where `Result = { number, depth, answers: [{ prompt, said, kind, tier, points, name, ms, rarer }], place?: number }`
+
+- [ ] **Failing test:** `demo-test.js` checks that the demo day's 7 prompts are 7 different kinds, then plays a full demo dive with fake time. The total equals the sum of points, a second `start()` resumes (review focus 3), and an answer after `endsAt + 2000` is `late` with 0 points.
+- [ ] **Implement:**
+  - About 10 throwaway prompts (e.g. "Name something in a lunchbox"), never used in the real bank.
+  - The day number counts from the first visit in this browser.
+  - The clock uses `Date.now()`.
+- [ ] **Run the test and see it pass. Commit.**
+
+### Task 3 (M2): the page
+
+**Files:** create `whallion.html`, `whallion.css`, `whallion.js` and `whallion-dive.js`.
+
+**Interfaces, consumed:** source (Task 2) and `WhallionMatch.TIERS`.
+
+**Screens:**
+- **Home:** dive number, countdown in local time, Play. If you've already played, your result and the countdown instead.
+- **Dive:** prompt, timer ring, big input, submit, the outcome splash. "Check your spelling?" and "Which one?" keep the input and focus.
+- **Results:** as in [How it plays](#how-it-plays-version-1), with the share text from `shareText(result) → string`.
+
+The scene shows a sea column that darkens with depth, our pfp whale sinking by each answer's meters, bubbles, and a splash on each answer. Motion stops under `prefers-reduced-motion`. On phones the scene shrinks to a strip above the prompt while the keyboard is open (`visualViewport`).
+
+- [ ] **Failing browser test** (`whallion/ui.js`, puppeteer with Edge, desktop and a 390×844 phone):
+  - a full dive by keyboard and by tapping;
+  - `spell` then a fixed answer within the timer;
+  - the timer running out shows "Time's up";
+  - the results show 7 rows, and the share text matches `/^Whallion Dive #\d+ · \d+ m\n\S+\n#TogetherWeWhale\n/u` with exactly 7 marks;
+  - no sideways scroll;
+  - the input stays inside `visualViewport` when it shrinks to 60% (review focus 2).
+- [ ] **Implement** the page with the site's comic look: ink outlines, cream panels, turquoise sea, gold buttons.
+- [ ] **Run the UI test on the dev files and on the minified `_site` build** (`NODE_PATH=scratchpad/esb/node_modules node tools/build.js`).
+- [ ] **Commit.**
+
+### Task 4 (M2): the minigames card
+
+**Files:** modify `minigames.html` (a new card before "More soon") and create `images/games/whallion.webp` (rendered from the page, like the other covers).
+
+- [ ] Add the card: title "Whallion", "by @deeznuts.ron", and the line "Daily dive · rare answers sink deeper".
+- [ ] Check that the hub loads with no errors on desktop and phone and that the card links to `whallion.html`.
+- [ ] **Commit and push** `whallion`. Give the preview test steps. **End of milestone 2.**
+
+### Task 5 (M3): the database
+
+**Files:** create `supabase/migrations/<date>_whallion.sql`.
+
+**Interfaces, produced:**
+- The tables in [Server and database](#server-and-database).
+- `wh_answer_tier(share numeric) → smallint`
+- `wh_new_day(day date) → wh_days row`: idempotent, picks the prompts and fixes the table.
+- `wh_accept(prompt text, name text, aliases text[], tier smallint) → integer`: the number of dives re-scored today.
+
+All of these are callable by the service role only.
+
+- [ ] **Failing tests in `server-test.ts`** (Deno and PGlite):
+  - the anonymous role is refused on every `wh_*` table and function;
+  - `wh_new_day` returns the same prompts twice and never reuses an unused-pool prompt;
+  - every day has 7 different kinds, over 14 simulated days of a 98-prompt pool;
+  - `wh_accept` re-scores today's matching dives and leaves yesterday's alone.
+- [ ] **Implement the migration** and run it with PGlite.
+- [ ] **Commit.**
+
+### Task 6 (M3): the function
+
+**Files:**
+- Create `supabase/functions/whallion/handler.ts` (`createHandler(db, deps: { now?, random? })`) and `index.ts`.
+- Modify `supabase/config.toml` (`[functions.whallion] verify_jwt = false`) and `tools/sync-backend.js` (add `whallion-match.js`).
+- Create `tools/dev-whallion.ts` (port 8790).
+
+**Interfaces, produced:** the actions table above, with the same shapes as the Task 2 source.
+
+- [ ] **Failing tests in `server-test.ts`:**
+  - **timer:** an answer at 26.9 s counts, one at 27.1 s is late;
+  - **resume:** a reload resumes with the real time left;
+  - a second tab resumes the same dive (review focus 3);
+  - a dive started at 23:59:50 UTC stays on its day (review focus 4);
+  - `spell` keeps the prompt open, and repeating the same text makes it final;
+  - an unlisted answer is logged, and repeats add to its count;
+  - the board orders by depth, then the rarest single answer, then the faster total time;
+  - names: duplicates in any case, `<b>`, 17 characters and emoji-only are all refused, and `Zz Test` is allowed (review focus 5);
+  - the network flag appears on the 31st dive, and nothing is blocked.
+- [ ] **Implement the handler**, with the matcher imported from `_shared`.
+- [ ] **Run the tests and see them pass. Commit.**
+
+### Task 7 (M3): the bank tool and 14 days of prompts
+
+**Files:**
+- Create `tools/whallion-bank.js` (`check`, `sql`), moving the scratchpad parser and checker there.
+- Add at least 98 Daily prompts to `originals/whallion/bank/*.txt` (private, never committed). These are the reviewed samples plus new ones, split about 84 General Knowledge and 14 Ocean & Sea Life, spread over at least 10 kinds with no kind more than 15% of the pool, so 14 days of 7 different kinds always fit.
+
+- [ ] **Failing test:** `node tools/whallion-bank.js check` reports 0 problems on the samples, and exits 1 on a small broken file (duplicate key, missing tier).
+- [ ] **Implement the tool.** `sql` writes `originals/whallion/out/bank.sql` as upserts that never delete counts.
+- [ ] **Write the 14 days of prompts and fact-check them.** Every prompt needs many answers; family-friendly.
+- [ ] **Commit the tool only.**
+
+### Task 8 (M3): the page on the server, and going live for testing
+
+**Files:**
+- Modify `whallion.js` (a server source when `WHALE_ROAD_CONFIG.supabaseUrl` is set, `?backend=local` for the dev server) and `minigames.js` (the #1 line).
+- Delete `whallion-demo.js`.
+
+- [ ] **The UI test** from Task 3 passes against `tools/dev-whallion.ts`, plus the name and board flow.
+- [ ] **Ask the owner** before deploying. Then follow [Database setup steps](#database-setup-steps), steps 1–5.
+- [ ] **Run the live UI test** on the preview build, served locally against the live function. Delete the Zz test data afterwards.
+- [ ] **Commit, push** `whallion`, and give the preview test steps. **STOP: version 1 is ready for the owner to test.**

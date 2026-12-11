@@ -11,7 +11,8 @@
 
     const cfg = window.WHALE_ROAD_CONFIG || {};
 
-    function top(line, url, pick) {
+    /* score(row) is the number shown; with quiet, an empty board keeps the card's usual line */
+    function top(line, url, pick, score, quiet) {
         if (!line || !url) return;
         fetch(url, {
             method: 'POST',
@@ -22,8 +23,9 @@
             .then(function (data) {
                 if (!data) return;
                 const row = data.rows && data.rows[0];
+                if (!row && quiet) return;
                 line.textContent = row
-                    ? '\u{1F3C6} #1 ' + pick(row) + ' · ' + Number(row.score).toLocaleString('en-US')
+                    ? '\u{1F3C6} #1 ' + pick(row) + ' · ' + (score ? score(row) : Number(row.score).toLocaleString('en-US'))
                     : '\u{1F3C6} No scores yet — be the first';
                 line.hidden = false;
             })
@@ -35,4 +37,8 @@
     top(document.querySelector('[data-game-top="whale-2048"]'),
         cfg.supabaseUrl ? cfg.supabaseUrl + '/functions/v1/whale-2048' : '',
         function (r) { return r.name; });
+    // Whallion: today's deepest dive
+    top(document.querySelector('[data-game-top="whallion"]'),
+        cfg.supabaseUrl ? cfg.supabaseUrl + '/functions/v1/whallion' : '',
+        function (r) { return r.name; }, function (r) { return Number(r.depth) + ' m'; }, true);
 })();

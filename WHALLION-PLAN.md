@@ -14,7 +14,7 @@ This file is the plan, the status and the notes for whoever builds the next step
 | 3 | The server: answer checking, real rarity, the server timer, the daily leaderboard and 14 days of Daily prompts | **Done** (live on Whale-road; board names have a word filter and a hide flag; a wrong answer keeps the prompt open; 300 Dives a day per network; on release day run `tools/whallion-release-reset.sql`) |
 | | **STOP: the owner tests Version 1 before it goes to the live site** | **Released 2026-12-11.** The owner tested it and said to publish. The release reset ran first, so 2026-12-11 is Dive #1. |
 | **Version 2** | started 2026-12-11; each milestone is released on its own | |
-| A | The bigger bank: 1,079 prompts and 36,904 answers, the Daily pool lasts about 77 days; fast or flagged dives no longer count toward rarity; approving can't overwrite a bank answer, and rejected words survive a re-upload. See [The bigger bank](#the-bigger-bank-milestone-a). | **Built and tested locally (2026-12-11). Not live yet.** It goes live when the owner says "publish it" ([release steps](#milestone-a-release)), and it must be live before Dive #14 on 2026-12-24, when the old pool runs out. |
+| A | The bigger bank: 1,079 prompts and 36,904 answers; the Daily pool lasts about 28 days (Daily letter prompts need 30+ answers; growing it to 60+ days is the next bank update); fast or flagged dives no longer count toward rarity; approving can't overwrite a bank answer, and rejected words survive a re-upload. See [The bigger bank](#the-bigger-bank-milestone-a). | **Built and tested locally (2026-12-11). Not live yet.** It goes live when the owner says "publish it" ([release steps](#milestone-a-release)), and it must be live before Dive #14 on 2026-12-24, when the old pool runs out. |
 | B | Unlimited Dive (endless, no repeats; see [Unlimited Dive](#unlimited-dive-version-2-the-endless-plan)), themed packs, Pearls (`pearls.js`) and "Use my whale" | Not started |
 | C | 1v1 best of 3, the winner screen and the Discord post | Not started |
 | D | The admin page, same-day re-scoring, sounds and polish | Not started |
@@ -36,6 +36,8 @@ After each milestone: commit, push to the `whallion` branch, and give steps for 
 - **Pearls:** balanced against Whale Pool's Cue Shop so they don't flood the economy. 1v1 Pearl rewards are limited to a few matches a day. When Whale Pool switches to `pearls.js`, existing balances must carry over exactly.
 - **No accounts:** players type a display name. "Use my whale" (version 2) works like the other games: paste a wallet, and the wallet is never stored or shown.
 - **SSoW prompts** come only from the real trait data, never invented lore.
+- **Daily letter prompts need 30+ answers** (2026-12-11), so they're never too hard or random; smaller letter lists go only to Unlimited and the packs. That leaves about 28 days of Daily instead of 60, and the owner chose to release milestone A with that and grow the bank to 60+ days afterwards with new master lists.
+- **Releasing** (2026-12-11): back up every Whallion table and function first, prove no other game's tables or functions change, and never release within an hour of the 00:00 UTC day change.
 - **Family-friendly** prompts and examples; check every fact.
 
 ## How it plays (version 1)
@@ -138,7 +140,7 @@ Each answer starts with the tier set in the bank. Real answers then take over.
 - **How the picker keeps the mix.** It first picks the Ocean prompt, then 6 more kinds, favouring the kinds with the most unused prompts left (weighted at random), then one random unused prompt of each kind. Favouring the fullest kinds stops the pool from ending up as all one kind. If no 7 different kinds are left, it reuses the oldest-used prompts of the missing kinds, and logs a warning.
 - Because the day is stored, everyone gets the same dive. Because the pick is random, nobody can work out tomorrow's dive from the code.
 - **No letter twice** (milestone A). A day avoids two letter prompts with the same letter, so a dive never has two "…starting with B" prompts. If nothing else is left, it allows it.
-- **Running out:** if fewer than 7 unused Daily prompts are left, the oldest-used ones are reused and the server logs a warning. Version 1 shipped with 14 days (98 prompts). Milestone A brings the Daily pool to 586 prompts (470 General, 116 Ocean): about 77 days when the picker is played out with all its rules. The bank tool refuses a pool that lasts fewer than 60 days.
+- **Running out:** if fewer than 7 unused Daily prompts are left, the oldest-used ones are reused and the server logs a warning. Version 1 shipped with 14 days (98 prompts). Milestone A brings the Daily pool to 223 prompts (180 General, 43 Ocean): about 28 days when the picker is played out with all its rules. The target is 60 days: the bank tool refuses a pool under 14 days and warns under 60. Ocean is the tightest part (43), so the next lists should be Ocean ones first.
 - Crypto and SSoW prompts are for their packs only (version 2), because newcomers would score 0 on them. This is my call and is listed on the review page.
 
 ### Unlisted answers and same-day approval
@@ -262,13 +264,14 @@ Whallion pays less than Whale Pool, so it adds to the economy without flooding i
 
 ### Milestone A release
 
-When the owner says "publish it", in this order (the live game keeps working between every step):
+When the owner says "publish it", in this order (the live game keeps working between every step). Never within an hour of 00:00 UTC (so not from 23:00 to 01:00 UTC): check the time before each step.
 
+0. **Safety first.** Back up every `wh_*` table (every row except the daily salt) and every `wh_*` function, trigger and grant into `originals/whallion/backups/<date>-before-milestone-a/` (private). It holds `rollback-functions.sql` (puts every function back exactly and removes what A adds) and `restore-data.sql` (puts every row back; only for undoing damage). Before using them, a rehearsal on a local copy of the live data checks that both work. Also take a fingerprint of every database object that isn't Whallion's (the other games' tables, columns, constraints, indexes, triggers, policies, grants and functions).
 1. Apply `supabase/migrations/20261214000000_whallion_bank_v2.sql` (adds the `letter` and `source` columns, the finish trigger, and the new `wh_bundle`, `wh_new_day`, `wh_accept` and `wh_reject`).
 2. Deploy the function. From then on, answers count at the finish, and letter prompts get their message.
 3. Upload the bank: `node tools/whallion-bank.js sql`, then apply `originals/whallion/out/bank.sql` (about 5 MB).
 4. Run `tools/whallion-recount.sql` once.
-5. Check that every `wh_*` table and function is still closed to the public key, run the live tests with Zz names, and delete them.
+5. Take the fingerprint again: it must match the one from step 0 exactly. Check that every `wh_*` table and function is still closed to the public key, run the live tests with Zz names, and delete them.
 6. Merge `whallion` into `main`.
 
 **Version 2: two secrets, which you add yourself so I never see them.**
@@ -305,7 +308,7 @@ When the owner says "publish it", in this order (the live game keeps working bet
   - a `which` target that isn't an answer;
   - a `not` word that matches an answer;
   - on a letter prompt, any name or word that doesn't start with its letter;
-  - a Daily pool that lasts fewer than 60 days (it plays the day picker out to count).
+  - a Daily pool that lasts fewer than 14 days (it plays the day picker out to count; under 60 days is a warning).
 
   It also lists close pairs (like Zambia and Gambia) for a human to look at.
 - **The 20 samples:** 1,894 answers, 16 Daily and 4 for packs. They're in `originals/whallion/bank/samples.txt`. The private review page is built from that file by a scratchpad script.
@@ -318,11 +321,12 @@ The owner asked for at least 60 days of Daily and 1,000+ prompts in all, made as
 - **Letter variations.** `tools/whallion-bank.js` cuts each master list by first letter when it uploads: "Name a country in Africa starting with C" gets every country on the Africa list whose name or alias starts with C (after a leading "the", "a" or "an", too). Nothing is typed twice, so every variation's answers are as checked as its master's.
   - The first name that starts with the letter is shown; the master's other names that do become aliases. `which` and `not` words are kept only if they start with the letter.
   - Tiers are worked out again inside the smaller list: each answer's starting share, out of the letter's total. Keeping one letter takes the other answers away, so an answer can get more common but never rarer than on its master list (a long letter list whose shares add up to over 100% keeps the master tiers). Usually a letter's best-known answers become its Minnows.
-  - A letter makes a prompt only with 8+ answers, at least 2 of them easy (Minnow to Dolphin on the master, not hidden), and when no more than 30% of its answers start with the letter only through "The", "A" or "An". It's **Daily** when its master is Daily and it has 15+ answers; otherwise it's **Unlimited only**.
+  - A letter makes a prompt only with 8+ answers, at least 2 of them easy (Minnow to Dolphin on the master, not hidden), and when no more than 30% of its answers start with the letter only through "The", "A" or "An". It's **Daily** when its master is Daily and it has 30+ answers (the owner's rule, so a Daily letter prompt is never too hard or random); otherwise it's **Unlimited only** (and the packs).
   - The id is the master's id plus the letter (`gk-africa-country-c`), so re-uploading updates it in place.
-- **The result:** 102 master lists (98 Daily) and 977 letter variations (488 Daily, 489 Unlimited only), so 1,079 prompts and 36,904 answers: 876 General, 186 Ocean, 14 Crypto, 3 SSoW. 99 of the 102 masters have variations; `gk-asia-country` and `ss-hat` have no letter with 8 answers, and `gk-k-animal` is already a letter prompt.
-- **The mix stays good.** The picker still takes 7 different kinds a day and favours the fullest kinds, and now also avoids a repeated letter. Played out, the pool lasts about 77 days, mixing broad prompts and letter prompts.
-- **Regions.** The bank already has region lists of its own (countries in Africa, the Americas, Asia and Europe), and they get letter variations too. More region cuts of other lists would need a region for every answer, which those lists don't have, so they're left for later; letters already pass both targets.
+- **The result:** 102 master lists (98 Daily) and 977 letter variations (125 Daily, 852 Unlimited only), so 1,079 prompts and 36,904 answers: 876 General, 186 Ocean, 14 Crypto, 3 SSoW. 99 of the 102 masters have variations; `gk-asia-country` and `ss-hat` have no letter with 8 answers, and `gk-k-animal` is already a letter prompt.
+- **The mix stays good.** The picker still takes 7 different kinds a day and favours the fullest kinds, and now also avoids a repeated letter. Played out, the pool lasts about 28 days, mixing broad prompts and letter prompts. (With a 15-answer minimum it was 77 days; the owner chose 30.)
+- **Regions.** The bank already has region lists of its own (countries in Africa, the Americas, Asia and Europe), and they get letter variations too. More region cuts of other lists would need a region for every answer, which those lists don't have, so they're left for later.
+- **Next: back to 60+ days.** New checked master lists, Ocean first (each new master is a Daily prompt itself, and big ones add 30+ answer letters).
 
 ## Files
 

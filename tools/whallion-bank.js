@@ -10,15 +10,16 @@
 
    check   refuses what would break a dive (see checkPrompt), and
            lists close pairs (Zambia ~ Gambia) for a person to look
-           at. With --pool it also checks the Daily pool lasts 60
-           days of 7 different kinds (it plays wh_new_day's picker).
+           at. With --pool it also plays wh_new_day's picker out: a Daily
+           pool under 14 days is refused, under 60 days is a warning.
    Letter variations: every master list also makes "starting with"
    prompts, one per letter, cut from its checked answers (see
-   expand). A letter with 15+ answers (2+ of them Dolphin or
-   commoner) can be a Daily if its master is; 8 to 14 is for
-   Unlimited; fewer makes none, and so does a letter where over 30%
-   of the answers only start with it through "The/A/An". Tiers are worked out again inside
-   the letter, from the starting shares.
+   expand). A letter needs 8+ answers, 2+ of them Dolphin or
+   commoner. With 30+ it can be a Daily if its master is; 8 to 29
+   is for Unlimited and the packs. A letter where over 30% of the
+   answers only start with it through "The/A/An" makes none. Tiers
+   are worked out again inside the letter, from the starting
+   shares, and an answer never gets rarer than on its master.
    sql     checks first, then writes originals/whallion/out/bank.sql:
            upserts that add prompts and answers and update their
            text, tiers and aliases. Counts are never touched. An
@@ -63,10 +64,11 @@ const PACKS = ['general', 'ocean', 'crypto', 'ssow'];
 const USES = ['daily', 'bank'];
 const DAILY_PACKS = ['general', 'ocean'];
 const DAILY_MIN_ANSWERS = 40;
-/* a letter prompt is a slice of a checked list, so it needs fewer */
-const LETTER = { daily: 15, bank: 8, easy: 2, articles: 0.3 };
-/* the Daily pool must last this many days of 1 Ocean + 6 General, 7 different kinds */
-const POOL = { days: 60 };
+/* a letter prompt is a slice of a checked list. A Daily one needs 30+ answers so it's never
+   too hard or random (the owner, 2026-12-11); smaller ones go to Unlimited and the packs */
+const LETTER = { daily: 30, bank: 8, easy: 2, articles: 0.3 };
+/* days of 1 Ocean + 6 General, 7 different kinds: refused under min, a warning under target */
+const POOL = { min: 14, target: 60 };
 /* starting shares and tier cut-offs: the same numbers as wh_start_share and wh_answer_tier */
 const START_SHARE = [0.20, 0.08, 0.035, 0.015, 0.006, 0.002];
 const CUTS = [0.126, 0.053, 0.023, 0.0095, 0.0035];
@@ -298,18 +300,20 @@ function checkPool(prompts) {
     const daily = prompts.filter(function (p) { return p.use === 'daily'; });
     const kinds = {};
     daily.forEach(function (p) { kinds[p.kind] = (kinds[p.kind] || 0) + 1; });
-    const errs = [];
-    if (sim.days < POOL.days) errs.push('the Daily pool lasts ' + sim.days + ' days of 7 different kinds (1 Ocean + 6 General Knowledge); it needs ' + POOL.days + ' days');
+    const errs = [], warns = [];
+    if (sim.days < POOL.min) errs.push('the Daily pool lasts ' + sim.days + ' days of 7 different kinds (1 Ocean + 6 General Knowledge); it needs at least ' + POOL.min + ' days');
+    else if (sim.days < POOL.target) warns.push('the Daily pool is short of the ' + POOL.target + '-day target (' + sim.days + ' days): add more master lists');
     const summary = 'Daily pool: ' + daily.length + ' prompts (' + (sim.daily - sim.ocean) + ' General Knowledge, ' + sim.ocean + ' Ocean), lasts ' + sim.days +
         ' days; kinds ' + Object.keys(kinds).sort().map(function (k) { return k + ' ' + kinds[k]; }).join(', ');
-    return { errs: errs, summary: summary, days: sim.days };
+    return { errs: errs, warns: warns, summary: summary, days: sim.days };
 }
 
-/* the whole report: { problems, lines } */
+/* the whole report: { problems, lines, warnings } */
 function check(prompts, options) {
     options = options || {};
     const seen = new Set();
     const lines = [];
+    const warnings = [];
     let problems = 0, answers = 0;
     prompts.forEach(function (p) {
         const errs = checkPrompt(p, seen);
@@ -326,10 +330,11 @@ function check(prompts, options) {
         const pool = checkPool(prompts);
         lines.push(pool.summary);
         pool.errs.forEach(function (e) { lines.push('!! ' + e); });
+        pool.warns.forEach(function (w) { lines.push('~~ ' + w); warnings.push(w); });
         problems += pool.errs.length;
     }
     lines.push(prompts.length + ' prompts, ' + answers + ' answers, ' + problems + ' problems');
-    return { problems: problems, lines: lines };
+    return { problems: problems, lines: lines, warnings: warnings };
 }
 
 /* ---------- SQL ---------- */
@@ -404,6 +409,7 @@ function main(argv) {
     }
     const report = check(prompts, { pool: pool || cmd === 'sql' });
     if (cmd === 'check' || report.problems) report.lines.forEach(function (l) { console.log(l); });
+    else report.warnings.forEach(function (w) { console.log('~~ ' + w); });
     if (report.problems) return 1;
     if (cmd === 'sql') {
         fs.mkdirSync(path.dirname(out), { recursive: true });

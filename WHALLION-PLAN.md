@@ -12,7 +12,7 @@ This file is the plan, the status and the notes for whoever builds the next step
 | 1 | This plan, the database setup steps, and 20 sample prompts for review | **Done** (the 20 prompts are on a private review page, not in git) |
 | 2 | Daily Dive playable, with the results screen, share text and the minigames card | **Done** (plays a browser demo with 11 throwaway prompts until milestone 3) |
 | 3 | The server: answer checking, real rarity, the server timer, the daily leaderboard and 14 days of Daily prompts | **Done** (live on Whale-road; board names have a word filter and a hide flag; a wrong answer keeps the prompt open; 300 Dives a day per network; on release day run `tools/whallion-release-reset.sql`) |
-| | **STOP: the owner tests Version 1 before it goes to the live site** | |
+| | **STOP: the owner tests Version 1 before it goes to the live site** | **Released 2026-12-11.** The owner tested it and said to publish. The release reset ran first, so 2026-12-11 is Dive #1. |
 | **Version 2** | after release | |
 | 4 | Unlimited Dive (endless: 1,000+ prompts, no repeats; see [Unlimited Dive](#unlimited-dive-version-2-the-endless-plan)), themed packs, Pearls (`pearls.js`) and "Use my whale" | Planned only. **Not started until the owner says so.** |
 | 5 | 1v1 best of 3, the winner screen and the Discord post | |

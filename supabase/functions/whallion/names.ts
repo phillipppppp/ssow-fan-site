@@ -50,7 +50,7 @@ const ANYWHERE = WORST.concat([
     // run together
     'bigdick', 'mydick', 'bigcock', 'mycock', 'myass', 'dumbass', 'fatass', 'jackass', 'suckmy',
     // Filipino
-    'putangina', 'putang', 'tangina', 'kingina', 'tarantado', 'pakyu', 'kantot', 'jakol', 'pokpok', 'punyeta'
+    'putangina', 'putang', 'tangina', 'kingina', 'tarantado', 'pakyu', 'kantot', 'kantut', 'jakol', 'pokpok', 'punyeta'
 ]);
 
 const WORDS = [
@@ -60,7 +60,8 @@ const WORDS = [
     'fag', 'fags', 'dyke', 'homo', 'coon', 'paki', 'gook', 'negro', 'spaz', 'heil', 'kys', 'wtf', 'stfu', 'semen',
     'xxx', 'fuk', 'phuk',
     // Filipino
-    'puta', 'gago', 'ulol', 'iyot', 'puke', 'titi', 'burat', 'kupal', 'tanga', 'bobo'
+    'puta', 'gago', 'ulol', 'iyot', 'puke', 'titi', 'tite', 'burat', 'kupal', 'tanga', 'bobo', 'hindot', 'bilat',
+    'pakshet', 'yawa'
 ];
 
 /* a whale's name with a rude word in it: the word after "moby" is fine */

@@ -448,6 +448,7 @@
         state = 'error';
         show('dive');
         document.body.classList.remove('is-diving');
+        if (e && e.status === 429) { say(e.message || 'Too many Dives from this network today. Please try again tomorrow.', 'miss', ''); return; }
         say('Something went wrong. Reload the page to carry on.', 'miss', e && e.message ? e.message : '');
     }
 

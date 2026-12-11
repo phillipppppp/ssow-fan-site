@@ -39,6 +39,7 @@ const TIME = 25000;            // a prompt's clock
 const GRACE = 2000;            // on top, for the trip over the network
 const PROMPTS = 7;
 const NET_CAP = 30;            // dives one network starts in a day before the rest are flagged
+const NET_LIMIT = 300;        // new Daily Dives one network can start in a day (protects the shared free plan)
 const FAST_MS = 600;           // a dive with every answer faster than this is flagged
 const RESUME_MS = 600000;      // yesterday's unfinished dive resumes up to 10 minutes after its last move
 const BOARD = 20;
@@ -65,8 +66,9 @@ const msOf = (v: Any) => (v instanceof Date ? v.getTime() : Date.parse(v));
 const iso = (t: number) => new Date(t).toISOString();
 const points = (tier: number) => M.TIERS[tier - 1].points as number;
 
-export function createHandler(db: Any, deps: { now?: () => number } = {}) {
+export function createHandler(db: Any, deps: { now?: () => number; netLimit?: number } = {}) {
     const now = deps.now ?? (() => Date.now());
+    const netLimit = deps.netLimit ?? NET_LIMIT;
 
     const CORS = {
         'Access-Control-Allow-Origin': '*',
@@ -331,13 +333,18 @@ export function createHandler(db: Any, deps: { now?: () => number } = {}) {
         const kh = await keyHash(b.key);
         const t = now(), day = dayOf(t);
         await theDay(day);
-        const p = first(await rpc('wh_player', { p_key_hash: kh }));
-        if (!p) throw new Fail(500, 'something went wrong');
-        let dive = await current(p.id, t);
+        const known = await findPlayer(kh);
+        let dive = known ? await current(known.id, t) : null;
         if (!dive) {
             const ip = clientIp(req);
             const salt = ip ? scalar(await rpc('wh_salt_for', { p_day: day }), 'wh_salt_for') : null;
             const net = ip && salt ? await sha256(salt + '|' + ip) : null;
+            /* a very busy network: no new Dives today (checked before anything is written) */
+            if (net && Number(scalar(await rpc('wh_net_dives', { p_day: day, p_net: net }), 'wh_net_dives')) >= netLimit) {
+                throw new Fail(429, 'Too many Dives from this network today. Please try again tomorrow.');
+            }
+            const p = known ?? first(await rpc('wh_player', { p_key_hash: kh }));
+            if (!p) throw new Fail(500, 'something went wrong');
             const row = first(await rpc('wh_open_dive', { p_player: p.id, p_day: day, p_net: net, p_net_cap: NET_CAP, p_now: iso(t) }));
             if (!row) throw new Fail(500, 'something went wrong');
             dive = shape(row);

@@ -10,8 +10,16 @@
 
    check   refuses what would break a dive (see checkPrompt), and
            lists close pairs (Zambia ~ Gambia) for a person to look
-           at. With --pool it also checks there are enough Daily
-           prompts for 14 days of 7 different kinds.
+           at. With --pool it also plays wh_new_day's picker out: a Daily
+           pool under 14 days is refused, under 60 days is a warning.
+   Letter variations: every master list also makes "starting with"
+   prompts, one per letter, cut from its checked answers (see
+   expand). A letter needs 8+ answers, 2+ of them Dolphin or
+   commoner. With 30+ it can be a Daily if its master is; 8 to 29
+   is for Unlimited and the packs. A letter where over 30% of the
+   answers only start with it through "The/A/An" makes none. Tiers
+   are worked out again inside the letter, from the starting
+   shares, and an answer never gets rarer than on its master.
    sql     checks first, then writes originals/whallion/out/bank.sql:
            upserts that add prompts and answers and update their
            text, tiers and aliases. Counts are never touched. An
@@ -32,6 +40,11 @@
        "!" before an answer: accepted, never shown as an example
        which: Korea = South Korea | North Korea
        not: Hong Kong; Macau
+       letters: Name a wild cat starting with {L}   (the wording of its
+                letter variations; "no" for none; default
+                "<prompt> starting with B")
+       letter: K   (a hand-written letter prompt: everything in it
+                must start with K)
    ============================================================ */
 'use strict';
 
@@ -51,8 +64,14 @@ const PACKS = ['general', 'ocean', 'crypto', 'ssow'];
 const USES = ['daily', 'bank'];
 const DAILY_PACKS = ['general', 'ocean'];
 const DAILY_MIN_ANSWERS = 40;
-/* 14 days of 7: 1 Ocean and 6 General Knowledge a day */
-const POOL = { days: 14, total: 98, ocean: 14, general: 84, kinds: 10, kindShare: 0.15 };
+/* a letter prompt is a slice of a checked list. A Daily one needs 30+ answers so it's never
+   too hard or random (the owner, 2026-12-11); smaller ones go to Unlimited and the packs */
+const LETTER = { daily: 30, bank: 8, easy: 2, articles: 0.3 };
+/* days of 1 Ocean + 6 General, 7 different kinds: refused under min, a warning under target */
+const POOL = { min: 14, target: 60 };
+/* starting shares and tier cut-offs: the same numbers as wh_start_share and wh_answer_tier */
+const START_SHARE = [0.20, 0.08, 0.035, 0.015, 0.006, 0.002];
+const CUTS = [0.126, 0.053, 0.023, 0.0095, 0.0035];
 
 /* ---------- reading ---------- */
 
@@ -74,6 +93,12 @@ function parse(text, file) {
         const k = m[1], v = m[2].trim();
         if (k === 'pack' || k === 'use' || k === 'prompt' || k === 'kind') { p[k] = v; return; }
         if (k === 'note') { p.notes.push(v); return; }
+        if (k === 'letters') { p.letters = v; return; }
+        if (k === 'letter') {
+            if (/^[a-z]$/i.test(v)) p.letter = v.toLowerCase();
+            else p.bad.push('letter: takes one letter (' + where(i) + ')');
+            return;
+        }
         const items = v.split(';').map(function (x) { return x.trim(); }).filter(Boolean);
         const tier = TIERS.indexOf(k);
         if (tier >= 0) {
@@ -113,6 +138,67 @@ function readBank(args) {
     return [].concat.apply([], files.map(function (f) { return parse(fs.readFileSync(f, 'utf8'), f); }));
 }
 
+/* ---------- letter variations ---------- */
+
+function startsWith(text, letter) { return M.initials(text).indexOf(letter) >= 0; }
+
+/* tiers inside a slice of a list: each answer's starting share, out of the slice's total.
+   Keeping only one letter takes the other answers away, so an answer can only get more
+   common, never rarer: a long slice whose shares add up to over 100% keeps its tiers. */
+function retier(answers) {
+    const total = Math.min(1, answers.reduce(function (x, a) { return x + START_SHARE[a.tier - 1]; }, 0));
+    return answers.map(function (a) {
+        const s = START_SHARE[a.tier - 1] / total;
+        let t = 6;
+        for (let i = 0; i < CUTS.length; i++) if (s >= CUTS[i]) { t = i + 1; break; }
+        return { name: a.name, aliases: a.aliases, tier: t, hidden: a.hidden };
+    });
+}
+
+/* the master's answers that start with the letter, by the names that do */
+function variation(p, l) {
+    const answers = [], renamed = new Map();
+    p.answers.forEach(function (a) {
+        const names = [a.name].concat(a.aliases).filter(function (n) { return startsWith(n, l); });
+        if (!names.length) return;
+        answers.push({ name: names[0], aliases: names.slice(1), tier: a.tier, hidden: a.hidden });
+        renamed.set(a.name, names[0]);
+    });
+    const easy = answers.filter(function (a) { return a.tier <= 3 && !a.hidden; }).length;
+    if (answers.length < LETTER.bank || easy < LETTER.easy) return null;
+    // mostly "The ..." titles: a dull prompt ("Name a fairy tale starting with T")
+    const viaArticle = answers.filter(function (a) { return [a.name].concat(a.aliases).every(function (n) { return M.key(n).charAt(0) !== l; }); }).length;
+    if (viaArticle > LETTER.articles * answers.length) return null;
+    const which = [];
+    p.which.forEach(function (w) {
+        if (!startsWith(w.word, l)) return;
+        const targets = w.targets.filter(function (t) { return renamed.has(t); }).map(function (t) { return renamed.get(t); });
+        if (targets.length) which.push({ word: w.word, targets: targets });
+    });
+    const not = [];
+    p.not.forEach(function (n) {
+        const names = n.names.filter(function (x) { return startsWith(x, l); });
+        if (names.length) not.push({ names: names });
+    });
+    const L = l.toUpperCase();
+    return {
+        id: p.id + '-' + l, file: p.file, from: p.id, notes: ['Letter ' + L + ' of ' + p.id + ', cut from its answers.'],
+        answers: retier(answers), which: which, not: not, bad: [],
+        pack: p.pack, kind: p.kind, use: p.use === 'daily' && answers.length >= LETTER.daily ? 'daily' : 'bank', letter: l,
+        prompt: p.letters ? p.letters.replace(/\{L\}/g, L) : p.prompt + ' starting with ' + L
+    };
+}
+
+/* the bank as played: the prompts, then every letter variation of each master list */
+function expand(prompts) {
+    const out = prompts.slice();
+    prompts.forEach(function (p) {
+        if (p.letter || p.letters === 'no') return;
+        'abcdefghijklmnopqrstuvwxyz'.split('').forEach(function (l) { const v = variation(p, l); if (v) out.push(v); });
+    });
+    return out;
+}
+
 /* ---------- checking ---------- */
 
 /* problems with one prompt; seen = ids met so far */
@@ -128,7 +214,15 @@ function checkPrompt(p, seen) {
     if (!p.answers.length) errs.push('no answers');
     if (p.use === 'daily') {
         if (DAILY_PACKS.indexOf(p.pack) < 0) errs.push('a Daily prompt must be General Knowledge or Ocean, not ' + p.pack);
-        if (p.answers.length < DAILY_MIN_ANSWERS) errs.push('a Daily prompt needs at least ' + DAILY_MIN_ANSWERS + ' answers (has ' + p.answers.length + ')');
+        const min = p.letter ? LETTER.daily : DAILY_MIN_ANSWERS;
+        if (p.answers.length < min) errs.push('a Daily prompt needs at least ' + min + ' answers (has ' + p.answers.length + ')');
+    }
+    if (p.letter) {
+        const off = [];
+        p.answers.forEach(function (a) { [a.name].concat(a.aliases).forEach(function (n) { if (!startsWith(n, p.letter)) off.push(n); }); });
+        p.which.forEach(function (w) { if (!startsWith(w.word, p.letter)) off.push(w.word); });
+        p.not.forEach(function (n) { n.names.forEach(function (x) { if (!startsWith(x, p.letter)) off.push(x); }); });
+        if (off.length) errs.push('these don’t start with ' + p.letter.toUpperCase() + ': ' + off.join(', '));
     }
 
     // every key belongs to one entry: an answer, a which word or a not word
@@ -171,31 +265,55 @@ function closePairs(p) {
 }
 
 /* enough Daily prompts for 14 days of 7 different kinds */
-function checkPool(prompts) {
-    const daily = prompts.filter(function (p) { return p.use === 'daily'; });
-    const ocean = daily.filter(function (p) { return p.pack === 'ocean'; }).length;
-    const general = daily.filter(function (p) { return p.pack === 'general'; }).length;
-    const kinds = {};
-    daily.forEach(function (p) { kinds[p.kind] = (kinds[p.kind] || 0) + 1; });
-    const errs = [];
-    if (daily.length < POOL.total) errs.push('the Daily pool has ' + daily.length + ' prompts; ' + POOL.days + ' days need at least ' + POOL.total);
-    if (ocean < POOL.ocean) errs.push('Ocean has ' + ocean + ' Daily prompts; ' + POOL.days + ' days need at least ' + POOL.ocean);
-    if (general < POOL.general) errs.push('General Knowledge has ' + general + ' Daily prompts; ' + POOL.days + ' days need at least ' + POOL.general);
-    if (Object.keys(kinds).length < POOL.kinds) errs.push('the Daily pool has ' + Object.keys(kinds).length + ' kinds; it needs at least ' + POOL.kinds);
-    const cap = Math.floor(daily.length * POOL.kindShare);
-    Object.keys(kinds).forEach(function (k) {
-        if (kinds[k] > cap) errs.push('kind ' + k + ' has ' + kinds[k] + ' Daily prompts, more than 15% of the pool (' + cap + ')');
-    });
-    const summary = 'Daily pool: ' + daily.length + ' prompts (' + general + ' General Knowledge, ' + ocean + ' Ocean), kinds ' +
-        Object.keys(kinds).sort().map(function (k) { return k + ' ' + kinds[k]; }).join(', ');
-    return { errs: errs, summary: summary };
+/* plays wh_new_day's picker on unused prompts (ties by id, not at random):
+   how many days of 1 Ocean + 6 General, 7 different kinds, no letter twice */
+function simulate(prompts) {
+    const pool = prompts.filter(function (p) { return p.use === 'daily' && DAILY_PACKS.indexOf(p.pack) >= 0; })
+        .map(function (p) { return { id: p.id, pack: p.pack, kind: p.kind, letter: p.letter || null, used: false }; })
+        .sort(function (a, b) { return a.id < b.id ? -1 : a.id > b.id ? 1 : 0; });
+    let days = 0;
+    for (;;) {
+        const free = pool.filter(function (p) { return !p.used; });
+        const all = {};
+        free.forEach(function (p) { all[p.kind] = (all[p.kind] || 0) + 1; });
+        const ocean = free.filter(function (p) { return p.pack === 'ocean'; }).sort(function (a, b) { return all[b.kind] - all[a.kind]; })[0];
+        if (!ocean) break;
+        const general = {};
+        free.forEach(function (p) { if (p.pack === 'general' && p.kind !== ocean.kind) general[p.kind] = (general[p.kind] || 0) + 1; });
+        const kinds = Object.keys(general).sort(function (a, b) { return general[b] - general[a] || (a < b ? -1 : 1); }).slice(0, 6);
+        if (kinds.length < 6) break;
+        const chosen = [ocean], letters = ocean.letter ? [ocean.letter] : [];
+        kinds.forEach(function (k) {
+            const c = free.filter(function (p) { return p.pack === 'general' && p.kind === k; });
+            const pick = c.find(function (p) { return !p.letter || letters.indexOf(p.letter) < 0; }) || c[0];
+            chosen.push(pick);
+            if (pick.letter) letters.push(pick.letter);
+        });
+        chosen.forEach(function (p) { p.used = true; });
+        days++;
+    }
+    return { days: days, daily: pool.length, ocean: pool.filter(function (p) { return p.pack === 'ocean'; }).length, left: pool.filter(function (p) { return !p.used; }).length };
 }
 
-/* the whole report: { problems, lines } */
+function checkPool(prompts) {
+    const sim = simulate(prompts);
+    const daily = prompts.filter(function (p) { return p.use === 'daily'; });
+    const kinds = {};
+    daily.forEach(function (p) { kinds[p.kind] = (kinds[p.kind] || 0) + 1; });
+    const errs = [], warns = [];
+    if (sim.days < POOL.min) errs.push('the Daily pool lasts ' + sim.days + ' days of 7 different kinds (1 Ocean + 6 General Knowledge); it needs at least ' + POOL.min + ' days');
+    else if (sim.days < POOL.target) warns.push('the Daily pool is short of the ' + POOL.target + '-day target (' + sim.days + ' days): add more master lists');
+    const summary = 'Daily pool: ' + daily.length + ' prompts (' + (sim.daily - sim.ocean) + ' General Knowledge, ' + sim.ocean + ' Ocean), lasts ' + sim.days +
+        ' days; kinds ' + Object.keys(kinds).sort().map(function (k) { return k + ' ' + kinds[k]; }).join(', ');
+    return { errs: errs, warns: warns, summary: summary, days: sim.days };
+}
+
+/* the whole report: { problems, lines, warnings } */
 function check(prompts, options) {
     options = options || {};
     const seen = new Set();
     const lines = [];
+    const warnings = [];
     let problems = 0, answers = 0;
     prompts.forEach(function (p) {
         const errs = checkPrompt(p, seen);
@@ -212,10 +330,11 @@ function check(prompts, options) {
         const pool = checkPool(prompts);
         lines.push(pool.summary);
         pool.errs.forEach(function (e) { lines.push('!! ' + e); });
+        pool.warns.forEach(function (w) { lines.push('~~ ' + w); warnings.push(w); });
         problems += pool.errs.length;
     }
     lines.push(prompts.length + ' prompts, ' + answers + ' answers, ' + problems + ' problems');
-    return { problems: problems, lines: lines };
+    return { problems: problems, lines: lines, warnings: warnings };
 }
 
 /* ---------- SQL ---------- */
@@ -236,12 +355,12 @@ function toSql(prompts) {
         'begin;',
         ''
     ];
-    out.push('insert into public.wh_prompts (id, pack, kind, use, text) values');
+    out.push('insert into public.wh_prompts (id, pack, kind, use, text, letter) values');
     out.push(prompts.map(function (p) {
-        return '    (' + [p.id, p.pack, p.kind, p.use, p.prompt].map(lit).join(', ') + ')';
+        return '    (' + [p.id, p.pack, p.kind, p.use, p.prompt].map(lit).join(', ') + ', ' + (p.letter ? lit(p.letter) : 'null') + ')';
     }).join(',\n'));
     out.push('on conflict (id) do update set pack = excluded.pack, kind = excluded.kind, use = excluded.use,');
-    out.push('    text = excluded.text, retired = false, updated_at = now();');
+    out.push('    text = excluded.text, letter = excluded.letter, retired = false, updated_at = now();');
     out.push('update public.wh_prompts set retired = true, updated_at = now()');
     out.push('    where not retired and id <> all (' + arr(prompts.map(function (p) { return p.id; })) + ');');
     out.push('');
@@ -255,7 +374,8 @@ function toSql(prompts) {
         out.push('    tier = excluded.tier, hidden = excluded.hidden, retired = false;');
         out.push('update public.wh_answers set retired = true where prompt_id = ' + lit(p.id) + ' and source = \'bank\' and not retired');
         out.push('    and name <> all (' + arr(p.answers.map(function (a) { return a.name; })) + ');');
-        out.push('delete from public.wh_marks where prompt_id = ' + lit(p.id) + ';');
+        // only the bank's own words: the "not" words added in review stay
+        out.push('delete from public.wh_marks where prompt_id = ' + lit(p.id) + ' and source = \'bank\';');
         const marks = [];
         p.which.forEach(function (w) { marks.push('(' + lit(p.id) + ', \'which\', ' + lit(w.word) + ')'); });
         p.not.forEach(function (n) { n.names.forEach(function (x) { marks.push('(' + lit(p.id) + ', \'not\', ' + lit(x) + ')'); }); });
@@ -282,13 +402,14 @@ function main(argv) {
     }
     let prompts;
     try {
-        prompts = readBank(files);
+        prompts = expand(readBank(files));
     } catch (e) {
         console.error(e.message);
         return 1;
     }
     const report = check(prompts, { pool: pool || cmd === 'sql' });
     if (cmd === 'check' || report.problems) report.lines.forEach(function (l) { console.log(l); });
+    else report.warnings.forEach(function (w) { console.log('~~ ' + w); });
     if (report.problems) return 1;
     if (cmd === 'sql') {
         fs.mkdirSync(path.dirname(out), { recursive: true });
@@ -300,4 +421,4 @@ function main(argv) {
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
 
-module.exports = { TIERS: TIERS, KINDS: KINDS, POOL: POOL, parse: parse, check: check, checkPool: checkPool, closePairs: closePairs, toSql: toSql };
+module.exports = { TIERS: TIERS, KINDS: KINDS, POOL: POOL, LETTER: LETTER, parse: parse, expand: expand, simulate: simulate, check: check, checkPool: checkPool, closePairs: closePairs, toSql: toSql };

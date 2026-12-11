@@ -380,16 +380,16 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
             if (!a) return await tryAgain(dive, prompt, m.kind === 'answer' ? 'unlisted' : m.kind, said, k, t);
             entry = { said, key: k, kind: 'answer', answer_id: a.id, name: a.name, tier: a.tier, points: points(a.tier), share: a.s };
         }
+        // rarity counts are added by the database when the dive finishes unflagged (wh_count_finished)
         const c: Any = record(dive, entry, t);
-        // a busy network's dives still play, but don't move the rarity
-        if (entry.kind === 'answer' && !dive.flagged) c.count = entry.answer_id;
         await save(dive, c, t);
         return outcome(entry, dive, t);
     }
 
     /* not a right answer: the prompt stays open until a right answer or the clock.
        `tried` holds the last such key: a near miss sent twice is taken as unlisted,
-       and an unlisted key ('=' + key) is logged once, however often it's sent */
+       and an unlisted key ('=' + key) is logged once, however often it's sent.
+       On a letter prompt a wrong first letter ('letter') is never logged. */
     async function tryAgain(dive: Dive, prompt: Any, kind: string, said: string, k: string, t: number) {
         const seen = dive.tried;
         if (kind === 'spell' && (seen === k || seen === '=' + k)) kind = 'unlisted';
@@ -398,7 +398,9 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
         } else if (kind === 'unlisted' && k && seen !== '=' + k) {
             await save(dive, { tried: '=' + k, log: { prompt: prompt.id, key: k, example: said } }, t);
         }
-        return { kind, final: false, depth: dive.depth, logged: kind === 'unlisted' && !!k, now: t };
+        const out: Any = { kind, final: false, depth: dive.depth, logged: kind === 'unlisted' && !!k, now: t };
+        if (kind === 'letter' && prompt.letter) out.letter = String(prompt.letter).toUpperCase();
+        return out;
     }
 
     async function next(b: Any) {

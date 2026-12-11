@@ -11,7 +11,7 @@ This file is the plan, the status and the notes for whoever builds the next step
 | **Version 1** | released first, before Whale Royale | |
 | 1 | This plan, the database setup steps, and 20 sample prompts for review | **Done** (the 20 prompts are on a private review page, not in git) |
 | 2 | Daily Dive playable, with the results screen, share text and the minigames card | **Done** (plays a browser demo with 11 throwaway prompts until milestone 3) |
-| 3 | The server: answer checking, real rarity, the server timer, the daily leaderboard and 14 days of Daily prompts | Next, after the owner's OK (it deploys to Supabase) |
+| 3 | The server: answer checking, real rarity, the server timer, the daily leaderboard and 14 days of Daily prompts | **Done** (live on Whale-road; board names have a word filter and a hide flag; on release day run `tools/whallion-release-reset.sql`) |
 | | **STOP: the owner tests Version 1 before it goes to the live site** | |
 | **Version 2** | after release | |
 | 4 | Unlimited Dive, themed packs, Pearls (`pearls.js`) and "Use my whale" | |

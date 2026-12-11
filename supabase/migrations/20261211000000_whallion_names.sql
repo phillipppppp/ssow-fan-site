@@ -5,9 +5,10 @@
 -- Supabase dashboard, either in the Table Editor (table wh_players,
 -- tick "hidden") or in the SQL Editor:
 --
---     update wh_players set hidden = true where name = 'The Name';
+--     update wh_players set hidden = true where name = 'The Name' returning name, hidden;
 --
--- Names ignore capitals here. Set hidden = false to show it again.
+-- It lists the name it hid; an empty result means no name matched
+-- (copy the name from the board). Names ignore capitals here. Set hidden = false to show it again.
 -- A hidden player still plays and sees their own place; nobody else
 -- sees the name, it isn't counted in anyone else's place, and it
 -- stays hidden if they change it. Only adds to Whallion's own table.

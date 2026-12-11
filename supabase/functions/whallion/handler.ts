@@ -371,26 +371,34 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
 
         const [prompt] = await bundle([dive.prompts[step]], dive.day);
         if (!prompt) throw new Fail(500, 'something went wrong');
-        const miss = (kind: string) => ({ said, key: k, kind, answer_id: null, name: null, tier: null, points: 0, share: null });
         let entry: Any;
         if (t - dive.issued > TIME + GRACE) {
-            entry = miss('late');
+            entry = { said, key: k, kind: 'late', answer_id: null, name: null, tier: null, points: 0, share: null };
         } else {
             const m = M.match(M.index(prompt), said);
-            if ((m.kind === 'spell' || m.kind === 'which') && dive.tried !== k) {
-                await save(dive, { tried: k }, t);
-                return { kind: m.kind, final: false, depth: dive.depth, now: t };
-            }
             const a = m.kind === 'answer' ? prompt.answers.find((x: Any) => x.id === m.id) : null;
-            if (a) entry = { said, key: k, kind: 'answer', answer_id: a.id, name: a.name, tier: a.tier, points: points(a.tier), share: a.s };
-            else entry = miss(m.kind === 'spell' || m.kind === 'answer' ? 'unlisted' : m.kind);   // a repeated near miss is taken as it is
+            if (!a) return await tryAgain(dive, prompt, m.kind === 'answer' ? 'unlisted' : m.kind, said, k, t);
+            entry = { said, key: k, kind: 'answer', answer_id: a.id, name: a.name, tier: a.tier, points: points(a.tier), share: a.s };
         }
         const c: Any = record(dive, entry, t);
         // a busy network's dives still play, but don't move the rarity
         if (entry.kind === 'answer' && !dive.flagged) c.count = entry.answer_id;
-        if (entry.kind === 'unlisted' && k) c.log = { prompt: prompt.id, key: k, example: said };
         await save(dive, c, t);
         return outcome(entry, dive, t);
+    }
+
+    /* not a right answer: the prompt stays open until a right answer or the clock.
+       `tried` holds the last such key: a near miss sent twice is taken as unlisted,
+       and an unlisted key ('=' + key) is logged once, however often it's sent */
+    async function tryAgain(dive: Dive, prompt: Any, kind: string, said: string, k: string, t: number) {
+        const seen = dive.tried;
+        if (kind === 'spell' && (seen === k || seen === '=' + k)) kind = 'unlisted';
+        if (kind === 'spell' || kind === 'which') {
+            if (seen !== k && seen !== '=' + k) await save(dive, { tried: k }, t);
+        } else if (kind === 'unlisted' && k && seen !== '=' + k) {
+            await save(dive, { tried: '=' + k, log: { prompt: prompt.id, key: k, example: said } }, t);
+        }
+        return { kind, final: false, depth: dive.depth, logged: kind === 'unlisted' && !!k, now: t };
     }
 
     async function next(b: Any) {

@@ -11,10 +11,10 @@ This file is the plan, the status and the notes for whoever builds the next step
 | **Version 1** | released first, before Whale Royale | |
 | 1 | This plan, the database setup steps, and 20 sample prompts for review | **Done** (the 20 prompts are on a private review page, not in git) |
 | 2 | Daily Dive playable, with the results screen, share text and the minigames card | **Done** (plays a browser demo with 11 throwaway prompts until milestone 3) |
-| 3 | The server: answer checking, real rarity, the server timer, the daily leaderboard and 14 days of Daily prompts | **Done** (live on Whale-road; board names have a word filter and a hide flag; on release day run `tools/whallion-release-reset.sql`) |
+| 3 | The server: answer checking, real rarity, the server timer, the daily leaderboard and 14 days of Daily prompts | **Done** (live on Whale-road; board names have a word filter and a hide flag; a wrong answer keeps the prompt open; 300 Dives a day per network; on release day run `tools/whallion-release-reset.sql`) |
 | | **STOP: the owner tests Version 1 before it goes to the live site** | |
 | **Version 2** | after release | |
-| 4 | Unlimited Dive, themed packs, Pearls (`pearls.js`) and "Use my whale" | |
+| 4 | Unlimited Dive (endless: 1,000+ prompts, no repeats; see [Unlimited Dive](#unlimited-dive-version-2-the-endless-plan)), themed packs, Pearls (`pearls.js`) and "Use my whale" | Planned only. **Not started until the owner says so.** |
 | 5 | 1v1 best of 3, the winner screen and the Discord post | |
 | 6 | The admin page, the full 60-day bank, sounds and polish | |
 
@@ -29,8 +29,9 @@ After each milestone: commit, push to the `whallion` branch, and give steps for 
 - **Tiers:** Minnow 10, Clownfish 20, Dolphin 35, Orca 50, Blue Whale 75, Whallion 100. Points are meters of depth.
 - **A good mix every day** (2026-12-10): a day's 7 prompts are 7 different kinds, never two of the same kind (no two country prompts, no two food prompts).
 - **Spelling:** careful typo rules. A near miss shows "Check your spelling?" and the player can try again while the timer runs; it doesn't score 0 straight away.
-- **Unlisted answers:** they're logged for review. If the owner approves one the same day, that day's Daily scores and leaderboard update.
-- **Network cap:** very loose. Many players share one internet address on mobile data or Wi-Fi, so a network is **never blocked**; only obvious abuse is flagged.
+- **Stay on the prompt** (2026-12-11): a wrong, unlisted or near-miss answer, or a server or connection error, never moves on. The player stays on the same prompt and can try another answer until the 25 seconds run out, with a short message ("Not on our list, try another!", "Connection problem, try again"). Only a right answer or the timer running out moves to the next prompt. Unlisted answers are still logged for review, and only the first right answer scores.
+- **Unlisted answers:** they're logged for review. If the owner approves one, it joins the bank, and today's table if the prompt is in today's Daily, so it counts for everyone who gives it after that.
+- **Network cap** (2026-12-11): very high, only to protect the free Supabase plan from scripts. A network can start **300** Daily Dives a day; after that, a new start gets "Too many Dives from this network today. Please try again tomorrow." A player who already started can carry on. Normal shared Wi-Fi or mobile data never gets near it. A network with more than 30 is flagged.
 - **Pearls:** balanced against Whale Pool's Cue Shop so they don't flood the economy. 1v1 Pearl rewards are limited to a few matches a day. When Whale Pool switches to `pearls.js`, existing balances must carry over exactly.
 - **No accounts:** players type a display name. "Use my whale" (version 2) works like the other games: paste a wallet, and the wallet is never stored or shown.
 - **SSoW prompts** come only from the real trait data, never invented lore.
@@ -48,13 +49,16 @@ After each milestone: commit, push to the `whallion` branch, and give steps for 
 
 | The player types | What they see | Points |
 |---|---|---|
-| A listed answer, or a small typo of exactly one | The answer's tier and depth | 10 to 100 |
-| Something close to an answer, or between two answers ("Nigera": Niger or Nigeria?) | "Check your spelling?" and the timer keeps running | — |
-| A vague word the prompt lists ("Korea", "Dolphin", "Berry") | "Which one?" and the timer keeps running | — |
-| The same text again after a "Check your spelling?" or "Which one?" | Taken as it is | 0, or the answer |
-| A known wrong answer on the prompt's `not:` list ("Big Dipper" for a constellation) | "That one doesn't count here" | 0 |
-| Anything else | "Not on our list yet. Sent for review." It's logged. | 0 (raised later if it's approved the same day) |
-| Nothing, or time runs out | "Time's up" | 0 |
+| A listed answer, or a small typo of exactly one | The answer's tier and depth, then the next prompt | 10 to 100 |
+| Something close to an answer, or between two answers ("Nigera": Niger or Nigeria?) | "Check your spelling?" | — |
+| A vague word the prompt lists ("Korea", "Dolphin", "Berry") | "Which one?" | — |
+| The same text again after a "Check your spelling?" | "Not on our list, try another!" It's logged. | — |
+| A known wrong answer on the prompt's `not:` list ("Big Dipper" for a constellation) | "That one doesn't count here, try another!" | — |
+| Anything else | "Not on our list, try another!" It's logged for review (once per dive). | — |
+| A server or connection error | "Connection problem, try again". Nothing is counted, and the text stays in the box. | — |
+| Time runs out without a right answer | "Time's up", then the next prompt | 0 |
+
+Every row marked — keeps the same prompt open and the timer running: the player can try again until the 25 seconds run out. Only the first right answer scores. On the results screen a prompt without a right answer shows "Time's up".
 
 **The results screen**
 - For each prompt: your answer, its tier and its depth, plus one rarer answer you could have given (never a hidden one; my call, because it's the fun "oh!" moment). It's one tier up and never above Orca, so Blue Whale and Whallion answers stay secret all day. Otherwise a few throwaway dives could climb to them tier by tier.
@@ -136,10 +140,8 @@ Each answer starts with the tier set in the bank. Real answers then take over.
 
 - An unlisted answer is stored with its prompt, its key and the raw text. A count per key adds up repeats.
 - **Approving one** goes through the server's `accept` step (the admin page in version 2; before that, I run it on request). It adds the answer with a tier.
-  - If the prompt is in **today's** Daily, the new answer joins today's fixed table.
-  - Every dive today whose stored answer for that prompt now matches is re-scored, and its depth goes up.
-  - The board updates by itself, because it's computed from the dives.
-  - A player who comes back sees "Your answer X was approved: +75 m".
+  - If the prompt is in **today's** Daily, the new answer joins today's fixed table, so it counts for everyone who gives it after that.
+  - Since a wrong answer keeps the prompt open (2026-12-11), a dive never stores an unlisted answer, so approving doesn't re-score dives already played. (`wh_accept` still has the re-scoring step; it simply finds nothing to change.)
 - **Rejecting one** adds it to the prompt's `not` list, so it's never logged again.
 
 ## Fair play
@@ -147,15 +149,30 @@ Each answer starts with the tier set in the bank. Real answers then take over.
 - **The timer.** The server starts a prompt's clock when it sends the prompt (`next`) and rejects answers that arrive more than 25 s + 2 s grace later. The 2 s is for slow phone connections (my call).
 - **Reloading.** Reloading mid-dive resumes the current prompt with its real time left, never a fresh 25 s.
 - **One try per day per browser.** A random key in localStorage identifies the browser, and only its SHA-256 is stored. Clearing the browser gives another try; that's the honest limit of having no accounts.
-- **Networks are never blocked.**
+- **Networks: flagged at 30, capped at 300** (the owner's call, 2026-12-11).
   - Each dive stores a hash of the IP address with a salt that changes every day (the salt is deleted the next day, so the hash can't be traced back later).
   - A network that starts more than **30** Daily Dives in one day gets flagged.
+  - At **300** in one day, that network can't start new Daily Dives until 00:00 UTC ("Too many Dives from this network today. Please try again tomorrow."). It's checked before anything is written, and a player who already started carries on. It's only there to stop scripts filling the free plan; it trusts the same forwarded address as the flag, so a script that forges it isn't stopped (the daily cleanup still trims what it leaves).
   - So does a dive where every answer arrives under 0.6 s after its prompt.
   - Flagged dives stay on the board until the owner reviews them (admin page, version 2).
 - **Daily cleanup** (the owner asked for it before release, to protect the shared free plan): when a day's row is made, a trigger clears unfinished dives from before yesterday and unnamed players from before yesterday who have no dive left. Finished dives, named players and the rarity counts never change (`supabase/migrations/20261212000000_whallion_cleanup.sql`). It keeps the database small; it doesn't limit how many calls a script makes.
 - **Names** are checked and always rendered as text. A name can't be taken twice.
   - **Word filter** (`supabase/functions/whallion/names.ts`): Whale 2048's rule plus a longer list of rude words, in English and Filipino. Some are refused anywhere in a name ("sh1thead", "bigdick"); others only as a word of the name, so "Big Dick" is refused but "Dickens", "Hancock", "Moby Dick" and "Sperm Whale" are fine. Accents, fancy and full-width letters, Cyrillic and Greek look-alikes, look-alike digits and stretched letters ("fuuuck") don't get round it. A name uses one alphabet and no stacked accent marks, and a plain number stays a number ("Whale 455"). It's a simple filter: anything that slips through gets hidden.
   - **Hiding a name** (until the admin page in version 2): in the Supabase dashboard for Whale-road, open **Table Editor → wh_players**, find the name and tick **hidden**. Or in the **SQL Editor**: `update wh_players set hidden = true where name = 'The Name' returning name, hidden;` (capitals don't matter). It should list the name with hidden true; an empty result means no name matched, so copy the name from the board and try again. Set it back to false to show the name again. A hidden player still plays and sees their own place, but nobody else sees the name, it doesn't count in anyone else's place, and it stays hidden if they rename.
+
+## Unlimited Dive (version 2): the endless plan
+
+The owner's plan (2026-12-11). **Planned only: nothing here is built until the owner says so.**
+
+Unlimited Dive should feel endless.
+
+- **A much bigger bank: 1,000+ prompts.**
+  - Built from the master lists (countries, capitals, elements, animals, foods and the rest) by making many variations of each one, for example by letter ("Name a country starting with B") or by region ("Name a country in Africa").
+  - Every variation gets its own checked answer list, cut from its master list, so no prompt is missing answers or has wrong ones. A variation with too few answers to be fun is dropped.
+  - The same rules as today: family-friendly, every fact checked, and the bank stays private in `originals/whallion/`.
+- **No repeats.** A player never gets the same prompt again until they've seen most of the bank. Then their list starts over.
+- **Every Daily prompt joins Unlimited the day after** its Daily, so the bank keeps growing.
+- **The home screen shows the size**, like "1,000+ prompts · 50,000+ answers" (worked out from the bank, rounded down), and counts the prompts the player has answered in Unlimited.
 
 ## Pearls (version 2): the economy check
 
@@ -364,7 +381,7 @@ The algorithm is in [Matching an answer](#matching-an-answer). The scratchpad pr
 **Interfaces, produced:** the source is used by `whallion.js`. All calls return promises, and times are server epoch ms plus `now` for clock offset.
 - `source.today() → { number, day, resetsAt, now, played: Result|null }`
 - `source.start() → { dive, step: 0, total: 7, prompt: { text }, endsAt, depth, now }`. A second call the same day resumes.
-- `source.answer(dive, text) → { kind, final: boolean, tier?, points?, name?, depth }`. `final` is false for `spell` and `which`.
+- `source.answer(dive, text) → { kind, final: boolean, tier?, points?, name?, depth }`. `final` is true only for a right answer or a late one; every other kind keeps the prompt open (2026-12-11).
 - `source.next(dive, step) → { step, prompt: { text }, endsAt, depth, now } | { done: true }`. It moves on only from `step`, the prompt the page is showing, so a repeated or retried call never skips a prompt.
 - `source.result(dive) → Result`, where `Result = { number, depth, answers: [{ prompt, said, kind, tier, points, name, ms, rarer }], place?: number }`
 

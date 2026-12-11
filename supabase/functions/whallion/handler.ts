@@ -22,18 +22,18 @@
 // with a salt that's replaced every day, so it can't be traced back.
 // Busy networks and inhumanly fast dives are flagged, never blocked.
 //
-// ../_shared/whallion-match.js and whale-2048-sim.js (for the name
-// rules every board shares) are copies of the site's files,
-// refreshed by tools/sync-backend.js before deploy.
+// ../_shared/whallion-match.js and whale-2048-sim.js (the name rule
+// every board shares, which names.ts adds Whallion's word filter to)
+// are copies of the site's files, refreshed by tools/sync-backend.js
+// before deploy.
 // ============================================================
 
 import '../_shared/whallion-match.js';
-import '../_shared/whale-2048-sim.js';
+import { checkName } from './names.ts';
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
 const M = (globalThis as Any).WhallionMatch;
-const Names = (globalThis as Any).Whale2048;
 
 const TIME = 25000;            // a prompt's clock
 const GRACE = 2000;            // on top, for the trip over the network
@@ -406,7 +406,7 @@ export function createHandler(db: Any, deps: { now?: () => number } = {}) {
         const kh = await keyHash(b.key);
         const p = await findPlayer(kh);
         if (!p || !(await hasFinished(p.id))) throw new Fail(409, 'Finish a dive first, then pick a name.');
-        const c = Names.checkName(b.name);
+        const c = checkName(b.name);
         if (c.error) throw new Fail(400, c.error);
         const { error } = await db.rpc('wh_set_name', { p_key_hash: kh, p_name: c.name });
         if (error) {

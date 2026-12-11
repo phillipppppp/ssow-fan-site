@@ -32,7 +32,9 @@
        == id
        pack: general | ocean | crypto | ssow
        kind: geography | food | ... (a day never has two of one kind)
-       use: daily | bank
+       use: daily | bank | source   (source: a list only for combine:,
+                never played, makes no letters, left out of the upload
+                so a live copy is retired)
        prompt: Name a fruit
        note: anything for the reviewer
        minnow: Apple / Apples; Banana      (... clownfish, dolphin, orca,
@@ -45,6 +47,8 @@
                 "<prompt> starting with B")
        letter: K   (a hand-written letter prompt: everything in it
                 must start with K)
+       combine: fruit +1; vegetable +2   (every answer of those lists,
+                each that many tiers rarer; its own tier lines win)
    ============================================================ */
 'use strict';
 
@@ -61,7 +65,7 @@ const TIERS = ['minnow', 'clownfish', 'dolphin', 'orca', 'bluewhale', 'whallion'
 const KINDS = ['geography', 'food', 'animals', 'nature', 'science', 'space', 'music', 'sports', 'home',
     'people', 'words', 'culture', 'transport', 'crypto', 'ssow'];
 const PACKS = ['general', 'ocean', 'crypto', 'ssow'];
-const USES = ['daily', 'bank'];
+const USES = ['daily', 'bank', 'source'];
 const DAILY_PACKS = ['general', 'ocean'];
 const DAILY_MIN_ANSWERS = 40;
 /* a letter prompt is a slice of a checked list. A Daily one needs 30+ answers so it's never
@@ -94,6 +98,15 @@ function parse(text, file) {
         if (k === 'pack' || k === 'use' || k === 'prompt' || k === 'kind') { p[k] = v; return; }
         if (k === 'note') { p.notes.push(v); return; }
         if (k === 'letters') { p.letters = v; return; }
+        if (k === 'combine') {
+            p.combine = [];
+            v.split(';').map(function (x) { return x.trim(); }).filter(Boolean).forEach(function (it) {
+                const c = it.match(/^([a-z0-9][a-z0-9-]*)(?:\s*\+\s*([0-5]))?$/);
+                if (c) p.combine.push({ id: c[1], shift: c[2] ? Number(c[2]) : 0 });
+                else p.bad.push('combine: takes "list-id +shift" items (' + where(i) + '): ' + it);
+            });
+            return;
+        }
         if (k === 'letter') {
             if (/^[a-z]$/i.test(v)) p.letter = v.toLowerCase();
             else p.bad.push('letter: takes one letter (' + where(i) + ')');
@@ -189,11 +202,48 @@ function variation(p, l) {
     };
 }
 
-/* the bank as played: the prompts, then every letter variation of each master list */
+/* a combined prompt (combine: list-id +shift; ...) gets every answer of those lists, each
+   that many tiers rarer (a fruit is rarer among all foods than among fruits), capped at
+   Whallion. Its own tier lines win and can add answers. An answer in two lists is one
+   answer at its commoner tier; an alias that is already another answer is left out. Only
+   the combined prompt's own which and not words count. The lists themselves don't change. */
+function combineAll(prompts) {
+    const byId = new Map(prompts.map(function (p) { return [p.id, p]; }));
+    return prompts.map(function (p) {
+        if (!p.combine) return p;
+        const q = Object.assign({}, p, { answers: [], bad: p.bad.slice(),
+            notes: p.notes.concat(['Combined from ' + p.combine.map(function (c) { return c.id + (c.shift ? ' +' + c.shift : ''); }).join(', ') + '.']) });
+        const keys = new Map(), list = [];
+        function add(a, tier, own) {
+            const k = M.key(a.name);
+            let e = keys.get(k);
+            if (e && own) { q.bad.push('"' + a.name + '" is listed twice'); return; }
+            if (!e) { e = { name: a.name, aliases: [], tier: tier, hidden: a.hidden, own: own }; if (k) keys.set(k, e); list.push(e); }
+            else if (!e.own) { e.tier = Math.min(e.tier, tier); e.hidden = e.hidden && a.hidden; }
+            a.aliases.forEach(function (n) {
+                const ak = M.key(n);
+                if (!ak || keys.has(ak)) { if (own && ak && keys.get(ak) !== e) q.bad.push('"' + n + '" is already an answer'); return; }
+                keys.set(ak, e); e.aliases.push(n);
+            });
+        }
+        p.answers.forEach(function (a) { add(a, a.tier, true); });
+        p.combine.forEach(function (c) {
+            const src = byId.get(c.id);
+            if (!src) { q.bad.push('combine: unknown list ' + c.id); return; }
+            if (src.combine) { q.bad.push('combine: ' + c.id + ' is itself combined'); return; }
+            src.answers.forEach(function (a) { add(a, Math.min(6, a.tier + c.shift), false); });
+        });
+        q.answers = list.map(function (e) { return { name: e.name, aliases: e.aliases, tier: e.tier, hidden: e.hidden }; });
+        return q;
+    });
+}
+
+/* the bank as played: the prompts (combined ones filled in), then every letter variation of each master list */
 function expand(prompts) {
+    prompts = combineAll(prompts);
     const out = prompts.slice();
     prompts.forEach(function (p) {
-        if (p.letter || p.letters === 'no') return;
+        if (p.letter || p.letters === 'no' || p.use === 'source') return;
         'abcdefghijklmnopqrstuvwxyz'.split('').forEach(function (l) { const v = variation(p, l); if (v) out.push(v); });
     });
     return out;
@@ -339,6 +389,9 @@ function check(prompts, options) {
 
 /* ---------- SQL ---------- */
 
+/* what goes to the database: everything but the source lists (they only feed combine:) */
+function playable(prompts) { return prompts.filter(function (p) { return p.use !== 'source'; }); }
+
 function lit(s) { return '\'' + String(s).replace(/'/g, '\'\'') + '\''; }
 function arr(list) { return list.length ? 'array[' + list.map(lit).join(', ') + ']::text[]' : '\'{}\'::text[]'; }
 function keysOf(a) {
@@ -348,6 +401,7 @@ function keysOf(a) {
 }
 
 function toSql(prompts) {
+    prompts = playable(prompts);
     const out = [
         '-- Whallion bank upload, written by tools/whallion-bank.js.',
         '-- PRIVATE: this file holds every answer. Never commit or publish it.',
@@ -414,7 +468,7 @@ function main(argv) {
     if (cmd === 'sql') {
         fs.mkdirSync(path.dirname(out), { recursive: true });
         fs.writeFileSync(out, toSql(prompts));
-        console.log('wrote ' + prompts.length + ' prompts to ' + path.relative(ROOT, out));
+        console.log('wrote ' + playable(prompts).length + ' prompts to ' + path.relative(ROOT, out));
     }
     return 0;
 }

@@ -280,12 +280,13 @@ export function createHandler(db: Any, deps: { now?: () => number } = {}) {
         return out;
     }
 
-    /* one shown answer from the next tier up that has one */
+    /* one shown answer from the next tier up that has one, never above Orca: Blue Whale and
+       Whallion answers stay secret all day, or throwaway dives could climb to them tier by tier */
     function rarer(day: string, prompt: Any, tier: number) {
         let next = 0;
         let options: Any[] = [];
         for (const a of prompt.answers) {
-            if (a.hidden || a.tier <= tier) continue;
+            if (a.hidden || a.tier <= tier || a.tier > 4) continue;
             if (!next || a.tier < next) { next = a.tier; options = [a]; } else if (a.tier === next) options.push(a);
         }
         if (!options.length) return null;

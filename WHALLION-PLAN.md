@@ -57,7 +57,7 @@ After each milestone: commit, push to the `whallion` branch, and give steps for 
 | Nothing, or time runs out | "Time's up" | 0 |
 
 **The results screen**
-- For each prompt: your answer, its tier and its depth, plus one rarer answer you could have given (never a hidden one; my call, because it's the fun "oh!" moment).
+- For each prompt: your answer, its tier and its depth, plus one rarer answer you could have given (never a hidden one; my call, because it's the fun "oh!" moment). It's one tier up and never above Orca, so Blue Whale and Whallion answers stay secret all day. Otherwise a few throwaway dives could climb to them tier by tier.
 - The total depth.
 - Your place on today's board.
 - Share, which copies a spoiler-free result:

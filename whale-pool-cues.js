@@ -70,13 +70,19 @@
         return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     }
 
+    /* The locker itself is pearls.js's (SSoWPearls), shared with the other games
+       that pay Pearls; this file keeps the cue rules on top. The fallback is the
+       same code, for a page cached from before pearls.js. */
     function load() {
         let L = null;
-        try { L = JSON.parse(window.localStorage.getItem(STORE) || 'null'); } catch (e) { L = null; }
-        if (!L || L.v !== 1) {
-            /* a first visit: the welcome Pearls, kept from now on */
-            L = { v: 1, pearls: START, owned: { house: true }, equipped: 'house', daily: '', legend: {}, wallet: '' };
-            save(L);
+        if (window.SSoWPearls) L = window.SSoWPearls.load();
+        else {
+            try { L = JSON.parse(window.localStorage.getItem(STORE) || 'null'); } catch (e) { L = null; }
+            if (!L || L.v !== 1) {
+                /* a first visit: the welcome Pearls, kept from now on */
+                L = { v: 1, pearls: START, owned: { house: true }, equipped: 'house', daily: '', legend: {}, wallet: '' };
+                save(L);
+            }
         }
         L.owned = L.owned || { house: true };
         L.owned.house = true;
@@ -84,7 +90,10 @@
         if (!BY_ID[L.equipped] || !owns(L, L.equipped)) L.equipped = 'house';
         return L;
     }
-    function save(L) { try { window.localStorage.setItem(STORE, JSON.stringify(L)); } catch (e) { /* fine */ } }
+    function save(L) {
+        if (window.SSoWPearls) { window.SSoWPearls.save(L); return; }
+        try { window.localStorage.setItem(STORE, JSON.stringify(L)); } catch (e) { /* fine */ }
+    }
 
     function owns(L, id) {
         const c = BY_ID[id];

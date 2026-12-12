@@ -16,7 +16,7 @@ This file is the plan, the status and the notes for whoever builds the next step
 | **Version 2** | started 2026-12-11; each milestone is released on its own | |
 | A | The bigger bank: 1,079 prompts and 36,904 answers; the Daily pool lasts about 28 days (Daily letter prompts need 30+ answers; growing it to 60+ days is the next bank update); fast or flagged dives no longer count toward rarity; approving can't overwrite a bank answer, and rejected words survive a re-upload. See [The bigger bank](#the-bigger-bank-milestone-a). | **Released 2026-12-11** (11:00 UTC, merge 84b430a). A full backup came first (`originals/whallion/backups/2026-12-11-before-milestone-a/`), the other games' 233 database objects are unchanged, and the live tests passed (49/49, test players deleted). The Daily pool runs to about 2027-01-08; next, grow it back to 60+ days. |
 | A2 | Bank update: the Daily pool back to about 66 days with new checked master lists, Ocean first, and the same 30+ answer rule for Daily letter prompts. 1,685 prompts and 75,759 answers. See [Back to 60+ days](#back-to-60-days-bank-update-a2). Data only: no database or page change. | Built 2026-12-11, not live yet. It goes live when the owner says "publish it", following the release rules. |
-| B | Unlimited Dive (endless, no repeats; see [Unlimited Dive](#unlimited-dive-version-2-the-endless-plan)), themed packs, Pearls (`pearls.js`) and "Use my whale" | Not started |
+| B | Unlimited Dive (endless, no repeats; see [Unlimited Dive](#unlimited-dive-version-2-the-endless-plan)), themed packs, Pearls (`pearls.js`) and "Use my whale". See [Build plan for milestone B](#build-plan-for-milestone-b). | In progress (started 2026-12-12) |
 | C | 1v1 best of 3, the winner screen and the Discord post | Not started |
 | D | The admin page, same-day re-scoring, sounds and polish | Not started |
 
@@ -548,3 +548,80 @@ All of these are callable by the service role only.
 - [ ] **Ask the owner** before deploying. Then follow [Database setup steps](#database-setup-steps), steps 1–5.
 - [ ] **Run the live UI test** on the preview build, served locally against the live function. Delete the Zz test data afterwards.
 - [ ] **Commit, push** `whallion`, and give the preview test steps. **STOP: version 1 is ready for the owner to test.**
+
+## Build plan for milestone B
+
+> **For agentic workers:** use superpowers:executing-plans to implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking. The owner's workflow: commit and push to `whallion`, test each part on the preview, merge to main only when the owner says "publish it".
+
+**Goal:** Unlimited Dive with themed packs, Pearls through a shared `pearls.js`, and "Use my whale" on the board.
+
+**Architecture:** Unlimited dives live in their own new table (`wh_runs`), so the Daily's tables, functions and board stay exactly as they are. The `whallion` function gets new actions next to the Daily ones and shares the answer checking. Pearls stay in the browser (`ssow-pool-locker`); the server works out what a dive earned and gives it a claim id, so a reload never pays twice.
+
+**Spec:** the owner's Version 2 request (2026-12-11), [Unlimited Dive](#unlimited-dive-version-2-the-endless-plan) and [Pearls](#pearls-version-2-the-economy-check) above.
+
+### What it does (the owner's asks, then my calls)
+
+- **Unlimited Dive.** Play as many dives as you like: 7 prompts, 25 s each, the same answer rules and depths as the Daily.
+  - **The pool:** every Unlimited-only prompt, plus every Daily prompt the day after its Daily. A Daily prompt is never seen in Unlimited before or on its day.
+  - **No repeats:** each prompt a player is shown is remembered. When fewer than 7 unseen prompts are left in what they chose, or they've seen 90% of it, their list for it starts over. (90% is my reading of "most of the bank".)
+  - **The mix:** a dive takes 7 different kinds where it can, then different master lists, like the Daily.
+  - **Rarity:** an answer scores at its tier from the prompt's latest Daily table if it has had a Daily, otherwise its bank tier. Unlimited answers never change the rarity counts and never go on the Daily board (my call: farming Unlimited mustn't move the Daily). There's no Unlimited board, because nobody asked for one.
+  - **Unlisted answers** are logged for review like the Daily's.
+  - **Limits:** a network can start 600 Unlimited dives a UTC day (my call, to protect the free plan, like the Daily's 300).
+  - **Reloading** resumes the dive with its real time left.
+- **The home screen** shows the size of what Unlimited can play today, rounded down ("1,600+ prompts · 75,000+ answers": prompts to the hundred, answers to the thousand), and "You've answered N prompts in Unlimited" (prompts with a right answer).
+- **Packs:** Mixed (General and Ocean, the default), General, Ocean & Sea Life, Crypto & Web3, SSoW. Crypto and SSoW are only in their packs, because newcomers would score 0 on them.
+  - **SSoW:** only the collection's real traits (the trait list Whale Royale built from the metadata). One list per trait type, with tiers from how many of the 10,000 whales wear each, a combined "any trait" list, and their letters. Rude trait names are accepted but hidden.
+  - **Crypto & Web3:** new checked lists of things, not people or prices, so they stay true.
+  - A pack needs 35+ prompts to give 5 dives before a repeat. If the real traits can't reach that, SSoW repeats sooner (its list just starts over).
+- **Pearls**, with the numbers above: the Daily pays 15 + 1 per 10 m once a day; Unlimited pays 5 + 1 per 25 m for the first 3 finished dives each UTC day. A flagged dive (too fast) pays nothing.
+  - The server records each payout (`wh_claims`, one per dive) and sends `{ pearls, claim }` with the result. The page adds them once through `SSoWPearls.claim(id, amount)`, which remembers paid claim ids under their own key (`ssow-pearl-claims`), so the locker's format doesn't change.
+  - The home and result screens show the balance, with a link to Whale Pool's Cue Shop.
+  - **`pearls.js`** (`window.SSoWPearls`): `load()`, `save(L)`, `balance()`, `add(n)`, `claim(id, n)`. It owns the locker (`ssow-pool-locker`, `{ v: 1, pearls, owned, equipped, daily, legend, wallet }`, 200 welcome Pearls). `whale-pool-cues.js` keeps its API and calls it underneath.
+- **"Use my whale"**: the name screen gets the shared panel (`poker-avatar.js`, the same markup as Whale 2048). Saving the name also sends the chosen whale (`{ kind: 'og', id }` or `{ kind: 'alt', v }`). The server checks it and looks up the OG picture from OpenSea with the project's existing `OPENSEA_API_KEY` secret (no new secret; the key never reaches the browser). The board shows each player's picture. The wallet never reaches Whallion's server.
+
+### Global constraints
+
+- The database: only add. New `wh_*` tables, columns and functions; nothing another game uses changes, and the Daily's own functions stay as they are. RLS on and every grant revoked on each new table.
+- Release rules: back up every `wh_*` table and function first, fingerprint the other games' objects before and after, never between 23:00 and 01:00 UTC, and only after the owner says "publish it".
+- The bank stays private in `originals/whallion/`; the public code and this plan hold no answers.
+- Family-friendly, every fact checked; SSoW prompts only from real trait data.
+- Test data uses Zz names and is deleted afterwards.
+
+### Review focus
+
+1. Two tabs start an Unlimited dive at once: one dive, both tabs play it.
+2. A reload, a second tab or a replayed request claims Pearls again: paid once.
+3. Unlimited never shows a prompt on or before its Daily day.
+4. Whale Pool lockers with missing fields, old values or broken JSON behave exactly as before the switch.
+5. A pack with fewer than 7 unseen prompts left still gives a full dive; OpenSea being down still saves the name, with a pfp.
+
+### Task B1: the packs' prompts (private bank)
+
+- [ ] SSoW lists from the real trait list (per type, counts for tiers, rude names hidden), and a combined list; Crypto & Web3 lists, fact-checked.
+- [ ] `node tools/whallion-bank.js check --pool`: 0 problems, the Daily pool still 60+ days; print each pack's size.
+- [ ] Back up the bank zip; ledger the counts.
+
+### Task B2: `pearls.js` and Whale Pool on it
+
+- [ ] **Test first** (`whallion/pearls-test.js`): load real-shaped lockers (several balances, owned and equipped cues, legend flags, missing fields, a wrong `v`, broken JSON, none) through the old `whale-pool-cues.js` and the new one, then buy, equip and award. The stored locker and every return value are identical. `claim` pays once per id.
+- [ ] Write `pearls.js`; switch `whale-pool-cues.js` to it; add the script to `whale-pool.html` before the cues.
+- [ ] Commit.
+
+### Task B3: the database (`supabase/migrations/20261215000000_whallion_unlimited.sql`)
+
+- [ ] **Tests first** in `whallion/db-test.ts` (local database): the pool leaves out today's and future Daily prompts; picking never repeats until the 90% reset; one unfinished run per player; runs never touch `wh_answers.n` or `wh_dives`; claims are unique per dive and the Unlimited cap is 3 a day; the cleanup clears old unfinished runs.
+- [ ] New: `wh_runs`, `wh_seen`, `wh_claims`; `wh_players.avatar`, `.image`, `.answered`; functions `wh_pool_size`, `wh_run_start`, `wh_run_bundle`, `wh_save_run`, `wh_claim`, `wh_set_avatar`, and a second cleanup trigger for runs.
+- [ ] Commit.
+
+### Task B4: the function
+
+- [ ] **Tests first** in `whallion/server-test.ts`: `today` gains the size, your Unlimited count and your Pearls left today; new actions `run` (`{ pack }`), `run_answer`, `run_next`, `run_result`; Daily `result` gains `{ pearls, claim }`; `name` takes an avatar; `board` rows gain a picture; the network limit for runs; bad packs and avatars are refused.
+- [ ] Implement in `handler.ts`, sharing the Daily's answer checking; `tools/dev-whallion.ts` serves it locally.
+- [ ] Commit.
+
+### Task B5: the page
+
+- [ ] **UI test** (`whallion/ui.js`, desktop and phone): the home size line and pack picker; a full Unlimited dive and "Dive again"; Pearls added once (reload the result); the whale panel on the name screen; pictures on the board.
+- [ ] Implement in `whallion.html`, `whallion.js`, `whallion-dive.js`, `whallion.css`.
+- [ ] Commit, push, and give the owner preview test steps. **STOP: the owner tests milestone B before release.**

@@ -1,21 +1,34 @@
 /* Whallion: the page. Home, the dive, the results and the board, driven
    by the whallion function on Supabase (or tools/dev-whallion.ts with
-   ?backend=local). Everything the server sends is shown with textContent. */
+   ?backend=local). Two kinds of dive share the screens: the Daily, and
+   Unlimited dives by pack (mode 'run'). Pearls go into this browser's
+   locker through pearls.js, once per claim; "Use my whale" is the shared
+   poker-avatar.js panel. Everything the server sends is shown with textContent. */
 (function () {
     'use strict';
     const TIERS = window.WhallionMatch.TIERS;
     const MISS = '\u{1FAE7}';
     const URL = 'https://ssow-fan-site.vercel.app/whallion.html';
     const PAUSE = 1500;                 // how long an outcome stays up
+    const PACKS = { mixed: 'Mixed', general: 'General', ocean: 'Ocean & Sea Life', crypto: 'Crypto & Web3', ssow: 'SSoW' };
+    const PACK_STORE = 'ssow-whallion-pack';
+    /* board pictures: one of our pfps, or an OG whale from OpenSea's image hosts */
+    const PFP_SAFE = /^images\/pfp\/whale-([0-5])\.svg$/;
+    const IMAGE_SAFE = /^https:\/\/([a-z0-9-]+\.)*(seadn\.io|opensea\.io|openseauserdata\.com)\//;
     const source = serverSource();
     const $ = function (id) { return document.getElementById(id); };
     const game = $('game'), input = $('answer');
     const scene = window.WhallionDive.create($('sea'), { whale: 'images/pfp/whale-0.svg' });
     const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const Pearls = window.SSoWPearls || null;
+    const Av = window.LoungeAvatar || null;
 
     let offset = 0;                     // server clock minus this browser's
     let day = null;                     // the last today()
     let dive = null, step = 0, endsAt = 0, state = 'idle', busy = false, shownDepth = 0, raf = 0;
+    let mode = 'daily';                 // 'daily', or 'run' for an Unlimited dive (dive is then its id)
+    let runPack = null;                 // the pack of the Unlimited dive on screen
+    let pack = readPack();              // the pack picked for Unlimited
     let myName = null;                  // your board name, once picked
 
     function sync(r) { if (r && typeof r.now === 'number') offset = r.now - Date.now(); return r; }
@@ -78,9 +91,28 @@
             answer: function (d, text, s) { return call({ action: 'answer', dive: d, text: text, step: s }); },
             next: function (d, s) { return call({ action: 'next', dive: d, step: s }); },
             result: function (d) { return call({ action: 'result', dive: d }); },
-            name: function (n) { return call({ action: 'name', name: n }); },
+            run: function (p) { return call({ action: 'run', pack: p }); },
+            runAnswer: function (r, text, s) { return call({ action: 'run_answer', run: r, text: text, step: s }); },
+            runNext: function (r, s) { return call({ action: 'run_next', run: r, step: s }); },
+            runResult: function (r) { return call({ action: 'run_result', run: r }); },
+            /* the whale ({ kind, id } or { kind, v }) goes along; the wallet never does */
+            name: function (n, avatar) { return call(avatar ? { action: 'name', name: n, avatar: avatar } : { action: 'name', name: n }); },
             board: function (d) { return call({ action: 'board', day: d }); }
         };
+    }
+
+    function readPack() {
+        let p = null;
+        try { p = localStorage.getItem(PACK_STORE); } catch (e) { /* private mode */ }
+        return Object.prototype.hasOwnProperty.call(PACKS, p) ? p : 'mixed';
+    }
+
+    /* ---------- Pearls: kept in this browser (pearls.js), paid once per claim ---------- */
+    function balance() { return Pearls ? Pearls.balance() : 0; }
+    function showBalance() {
+        const n = String(balance());
+        $('pearlBal').textContent = n;
+        $('resBal').textContent = n;
     }
 
     /* ---------- the share text: spoiler-free ---------- */
@@ -106,10 +138,53 @@
         if (!day) return;
         const left = day.resetsAt - now();
         const at = new Date(day.resetsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-        const text = 'Next dive in ' + clockText(left) + ', at ' + at + ' your time';
+        const text = 'Next Daily Dive in ' + clockText(left) + ', at ' + at + ' your time';
         $('countdown').textContent = text;
         $('resNext').textContent = text;
-        if (left <= 0 && (state === 'home' || state === 'results')) { day = null; home(); }
+        if (left > 0) return;
+        if (state === 'home' || (state === 'results' && mode === 'daily')) { day = null; home(); }
+        else if (state === 'results') {
+            // an Unlimited result stays up; only the countdown moves on to the new day
+            day = null;
+            source.today().then(function (d) { day = sync(d); }, function () { /* it waits */ });
+        }
+    }
+
+    function sizeText(s) {
+        const f = function (n) { return n.toLocaleString('en-US'); };
+        return f(Math.floor(s.prompts / 100) * 100) + '+ prompts · ' + f(Math.floor(s.answers / 1000) * 1000) + '+ answers';
+    }
+
+    function pickPack(p) {
+        pack = p;
+        try { localStorage.setItem(PACK_STORE, p); } catch (e) { /* private mode */ }
+        document.querySelectorAll('input[name="pack"]').forEach(function (i) { i.checked = i.value === p; });
+        const a = day && day.unlimited && day.unlimited.active;
+        $('playUnl').textContent = a && a.pack === p ? 'Carry on with your Unlimited dive' : 'Start an Unlimited dive';
+    }
+
+    /* the Unlimited part of home: only when the server has it */
+    function unlimitedHome() {
+        const u = day.unlimited, s = day.size;
+        const on = !!(u && s && s.packs);
+        $('unlimited').hidden = !on;
+        if (!on) return;
+        $('size').textContent = sizeText(s);
+        document.querySelectorAll('input[name="pack"]').forEach(function (i) {
+            const n = Number(s.packs[i.value] && s.packs[i.value].prompts) || 0;
+            i.disabled = n < 7;
+            i.closest('label').title = n < 7 ? 'Coming soon' : '';
+        });
+        let p = u.active && PACKS[u.active.pack] ? u.active.pack : pack;
+        if (document.querySelector('input[name="pack"][value="' + p + '"]').disabled) p = 'mixed';
+        pickPack(p);
+        const n = Number(u.answered) || 0;
+        $('unlAnswered').hidden = !n;
+        $('unlAnswered').textContent = 'You’ve answered ' + n.toLocaleString('en-US') + (n === 1 ? ' prompt' : ' prompts') + ' in Unlimited.';
+        const left = Math.max(0, (u.perDay || 0) - (u.paid || 0));
+        $('unlPaid').textContent = left === 1 ? 'Your next Unlimited dive today earns Pearls.'
+            : left ? 'Your next ' + left + ' Unlimited dives today earn Pearls.'
+            : 'Today’s ' + u.perDay + ' Pearl dives are done. Dive on for fun!';
     }
 
     function depthLabel(m) {
@@ -144,6 +219,9 @@
             shownDepth = 0;
             $('depth').textContent = '0 m';
         }
+        $('unlSay').textContent = '';
+        unlimitedHome();
+        showBalance();
         show('home');
         countdown();
     }
@@ -171,14 +249,19 @@
         if (!still && kind) { void el.offsetWidth; el.classList.add('is-pop'); }
     }
 
+    function stepLabel(n, total) {
+        return (mode === 'run' && PACKS[runPack] ? PACKS[runPack] + ' · ' : '') + 'Prompt ' + n + ' of ' + (total || 7);
+    }
+
     function prompt(p) {
         if ($('dive').hidden) show('dive');
-        dive = p.dive || dive;
+        dive = p.dive || p.run || dive;
+        if (p.pack) runPack = p.pack;
         step = p.step;
         endsAt = p.endsAt;
         state = 'dive';
         busy = false;
-        $('step').textContent = 'Prompt ' + (p.step + 1) + ' of ' + (p.total || 7);
+        $('step').textContent = stepLabel(p.step + 1, p.total);
         $('prompt').textContent = p.prompt.text;
         // the box isn't cleared here: anything typed during the pause is kept
         say('', '');
@@ -187,19 +270,53 @@
         input.focus({ preventScroll: true });
     }
 
-    async function play() {
-        // show the dive and focus the box inside the tap, so phones open the keyboard
-        $('step').textContent = 'Prompt 1 of 7';
+    /* show the dive and focus the box inside the tap, so phones open the keyboard */
+    function opening() {
+        $('step').textContent = stepLabel(1, 7);
         $('prompt').textContent = '';
         input.value = '';
         say('', '');
         show('dive');
         input.focus({ preventScroll: true });
         if (!window.matchMedia('(max-width: 859px)').matches) game.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' });
+    }
+
+    async function play() {
+        mode = 'daily';
+        opening();
         let s;
         try { s = sync(await source.start()); } catch (e) { return trouble(e); }
         if (s.done) return home();
         if (s.step === 0) scene.start();
+        prompt(s);
+    }
+
+    /* an Unlimited dive in the picked pack (the server carries on one that's going) */
+    async function playRun() {
+        if (state === 'starting') return;
+        mode = 'run';
+        runPack = pack;
+        opening();
+        state = 'starting';
+        let s;
+        try {
+            s = sync(await source.run(pack));
+        } catch (e) {
+            if (e.status === 400 || e.status === 429 || e.status === 503) {
+                // the server said no (a pack not ready, or too many dives): say why at home
+                state = 'home';
+                show('home');
+                $('unlSay').textContent = e.message;
+                return;
+            }
+            return trouble(e);
+        }
+        if (s.step === 0) {
+            scene.set(0);
+            shownDepth = 0;
+            $('depth').textContent = '0 m';
+            scene.start();
+        }
         prompt(s);
     }
 
@@ -238,7 +355,7 @@
         busy = true;
         let r;
         try {
-            r = sync(await source.answer(dive, text, step));
+            r = sync(await (mode === 'run' ? source.runAnswer(dive, text, step) : source.answer(dive, text, step)));
         } catch (err) {
             busy = false;
             if (err.status === 409) {
@@ -296,7 +413,7 @@
         let n;
         for (let i = 0; ; i++) {
             try {
-                n = sync(await source.next(dive, step));
+                n = sync(await (mode === 'run' ? source.runNext(dive, step) : source.next(dive, step)));
                 break;
             } catch (e) {
                 // next is safe to repeat: it only moves on from the prompt shown
@@ -310,15 +427,42 @@
     }
 
     /* ---------- results ---------- */
+    /* what this dive earned: added once (a reload or another tab never pays twice) */
+    function pearlsLine(p) {
+        // an older server sends no pearls at all
+        $('resPearlsBox').hidden = p === undefined;
+        if (p === undefined) return;
+        let text;
+        if (p && p.amount > 0) {
+            if (Pearls && p.claim) Pearls.claim(p.claim, p.amount);
+            text = '+' + p.amount + ' Pearls';
+        } else if (p && p.capped) {
+            text = 'No Pearls this time: you’ve had today’s ' + ((day && day.unlimited && day.unlimited.perDay) || 3) + ' Pearl dives.';
+        } else {
+            text = 'No Pearls for this dive.';
+        }
+        $('resPearls').textContent = text;
+        showBalance();
+    }
+
     async function results(given) {
         state = 'results';
+        const run = mode === 'run';
         let res = given;
         if (!res) {
-            try { res = sync(await source.result(dive)); } catch (e) { return trouble(e); }
+            try { res = sync(await (run ? source.runResult(dive) : source.result(dive))); } catch (e) { return trouble(e); }
             try { day = sync(await source.today()); myName = day.name || null; } catch (e) { /* the countdown waits */ }
         }
-        $('resNo').textContent = '#' + res.number;
+        $('resKind').textContent = run ? 'Unlimited' : 'Daily Dive';
+        $('resNo').textContent = run ? '· ' + (PACKS[res.pack] || '') : '#' + res.number;
         $('resDepth').textContent = res.depth + ' m';
+        pearlsLine(res.pearls);
+        if (run && PACKS[res.pack]) pickPack(res.pack);
+        $('again').hidden = !run;
+        $('toHome').textContent = run ? 'Change pack' : 'Play Unlimited';
+        $('toHome').hidden = !run && !(day && day.unlimited);
+        $('shareBox').hidden = run;
+        $('boardBox').hidden = run;
         const list = $('resList');
         list.textContent = '';
         res.answers.forEach(function (a) {
@@ -356,12 +500,16 @@
             li.appendChild(pts);
             list.appendChild(li);
         });
-        $('shareText').textContent = shareText(res);
-        $('shareStatus').textContent = '';
-        boardDay = res.day || null;
-        $('nameForm').hidden = !!myName;
-        $('nameStatus').textContent = '';
-        loadBoard();
+        if (!run) {
+            $('shareText').textContent = shareText(res);
+            $('shareStatus').textContent = '';
+            boardDay = res.day || null;
+            $('nameForm').hidden = !!myName;
+            $('nameStatus').textContent = '';
+            // no name yet: the whale picker sits open next to the name box
+            $('whaleBox').open = !myName;
+            loadBoard();
+        }
         scene.set(res.depth);
         depthLabel(res.depth);
         show('results');
@@ -399,6 +547,22 @@
 
     /* ---------- the board and your name ---------- */
     let boardDay = null;
+
+    /* a player's picture: one of our pfps or an OG whale; anything else, the first pfp */
+    function picture(image) {
+        const pic = document.createElement('img');
+        pic.className = 'Wh-brow-pic';
+        pic.alt = '';
+        pic.width = 32;
+        pic.height = 32;
+        pic.loading = 'lazy';
+        const pfp = typeof image === 'string' ? PFP_SAFE.exec(image) : null;
+        const og = !pfp && typeof image === 'string' && IMAGE_SAFE.test(image);
+        pic.src = pfp || og ? image : 'images/pfp/whale-0.svg';
+        pic.style.setProperty('--seat-bg', og ? '#fffaf1' : Av ? Av.pfpColor(pfp ? Number(pfp[1]) : 0) : '#83c7b3');
+        return pic;
+    }
+
     async function loadBoard() {
         const list = $('boardList'), you = $('boardYou');
         let b;
@@ -432,6 +596,7 @@
             d.className = 'Wh-brow-depth';
             d.textContent = r.depth + ' m';
             li.appendChild(place);
+            li.appendChild(picture(r.image));
             li.appendChild(main);
             li.appendChild(d);
             list.appendChild(li);
@@ -445,7 +610,7 @@
         if (!name) { status.textContent = 'Type a name first.'; return; }
         status.textContent = 'Saving…';
         try {
-            const r = await source.name(name);
+            const r = await source.name(name, Av ? Av.payload() : null);
             myName = r.name;
             status.textContent = 'Saved! You’re on the board as ' + r.name + '.';
             $('nameForm').hidden = true;
@@ -454,6 +619,21 @@
             status.textContent = err.offline ? 'Can’t reach the sea right now. Try again.' : err.message;
         }
     }
+
+    /* a new whale or pfp follows you onto the board (once you have a name) */
+    let avatarTimer = 0;
+    document.addEventListener('lounge:avatar', function () {
+        if (!myName || !Av) return;
+        clearTimeout(avatarTimer);
+        avatarTimer = setTimeout(async function () {
+            try {
+                await source.name(myName, Av.payload());
+                if (state === 'results' && mode === 'daily') loadBoard();
+            } catch (e) {
+                $('nameStatus').textContent = e.offline ? 'Can’t reach the sea right now. Try again.' : e.message;
+            }
+        }, 500);
+    });
 
     function trouble(e) {
         state = 'error';
@@ -496,6 +676,12 @@
     });
 
     $('play').addEventListener('click', play);
+    $('playUnl').addEventListener('click', playRun);
+    $('again').addEventListener('click', playRun);
+    $('toHome').addEventListener('click', function () { home(); });
+    document.querySelectorAll('input[name="pack"]').forEach(function (i) {
+        i.addEventListener('change', function () { if (i.checked) { pickPack(i.value); $('unlSay').textContent = ''; } });
+    });
     $('answerForm').addEventListener('submit', submit);
     /* tapping Dive must not take focus from the box: on phones that closes
        the keyboard, and it won't reopen without another tap */
@@ -504,7 +690,9 @@
         e.preventDefault();
         $('answerForm').dispatchEvent(new Event('submit', { cancelable: true }));
     });
-    $('seeResults').addEventListener('click', function () { if (day && day.played) results(day.played); });
+    $('seeResults').addEventListener('click', function () { if (day && day.played) { mode = 'daily'; results(day.played); } });
+    // another tab's Pearls (Whale Pool, a second Whallion tab) show when you come back
+    window.addEventListener('storage', function (e) { if (!e.key || e.key === (Pearls && Pearls.STORE)) showBalance(); });
     $('share').addEventListener('click', share);
     $('nameForm').addEventListener('submit', saveName);
     setInterval(countdown, 1000);

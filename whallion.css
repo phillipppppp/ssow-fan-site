@@ -266,7 +266,7 @@
 .Wh-share-status { min-height: 1.4em; font-weight: 800; color: var(--accent); }
 
 /* the board and your name */
-.Wh-board { display: grid; gap: 0.6rem; margin-top: 1.2rem; padding-top: 1.1rem; border-top: var(--line-thin) dashed var(--ink); }
+.Wh-board { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; margin-top: 1.2rem; padding-top: 1.1rem; border-top: var(--line-thin) dashed var(--ink); }
 .Wh-board-title { font-family: var(--font-display); font-size: 1.35rem; line-height: 1.1; }
 .Wh-board-you { font-weight: 900; }
 .Wh-board-you:empty, .Wh-name-status:empty { display: none; }
@@ -292,7 +292,7 @@
 .Wh-board-list { display: grid; gap: 0.4rem; list-style: none; }
 .Wh-brow {
     display: grid;
-    grid-template-columns: 2rem minmax(0, 1fr) auto;
+    grid-template-columns: 2rem 2rem minmax(0, 1fr) auto;
     align-items: center;
     gap: 0.6rem;
     padding: 0.45rem 0.7rem;
@@ -307,6 +307,107 @@
 .Wh-brow-name { font-weight: 900; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .Wh-brow-marks { font-size: 0.85rem; letter-spacing: 0.05em; }
 .Wh-brow-depth { font-family: var(--font-display); font-size: 1.15rem; }
+
+/* ------------------------------------------------------------
+   Unlimited: the size, the packs and the start button
+   ------------------------------------------------------------ */
+
+.Wh-unl { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.7rem; padding-top: 1rem; border-top: var(--line-thin) dashed var(--ink); }
+.Wh-unl[hidden] { display: none; }
+.Wh-unl-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.8rem; }
+.Wh-unl-title { font-family: var(--font-display); font-size: 1.6rem; font-weight: 400; line-height: 1.05; }
+.Wh-size { font-size: 0.85rem; font-weight: 900; color: var(--accent); }
+.Wh-unl-lede { font-weight: 700; color: var(--ink-2); }
+
+.Wh-packs { display: flex; flex-wrap: wrap; gap: 0.45rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.Wh-packs legend {
+    float: left;               /* lets the chips wrap under it */
+    width: 100%;
+    margin-bottom: 0.35rem;
+    padding: 0;
+    font-size: 0.7rem;
+    font-weight: 900;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+}
+.Wh-packs label { position: relative; cursor: pointer; }
+.Wh-packs input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.Wh-packs span {
+    display: block;
+    padding: 0.4rem 0.8rem;
+    font-size: 0.9rem;
+    font-weight: 900;
+    line-height: 1.2;
+    background: var(--paper);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: 999px;
+    transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.Wh-packs input:checked + span { background: var(--bg-turquoise); box-shadow: var(--pop-sm); transform: translate(-1px, -1px); }
+.Wh-packs input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 2px; }
+.Wh-packs input:disabled, .Wh-packs label:has(input:disabled) { cursor: not-allowed; }
+.Wh-packs input:disabled + span { color: var(--ink-4); border-style: dashed; background: transparent; }
+
+.Wh-unl-say { font-weight: 800; color: var(--error); }
+.Wh-unl-say:empty { display: none; }
+.Wh-unl-note { font-size: 0.88rem; font-weight: 800; color: var(--ink-3); }
+
+/* ------------------------------------------------------------
+   Pearls (pearls.js): your balance, and what a dive earned
+   ------------------------------------------------------------ */
+
+.Wh-pearls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem 0.5rem;
+    font-weight: 900;
+}
+.Wh-pearls[hidden] { display: none; }
+.Wh-pearls strong { font-family: var(--font-display); font-size: 1.25rem; font-weight: 400; }
+.Wh-pearl {
+    flex-shrink: 0;
+    width: 1.3rem;
+    height: 1.3rem;
+    background: radial-gradient(circle at 35% 30%, #fff 0 22%, #f3eef8 23% 55%, #d9cfe6 56% 100%);
+    border: 2px solid var(--ink);
+    border-radius: 50%;
+}
+.Wh-pearls a { font-size: 0.85rem; font-weight: 800; color: var(--ink-2); }
+.Wh-pearls-shop { margin-left: auto; }
+.Wh-res-pearls {
+    align-self: flex-start;
+    padding: 0.35rem 0.9rem 0.35rem 0.45rem;
+    background: var(--bg-lightblue);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: var(--radius-sm);
+}
+.Wh-res-bal { font-size: 0.85rem; font-weight: 800; color: var(--ink-2); }
+.Wh-res-bal strong { font-family: var(--font-body); font-size: inherit; font-weight: 900; }
+
+.Wh-again { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.Wh-again .Btn { flex: 1 1 10rem; width: auto; }
+.Wh-again .Btn[hidden] { display: none; }
+
+/* "Use my whale" on the name screen */
+.Wh-you { padding: 0.55rem 0.75rem; background: var(--paper); border: var(--line-thin) solid var(--ink); border-radius: var(--radius-sm); }
+.Wh-you .Field { margin-top: 0.9rem; }
+.Wh-you-sum { display: flex; align-items: center; gap: 0.7rem; font-weight: 800; cursor: pointer; list-style: none; }
+.Wh-you-sum::-webkit-details-marker { display: none; }
+.Wh-you-sum::after { content: '▾'; margin-left: auto; font-size: 0.9rem; transition: transform 0.15s ease; }
+.Wh-you[open] .Wh-you-sum::after { transform: rotate(180deg); }
+.Wh-you-text { min-width: 0; overflow-wrap: anywhere; }
+.Wh-you-pic, .Wh-brow-pic {
+    flex-shrink: 0;
+    overflow: hidden;
+    background: var(--seat-bg, var(--paper));
+    border: var(--line-thin) solid var(--ink);
+    border-radius: 50%;
+}
+.Wh-you-pic { width: 3rem; height: 3rem; }
+.Wh-you-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.Wh-brow-pic { display: block; width: 2rem; height: 2rem; object-fit: cover; }
 
 /* ------------------------------------------------------------
    The tier list under the game

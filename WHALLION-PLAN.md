@@ -38,6 +38,8 @@ After each milestone: commit, push to the `whallion` branch, and give steps for 
 - **No accounts:** players type a display name. "Use my whale" (version 2) works like the other games: paste a wallet, and the wallet is never stored or shown.
 - **SSoW prompts** come only from the real trait data, never invented lore.
 - **Daily letter prompts need 30+ answers** (2026-12-11), so they're never too hard or random; smaller letter lists go only to Unlimited and the packs. That leaves about 28 days of Daily instead of 60, and the owner chose to release milestone A with that and grow the bank to 60+ days afterwards with new master lists. The bank update (A2) brings it back to about 66 days with the same rule.
+- **Fewer letter prompts** (2026-12-12): at most one "starting with" prompt a Daily (and some days none) and one a dive in Unlimited and the packs; only easy letters with lots of answers, never hard ones like Q, X or Z; on lists of people a first or a last name may start with the letter. A dive with no right answer pays no Pearls. The SSoW pack mixes in Ocean prompts, and the size line shows the whole bank. See [Fewer letter prompts](#fewer-letter-prompts-2026-12-12).
+- **Unlimited shares the Daily's lists** (2026-12-12): every master list is a Daily prompt, so with one letter prompt a dive Unlimited had almost nothing to play. The owner chose that Unlimited plays every prompt except the day's own Daily prompts, accepting that someone who plays a lot of Unlimited will often have seen a Daily prompt before.
 - **Releasing** (2026-12-11): back up every Whallion table and function first, prove no other game's tables or functions change, and never release within an hour of the 00:00 UTC day change.
 - **Family-friendly** prompts and examples; check every fact.
 
@@ -141,6 +143,7 @@ Each answer starts with the tier set in the bank. Real answers then take over.
 - **How the picker keeps the mix.** It first picks the Ocean prompt, then 6 more kinds, favouring the kinds with the most unused prompts left (weighted at random), then one random unused prompt of each kind. Favouring the fullest kinds stops the pool from ending up as all one kind. If no 7 different kinds are left, it reuses the oldest-used prompts of the missing kinds, and logs a warning.
 - Because the day is stored, everyone gets the same dive. Because the pick is random, nobody can work out tomorrow's dive from the code.
 - **No letter twice** (milestone A). A day avoids two letter prompts with the same letter, so a dive never has two "…starting with B" prompts. If nothing else is left, it allows it.
+- **At most one letter prompt a day** (2026-12-12). About half the days may have one and the rest have none, and the General kinds with the most unused master lists go first. When the pool runs short, the oldest-used prompts come back, still with at most one letter prompt (more only if nothing else is left, which the real bank never reaches).
 - **Running out:** if fewer than 7 unused Daily prompts are left, the oldest-used ones are reused and the server logs a warning. Version 1 shipped with 14 days (98 prompts). Milestone A brings the Daily pool to 223 prompts (180 General, 43 Ocean): about 28 days when the picker is played out with all its rules. The target is 60 days: the bank tool refuses a pool under 14 days and warns under 60. Ocean is the tightest part (43), so the next lists should be Ocean ones first. The bank update (A2) makes it 467 prompts (401 General, 66 Ocean), about 66 days; Ocean is still what runs out first.
 - Crypto and SSoW prompts are for their packs only (version 2), because newcomers would score 0 on them. This is my call and is listed on the review page.
 
@@ -180,8 +183,8 @@ Unlimited Dive should feel endless.
   - Every variation gets its own checked answer list, cut from its master list, so no prompt is missing answers or has wrong ones. A variation with too few answers to be fun is dropped.
   - The same rules as today: family-friendly, every fact checked, and the bank stays private in `originals/whallion/`.
 - **No repeats.** A player never gets the same prompt again until they've seen most of the bank. Then their list starts over.
-- **Every Daily prompt joins Unlimited the day after** its Daily, so the bank keeps growing.
-- **The home screen shows the size**, like "1,000+ prompts · 50,000+ answers" (worked out from the bank, rounded down), and counts the prompts the player has answered in Unlimited.
+- **Unlimited plays every prompt except the day's own Daily prompts** (the owner's choice, 2026-12-12; it was "a Daily prompt joins Unlimited the day after its Daily" until the one-letter-prompt rule left Unlimited almost nothing else). Today's Daily prompts never show, so nobody can look up today's answers.
+- **The home screen shows the size of the whole bank**, like "700+ prompts · 66,000+ answers" (rounded down), and counts the prompts the player has answered in Unlimited.
 
 ## Pearls (version 2): the economy check
 
@@ -302,6 +305,7 @@ When the owner says "publish it", in this order (the live game keeps working bet
   - `which:` for vague words, and `not:` for known wrong answers.
   - `letters:` (milestone A) turns on letter variations and sets their wording, with `{L}` for the letter: `letters: Name an animal starting with {L}`. Without it the wording is the prompt plus " starting with B". `letters: no` turns variations off for a list.
   - `letter:` marks a hand-written letter prompt (`letter: K`). Every name, alias, `which` and `not` word on it must start with K.
+  - `people: yes` (2026-12-12) marks a list of people: for its letter, a first or a last name may start with the letter.
   - `combine:` (bank update A2) builds a big list from other lists: `combine: gk-fruit +1; gk-vegetable +2`. It gets every answer of those lists, each that many tiers rarer (a fruit is rarer among all foods than among fruits), capped at Whallion. Its own tier lines win and can add answers. An answer in two lists counts once, at its commoner tier. Only its own `which` and `not` words count, and a combined list can't combine another combined list.
   - `use: source` (bank update A2) marks a list that only feeds `combine:`. It's never played, makes no letter variations, and is left out of the upload, so a live copy is retired.
 - **Uploading never deletes counts.** It adds new prompts and answers and updates tiers, aliases and text. A removed answer is marked retired, not deleted, so old dives still read.
@@ -349,6 +353,22 @@ The owner's request (2026-12-11): "add new master lists to get the Daily pool ba
   - Drink lists have no alcohol.
 - **Variety:** a big combined list makes many Daily letters (up to 18 from one list). The picker never takes two of one kind or two of one letter in a day, so a dive still mixes.
 - **Release:** data only (the upload file, in parts under 0.9 MB), with the same rules: back up, prove the other games' objects don't change, and keep clear of 00:00 UTC.
+
+### Fewer letter prompts (2026-12-12)
+
+The owner's request (2026-12-12), in short: a dive with no right answer pays no Pearls; far fewer "starting with" prompts, because they came up almost every dive; people lists accept a first or a last name on the letter; the SSoW pack mixes in Ocean prompts so it doesn't repeat after two dives; the size line shows the whole bank.
+
+- **The Daily:** at most one letter prompt a day, and on about half the days none (`wh_new_day` in `supabase/migrations/20261216000000_whallion_letters.sql`).
+- **Unlimited and the packs:** at most one letter prompt a dive (`wh_run_start`).
+- **Easy letters only.** Letter variations are made only for A B C D E F G H K L M N P R S T W, never I J O Q U V X Y Z, and the bank tool refuses a hand-written letter prompt on a hard letter. A letter prompt needs 20+ answers to be in Unlimited (it was 8+) and 30+ to be a Daily prompt.
+- **People lists** (`people: yes` in the bank files, `names` in the database, 156 prompts): a name counts for the letter if its first or its last name starts with it ("Jr" and numerals like "III" don't count as a last name). A person on the list never gets "That doesn't start with…" for the letter, and the letter variations keep everyone whose first or last name fits.
+- **Shared lists.** See the owner's decision above: Unlimited plays every prompt but the day's own Daily prompts.
+- **Crypto and SSoW runs** are 3 prompts of the pack filled up with 4 Ocean prompts (SSoW) or 4 General prompts (Crypto, my call: the same fix for the same problem). If the fill-up pack runs short, the pack fills the rest. The SSoW pack's 9 prompts now last 3 dives before one comes back.
+- **The size line** counts the whole bank: every prompt not retired, and its answers.
+- **No right answer, no Pearls.** A Daily or Unlimited dive without one right answer pays nothing, and doesn't use up one of the day's 3 paying Unlimited dives.
+- **A speed fix found on the way.** The run bundle worked out each prompt's live rarity table again for every answer, which took over a minute on the biggest lists (letter prompts were small, so it never showed before). It now works each table out once: about 0.2 s locally for the 7 biggest lists together.
+- **The result:** 766 prompts and 66,728 answers: 172 master lists and 594 letter variations; 491 Daily prompts (424 General, 67 Ocean). About 960 letter prompts on hard letters or with fewer than 20 answers are retired by the upload. The size line shows "700+ prompts · 66,000+ answers".
+- **The Daily pool lasts about 23 days** (into early January 2027): with one letter prompt a day at most, the master lists are what run out. Then the oldest prompts come back. The next bank update adds master lists.
 
 ## Files
 

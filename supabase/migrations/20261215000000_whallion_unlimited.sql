@@ -15,6 +15,9 @@ alter table public.wh_players add column if not exists avatar   jsonb;      -- {
 alter table public.wh_players add column if not exists image    text;       -- its picture, looked up by the function
 alter table public.wh_players add column if not exists answered integer not null default 0;
 
+-- a list of people: a first or a last name may start with a prompt's letter
+alter table public.wh_prompts add column if not exists names boolean not null default false;
+
 -- an Unlimited dive: 7 prompts from the pack the player chose
 create table if not exists public.wh_runs (
     id          uuid primary key default gen_random_uuid(),
@@ -69,26 +72,37 @@ revoke all on public.wh_runs, public.wh_seen, public.wh_claims from public, anon
 grant select, insert, update, delete on public.wh_runs, public.wh_seen, public.wh_claims to service_role;
 
 -- ------------------------------------------------------------
--- What Unlimited can play on a day: every Unlimited-only prompt,
--- and every Daily prompt from the day after its Daily. A Daily
--- prompt not used yet, or used today, never shows.
+-- The size: the whole bank (every prompt not retired and its
+-- answers), and per pack what Unlimited can play on a day: every
+-- prompt but that day's Daily prompts (so nobody can look up
+-- today's answers in Unlimited). The master lists are Daily
+-- prompts, and a run has at most one letter prompt, so Unlimited
+-- shares them with the Daily. Crypto runs are filled up with
+-- General prompts and SSoW runs with Ocean ones, so those count too.
 -- ------------------------------------------------------------
 create or replace function public.wh_pool_size(p_day date)
 returns jsonb
 language sql stable security definer set search_path = public as $$
-    with pool as (
-        select p.pack, (select count(*) from wh_answers a where a.prompt_id = p.id and not a.retired) as n
+    with bank as (
+        select p.pack, p.use, p.last_daily,
+               (select count(*) from wh_answers a where a.prompt_id = p.id and not a.retired) as n
         from wh_prompts p
-        where not p.retired and (p.use = 'bank' or (p.use = 'daily' and p.last_daily < p_day))
+        where not p.retired
+    ),
+    pool as (
+        select pack, n from bank where last_daily is null or last_daily < p_day
     ),
     part as (
         select k, (select jsonb_build_object('prompts', count(*), 'answers', coalesce(sum(n), 0))
-                   from pool where pack = any (case k when 'mixed' then array['general', 'ocean'] else array[k] end)) as v
+                   from pool where pack = any (case k when 'mixed'  then array['general', 'ocean']
+                                                       when 'crypto' then array['crypto', 'general']
+                                                       when 'ssow'   then array['ssow', 'ocean']
+                                                       else array[k] end)) as v
         from unnest(array['mixed', 'general', 'ocean', 'crypto', 'ssow']) k
     )
     select jsonb_build_object(
-        'prompts', (select count(*) from pool),
-        'answers', (select coalesce(sum(n), 0) from pool),
+        'prompts', (select count(*) from bank),
+        'answers', (select coalesce(sum(n), 0) from bank),
         'packs', (select jsonb_object_agg(k, v) from part));
 $$;
 
@@ -104,29 +118,41 @@ $$;
 -- Start (or resume) a player's Unlimited run.
 --   The same pack resumes their unfinished run; another pack closes it as 'left'.
 --   A network that started p_net_cap runs today can't start more.
---   Prompts they've seen don't come back until fewer than 7 are unseen or they've
---   seen 90% of the pack; then the run takes every unseen one first, and their
---   list for that pack starts over.
---   A run takes 7 different kinds where it can (and no letter twice), then
---   different master lists, then anything.
+--   It plays every prompt of the pack but today's Daily prompts.
+--   A Crypto run is 3 Crypto prompts filled up with General ones, an SSoW run
+--   3 SSoW prompts filled up with Ocean ones (and more of its own if those run
+--   short), so the small packs don't repeat after a dive or two.
+--   Prompts they've seen don't come back until the unseen ones can't fill the
+--   run or they've seen 90% of a pack; then the run takes the unseen ones first,
+--   and their list for that pack starts over.
+--   A run has at most one letter prompt ("... starting with B"), and takes
+--   different kinds where it can, then different master lists, then anything.
 create or replace function public.wh_run_start(p_player uuid, p_pack text, p_day date, p_net text, p_net_cap integer, p_now timestamptz)
 returns setof public.wh_runs
 language plpgsql security definer set search_path = public as $$
 declare
     r wh_runs%rowtype;
-    packs text[];
+    main text[];
+    fill text[];
+    quota integer := 7;
+    cur text[];
+    want integer;
     total integer;
     unseen integer;
     chosen text[] := '{}';
     kinds text[] := '{}';
     masters text[] := '{}';
-    letters text[] := '{}';
+    letters integer := 0;
     c record;
 begin
-    if p_pack = 'mixed' then packs := array['general', 'ocean'];
-    elsif p_pack in ('general', 'ocean', 'crypto', 'ssow') then packs := array[p_pack];
-    else raise exception 'whallion: unknown pack';
-    end if;
+    case p_pack
+        when 'mixed'   then main := array['general', 'ocean'];
+        when 'general' then main := array['general'];
+        when 'ocean'   then main := array['ocean'];
+        when 'crypto'  then main := array['crypto']; fill := array['general']; quota := 3;
+        when 'ssow'    then main := array['ssow'];   fill := array['ocean'];   quota := 3;
+        else raise exception 'whallion: unknown pack';
+    end case;
     perform pg_advisory_xact_lock(hashtext('wh_run:' || p_player::text));
 
     select * into r from wh_runs where player_id = p_player and finished_at is null;
@@ -139,42 +165,58 @@ begin
         raise exception 'whallion: network limit';
     end if;
 
-    select count(*) into total from wh_prompts p
-    where p.pack = any (packs) and not p.retired and (p.use = 'bank' or (p.use = 'daily' and p.last_daily < p_day));
+    -- at most one letter prompt a run: count the others, and one letter prompt
+    select count(*) filter (where p.letter is null) + least(count(*) filter (where p.letter is not null), 1) into total
+    from wh_prompts p
+    where p.pack = any (main || coalesce(fill, '{}')) and not p.retired and (p.last_daily is null or p.last_daily < p_day);
     if total < 7 then raise exception 'whallion: fewer than 7 prompts in this pack'; end if;
-    select count(*) into unseen from wh_prompts p
-    where p.pack = any (packs) and not p.retired and (p.use = 'bank' or (p.use = 'daily' and p.last_daily < p_day))
-      and not exists (select 1 from wh_seen s where s.player_id = p_player and s.prompt_id = p.id);
-    -- round 1 takes prompts they haven't seen. Then, if fewer than 7 were left or
-    -- they've seen 90% of the pack, their list starts over and round 2 fills the run.
-    for round in 1..2 loop
-        if round = 2 then
-            exit when not (unseen < 7 or (total - unseen) >= 0.9 * total);
-            delete from wh_seen s using wh_prompts p
-            where s.player_id = p_player and s.prompt_id = p.id and p.pack = any (packs);
+
+    -- part 1: the pack itself (3 for Crypto and SSoW); part 2: the fill-up pack;
+    -- part 3: the pack itself again, if the fill-up pack ran short
+    for part in 1..3 loop
+        if part = 1 then cur := main; want := case when fill is null then 7 else quota end;
+        elsif fill is null then exit;
+        elsif part = 2 then cur := fill; want := 7;
+        else cur := main; want := 7;
         end if;
-        for pass in 1..4 loop
-            exit when coalesce(array_length(chosen, 1), 0) >= 7;
-            for c in
-                select p.id, p.kind, p.letter,
-                       case when p.letter is not null then regexp_replace(p.id, '-[a-z]$', '') else p.id end as master
-                from wh_prompts p
-                where p.pack = any (packs) and not p.retired and (p.use = 'bank' or (p.use = 'daily' and p.last_daily < p_day))
-                  and p.id <> all (chosen)
-                  and not exists (select 1 from wh_seen s where s.player_id = p_player and s.prompt_id = p.id)
-                order by random()
-            loop
-                exit when coalesce(array_length(chosen, 1), 0) >= 7;
-                if pass = 1 and (c.kind = any (kinds) or coalesce(c.letter = any (letters), false)) then continue; end if;
-                if pass = 2 and (c.master = any (masters) or coalesce(c.letter = any (letters), false)) then continue; end if;
-                if pass = 3 and c.master = any (masters) then continue; end if;
-                chosen := chosen || c.id;
-                kinds := kinds || c.kind;
-                masters := masters || c.master;
-                if c.letter is not null then letters := letters || c.letter; end if;
+        continue when coalesce(array_length(chosen, 1), 0) >= want;
+
+        select count(*), count(*) filter (where not exists (select 1 from wh_seen s where s.player_id = p_player and s.prompt_id = p.id))
+        into total, unseen
+        from wh_prompts p
+        where p.pack = any (cur) and not p.retired and (p.last_daily is null or p.last_daily < p_day);
+        -- round 1 takes prompts they haven't seen. Then, if those couldn't fill the
+        -- run or they've seen 90% of the pack, their list starts over and round 2 fills it.
+        for round in 1..2 loop
+            if round = 2 then
+                exit when coalesce(array_length(chosen, 1), 0) >= want and (total - unseen) < 0.9 * total;
+                delete from wh_seen s using wh_prompts p
+                where s.player_id = p_player and s.prompt_id = p.id and p.pack = any (cur);
+            end if;
+            for pass in 1..3 loop
+                exit when coalesce(array_length(chosen, 1), 0) >= want;
+                for c in
+                    select p.id, p.kind, p.letter,
+                           case when p.letter is not null then regexp_replace(p.id, '-[a-z]$', '') else p.id end as master
+                    from wh_prompts p
+                    where p.pack = any (cur) and not p.retired and (p.last_daily is null or p.last_daily < p_day)
+                      and p.id <> all (chosen)
+                      and not exists (select 1 from wh_seen s where s.player_id = p_player and s.prompt_id = p.id)
+                    order by random()
+                loop
+                    exit when coalesce(array_length(chosen, 1), 0) >= want;
+                    continue when c.letter is not null and letters >= 1;
+                    continue when pass = 1 and c.kind = any (kinds);
+                    continue when pass = 2 and c.master = any (masters);
+                    chosen := chosen || c.id;
+                    kinds := kinds || c.kind;
+                    masters := masters || c.master;
+                    if c.letter is not null then letters := letters + 1; end if;
+                end loop;
             end loop;
         end loop;
     end loop;
+    select array_agg(x order by random()) into chosen from unnest(chosen) x;
 
     insert into wh_runs (player_id, pack, day, prompts, net, issued_at, started_at, touched_at)
     values (p_player, p_pack, p_day, chosen, p_net, p_now, p_now, p_now)
@@ -216,13 +258,18 @@ begin
     return v;
 end $$;
 
--- prompts with their answers, tiers from the real counts so far (wh_table), in the order wanted
+-- prompts with their answers, tiers from the real counts so far (wh_table), in the order wanted.
+-- Each prompt's table is worked out once (materialized): left to the planner, it was
+-- worked out again for every answer, which takes minutes on a list of 2,000 answers.
 create or replace function public.wh_run_bundle(p_ids jsonb)
 returns jsonb
 language sql stable security definer set search_path = public as $$
-    with ids as (select array(select jsonb_array_elements_text(p_ids)) as a)
+    with ids as (select array(select jsonb_array_elements_text(p_ids)) as a),
+         tables as materialized (
+             select p.id, wh_table(p.id) as tbl from ids cross join wh_prompts p where p.id = any (ids.a)
+         )
     select coalesce(jsonb_agg(jsonb_build_object(
-        'id', p.id, 'text', p.text, 'kind', p.kind, 'letter', p.letter,
+        'id', p.id, 'text', p.text, 'kind', p.kind, 'letter', p.letter, 'names', p.names,
         'answers', (select coalesce(jsonb_agg(jsonb_build_object(
                         'id', a.id, 'name', a.name, 'aliases', a.aliases, 'hidden', a.hidden,
                         'tier', coalesce((t.tbl -> a.id::text ->> 't')::int, a.tier),
@@ -231,7 +278,7 @@ language sql stable security definer set search_path = public as $$
         'which', (select coalesce(jsonb_agg(m.word), '[]') from wh_marks m where m.prompt_id = p.id and m.kind = 'which'),
         'not', (select coalesce(jsonb_agg(m.word), '[]') from wh_marks m where m.prompt_id = p.id and m.kind = 'not')
     ) order by array_position(ids.a, p.id)), '[]')
-    from ids cross join wh_prompts p cross join lateral (select wh_table(p.id) as tbl) t
+    from ids cross join wh_prompts p join tables t on t.id = p.id
     where p.id = any (ids.a);
 $$;
 

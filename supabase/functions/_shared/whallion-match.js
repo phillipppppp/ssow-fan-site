@@ -70,6 +70,22 @@
         return out;
     }
 
+    /* a person's name starts with its first name's letter or its last name's
+       ("Ann Bell": A or B). Jr., Sr. and Roman numerals aren't last names
+       ("Carl III" is only C) */
+    const SUFFIX = /^(jr|sr|i|ii|iii|iv|v|vi|vii|viii|ix|x|xi|xii)$/;
+    function nameInitials(text) {
+        const out = initials(text);
+        const words = String(text == null ? '' : text).normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
+            .replace(/['‘’`]/g, '').split(/[^a-z0-9]+/).filter(Boolean);
+        while (words.length > 1 && SUFFIX.test(words[words.length - 1])) words.pop();
+        if (words.length > 1) {
+            const c = words[words.length - 1].charAt(0);
+            if (/[a-z]/.test(c) && out.indexOf(c) < 0) out.push(c);
+        }
+        return out;
+    }
+
     /* Damerau-Levenshtein (adjacent swaps count as one edit); stops
        early and returns max + 1 once the distance must exceed max */
     function distance(a, b, max) {
@@ -94,7 +110,8 @@
 
     function allowance(length) { return length <= 4 ? 0 : length <= 8 ? 1 : 2; }
 
-    /* prompt: { answers: [{ id, name, aliases }], which: [word], not: [word], letter?: 'B' }
+    /* prompt: { answers: [{ id, name, aliases }], which: [word], not: [word], letter?: 'B', names?: true }
+       names: the answers are people, so a first or last name can start with the letter.
        The first entry to claim a key keeps it; the bank checker refuses
        banks where two entries share one. */
     function index(prompt) {
@@ -110,7 +127,7 @@
         });
         (prompt.which || []).forEach(function (w) { put(w, { kind: 'which', entry: 'which' }); });
         (prompt.not || []).forEach(function (w) { put(w, { kind: 'not', entry: 'not' }); });
-        return { keys: keys, letter: prompt.letter ? String(prompt.letter).toLowerCase() : null };
+        return { keys: keys, letter: prompt.letter ? String(prompt.letter).toLowerCase() : null, names: !!prompt.names };
     }
 
     function result(value, typo) {
@@ -120,10 +137,12 @@
         return r;
     }
 
-    /* a letter prompt: what isn't listed and doesn't start with the letter is just the wrong letter */
+    /* a letter prompt: what isn't listed and doesn't start with the letter is just the wrong letter
+       (on a people prompt, neither the first nor the last name does) */
     function match(ix, text) {
         const r = matchKey(ix, text);
-        if (ix.letter && (r.kind === 'unlisted' || r.kind === 'spell') && initials(text).indexOf(ix.letter) < 0) return { kind: 'letter' };
+        const starts = ix.names ? nameInitials(text) : initials(text);
+        if (ix.letter && (r.kind === 'unlisted' || r.kind === 'spell') && starts.indexOf(ix.letter) < 0) return { kind: 'letter' };
         return r;
     }
 
@@ -149,5 +168,5 @@
         return { kind: 'spell' };
     }
 
-    root.WhallionMatch = { TIERS: TIERS, key: key, initials: initials, distance: distance, allowance: allowance, index: index, match: match };
+    root.WhallionMatch = { TIERS: TIERS, key: key, initials: initials, nameInitials: nameInitials, distance: distance, allowance: allowance, index: index, match: match };
 })(typeof window !== 'undefined' ? window : globalThis);

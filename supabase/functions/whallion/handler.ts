@@ -366,10 +366,12 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
         });
     }
 
-    /* Pearls for a finished dive or run: one claim each, made once. A fast one, or a run
-       left for another pack, pays nothing; after 3 paying runs in a UTC day a run pays 0. */
+    /* Pearls for a finished dive or run: one claim each, made once. A fast one, a run left
+       for another pack, or one without a single right answer pays nothing; after 3 paying
+       runs in a UTC day a run pays 0. */
     async function pearlsFor(dive: Dive) {
         if (!dive.finished || dive.flagged === 'fast' || dive.flagged === 'left') return null;
+        if (!dive.answers.some((a: Any) => a && a.kind === 'answer')) return null;
         const amount = dive.isRun ? 5 + Math.floor(dive.depth / 25) : 15 + Math.floor(dive.depth / 10);
         const row = first(await rpc('wh_claim', {
             p_player: dive.player, p_source: dive.isRun ? 'unlimited' : 'daily', p_ref: dive.id, p_day: dive.day,

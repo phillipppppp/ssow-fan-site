@@ -8,6 +8,7 @@
     <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png">
     <link rel="apple-touch-icon" sizes="180x180" href="images/favicon-180.png">
     <link rel="stylesheet" href="base.css">
+    <link rel="stylesheet" href="arcade.css">
     <link rel="stylesheet" href="whallion.css">
     <script>
         /* Runs before <body> paints: if the boot screen already played
@@ -84,6 +85,31 @@
                         <button type="button" class="Btn Btn--primary" id="seeResults">See your answers</button>
                     </div>
                     <p class="Wh-next" id="countdown"></p>
+
+                    <!-- Unlimited: as many dives as you like, by pack -->
+                    <div class="Wh-unl" id="unlimited" hidden>
+                        <div class="Wh-unl-head">
+                            <h3 class="Wh-unl-title">Unlimited</h3>
+                            <p class="Wh-size" id="size"></p>
+                        </div>
+                        <p class="Wh-unl-lede">Dive as often as you like. A prompt won&rsquo;t come back until you&rsquo;ve seen most of its pack.</p>
+                        <fieldset class="Wh-packs" id="packs">
+                            <legend>Pick a pack</legend>
+                            <label data-pack="mixed"><input type="radio" name="pack" value="mixed" checked><span>Mixed</span></label>
+                            <label data-pack="general"><input type="radio" name="pack" value="general"><span>General</span></label>
+                            <label data-pack="ocean"><input type="radio" name="pack" value="ocean"><span>Ocean &amp; Sea Life</span></label>
+                            <label data-pack="crypto"><input type="radio" name="pack" value="crypto"><span>Crypto &amp; Web3</span></label>
+                            <label data-pack="ssow"><input type="radio" name="pack" value="ssow"><span>SSoW</span></label>
+                        </fieldset>
+                        <button type="button" class="Btn Wh-unl-play" id="playUnl">Start an Unlimited dive</button>
+                        <p class="Wh-unl-say" id="unlSay" role="status" aria-live="polite"></p>
+                        <p class="Wh-unl-note"><span id="unlAnswered" hidden></span> <span id="unlPaid"></span></p>
+                    </div>
+
+                    <p class="Wh-pearls">
+                        <span class="Wh-pearl" aria-hidden="true"></span><span><strong id="pearlBal">0</strong>&nbsp;Pearls</span>
+                        <a class="Wh-pearls-shop" id="pearlShop" href="whale-pool.html#shop">Spend them in Whale Pool&rsquo;s Cue Shop</a>
+                    </p>
                 </div>
 
                 <!-- the dive -->
@@ -109,15 +135,23 @@
 
                 <!-- results -->
                 <div class="Wh-screen" id="results" hidden>
-                    <p class="Wh-kicker">Daily Dive <span id="resNo"></span></p>
+                    <p class="Wh-kicker"><span id="resKind">Daily Dive</span> <span id="resNo"></span></p>
                     <h2 class="Wh-title">You dived <span id="resDepth">0 m</span></h2>
+                    <p class="Wh-pearls Wh-res-pearls" id="resPearlsBox" hidden>
+                        <span class="Wh-pearl" aria-hidden="true"></span><span class="Wh-res-paid" id="resPearls"></span>
+                        <span class="Wh-res-bal">You have <strong id="resBal">0</strong> &middot; <a href="whale-pool.html#shop">Cue Shop</a></span>
+                    </p>
                     <ol class="Wh-list" id="resList"></ol>
-                    <div class="Wh-share">
+                    <div class="Wh-share" id="shareBox">
                         <pre class="Wh-share-text" id="shareText"></pre>
                         <button type="button" class="Btn Btn--primary" id="share">Share your dive</button>
                         <p class="Wh-share-status" id="shareStatus" role="status" aria-live="polite"></p>
                     </div>
-                    <div class="Wh-board">
+                    <div class="Wh-again" id="againBox">
+                        <button type="button" class="Btn Btn--primary" id="again">Dive again</button>
+                        <button type="button" class="Btn" id="toHome">Change pack</button>
+                    </div>
+                    <div class="Wh-board" id="boardBox">
                         <h3 class="Wh-board-title">Today&rsquo;s board</h3>
                         <p class="Wh-board-you" id="boardYou"></p>
                         <form class="Wh-name" id="nameForm" novalidate hidden>
@@ -128,6 +162,27 @@
                             </div>
                         </form>
                         <p class="Wh-name-status" id="nameStatus" role="status" aria-live="polite"></p>
+                        <!-- "Use my whale": the shared panel (poker-avatar.js), as in the other games -->
+                        <details class="Wh-you" id="whaleBox">
+                            <summary class="Wh-you-sum">
+                                <span class="Wh-you-pic"><img id="avatarPreview" src="images/pfp/whale-0.svg" alt="" width="48" height="48"></span>
+                                <span class="Wh-you-text">Your whale on the board: <strong id="avatarLabel">Blue whale</strong></span>
+                            </summary>
+                            <div class="Field">
+                                <span class="Field-label">Use my whale</span>
+                                <div class="Wallet-row">
+                                    <input type="text" id="walletInput" placeholder="0x&hellip; your wallet" spellcheck="false" autocomplete="off" aria-label="Wallet address">
+                                    <button type="button" class="Btn" id="walletLoad">Load</button>
+                                </div>
+                                <p class="Wallet-status" id="walletStatus" role="status" aria-live="polite"></p>
+                                <div class="Avatar-grid" id="walletGrid" hidden></div>
+                                <p class="Wallet-note">Your wallet stays in this browser. The board only shows your whale and your name &mdash; no signing needed.</p>
+                            </div>
+                            <div class="Field">
+                                <span class="Field-label">No whale? Pick a pfp</span>
+                                <div class="Avatar-row" id="pfpRow"></div>
+                            </div>
+                        </details>
                         <ol class="Wh-board-list" id="boardList"></ol>
                     </div>
                     <p class="Wh-next" id="resNext"></p>
@@ -150,6 +205,8 @@
 <script defer src="whallion-match.js"></script>
 <script defer src="game-config.js"></script>
 <script defer src="whallion-dive.js"></script>
+<script defer src="pearls.js"></script>
+<script defer src="poker-avatar.js"></script>
 <script defer src="whallion.js"></script>
 <script defer src="footer.js"></script>
 <script defer src="data/gold.js"></script>

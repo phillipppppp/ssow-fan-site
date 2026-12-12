@@ -7,8 +7,19 @@
 //   answer  { dive, step, text }: the outcome; a near miss keeps the prompt open
 //   next    { dive, step }: the next prompt and its clock, or done
 //   result  { dive }: your finished dive, with a rarer answer per prompt
-//   name    { name }: your board name, once you've finished a dive
-//   board   { day? }: that day's top 20 and your place
+//   name    { name, avatar? }: your board name (once you've finished a dive or
+//           run) and, optionally, your whale: { kind: 'og', id } or { kind: 'alt', v }
+//   board   { day? }: that day's top 20 and your place, with each picture
+//
+// Unlimited Dive (version 2): as many runs of 7 as you like, from a pack
+// (mixed, general, ocean, crypto, ssow), never a prompt on or before its
+// Daily day, no repeats until most of the pack is seen:
+//   run         { pack }: starts (or resumes) your run: the prompt and its deadline
+//   run_answer  { run, step, text }   run_next { run, step }   run_result { run }
+//
+// Pearls: a finished Daily pays 15 + 1 per 10 m, a finished run 5 + 1 per
+// 25 m (the first 3 runs each UTC day). The result carries a claim id; the
+// page adds the Pearls once (pearls.js). An inhumanly fast dive pays nothing.
 //
 // The answer lists never leave this function. It sends one prompt's
 // text at a time, keeps every clock itself, and checks each answer
@@ -46,6 +57,17 @@ const BOARD = 20;
 const DAY = 86400000;
 const MAX_SAID = 80;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PACKS = ['mixed', 'general', 'ocean', 'crypto', 'ssow'];
+const RUN_LIMIT = 600;         // Unlimited runs one network can start in a day (protects the shared free plan)
+const RUNS_PAID = 3;           // Unlimited runs that pay Pearls, per player per UTC day
+const SIZE_MS = 600000;        // the pool size is worked out again every 10 minutes
+
+/* "Use my whale", exactly as in Whale 2048: an OG whale (by number) or one of
+   our pfps. The browser says which; the picture is looked up here, from
+   OpenSea, so nobody can slip a link onto the board. */
+const OG = { contract: '0x88091012eedf8dba59d08e27ed7b22008f5d6fe5' };
+const ALT_PFPS = 6;
+const IMAGE_HOSTS = /^https:\/\/([a-z0-9-]+\.)*(seadn\.io|opensea\.io|openseauserdata\.com)\//;
 
 /* a small seeded random, so the same day, prompt and tier always
    show the same rarer example */
@@ -66,9 +88,12 @@ const msOf = (v: Any) => (v instanceof Date ? v.getTime() : Date.parse(v));
 const iso = (t: number) => new Date(t).toISOString();
 const points = (tier: number) => M.TIERS[tier - 1].points as number;
 
-export function createHandler(db: Any, deps: { now?: () => number; netLimit?: number } = {}) {
+export function createHandler(db: Any, deps: { now?: () => number; netLimit?: number; runLimit?: number; opensea?: (path: string) => Promise<Any> } = {}) {
     const now = deps.now ?? (() => Date.now());
     const netLimit = deps.netLimit ?? NET_LIMIT;
+    const runLimit = deps.runLimit ?? RUN_LIMIT;
+    const opensea = deps.opensea ?? openseaGet;
+    let size: { day: string; at: number; value: Any } | null = null;
 
     const CORS = {
         'Access-Control-Allow-Origin': '*',
@@ -149,10 +174,10 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
     }
 
     /* read-only: looking at today never makes a player */
-    async function findPlayer(kh: string): Promise<{ id: string; name: string | null } | null> {
-        const { data, error } = await db.from('wh_players').select('id, name').eq('key_hash', kh).maybeSingle();
+    async function findPlayer(kh: string): Promise<{ id: string; name: string | null; answered: number } | null> {
+        const { data, error } = await db.from('wh_players').select('id, name, answered').eq('key_hash', kh).maybeSingle();
         if (error) throw new Fail(500, 'something went wrong');
-        return data ? { id: data.id, name: data.name === null || data.name === undefined ? null : String(data.name) } : null;
+        return data ? { id: data.id, name: data.name === null || data.name === undefined ? null : String(data.name), answered: Number(data.answered) || 0 } : null;
     }
 
     async function needPlayer(b: Any) {
@@ -161,9 +186,12 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
         return p;
     }
 
+    /* a Daily dive (wh_dives) or an Unlimited run (wh_runs, which has a pack) */
     function shape(row: Any) {
         const answers = typeof row.answers === 'string' ? JSON.parse(row.answers) : (row.answers ?? []);
+        const isRun = row.pack !== undefined && row.pack !== null;
         return {
+            isRun, pack: isRun ? String(row.pack) : null,
             id: String(row.id), player: String(row.player_id), day: dayStr(row.day), prompts: row.prompts as string[],
             step: Number(row.step), issued: msOf(row.issued_at), touched: msOf(row.touched_at), tried: row.tried ?? null,
             answers: answers as Any[], depth: Number(row.depth), rarest: row.rarest === null || row.rarest === undefined ? null : Number(row.rarest),
@@ -196,15 +224,38 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
         return shape(data);
     }
 
+    async function ownRun(b: Any, player: string) {
+        if (typeof b.run !== 'string' || !UUID.test(b.run)) throw new Fail(404, 'no such run');
+        const { data, error } = await db.from('wh_runs').select('*').eq('id', b.run).eq('player_id', player).maybeSingle();
+        if (error) throw new Fail(500, 'something went wrong');
+        if (!data) throw new Fail(404, 'no such run');
+        return shape(data);
+    }
+
+    /* the player's unfinished run, if any (it's always their latest) */
+    async function openRun(player: string): Promise<Dive | null> {
+        const { data, error } = await db.from('wh_runs').select('*').eq('player_id', player).order('started_at', { ascending: false }).limit(1).maybeSingle();
+        if (error) throw new Fail(500, 'something went wrong');
+        const r = data ? shape(data) : null;
+        return r && !r.finished ? r : null;
+    }
+
+    /* a finished Daily dive, or a finished run that wasn't left for another pack */
     async function hasFinished(player: string) {
         const { data, error } = await db.from('wh_dives').select('finished_at').eq('player_id', player);
         if (error) throw new Fail(500, 'something went wrong');
-        return (data ?? []).some((r: Any) => r.finished_at !== null && r.finished_at !== undefined);
+        if ((data ?? []).some((r: Any) => r.finished_at !== null && r.finished_at !== undefined)) return true;
+        const runs = await db.from('wh_runs').select('finished_at, flagged').eq('player_id', player).order('started_at', { ascending: false }).limit(50);
+        if (runs.error) throw new Fail(500, 'something went wrong');
+        return (runs.data ?? []).some((r: Any) => r.finished_at !== null && r.finished_at !== undefined && r.flagged !== 'left');
     }
 
-    /* the prompts with their answers, tiers from that day's fixed table */
-    async function bundle(ids: string[], day: string): Promise<Any[]> {
-        let list = scalar(await rpc('wh_bundle', { p_ids: ids, p_day: day }), 'wh_bundle');
+    /* the prompts with their answers: a Daily's tiers come from that day's fixed
+       table, a run's from the real counts so far */
+    async function bundle(dive: Dive, ids: string[]): Promise<Any[]> {
+        let list = dive.isRun
+            ? scalar(await rpc('wh_run_bundle', { p_ids: ids }), 'wh_run_bundle')
+            : scalar(await rpc('wh_bundle', { p_ids: ids, p_day: dive.day }), 'wh_bundle');
         if (typeof list === 'string') list = JSON.parse(list);
         return (list ?? []).map((p: Any) => ({
             ...p,
@@ -219,10 +270,11 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
     }
 
     async function view(dive: Dive, t: number) {
-        return {
-            dive: dive.id, step: dive.step, total: PROMPTS, prompt: { text: await promptText(dive.prompts[dive.step]) },
+        const out: Any = dive.isRun ? { run: dive.id, pack: dive.pack } : { dive: dive.id };
+        return Object.assign(out, {
+            step: dive.step, total: PROMPTS, prompt: { text: await promptText(dive.prompts[dive.step]) },
             endsAt: dive.issued + TIME, depth: dive.depth, now: t
-        };
+        });
     }
 
     /* an outcome goes into the dive; returns the dive's new totals */
@@ -249,12 +301,16 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
             answers: c.answers ?? dive.answers, depth: c.depth ?? dive.depth, rarest: 'rarest' in c ? c.rarest : dive.rarest,
             total: c.total ?? dive.total, finished: !!c.finished || dive.finished
         };
-        const v = scalar(await rpc('wh_save_dive', {
+        const common = {
             p_id: dive.id, p_version: dive.version, p_step: next.step, p_issued_at: iso(next.issued), p_tried: next.tried,
             p_answers: next.answers, p_depth: next.depth, p_rarest: next.rarest, p_total_ms: next.total, p_finished: next.finished,
-            p_flag: c.flag ?? null, p_now: iso(t), p_count: c.count ?? null,
-            p_log_prompt: c.log ? c.log.prompt : null, p_log_key: c.log ? c.log.key : null, p_log_example: c.log ? c.log.example : null
-        }), 'wh_save_dive');
+            p_flag: c.flag ?? null, p_now: iso(t)
+        };
+        const log = { p_log_prompt: c.log ? c.log.prompt : null, p_log_key: c.log ? c.log.key : null, p_log_example: c.log ? c.log.example : null };
+        /* a run's right answer adds to the player's Unlimited count; it never counts toward rarity */
+        const v = dive.isRun
+            ? scalar(await rpc('wh_save_run', { ...common, p_answered: !!c.answered, ...log }), 'wh_save_run')
+            : scalar(await rpc('wh_save_dive', { ...common, p_count: c.count ?? null, ...log }), 'wh_save_dive');
         if (v === null || v === undefined) throw new Fail(409, 'Your dive changed in another tab. Try again.');
         Object.assign(dive, next, { version: Number(v), touched: t });
         if (c.flag && !dive.flagged) dive.flagged = c.flag;
@@ -269,7 +325,8 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
             c = record(dive, { said: '', key: '', kind, answer_id: null, name: null, tier: null, points: 0, share: null }, t);
         }
         if (c.finished || dive.step >= PROMPTS - 1) {
-            if (c.finished) await save(dive, c, t);
+            /* the Pearls claim is made as it finishes, so the daily cap counts every finished run */
+            if (c.finished) { await save(dive, c, t); await pearlsFor(dive); }
             return { done: true, now: t };
         }
         await save(dive, { ...c, step: dive.step + 1, issued: t, tried: null }, t);
@@ -295,21 +352,89 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
         return options[Math.floor(seeded(day + ':' + prompt.id + ':' + next)() * options.length)].name as string;
     }
 
-    async function resultOf(dive: Dive, number?: number) {
-        const prompts = await bundle(dive.prompts, dive.day);
+    /* each prompt's outcome, with one rarer answer (a run's examples are seeded by the run) */
+    async function answersOf(dive: Dive) {
+        const prompts = await bundle(dive, dive.prompts);
         const byId = new Map(prompts.map((p) => [p.id, p]));
+        const seed = dive.isRun ? dive.id : dive.day;
+        return dive.answers.map((e: Any, i: number) => {
+            const p = byId.get(dive.prompts[i]);
+            return {
+                prompt: p ? p.text : '', said: e.said, kind: e.kind, tier: e.tier, points: e.points,
+                name: e.name ?? null, ms: e.ms, rarer: p ? rarer(seed, p, e.tier || 0) : null
+            };
+        });
+    }
+
+    /* Pearls for a finished dive or run: one claim each, made once. A fast one, or a run
+       left for another pack, pays nothing; after 3 paying runs in a UTC day a run pays 0. */
+    async function pearlsFor(dive: Dive) {
+        if (!dive.finished || dive.flagged === 'fast' || dive.flagged === 'left') return null;
+        const amount = dive.isRun ? 5 + Math.floor(dive.depth / 25) : 15 + Math.floor(dive.depth / 10);
+        const row = first(await rpc('wh_claim', {
+            p_player: dive.player, p_source: dive.isRun ? 'unlimited' : 'daily', p_ref: dive.id, p_day: dive.day,
+            p_pearls: amount, p_cap: dive.isRun ? RUNS_PAID : null
+        }));
+        if (!row) throw new Fail(500, 'something went wrong');
+        const got = Number(row.pearls);
+        return got > 0 ? { amount: got, claim: String(row.id) } : { amount: 0, claim: null, capped: true };
+    }
+
+    async function resultOf(dive: Dive, number?: number) {
         const place = scalar(await rpc('wh_place', { p_day: dive.day, p_player: dive.player }), 'wh_place');
         return {
             number: number ?? await numberOf(dive.day), day: dive.day, depth: dive.depth,
             place: place === null || place === undefined || (Array.isArray(place) && !place.length) ? null : Number(place),
-            answers: dive.answers.map((e: Any, i: number) => {
-                const p = byId.get(dive.prompts[i]);
-                return {
-                    prompt: p ? p.text : '', said: e.said, kind: e.kind, tier: e.tier, points: e.points,
-                    name: e.name ?? null, ms: e.ms, rarer: p ? rarer(dive.day, p, e.tier || 0) : null
-                };
-            })
+            answers: await answersOf(dive),
+            pearls: await pearlsFor(dive)
         };
+    }
+
+    async function runResultOf(run: Dive) {
+        return { run: run.id, pack: run.pack, depth: run.depth, left: run.flagged === 'left', answers: await answersOf(run), pearls: await pearlsFor(run) };
+    }
+
+    /* what Unlimited can play today, in all and per pack (worked out every 10 minutes) */
+    async function poolSize(day: string, t: number) {
+        if (size && size.day === day && t - size.at < SIZE_MS) return size.value;
+        let v = scalar(await rpc('wh_pool_size', { p_day: day }), 'wh_pool_size');
+        if (typeof v === 'string') v = JSON.parse(v);
+        const num = (x: Any) => ({ prompts: Number(x.prompts), answers: Number(x.answers) });
+        const packs: Any = {};
+        for (const k of PACKS) packs[k] = num(v.packs[k]);
+        size = { day, at: t, value: { ...num(v), packs } };
+        return size.value;
+    }
+
+    /* ---------- avatars ---------- */
+
+    function cleanAvatar(a: Any) {
+        if (a && typeof a === 'object' && a.kind === 'og') {
+            const id = typeof a.id === 'number' ? a.id : NaN;
+            if (!Number.isInteger(id) || id < 1 || id > 10000) throw new Fail(400, 'that isn’t an OG whale number');
+            return { kind: 'og', id };
+        }
+        if (a && typeof a === 'object' && a.kind === 'alt') {
+            const v = typeof a.v === 'number' ? a.v : NaN;
+            if (!Number.isInteger(v) || v < 0 || v >= ALT_PFPS) throw new Fail(400, 'unknown pfp');
+            return { kind: 'alt', v };
+        }
+        throw new Fail(400, 'unknown avatar');
+    }
+
+    function safeImage(url: unknown): string | null {
+        return typeof url === 'string' && IMAGE_HOSTS.test(url) ? url : null;
+    }
+
+    /* an OG whale's picture from OpenSea, or null (the board then shows a pfp) */
+    async function avatarImage(a: Any): Promise<string | null> {
+        if (a.kind === 'alt') return 'images/pfp/whale-' + a.v + '.svg';
+        try {
+            const j = await opensea('/api/v2/chain/ethereum/contract/' + OG.contract + '/nfts/' + a.id);
+            return safeImage(j && j.nft && (j.nft.display_image_url || j.nft.image_url));
+        } catch {
+            return null;
+        }
     }
 
     /* ---------- actions ---------- */
@@ -320,13 +445,23 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
         const d = await theDay(day);
         const p = await findPlayer(kh);
         let played = null, active = null;
+        const unlimited: Any = { answered: 0, paid: 0, perDay: RUNS_PAID, active: null };
         if (p) {
             const mine = await diveOn(p.id, day);
             if (mine && mine.finished) played = await resultOf(mine, d.number);
             const live = await current(p.id, t);
             if (live && !live.finished) active = live.day === day ? d.number : await numberOf(live.day);
+            unlimited.answered = p.answered;
+            const { data, error } = await db.from('wh_claims').select('pearls').eq('player_id', p.id).eq('day', day).eq('source', 'unlimited');
+            if (error) throw new Fail(500, 'something went wrong');
+            unlimited.paid = (data ?? []).filter((c: Any) => Number(c.pearls) > 0).length;
+            const run = await openRun(p.id);
+            if (run) unlimited.active = { run: run.id, pack: run.pack };
         }
-        return { number: d.number, day, resetsAt: Date.parse(day) + DAY, now: t, played, active, name: p ? p.name : null };
+        return {
+            number: d.number, day, resetsAt: Date.parse(day) + DAY, now: t, played, active, name: p ? p.name : null,
+            size: await poolSize(day, t), unlimited
+        };
     }
 
     async function start(b: Any, req: Request) {
@@ -348,6 +483,8 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
             const row = first(await rpc('wh_open_dive', { p_player: p.id, p_day: day, p_net: net, p_net_cap: NET_CAP, p_now: iso(t) }));
             if (!row) throw new Fail(500, 'something went wrong');
             dive = shape(row);
+            /* your own Daily prompts won't come back to you in Unlimited straight away */
+            await rpc('wh_mark_seen', { p_player: p.id, p_ids: dive.prompts });
         }
         if (dive.finished) return { done: true, now: t };
         if (dive.answers[dive.step]) return await advance(dive, t);
@@ -355,9 +492,13 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
     }
 
     async function answer(b: Any) {
-        const t = now();
         const p = await needPlayer(b);
-        const dive = await own(b, p.id);
+        return await answerIn(await own(b, p.id), b);
+    }
+
+    /* an answer to a Daily dive or a run */
+    async function answerIn(dive: Dive, b: Any) {
+        const t = now();
         const said = cleanSaid(b.text);
         const k = M.key(said);
         const step = Number.isInteger(b.step) ? b.step : dive.step;
@@ -369,7 +510,7 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
         }
         if (dive.finished || step !== dive.step) throw new Fail(409, 'This prompt is over.');
 
-        const [prompt] = await bundle([dive.prompts[step]], dive.day);
+        const [prompt] = await bundle(dive, [dive.prompts[step]]);
         if (!prompt) throw new Fail(500, 'something went wrong');
         let entry: Any;
         if (t - dive.issued > TIME + GRACE) {
@@ -380,9 +521,12 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
             if (!a) return await tryAgain(dive, prompt, m.kind === 'answer' ? 'unlisted' : m.kind, said, k, t);
             entry = { said, key: k, kind: 'answer', answer_id: a.id, name: a.name, tier: a.tier, points: points(a.tier), share: a.s };
         }
-        // rarity counts are added by the database when the dive finishes unflagged (wh_count_finished)
+        // rarity counts are added by the database when a Daily dive finishes unflagged (wh_count_finished);
+        // a run's right answers only add to the player's Unlimited count
         const c: Any = record(dive, entry, t);
+        if (dive.isRun && entry.kind === 'answer') c.answered = true;
         await save(dive, c, t);
+        if (c.finished) await pearlsFor(dive);
         return outcome(entry, dive, t);
     }
 
@@ -404,9 +548,12 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
     }
 
     async function next(b: Any) {
-        const t = now();
         const p = await needPlayer(b);
-        const dive = await own(b, p.id);
+        return await nextIn(await own(b, p.id), b);
+    }
+
+    async function nextIn(dive: Dive, b: Any) {
+        const t = now();
         if (dive.finished) return { done: true, now: t };
         // a repeat (or a stale tab) gets the prompt that's on now
         if (Number.isInteger(b.step) && b.step !== dive.step) return await view(dive, t);
@@ -420,10 +567,56 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
         return await resultOf(dive);
     }
 
+    /* ---------- Unlimited Dive ---------- */
+
+    async function run(b: Any, req: Request) {
+        if (typeof b.pack !== 'string' || !PACKS.includes(b.pack)) throw new Fail(400, 'unknown pack');
+        const kh = await keyHash(b.key);
+        const t = now(), day = dayOf(t);
+        const p = (await findPlayer(kh)) ?? first(await rpc('wh_player', { p_key_hash: kh }));
+        if (!p) throw new Fail(500, 'something went wrong');
+        /* a run left untouched for 10 minutes isn't resumed: it ends as left */
+        const stale = await openRun(p.id);
+        if (stale && t - stale.touched > RESUME_MS) await save(stale, { finished: true, flag: 'left' }, t);
+        const ip = clientIp(req);
+        const salt = ip ? scalar(await rpc('wh_salt_for', { p_day: day }), 'wh_salt_for') : null;
+        const net = ip && salt ? await sha256(salt + '|' + ip) : null;
+        const { data, error } = await db.rpc('wh_run_start', { p_player: p.id, p_pack: b.pack, p_day: day, p_net: net, p_net_cap: runLimit, p_now: iso(t) });
+        if (error) {
+            if (/network limit/.test(error.message)) throw new Fail(429, 'Too many Unlimited Dives from this network today. Please try again tomorrow.');
+            if (/fewer than 7/.test(error.message)) throw new Fail(503, 'This pack isn’t ready yet. Try another one.');
+            console.error('wh_run_start', error.message);
+            throw new Fail(500, 'something went wrong');
+        }
+        const row = first(data);
+        if (!row) throw new Fail(500, 'something went wrong');
+        const r = shape(row);
+        if (r.answers[r.step]) return await advance(r, t);
+        return await view(r, t);
+    }
+
+    async function runAnswer(b: Any) {
+        const p = await needPlayer(b);
+        return await answerIn(await ownRun(b, p.id), b);
+    }
+
+    async function runNext(b: Any) {
+        const p = await needPlayer(b);
+        return await nextIn(await ownRun(b, p.id), b);
+    }
+
+    async function runResult(b: Any) {
+        const p = await needPlayer(b);
+        const r = await ownRun(b, p.id);
+        if (!r.finished) throw new Fail(409, 'This dive isn’t finished yet.');
+        return await runResultOf(r);
+    }
+
     async function name(b: Any) {
         const kh = await keyHash(b.key);
         const p = await findPlayer(kh);
         if (!p || !(await hasFinished(p.id))) throw new Fail(409, 'Finish a dive first, then pick a name.');
+        const avatar = b.avatar !== undefined && b.avatar !== null ? cleanAvatar(b.avatar) : null;
         const c = checkName(b.name);
         if (c.error) throw new Fail(400, c.error);
         const { error } = await db.rpc('wh_set_name', { p_key_hash: kh, p_name: c.name });
@@ -432,7 +625,11 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
             console.error('wh_set_name', error.message);
             throw new Fail(500, 'something went wrong');
         }
-        return { name: c.name };
+        if (!avatar) return { name: c.name };
+        /* OpenSea not answering: the name still saves, with the first pfp until next time */
+        const image = (await avatarImage(avatar)) ?? 'images/pfp/whale-0.svg';
+        await rpc('wh_set_avatar', { p_key_hash: kh, p_avatar: avatar, p_image: image });
+        return { name: c.name, image };
     }
 
     async function board(b: Any) {
@@ -449,21 +646,31 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
             const mine = await diveOn(me.id, day);
             if (mine && mine.finished) {
                 const place = scalar(await rpc('wh_place', { p_day: day, p_player: me.id }), 'wh_place');
-                you = { place: Number(place), name: me.name, depth: mine.depth, marks: mine.answers.map((e: Any) => e.tier || 0) };
+                you = { place: Number(place), name: me.name, depth: mine.depth, marks: mine.answers.map((e: Any) => e.tier || 0), image: null as string | null };
             }
         }
+        /* each player's picture ("Use my whale"); none: the page shows a pfp */
+        const ids = rows.map((r: Any) => String(r.player_id)).concat(you && me ? [me.id] : []);
+        let pics: Any = ids.length ? scalar(await rpc('wh_images', { p_ids: ids }), 'wh_images') : {};
+        if (typeof pics === 'string') pics = JSON.parse(pics);
+        pics = pics ?? {};
+        if (you && me) you.image = pics[me.id] ?? null;
         return {
             day,
             rows: rows.map((r: Any) => ({
                 name: String(r.name), depth: Number(r.depth),
                 marks: typeof r.marks === 'string' ? JSON.parse(r.marks) : r.marks,
-                you: !!(me && String(r.player_id) === me.id)
+                you: !!(me && String(r.player_id) === me.id),
+                image: pics[String(r.player_id)] ?? null
             })),
             you
         };
     }
 
-    const ACTIONS: Record<string, (b: Any, req: Request) => Promise<unknown>> = { today, start, answer, next, result, name, board };
+    const ACTIONS: Record<string, (b: Any, req: Request) => Promise<unknown>> = {
+        today, start, answer, next, result, name, board,
+        run, run_answer: runAnswer, run_next: runNext, run_result: runResult
+    };
 
     return async function handle(req: Request): Promise<Response> {
         if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
@@ -484,4 +691,18 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
             return reply(500, { error: 'something went wrong' });
         }
     };
+}
+
+/* OpenSea's API, with the key from the project's secrets (the same one
+   the poker and whale-2048 functions use). The key never leaves the server. */
+async function openseaGet(path: string): Promise<Any> {
+    const key = Deno.env.get('OPENSEA_API_KEY');
+    if (!key) throw new Error('no OpenSea key configured');
+    const res = await fetch('https://api.opensea.io' + path, {
+        headers: { 'x-api-key': key, accept: 'application/json' },
+        signal: AbortSignal.timeout(10000)
+    });
+    if (res.status === 404) return { nft: null };
+    if (!res.ok) throw new Error('OpenSea ' + res.status);
+    return await res.json();
 }

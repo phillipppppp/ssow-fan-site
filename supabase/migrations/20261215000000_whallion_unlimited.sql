@@ -93,11 +93,11 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- a player's own Daily prompts count as seen
-create or replace function public.wh_mark_seen(p_player uuid, p_ids text[])
+create or replace function public.wh_mark_seen(p_player uuid, p_ids jsonb)
 returns void
 language sql security definer set search_path = public as $$
     insert into wh_seen (player_id, prompt_id)
-    select p_player, p.id from wh_prompts p where p.id = any (p_ids)
+    select p_player, p.id from wh_prompts p where p.id in (select jsonb_array_elements_text(p_ids))
     on conflict (player_id, prompt_id) do update set seen_at = excluded.seen_at;
 $$;
 
@@ -105,7 +105,8 @@ $$;
 --   The same pack resumes their unfinished run; another pack closes it as 'left'.
 --   A network that started p_net_cap runs today can't start more.
 --   Prompts they've seen don't come back until fewer than 7 are unseen or they've
---   seen 90% of the pack; then their list for that pack starts over.
+--   seen 90% of the pack; then the run takes every unseen one first, and their
+--   list for that pack starts over.
 --   A run takes 7 different kinds where it can (and no letter twice), then
 --   different master lists, then anything.
 create or replace function public.wh_run_start(p_player uuid, p_pack text, p_day date, p_net text, p_net_cap integer, p_now timestamptz)
@@ -144,30 +145,34 @@ begin
     select count(*) into unseen from wh_prompts p
     where p.pack = any (packs) and not p.retired and (p.use = 'bank' or (p.use = 'daily' and p.last_daily < p_day))
       and not exists (select 1 from wh_seen s where s.player_id = p_player and s.prompt_id = p.id);
-    if unseen < 7 or (total - unseen) >= 0.9 * total then
-        delete from wh_seen s using wh_prompts p
-        where s.player_id = p_player and s.prompt_id = p.id and p.pack = any (packs);
-    end if;
-
-    for pass in 1..4 loop
-        exit when coalesce(array_length(chosen, 1), 0) >= 7;
-        for c in
-            select p.id, p.kind, p.letter,
-                   case when p.letter is not null then regexp_replace(p.id, '-[a-z]$', '') else p.id end as master
-            from wh_prompts p
-            where p.pack = any (packs) and not p.retired and (p.use = 'bank' or (p.use = 'daily' and p.last_daily < p_day))
-              and p.id <> all (chosen)
-              and not exists (select 1 from wh_seen s where s.player_id = p_player and s.prompt_id = p.id)
-            order by random()
-        loop
+    -- round 1 takes prompts they haven't seen. Then, if fewer than 7 were left or
+    -- they've seen 90% of the pack, their list starts over and round 2 fills the run.
+    for round in 1..2 loop
+        if round = 2 then
+            exit when not (unseen < 7 or (total - unseen) >= 0.9 * total);
+            delete from wh_seen s using wh_prompts p
+            where s.player_id = p_player and s.prompt_id = p.id and p.pack = any (packs);
+        end if;
+        for pass in 1..4 loop
             exit when coalesce(array_length(chosen, 1), 0) >= 7;
-            if pass = 1 and (c.kind = any (kinds) or coalesce(c.letter = any (letters), false)) then continue; end if;
-            if pass = 2 and (c.master = any (masters) or coalesce(c.letter = any (letters), false)) then continue; end if;
-            if pass = 3 and c.master = any (masters) then continue; end if;
-            chosen := chosen || c.id;
-            kinds := kinds || c.kind;
-            masters := masters || c.master;
-            if c.letter is not null then letters := letters || c.letter; end if;
+            for c in
+                select p.id, p.kind, p.letter,
+                       case when p.letter is not null then regexp_replace(p.id, '-[a-z]$', '') else p.id end as master
+                from wh_prompts p
+                where p.pack = any (packs) and not p.retired and (p.use = 'bank' or (p.use = 'daily' and p.last_daily < p_day))
+                  and p.id <> all (chosen)
+                  and not exists (select 1 from wh_seen s where s.player_id = p_player and s.prompt_id = p.id)
+                order by random()
+            loop
+                exit when coalesce(array_length(chosen, 1), 0) >= 7;
+                if pass = 1 and (c.kind = any (kinds) or coalesce(c.letter = any (letters), false)) then continue; end if;
+                if pass = 2 and (c.master = any (masters) or coalesce(c.letter = any (letters), false)) then continue; end if;
+                if pass = 3 and c.master = any (masters) then continue; end if;
+                chosen := chosen || c.id;
+                kinds := kinds || c.kind;
+                masters := masters || c.master;
+                if c.letter is not null then letters := letters || c.letter; end if;
+            end loop;
         end loop;
     end loop;
 

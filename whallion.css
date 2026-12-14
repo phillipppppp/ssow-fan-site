@@ -410,6 +410,77 @@
 .Wh-brow-pic { display: block; width: 2rem; height: 2rem; object-fit: cover; }
 
 /* ------------------------------------------------------------
+   1v1: your 1v1s on home, the two whales, the rounds
+   ------------------------------------------------------------ */
+
+.Wh-duo-new { display: grid; gap: 0.5rem; }
+.Wh-duo-list { display: grid; gap: 0.4rem; list-style: none; }
+.Wh-duo-list:empty, #duoPaid:empty { display: none; }
+.Wh-duo-item {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    width: 100%;
+    padding: 0.5rem 0.75rem;
+    font: inherit;
+    font-weight: 800;
+    text-align: left;
+    color: var(--ink);
+    background: var(--paper);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+}
+.Wh-duo-item:hover { background: var(--bg-lightblue); }
+.Wh-duo-item:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.Wh-duo-item.is-turn { background: var(--bg-turquoise); box-shadow: var(--pop-sm); }
+.Wh-duo-what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.Wh-duo-go { flex-shrink: 0; font-weight: 900; }
+
+.Wh-vs { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 0.6rem; }
+.Wh-vs-side { display: grid; justify-items: center; gap: 0.35rem; min-width: 0; text-align: center; }
+.Wh-vs-pic {
+    display: grid;
+    place-items: center;
+    width: 4rem;
+    height: 4rem;
+    object-fit: cover;
+    overflow: hidden;
+    background: var(--seat-bg, var(--paper));
+    border: var(--line-thin) solid var(--ink);
+    border-radius: 50%;
+    box-shadow: var(--pop-sm);
+}
+.Wh-vs-none { font-family: var(--font-display); font-size: 1.6rem; background: var(--paper-2); }
+.Wh-vs-name { max-width: 100%; font-weight: 900; line-height: 1.2; overflow-wrap: anywhere; }
+.Wh-vs-score { font-family: var(--font-display); font-size: clamp(1.8rem, 5vw, 2.4rem); line-height: 1; white-space: nowrap; }
+.Wh-duo-title { font-size: clamp(1.6rem, 4vw, 2.2rem); overflow-wrap: anywhere; }
+.Wh-duo-sub { font-weight: 700; color: var(--ink-2); }
+.Wh-duo-sub:empty, #duoClock:empty { display: none; }
+.Wh-duo-join, .Wh-duo-link { display: grid; gap: 0.5rem; }
+
+.Wh-rounds { display: grid; gap: 0.6rem; list-style: none; }
+.Wh-round {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.3rem;
+    padding: 0.6rem 0.8rem;
+    background: var(--paper);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: var(--radius-sm);
+}
+.Wh-round.is-won { background: var(--bg-turquoise); }
+.Wh-round-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.6rem; }
+.Wh-round-head strong { font-family: var(--font-display); font-size: 1.2rem; font-weight: 400; }
+.Wh-round-win { font-size: 0.85rem; font-weight: 900; color: var(--accent); }
+.Wh-round.is-won .Wh-round-win { color: var(--ink); }
+.Wh-round-line { display: flex; flex-wrap: wrap; gap: 0.2rem 0.5rem; min-width: 0; font-weight: 800; }
+.Wh-round-who { min-width: 0; font-weight: 900; overflow-wrap: anywhere; }
+.Wh-round-what { color: var(--ink-2); }
+.Wh-round-answers summary { padding-block: 0.2rem; font-size: 0.9rem; font-weight: 900; color: var(--ink-2); cursor: pointer; }
+.Wh-round-answers .Wh-list { margin-top: 0.5rem; }
+
+/* ------------------------------------------------------------
    The tier list under the game
    ------------------------------------------------------------ */
 

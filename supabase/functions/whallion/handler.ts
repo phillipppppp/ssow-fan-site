@@ -358,6 +358,8 @@ export function createHandler(db: Any, deps: {
                 ? scalar(await rpc('wh_save_round', { ...common, ...log }), 'wh_save_round')
                 : scalar(await rpc('wh_save_dive', { ...common, p_count: c.count ?? null, ...log }), 'wh_save_dive');
         if (v === null || v === undefined) throw new Fail(409, 'Your dive changed in another tab. Try again.');
+        // a 1v1 that ended while this answer was on its way: its rounds can't change any more
+        if (dive.isRound && Number(v) === -1) throw new Fail(409, 'This 1v1 is over.');
         Object.assign(dive, next, { version: Number(v), touched: t });
         if (c.flag && !dive.flagged) dive.flagged = c.flag;
     }
@@ -641,6 +643,9 @@ export function createHandler(db: Any, deps: {
         if (typeof b.pack !== 'string' || !PACKS.includes(b.pack)) throw new Fail(400, 'unknown pack');
         const kh = await keyHash(b.key);
         const t = now(), day = dayOf(t);
+        // the day's Daily prompts are picked first, so they're left out even in its first seconds
+        // (if the Daily can't be made, there's nothing to leave out: carry on)
+        await theDay(day).catch(() => null);
         const p = (await findPlayer(kh)) ?? first(await rpc('wh_player', { p_key_hash: kh }));
         if (!p) throw new Fail(500, 'something went wrong');
         /* a run left untouched for 10 minutes isn't resumed: it ends as left */
@@ -821,17 +826,19 @@ export function createHandler(db: Any, deps: {
     }
 
     /* End the 1v1 if it's decided (someone has 2 wins) or its time is up. Only the call
-       that ends it makes both players' Pearl claims and the Discord post. */
-    async function settle(duel: Duel, t: number): Promise<Duel> {
+       that ends it makes both players' Pearl claims and the Discord post. If a round
+       finished while the result was being worked out, it's worked out again. */
+    async function settle(duel: Duel, t: number, tries = 0): Promise<Duel> {
         if (duel.ended !== null) return duel;
         const final = t >= duel.expires + SETTLE_MS;
         let rounds: Dive[] = [];
-        let how: string, winner: string | null = null, hw = 0, gw = 0;
+        let how: string, winner: string | null = null, hw = 0, gw = 0, finished: number | null = null;
         if (!duel.guest) {
             if (!final) return duel;
             how = 'unjoined';
         } else {
             rounds = await roundsOf(duel.id);
+            finished = rounds.filter((r) => r.finished).length;
             const s = tally(duel, rounds, final);
             hw = s.host;
             gw = s.guest;
@@ -841,8 +848,12 @@ export function createHandler(db: Any, deps: {
             } else if (final) how = 'expired';
             else return duel;
         }
-        const ended = scalar(await rpc('wh_duel_end', { p_duel: duel.id, p_winner: winner, p_host_wins: hw, p_guest_wins: gw, p_how: how, p_now: iso(t) }), 'wh_duel_end');
+        const ended = scalar(await rpc('wh_duel_end', {
+            p_duel: duel.id, p_winner: winner, p_host_wins: hw, p_guest_wins: gw, p_how: how, p_now: iso(t), p_finished: finished
+        }), 'wh_duel_end');
         const fresh = (await duelRow(duel.id)) ?? duel;
+        // not ended, and nobody else ended it: a round finished meanwhile
+        if (ended !== true && fresh.ended === null) return tries < 3 ? await settle(fresh, t, tries + 1) : fresh;
         if (ended === true && fresh.how === 'played') {
             // claimed now, so the daily cap counts every 1v1 a player finishes, opened or not
             await duelPearls(fresh, rounds, fresh.host);
@@ -879,9 +890,12 @@ export function createHandler(db: Any, deps: {
     }
 
     /* "Ann Bell beat Carl III 2-1 in Whallion!" to Discord, once per 1v1 played to the end
-       with no inhumanly fast round, and at most postsPerHour an hour */
+       with a right answer from each player (as for Pearls) and no inhumanly fast round,
+       and at most postsPerHour an hour */
     async function duelPost(duel: Duel, rounds: Dive[], t: number) {
         if (duel.how !== 'played' || !duel.winner || !duel.guest || rounds.some((r) => r.flagged === 'fast')) return;
+        const answered = (p: string) => rounds.some((r) => r.player === p && r.finished && r.answers.some((a: Any) => a && a.kind === 'answer'));
+        if (!answered(duel.host) || !answered(duel.guest)) return;
         if (scalar(await rpc('wh_duel_post', { p_duel: duel.id, p_now: iso(t), p_hour_cap: postsPerHour }), 'wh_duel_post') !== true) return;
         const won = duel.winner, lost = won === duel.host ? duel.guest : duel.host;
         const w = await person(won, null), l = await person(lost, null);
@@ -981,6 +995,9 @@ export function createHandler(db: Any, deps: {
     async function duelNew(b: Any, req: Request) {
         const kh = await keyHash(b.key);
         const t = now(), day = dayOf(t);
+        // the day's Daily prompts are picked first, so they're left out even in its first seconds
+        // (if the Daily can't be made, there's nothing to leave out: carry on)
+        await theDay(day).catch(() => null);
         const known = await findPlayer(kh);
         const wanted = known && known.name ? null : nameFrom(b.name);
         const p = known ?? first(await rpc('wh_player', { p_key_hash: kh }));

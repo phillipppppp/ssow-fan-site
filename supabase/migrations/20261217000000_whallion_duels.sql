@@ -188,6 +188,8 @@ end $$;
 
 -- Save a round if nobody saved it since it was read; an unlisted answer is logged for
 -- review. Rarity counts, the Daily, Unlimited and the Unlimited count never change here.
+-- The 1v1's row is locked first, so a save and the call that ends the 1v1 never overlap:
+-- once the 1v1 has ended, its rounds can't change (-1).
 create or replace function public.wh_save_round(
     p_id uuid, p_version integer, p_step smallint, p_issued_at timestamptz, p_tried text,
     p_answers jsonb, p_depth integer, p_rarest real, p_total_ms integer, p_finished boolean,
@@ -195,8 +197,12 @@ create or replace function public.wh_save_round(
 )
 returns integer
 language plpgsql security definer set search_path = public as $$
-declare v integer;
+declare v integer; d uuid;
 begin
+    select r.duel_id into d from wh_duel_rounds r where r.id = p_id;
+    if d is null then return null; end if;
+    perform 1 from wh_duels where id = d and ended_at is null for update;
+    if not found then return -1; end if;
     update wh_duel_rounds set
         step = p_step, issued_at = p_issued_at, tried = p_tried, answers = p_answers, depth = p_depth,
         rarest = p_rarest, total_ms = p_total_ms, touched_at = p_now,
@@ -213,12 +219,20 @@ begin
     return v;
 end $$;
 
--- End a 1v1 with its result, once: true only for the call that ended it.
-create or replace function public.wh_duel_end(p_duel uuid, p_winner uuid, p_host_wins integer, p_guest_wins integer, p_how text, p_now timestamptz)
+-- End a 1v1 with its result, once: true only for the call that ended it. The result was
+-- worked out from p_finished finished rounds (null: don't check); if a round has finished
+-- since, it's out of date and nothing changes (false), so the caller works it out again.
+create or replace function public.wh_duel_end(p_duel uuid, p_winner uuid, p_host_wins integer, p_guest_wins integer, p_how text, p_now timestamptz, p_finished integer)
 returns boolean
 language plpgsql security definer set search_path = public as $$
 begin
     if p_how is null or p_how not in ('played', 'time', 'expired', 'unjoined') then raise exception 'whallion: unknown how'; end if;
+    perform 1 from wh_duels where id = p_duel and ended_at is null for update;
+    if not found then return false; end if;
+    if p_finished is not null
+       and (select count(*) from wh_duel_rounds where duel_id = p_duel and finished_at is not null) <> p_finished then
+        return false;
+    end if;
     update wh_duels set ended_at = p_now, winner_id = p_winner, host_wins = p_host_wins, guest_wins = p_guest_wins, how = p_how
     where id = p_duel and ended_at is null;
     return found;

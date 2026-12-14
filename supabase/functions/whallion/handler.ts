@@ -17,9 +17,22 @@
 //   run         { pack }: starts (or resumes) your run: the prompt and its deadline
 //   run_answer  { run, step, text }   run_next { run, step }   run_result { run }
 //
+// 1v1, best of 3 (version 2): a challenge link, the same 21 prompts for both,
+// each player's rounds played whenever they like, answers hidden until both
+// have finished a round, first to 2 wins, 48 hours:
+//   duel_new    { name? }: makes a challenge (a name is needed to make or accept one)
+//   duel        { duel }: the 1v1 as you may see it (a stranger sees only who and the score)
+//   duel_join   { duel, name? }: accepts it (the first other player)
+//   duel_play   { duel }: starts (or resumes) your next round
+//   duel_answer { round, step, text }   duel_next { round, step }
+// A finished 1v1 is posted to Discord (the WHALLION_DISCORD_WEBHOOK secret),
+// with mentions switched off.
+//
 // Pearls: a finished Daily pays 15 + 1 per 10 m, a finished run 5 + 1 per
-// 25 m (the first 3 runs each UTC day). The result carries a claim id; the
-// page adds the Pearls once (pearls.js). An inhumanly fast dive pays nothing.
+// 25 m (the first 3 runs each UTC day), a 1v1 played to the end 50 to the
+// winner and 10 to the loser (the first 3 each UTC day). The result carries a
+// claim id; the page adds the Pearls once (pearls.js). An inhumanly fast dive
+// pays nothing.
 //
 // The answer lists never leave this function. It sends one prompt's
 // text at a time, keeps every clock itself, and checks each answer
@@ -61,6 +74,15 @@ const PACKS = ['mixed', 'general', 'ocean', 'crypto', 'ssow'];
 const RUN_LIMIT = 600;         // Unlimited runs one network can start in a day (protects the shared free plan)
 const RUNS_PAID = 3;           // Unlimited runs that pay Pearls, per player per UTC day
 const SIZE_MS = 600000;        // the pool size is worked out again every 10 minutes
+const DUEL_MS = 48 * 3600000;  // a 1v1 runs 48 hours from when it's made
+const SETTLE_MS = 300000;      // a round already going gets 5 more minutes after that
+const DUEL_LIMIT = 100;        // 1v1 challenges one network can make in a day (protects the shared free plan)
+const DUEL_OPEN = 5;           // challenges nobody has accepted yet, per player
+const DUELS_PAID = 3;          // finished 1v1s that pay Pearls, per player per UTC day
+const DUEL_WIN = 50, DUEL_LOSE = 10;
+const POSTS_PER_HOUR = 20;     // Discord posts, so a script can't flood the channel
+const DUEL_LIST = 6;           // your 1v1s on the home screen
+const SITE = 'https://ssow-fan-site.vercel.app/whallion.html';
 
 /* "Use my whale", exactly as in Whale 2048: an OG whale (by number) or one of
    our pfps. The browser says which; the picture is looked up here, from
@@ -88,11 +110,22 @@ const msOf = (v: Any) => (v instanceof Date ? v.getTime() : Date.parse(v));
 const iso = (t: number) => new Date(t).toISOString();
 const points = (tier: number) => M.TIERS[tier - 1].points as number;
 
-export function createHandler(db: Any, deps: { now?: () => number; netLimit?: number; runLimit?: number; opensea?: (path: string) => Promise<Any> } = {}) {
+/* a Discord webhook address, and nothing else */
+export function isWebhook(url: unknown): boolean {
+    return typeof url === 'string' && /^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/.test(url);
+}
+
+export function createHandler(db: Any, deps: {
+    now?: () => number; netLimit?: number; runLimit?: number; duelLimit?: number; postsPerHour?: number;
+    opensea?: (path: string) => Promise<Any>; discord?: (payload: Any) => Promise<void>;
+} = {}) {
     const now = deps.now ?? (() => Date.now());
     const netLimit = deps.netLimit ?? NET_LIMIT;
     const runLimit = deps.runLimit ?? RUN_LIMIT;
+    const duelLimit = deps.duelLimit ?? DUEL_LIMIT;
+    const postsPerHour = deps.postsPerHour ?? POSTS_PER_HOUR;
     const opensea = deps.opensea ?? openseaGet;
+    const discord = deps.discord ?? discordSend;
     let size: { day: string; at: number; value: Any } | null = null;
 
     const CORS = {
@@ -159,6 +192,13 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
         return ip || null;
     }
 
+    /* the network a request comes from: its address hashed with today's salt (or null) */
+    async function netOf(req: Request, day: string) {
+        const ip = clientIp(req);
+        const salt = ip ? scalar(await rpc('wh_salt_for', { p_day: day }), 'wh_salt_for') : null;
+        return ip && salt ? await sha256(salt + '|' + ip) : null;
+    }
+
     /* ---------- days, players, dives ---------- */
 
     async function theDay(day: string) {
@@ -186,16 +226,20 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
         return p;
     }
 
-    /* a Daily dive (wh_dives) or an Unlimited run (wh_runs, which has a pack) */
+    /* a Daily dive (wh_dives), an Unlimited run (wh_runs, which has a pack)
+       or a player's 1v1 round (wh_duel_rounds, which has a duel) */
     function shape(row: Any) {
         const answers = typeof row.answers === 'string' ? JSON.parse(row.answers) : (row.answers ?? []);
         const isRun = row.pack !== undefined && row.pack !== null;
+        const isRound = row.duel_id !== undefined && row.duel_id !== null;
+        const finished = row.finished_at !== null && row.finished_at !== undefined;
         return {
             isRun, pack: isRun ? String(row.pack) : null,
+            isRound, duel: isRound ? String(row.duel_id) : null, n: isRound ? Number(row.round) : 0,
             id: String(row.id), player: String(row.player_id), day: dayStr(row.day), prompts: row.prompts as string[],
             step: Number(row.step), issued: msOf(row.issued_at), touched: msOf(row.touched_at), tried: row.tried ?? null,
             answers: answers as Any[], depth: Number(row.depth), rarest: row.rarest === null || row.rarest === undefined ? null : Number(row.rarest),
-            total: Number(row.total_ms), finished: row.finished_at !== null && row.finished_at !== undefined,
+            total: Number(row.total_ms), finished, ended: finished ? msOf(row.finished_at) : null,
             flagged: row.flagged ?? null, version: Number(row.version)
         };
     }
@@ -251,9 +295,9 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
     }
 
     /* the prompts with their answers: a Daily's tiers come from that day's fixed
-       table, a run's from the real counts so far */
-    async function bundle(dive: Dive, ids: string[]): Promise<Any[]> {
-        let list = dive.isRun
+       table, a run's or a 1v1 round's (or with no dive) from the real counts so far */
+    async function bundle(dive: Dive | null, ids: string[]): Promise<Any[]> {
+        let list = !dive || dive.isRun || dive.isRound
             ? scalar(await rpc('wh_run_bundle', { p_ids: ids }), 'wh_run_bundle')
             : scalar(await rpc('wh_bundle', { p_ids: ids, p_day: dive.day }), 'wh_bundle');
         if (typeof list === 'string') list = JSON.parse(list);
@@ -270,7 +314,7 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
     }
 
     async function view(dive: Dive, t: number) {
-        const out: Any = dive.isRun ? { run: dive.id, pack: dive.pack } : { dive: dive.id };
+        const out: Any = dive.isRun ? { run: dive.id, pack: dive.pack } : dive.isRound ? { round: dive.id, duel: dive.duel, n: dive.n } : { dive: dive.id };
         return Object.assign(out, {
             step: dive.step, total: PROMPTS, prompt: { text: await promptText(dive.prompts[dive.step]) },
             endsAt: dive.issued + TIME, depth: dive.depth, now: t
@@ -310,8 +354,12 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
         /* a run's right answer adds to the player's Unlimited count; it never counts toward rarity */
         const v = dive.isRun
             ? scalar(await rpc('wh_save_run', { ...common, p_answered: !!c.answered, ...log }), 'wh_save_run')
-            : scalar(await rpc('wh_save_dive', { ...common, p_count: c.count ?? null, ...log }), 'wh_save_dive');
+            : dive.isRound
+                ? scalar(await rpc('wh_save_round', { ...common, ...log }), 'wh_save_round')
+                : scalar(await rpc('wh_save_dive', { ...common, p_count: c.count ?? null, ...log }), 'wh_save_dive');
         if (v === null || v === undefined) throw new Fail(409, 'Your dive changed in another tab. Try again.');
+        // a 1v1 that ended while this answer was on its way: its rounds can't change any more
+        if (dive.isRound && Number(v) === -1) throw new Fail(409, 'This 1v1 is over.');
         Object.assign(dive, next, { version: Number(v), touched: t });
         if (c.flag && !dive.flagged) dive.flagged = c.flag;
     }
@@ -326,8 +374,8 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
         }
         if (c.finished || dive.step >= PROMPTS - 1) {
             /* the Pearls claim is made as it finishes, so the daily cap counts every finished run */
-            if (c.finished) { await save(dive, c, t); await pearlsFor(dive); }
-            return { done: true, now: t };
+            if (c.finished) { await save(dive, c, t); await onFinish(dive, t); }
+            return doneOf(dive, t);
         }
         await save(dive, { ...c, step: dive.step + 1, issued: t, tried: null }, t);
         return await view(dive, t);
@@ -352,11 +400,15 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
         return options[Math.floor(seeded(day + ':' + prompt.id + ':' + next)() * options.length)].name as string;
     }
 
-    /* each prompt's outcome, with one rarer answer (a run's examples are seeded by the run) */
+    /* each prompt's outcome, with one rarer answer (a run's and a round's examples are
+       seeded by the run or round) */
     async function answersOf(dive: Dive) {
         const prompts = await bundle(dive, dive.prompts);
-        const byId = new Map(prompts.map((p) => [p.id, p]));
-        const seed = dive.isRun ? dive.id : dive.day;
+        return answerRows(dive, new Map(prompts.map((p) => [p.id, p])));
+    }
+
+    function answerRows(dive: Dive, byId: Map<string, Any>) {
+        const seed = dive.isRun || dive.isRound ? dive.id : dive.day;
         return dive.answers.map((e: Any, i: number) => {
             const p = byId.get(dive.prompts[i]);
             return {
@@ -366,11 +418,22 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
         });
     }
 
+    /* a finished dive pays its Pearls; a finished 1v1 round may end its 1v1 */
+    async function onFinish(dive: Dive, t: number) {
+        if (!dive.isRound) { await pearlsFor(dive); return; }
+        const d = await duelRow(dive.duel as string);
+        if (d) await settle(d, t);
+    }
+
+    function doneOf(dive: Dive, t: number) {
+        return dive.isRound ? { done: true, duel: dive.duel, now: t } : { done: true, now: t };
+    }
+
     /* Pearls for a finished dive or run: one claim each, made once. A fast one, a run left
        for another pack, or one without a single right answer pays nothing; after 3 paying
-       runs in a UTC day a run pays 0. */
+       runs in a UTC day a run pays 0. A 1v1 round pays nothing itself (its 1v1 does). */
     async function pearlsFor(dive: Dive) {
-        if (!dive.finished || dive.flagged === 'fast' || dive.flagged === 'left') return null;
+        if (dive.isRound || !dive.finished || dive.flagged === 'fast' || dive.flagged === 'left') return null;
         if (!dive.answers.some((a: Any) => a && a.kind === 'answer')) return null;
         const amount = dive.isRun ? 5 + Math.floor(dive.depth / 25) : 15 + Math.floor(dive.depth / 10);
         const row = first(await rpc('wh_claim', {
@@ -448,6 +511,7 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
         const p = await findPlayer(kh);
         let played = null, active = null;
         const unlimited: Any = { answered: 0, paid: 0, perDay: RUNS_PAID, active: null };
+        const duels: Any = { list: [], paid: 0, perDay: DUELS_PAID };
         if (p) {
             const mine = await diveOn(p.id, day);
             if (mine && mine.finished) played = await resultOf(mine, d.number);
@@ -459,10 +523,16 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
             unlimited.paid = (data ?? []).filter((c: Any) => Number(c.pearls) > 0).length;
             const run = await openRun(p.id);
             if (run) unlimited.active = { run: run.id, pack: run.pack };
+            const dc = await db.from('wh_claims').select('pearls').eq('player_id', p.id).eq('day', day).eq('source', 'duel');
+            if (dc.error) throw new Fail(500, 'something went wrong');
+            duels.paid = (dc.data ?? []).filter((c: Any) => Number(c.pearls) > 0).length;
+            let l = scalar(await rpc('wh_duel_list', { p_player: p.id, p_now: iso(t), p_limit: DUEL_LIST }), 'wh_duel_list');
+            if (typeof l === 'string') l = JSON.parse(l);
+            duels.list = (l ?? []).map((x: Any) => duelItem(x, t));
         }
         return {
             number: d.number, day, resetsAt: Date.parse(day) + DAY, now: t, played, active, name: p ? p.name : null,
-            size: await poolSize(day, t), unlimited
+            size: await poolSize(day, t), unlimited, duels
         };
     }
 
@@ -473,9 +543,7 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
         const known = await findPlayer(kh);
         let dive = known ? await current(known.id, t) : null;
         if (!dive) {
-            const ip = clientIp(req);
-            const salt = ip ? scalar(await rpc('wh_salt_for', { p_day: day }), 'wh_salt_for') : null;
-            const net = ip && salt ? await sha256(salt + '|' + ip) : null;
+            const net = await netOf(req, day);
             /* a very busy network: no new Dives today (checked before anything is written) */
             if (net && Number(scalar(await rpc('wh_net_dives', { p_day: day, p_net: net }), 'wh_net_dives')) >= netLimit) {
                 throw new Fail(429, 'Too many Dives from this network today. Please try again tomorrow.');
@@ -528,7 +596,7 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
         const c: Any = record(dive, entry, t);
         if (dive.isRun && entry.kind === 'answer') c.answered = true;
         await save(dive, c, t);
-        if (c.finished) await pearlsFor(dive);
+        if (c.finished) await onFinish(dive, t);
         return outcome(entry, dive, t);
     }
 
@@ -556,7 +624,7 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
 
     async function nextIn(dive: Dive, b: Any) {
         const t = now();
-        if (dive.finished) return { done: true, now: t };
+        if (dive.finished) return doneOf(dive, t);
         // a repeat (or a stale tab) gets the prompt that's on now
         if (Number.isInteger(b.step) && b.step !== dive.step) return await view(dive, t);
         return await advance(dive, t);
@@ -575,14 +643,15 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
         if (typeof b.pack !== 'string' || !PACKS.includes(b.pack)) throw new Fail(400, 'unknown pack');
         const kh = await keyHash(b.key);
         const t = now(), day = dayOf(t);
+        // the day's Daily prompts are picked first, so they're left out even in its first seconds
+        // (if the Daily can't be made, there's nothing to leave out: carry on)
+        await theDay(day).catch(() => null);
         const p = (await findPlayer(kh)) ?? first(await rpc('wh_player', { p_key_hash: kh }));
         if (!p) throw new Fail(500, 'something went wrong');
         /* a run left untouched for 10 minutes isn't resumed: it ends as left */
         const stale = await openRun(p.id);
         if (stale && t - stale.touched > RESUME_MS) await save(stale, { finished: true, flag: 'left' }, t);
-        const ip = clientIp(req);
-        const salt = ip ? scalar(await rpc('wh_salt_for', { p_day: day }), 'wh_salt_for') : null;
-        const net = ip && salt ? await sha256(salt + '|' + ip) : null;
+        const net = await netOf(req, day);
         const { data, error } = await db.rpc('wh_run_start', { p_player: p.id, p_pack: b.pack, p_day: day, p_net: net, p_net_cap: runLimit, p_now: iso(t) });
         if (error) {
             if (/network limit/.test(error.message)) throw new Fail(429, 'Too many Unlimited Dives from this network today. Please try again tomorrow.');
@@ -621,12 +690,7 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
         const avatar = b.avatar !== undefined && b.avatar !== null ? cleanAvatar(b.avatar) : null;
         const c = checkName(b.name);
         if (c.error) throw new Fail(400, c.error);
-        const { error } = await db.rpc('wh_set_name', { p_key_hash: kh, p_name: c.name });
-        if (error) {
-            if (error.code === '23505') throw new Fail(409, 'That name is taken.');
-            console.error('wh_set_name', error.message);
-            throw new Fail(500, 'something went wrong');
-        }
+        await setName(kh, c.name as string);
         if (!avatar) return { name: c.name };
         /* OpenSea not answering: the name still saves, with the first pfp until next time */
         const image = (await avatarImage(avatar)) ?? 'images/pfp/whale-0.svg';
@@ -669,9 +733,386 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
         };
     }
 
+    /* ---------- 1v1, best of 3 ---------- */
+
+    type Side = 'host' | 'guest';
+
+    function duelShape(row: Any) {
+        return {
+            id: String(row.id), mode: String(row.mode), host: String(row.host_id), guest: row.guest_id ? String(row.guest_id) : null,
+            created: msOf(row.created_at), expires: msOf(row.expires_at),
+            ended: row.ended_at !== null && row.ended_at !== undefined ? msOf(row.ended_at) : null,
+            how: (row.how ?? null) as string | null, winner: row.winner_id ? String(row.winner_id) : null,
+            hostWins: Number(row.host_wins), guestWins: Number(row.guest_wins),
+            decided: row.posted_at !== null && row.posted_at !== undefined     // its Discord post was decided
+        };
+    }
+    type Duel = ReturnType<typeof duelShape>;
+
+    async function duelRow(id: string): Promise<Duel | null> {
+        const { data, error } = await db.from('wh_duels').select('*').eq('id', id).maybeSingle();
+        if (error) throw new Fail(500, 'something went wrong');
+        return data ? duelShape(data) : null;
+    }
+
+    async function needDuel(b: Any): Promise<Duel> {
+        const d = typeof b.duel === 'string' && UUID.test(b.duel) ? await duelRow(b.duel) : null;
+        if (!d) throw new Fail(404, 'No such 1v1. Check the link.');
+        return d;
+    }
+
+    async function roundsOf(id: string): Promise<Dive[]> {
+        const { data, error } = await db.from('wh_duel_rounds').select('*').eq('duel_id', id);
+        if (error) throw new Fail(500, 'something went wrong');
+        return (data ?? []).map(shape);
+    }
+
+    async function ownRound(b: Any, player: string) {
+        if (typeof b.round !== 'string' || !UUID.test(b.round)) throw new Fail(404, 'no such round');
+        const { data, error } = await db.from('wh_duel_rounds').select('*').eq('id', b.round).eq('player_id', player).maybeSingle();
+        if (error) throw new Fail(500, 'something went wrong');
+        if (!data) throw new Fail(404, 'no such round');
+        return shape(data);
+    }
+
+    /* a player's name and picture as someone else sees them: a hidden name is "A whale" */
+    async function person(id: string, viewer: string | null) {
+        const { data, error } = await db.from('wh_players').select('name, image, hidden').eq('id', id).maybeSingle();
+        if (error) throw new Fail(500, 'something went wrong');
+        const shown = !!data && (!data.hidden || id === viewer);
+        return { name: shown && data.name ? String(data.name) : 'A whale', image: shown && data.image ? String(data.image) : null };
+    }
+
+    /* who wins a round both finished: the deeper dive, then the rarest single answer
+       (the lower share of players), then the faster total time, then whoever finished first */
+    function beats(h: Dive, g: Dive): [Side, string] {
+        if (h.depth !== g.depth) return [h.depth > g.depth ? 'host' : 'guest', 'depth'];
+        const hr = h.rarest ?? Infinity, gr = g.rarest ?? Infinity;
+        if (hr !== gr) return [hr < gr ? 'host' : 'guest', 'rarest'];
+        if (h.total !== g.total) return [h.total < g.total ? 'host' : 'guest', 'time'];
+        return [(h.ended ?? 0) <= (g.ended ?? 0) ? 'host' : 'guest', 'first'];
+    }
+
+    /* the score from the rounds both have finished, in order, until someone has 2. At the
+       end of the 48 hours (final), a round only one of them finished goes to that one. */
+    function tally(duel: Duel, rounds: Dive[], final: boolean) {
+        const done = (n: number, p: string | null) => rounds.find((r) => r.n === n && r.player === p && r.finished) ?? null;
+        const out: { winner: Side | null; why: string | null }[] = [];
+        let host = 0, guest = 0, onTime = false;
+        for (let n = 1; n <= 3; n++) {
+            let w: Side | null = null, why: string | null = null;
+            const h = done(n, duel.host), g = done(n, duel.guest);
+            if (host < 2 && guest < 2) {
+                if (h && g) [w, why] = beats(h, g);
+                else if (final && (h || g)) { w = h ? 'host' : 'guest'; why = 'forfeit'; onTime = true; }
+            }
+            if (w === 'host') host++;
+            else if (w === 'guest') guest++;
+            out.push({ winner: w, why });
+        }
+        return { rounds: out, host, guest, onTime };
+    }
+
+    /* the round a player may play next: 1 and 2 whenever they like (even before anyone
+       accepts), 3 only once both have finished 1 and 2 and it's 1-1 */
+    function nextRound(duel: Duel, rounds: Dive[], me: string) {
+        const done = (n: number, p: string | null) => rounds.some((r) => r.n === n && r.player === p && r.finished);
+        const them = me === duel.host ? duel.guest : duel.host;
+        if (!done(1, me)) return 1;
+        if (!done(2, me)) return 2;
+        if (done(3, me) || !them || !done(1, them) || !done(2, them)) return null;
+        const s = tally(duel, rounds, false);
+        return s.host === 1 && s.guest === 1 ? 3 : null;
+    }
+
+    /* End the 1v1 if it's decided (someone has 2 wins) or its time is up. Only the call
+       that ends it makes both players' Pearl claims and the Discord post. If a round
+       finished while the result was being worked out, it's worked out again. */
+    async function settle(duel: Duel, t: number, tries = 0): Promise<Duel> {
+        if (duel.ended !== null) return duel;
+        const final = t >= duel.expires + SETTLE_MS;
+        let rounds: Dive[] = [];
+        let how: string, winner: string | null = null, hw = 0, gw = 0, finished: number | null = null;
+        if (!duel.guest) {
+            if (!final) return duel;
+            how = 'unjoined';
+        } else {
+            rounds = await roundsOf(duel.id);
+            finished = rounds.filter((r) => r.finished).length;
+            const s = tally(duel, rounds, final);
+            hw = s.host;
+            gw = s.guest;
+            if (hw >= 2 || gw >= 2) {
+                winner = hw >= 2 ? duel.host : duel.guest;
+                how = s.onTime ? 'time' : 'played';
+            } else if (final) how = 'expired';
+            else return duel;
+        }
+        const ended = scalar(await rpc('wh_duel_end', {
+            p_duel: duel.id, p_winner: winner, p_host_wins: hw, p_guest_wins: gw, p_how: how, p_now: iso(t), p_finished: finished
+        }), 'wh_duel_end');
+        const fresh = (await duelRow(duel.id)) ?? duel;
+        // not ended, and nobody else ended it: a round finished meanwhile
+        if (ended !== true && fresh.ended === null) return tries < 3 ? await settle(fresh, t, tries + 1) : fresh;
+        if (ended === true && fresh.how === 'played') {
+            // claimed now, so the daily cap counts every 1v1 a player finishes, opened or not
+            await duelPearls(fresh, rounds, fresh.host);
+            await duelPearls(fresh, rounds, fresh.guest as string);
+            await duelPost(fresh, rounds, t);
+        }
+        return fresh;
+    }
+
+    async function claimRef(duel: string, player: string) {
+        const h = await sha256('duel:' + duel + ':' + player);
+        return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20, 32);
+    }
+
+    /* Pearls for a 1v1 played to the end: 50 to the winner, 10 to the loser, for the first 3
+       a player finishes each UTC day. Nothing for a player with no right answer in it, or a
+       round answered inhumanly fast. One claim per player, made once. */
+    async function duelPearls(duel: Duel, rounds: Dive[], player: string) {
+        if (duel.how !== 'played' || duel.ended === null) return { amount: 0, claim: null };
+        const mine = rounds.filter((r) => r.player === player && r.finished);
+        if (mine.some((r) => r.flagged === 'fast') || !mine.some((r) => r.answers.some((a: Any) => a && a.kind === 'answer'))) return { amount: 0, claim: null };
+        const row = first(await rpc('wh_claim', {
+            p_player: player, p_source: 'duel', p_ref: await claimRef(duel.id, player), p_day: dayOf(duel.ended),
+            p_pearls: duel.winner === player ? DUEL_WIN : DUEL_LOSE, p_cap: DUELS_PAID
+        }));
+        if (!row) throw new Fail(500, 'something went wrong');
+        const got = Number(row.pearls);
+        return got > 0 ? { amount: got, claim: String(row.id) } : { amount: 0, claim: null, capped: true };
+    }
+
+    /* a name in a Discord message: no formatting, no mentions */
+    function plain(name: string) {
+        return name.replace(/[\\*_~`|>#[\]()<:]/g, '\\$&').replace(/@/g, '@\u200b');
+    }
+
+    /* "Ann Bell beat Carl III 2-1 in Whallion!" to Discord, once per 1v1 played to the end
+       with a right answer from each player (as for Pearls) and no inhumanly fast round,
+       and at most postsPerHour an hour */
+    async function duelPost(duel: Duel, rounds: Dive[], t: number) {
+        if (duel.how !== 'played' || !duel.winner || !duel.guest || rounds.some((r) => r.flagged === 'fast')) return;
+        const answered = (p: string) => rounds.some((r) => r.player === p && r.finished && r.answers.some((a: Any) => a && a.kind === 'answer'));
+        if (!answered(duel.host) || !answered(duel.guest)) return;
+        if (scalar(await rpc('wh_duel_post', { p_duel: duel.id, p_now: iso(t), p_hour_cap: postsPerHour }), 'wh_duel_post') !== true) return;
+        const won = duel.winner, lost = won === duel.host ? duel.guest : duel.host;
+        const w = await person(won, null), l = await person(lost, null);
+        const score = won === duel.host ? duel.hostWins + '–' + duel.guestWins : duel.guestWins + '–' + duel.hostWins;
+        const depths: string[] = [];
+        for (let n = 1; n <= 3; n++) {
+            const a = rounds.find((r) => r.n === n && r.player === won && r.finished), b = rounds.find((r) => r.n === n && r.player === lost && r.finished);
+            if (a && b) depths.push(a.depth + '–' + b.depth + ' m');
+        }
+        const content = '🐋 **' + plain(w.name) + '** beat **' + plain(l.name) + '** ' + score + ' in Whallion! (' + depths.join(' · ') + ')\nPlay: <' + SITE + '>';
+        const job = Promise.resolve()
+            .then(() => discord({ content, username: 'Whallion', allowed_mentions: { parse: [] } }))
+            .catch(() => console.error('discord post failed'));
+        // on Supabase the reply doesn't wait for Discord
+        const er = (globalThis as Any).EdgeRuntime;
+        if (er && typeof er.waitUntil === 'function') er.waitUntil(job);
+        else await job;
+    }
+
+    /* the other player's answers in a round you've both finished: the list's name for a
+       right answer, never what they typed */
+    function theirRows(r: Dive, byId: Map<string, Any>) {
+        return r.answers.map((e: Any, i: number) => {
+            const p = byId.get(r.prompts[i]);
+            return { prompt: p ? p.text : '', kind: e.kind, tier: e.tier, points: e.points, name: e.name ?? null };
+        });
+    }
+
+    /* A 1v1 as the caller may see it. A player sees their own rounds, and the other
+       player's depth and answers only for rounds they've both finished. Anyone else
+       sees who's playing and, once it's over, the score. */
+    async function duelView(d: Duel, me: string | null, t: number) {
+        const duel = await settle(d, t);
+        const over = duel.ended !== null;
+        const role: Side | null = me && me === duel.host ? 'host' : me && me === duel.guest ? 'guest' : null;
+        const base = { duel: duel.id, mode: duel.mode, state: over ? 'over' : duel.guest ? 'on' : 'open', expiresAt: duel.expires, now: t };
+        const sideOf = (id: string | null): Side | null => (id === null ? null : id === duel.host ? 'host' : 'guest');
+        if (!role || !me) {
+            return {
+                ...base, role: null,
+                host: await person(duel.host, null), guest: duel.guest ? await person(duel.guest, null) : null,
+                canJoin: !over && !duel.guest && t < duel.expires,
+                over: over ? { winner: sideOf(duel.winner), how: duel.how, score: [duel.hostWins, duel.guestWins] } : null
+            };
+        }
+        const other = role === 'host' ? duel.guest : duel.host;
+        const rounds = await roundsOf(duel.id);
+        const s = tally(duel, rounds, duel.how === 'time' || duel.how === 'expired');
+        const of = (n: number, p: string | null) => rounds.find((r) => r.n === n && r.player === p) ?? null;
+        // one bundle for every round you've finished (the other player's rounds have the same prompts)
+        const ids = [1, 2, 3].flatMap((n) => { const r = of(n, me); return r && r.finished ? r.prompts : []; });
+        const byId = new Map<string, Any>((ids.length ? await bundle(null, ids) : []).map((p) => [p.id, p]));
+        const list = [1, 2, 3].map((n) => {
+            const a = of(n, me), b = of(n, other);
+            const both = !!(a && a.finished && b && b.finished);
+            const w = s.rounds[n - 1];
+            return {
+                n,
+                you: { started: !!a, done: !!(a && a.finished), depth: a && a.finished ? a.depth : null, answers: a && a.finished ? answerRows(a, byId) : null },
+                them: { done: !!(b && b.finished), depth: both ? (b as Dive).depth : null, answers: both ? theirRows(b as Dive, byId) : null },
+                winner: w.winner === null ? null : w.winner === role ? 'you' : 'them',
+                why: w.why
+            };
+        });
+        const score = over ? [duel.hostWins, duel.guestWins] : [s.host, s.guest];
+        if (role === 'guest') score.reverse();
+        const going = over ? undefined : rounds.find((r) => r.player === me && !r.finished);
+        // a post the ending call couldn't make (it stopped half way) goes out now
+        if (over && duel.how === 'played' && !duel.decided) await duelPost(duel, rounds, t);
+        return {
+            ...base, role, you: await person(me, me), them: other ? await person(other, me) : null,
+            score, rounds: list,
+            next: over || t >= duel.expires ? null : nextRound(duel, rounds, me),
+            playing: going ? going.n : null,
+            over: over ? { winner: duel.winner === null ? null : duel.winner === me ? 'you' : 'them', how: duel.how } : null,
+            pearls: over ? await duelPearls(duel, rounds, me) : null
+        };
+    }
+
+    /* the name a new player gives to make or accept a 1v1 (the board's rules) */
+    function nameFrom(raw: unknown) {
+        if (raw === undefined || raw === null || (typeof raw === 'string' && !raw.trim())) throw new Fail(400, 'Pick a name first: the other player will see it.');
+        const c = checkName(raw);
+        if (c.error) throw new Fail(400, c.error);
+        return c.name as string;
+    }
+
+    async function setName(kh: string, n: string) {
+        const { error } = await db.rpc('wh_set_name', { p_key_hash: kh, p_name: n });
+        if (error) {
+            if (error.code === '23505') throw new Fail(409, 'That name is taken.');
+            console.error('wh_set_name', error.message);
+            throw new Fail(500, 'something went wrong');
+        }
+    }
+
+    async function duelNew(b: Any, req: Request) {
+        const kh = await keyHash(b.key);
+        const t = now(), day = dayOf(t);
+        // the day's Daily prompts are picked first, so they're left out even in its first seconds
+        // (if the Daily can't be made, there's nothing to leave out: carry on)
+        await theDay(day).catch(() => null);
+        const known = await findPlayer(kh);
+        const wanted = known && known.name ? null : nameFrom(b.name);
+        const p = known ?? first(await rpc('wh_player', { p_key_hash: kh }));
+        if (!p) throw new Fail(500, 'something went wrong');
+        if (wanted) await setName(kh, wanted);
+        const net = await netOf(req, day);
+        const { data, error } = await db.rpc('wh_duel_new', {
+            p_host: p.id, p_day: day, p_net: net, p_net_cap: duelLimit, p_open_cap: DUEL_OPEN, p_now: iso(t), p_ends: iso(t + DUEL_MS)
+        });
+        if (error) {
+            if (/network limit/.test(error.message)) throw new Fail(429, 'Too many 1v1 challenges from this network today. Please try again tomorrow.');
+            if (/too many open/.test(error.message)) throw new Fail(409, 'You have ' + DUEL_OPEN + ' challenges nobody has accepted yet. Send those links first, or wait for one to run out.');
+            if (/fewer than 21/.test(error.message)) throw new Fail(503, '1v1s aren’t ready yet. Try again later.');
+            console.error('wh_duel_new', error.message);
+            throw new Fail(500, 'something went wrong');
+        }
+        const row = first(data);
+        if (!row) throw new Fail(500, 'something went wrong');
+        return await duelView(duelShape(row), String(p.id), t);
+    }
+
+    async function duelGet(b: Any) {
+        const t = now();
+        const d = await needDuel(b);
+        const me = b.key !== undefined && b.key !== null ? await findPlayer(await keyHash(b.key)) : null;
+        return await duelView(d, me ? me.id : null, t);
+    }
+
+    async function duelJoin(b: Any) {
+        const kh = await keyHash(b.key);
+        const t = now();
+        let duel = await needDuel(b);
+        const known = await findPlayer(kh);
+        if (known && known.id === duel.guest) return await duelView(duel, known.id, t);
+        if (known && known.id === duel.host) throw new Fail(409, 'That’s your own challenge. Send the link to a friend!');
+        duel = await settle(duel, t);
+        if (duel.ended !== null) throw new Fail(409, 'This 1v1 is over.');
+        if (duel.guest) throw new Fail(409, 'Someone already accepted this challenge.');
+        if (t >= duel.expires) throw new Fail(409, 'This challenge has run out of time.');
+        const wanted = known && known.name ? null : nameFrom(b.name);
+        const p = known ?? first(await rpc('wh_player', { p_key_hash: kh }));
+        if (!p) throw new Fail(500, 'something went wrong');
+        if (wanted) await setName(kh, wanted);
+        const row = first(await rpc('wh_duel_join', { p_duel: duel.id, p_guest: p.id, p_now: iso(t) }));
+        if (!row) {
+            // someone else got there first (or this player, in another tab)
+            const after = await duelRow(duel.id);
+            if (after && after.guest === String(p.id)) return await duelView(after, String(p.id), t);
+            throw new Fail(409, 'Someone already accepted this challenge.');
+        }
+        return await duelView(duelShape(row), String(p.id), t);
+    }
+
+    async function duelPlay(b: Any) {
+        const t = now();
+        let duel = await needDuel(b);
+        const p = await findPlayer(await keyHash(b.key));
+        if (!p || (p.id !== duel.host && p.id !== duel.guest)) throw new Fail(403, 'You’re not in this 1v1.');
+        duel = await settle(duel, t);
+        if (duel.ended !== null) throw new Fail(409, 'This 1v1 is over.');
+        const rounds = await roundsOf(duel.id);
+        // a round you started carries on (a prompt whose clock ran out counts as no answer)
+        let r = rounds.find((x) => x.player === p.id && !x.finished) ?? null;
+        if (!r) {
+            if (t >= duel.expires) throw new Fail(409, 'This 1v1 has run out of time.');
+            const n = nextRound(duel, rounds, p.id);
+            if (!n) throw new Fail(409, 'Your next round isn’t open yet.');
+            const row = first(await rpc('wh_round_open', { p_duel: duel.id, p_player: p.id, p_round: n, p_day: dayOf(t), p_now: iso(t) }));
+            if (!row) throw new Fail(500, 'something went wrong');
+            r = shape(row);
+        }
+        if (r.finished) return doneOf(r, t);
+        if (r.answers[r.step]) return await advance(r, t);
+        return await view(r, t);
+    }
+
+    /* a round takes answers until its 1v1 ends, and up to 5 minutes past the 48 hours */
+    async function stillOn(r: Dive) {
+        const d = await duelRow(r.duel as string);
+        if (!d || d.ended !== null) throw new Fail(409, 'This 1v1 is over.');
+        if (now() >= d.expires + SETTLE_MS) throw new Fail(409, 'This 1v1 has run out of time.');
+    }
+
+    async function duelAnswer(b: Any) {
+        const p = await needPlayer(b);
+        const r = await ownRound(b, p.id);
+        await stillOn(r);
+        return await answerIn(r, b);
+    }
+
+    async function duelNext(b: Any) {
+        const p = await needPlayer(b);
+        const r = await ownRound(b, p.id);
+        if (!r.finished) await stillOn(r);
+        return await nextIn(r, b);
+    }
+
+    /* your 1v1s for the home screen, from wh_duel_list */
+    function duelItem(x: Any, t: number) {
+        const expires = msOf(x.expires_at), over = x.ended_at !== null && x.ended_at !== undefined;
+        const them = x.them === null || x.them === undefined ? null : String(x.them);
+        const state = over ? 'over' : t >= expires ? 'late' : them === null ? 'open' : 'on';
+        const mine = Number(x.mine) || 0, theirs = Number(x.theirs) || 0;
+        return {
+            duel: String(x.id), them, host: !!x.host, state, expiresAt: expires,
+            turn: (state === 'open' || state === 'on') && (mine < 2 || (mine === 2 && theirs >= 2 && them !== null)),
+            won: over ? (x.won ?? null) : null, how: x.how ?? null,
+            score: over ? [Number(x.mine_wins), Number(x.their_wins)] : null
+        };
+    }
+
     const ACTIONS: Record<string, (b: Any, req: Request) => Promise<unknown>> = {
         today, start, answer, next, result, name, board,
-        run, run_answer: runAnswer, run_next: runNext, run_result: runResult
+        run, run_answer: runAnswer, run_next: runNext, run_result: runResult,
+        duel_new: duelNew, duel: duelGet, duel_join: duelJoin, duel_play: duelPlay, duel_answer: duelAnswer, duel_next: duelNext
     };
 
     return async function handle(req: Request): Promise<Response> {
@@ -693,6 +1134,22 @@ export function createHandler(db: Any, deps: { now?: () => number; netLimit?: nu
             return reply(500, { error: 'something went wrong' });
         }
     };
+}
+
+/* a 1v1 result to the Discord channel. The webhook address is the project's
+   WHALLION_DISCORD_WEBHOOK secret: it's never logged or sent to a browser,
+   and nothing is posted if it isn't set or isn't a Discord webhook. */
+async function discordSend(payload: Any): Promise<void> {
+    const url = Deno.env.get('WHALLION_DISCORD_WEBHOOK');
+    if (!isWebhook(url)) return;
+    const res = await fetch(url as string, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(5000)
+    });
+    if (!res.ok) console.error('discord post', res.status);
+    await res.body?.cancel();
 }
 
 /* OpenSea's API, with the key from the project's secrets (the same one

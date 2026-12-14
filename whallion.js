@@ -1,9 +1,11 @@
 /* Whallion: the page. Home, the dive, the results and the board, driven
    by the whallion function on Supabase (or tools/dev-whallion.ts with
-   ?backend=local). Two kinds of dive share the screens: the Daily, and
-   Unlimited dives by pack (mode 'run'). Pearls go into this browser's
-   locker through pearls.js, once per claim; "Use my whale" is the shared
-   poker-avatar.js panel. Everything the server sends is shown with textContent. */
+   ?backend=local). Three kinds of dive share the screens: the Daily,
+   Unlimited dives by pack (mode 'run'), and the rounds of a 1v1 (mode
+   'round', best of 3 against a friend, opened by a ?duel= link). Pearls go
+   into this browser's locker through pearls.js, once per claim; "Use my
+   whale" is the shared poker-avatar.js panel. Everything the server sends
+   is shown with textContent. */
 (function () {
     'use strict';
     const TIERS = window.WhallionMatch.TIERS;
@@ -30,6 +32,9 @@
     let runPack = null;                 // the pack of the Unlimited dive on screen
     let pack = readPack();              // the pack picked for Unlimited
     let myName = null;                  // your board name, once picked
+    let duelId = null, duelNow = null;  // the 1v1 on screen, and what the server said about it
+    let duelToken = 0;                  // bumped on every 1v1 load, so a slow reply can't paint over a newer one
+    let roundDuel = null, roundNo = 1;  // the 1v1 and round of the round being played
 
     function sync(r) { if (r && typeof r.now === 'number') offset = r.now - Date.now(); return r; }
     function now() { return Date.now() + offset; }
@@ -97,7 +102,14 @@
             runResult: function (r) { return call({ action: 'run_result', run: r }); },
             /* the whale ({ kind, id } or { kind, v }) goes along; the wallet never does */
             name: function (n, avatar) { return call(avatar ? { action: 'name', name: n, avatar: avatar } : { action: 'name', name: n }); },
-            board: function (d) { return call({ action: 'board', day: d }); }
+            board: function (d) { return call({ action: 'board', day: d }); },
+            /* 1v1: a name goes along only for a player who hasn't picked one yet */
+            duelNew: function (n) { return call(n ? { action: 'duel_new', name: n } : { action: 'duel_new' }); },
+            duel: function (id) { return call({ action: 'duel', duel: id }); },
+            duelJoin: function (id, n) { return call(n ? { action: 'duel_join', duel: id, name: n } : { action: 'duel_join', duel: id }); },
+            duelPlay: function (id) { return call({ action: 'duel_play', duel: id }); },
+            duelAnswer: function (r, text, s) { return call({ action: 'duel_answer', round: r, text: text, step: s }); },
+            duelNext: function (r, s) { return call({ action: 'duel_next', round: r, step: s }); }
         };
     }
 
@@ -113,6 +125,7 @@
         const n = String(balance());
         $('pearlBal').textContent = n;
         $('resBal').textContent = n;
+        $('duoBal').textContent = n;
     }
 
     /* ---------- the share text: spoiler-free ---------- */
@@ -124,7 +137,7 @@
 
     /* ---------- screens ---------- */
     function show(id) {
-        ['home', 'dive', 'results'].forEach(function (s) { $(s).hidden = s !== id; });
+        ['home', 'dive', 'results', 'duel'].forEach(function (s) { $(s).hidden = s !== id; });
         document.body.classList.toggle('is-diving', id === 'dive');
         if (id === 'dive') fit();
     }
@@ -135,6 +148,7 @@
         return h + ':' + (m < 10 ? '0' : '') + m + ':' + (x < 10 ? '0' : '') + x;
     }
     function countdown() {
+        if (state === 'duel') duelClock();
         if (!day) return;
         const left = day.resetsAt - now();
         const at = new Date(day.resetsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -201,7 +215,9 @@
 
     async function home() {
         state = 'home';
+        leaveDuel();
         try { day = sync(await source.today()); } catch (e) { return trouble(e); }
+        if (state !== 'home') return;   // a 1v1 link was opened meanwhile
         myName = day.name || null;
         // a dive still going from before midnight keeps its own number
         $('diveNo').textContent = '#' + (day.active || day.number);
@@ -221,6 +237,7 @@
         }
         $('unlSay').textContent = '';
         unlimitedHome();
+        duelsHome();
         showBalance();
         show('home');
         countdown();
@@ -250,13 +267,16 @@
     }
 
     function stepLabel(n, total) {
-        return (mode === 'run' && PACKS[runPack] ? PACKS[runPack] + ' · ' : '') + 'Prompt ' + n + ' of ' + (total || 7);
+        const pre = mode === 'run' && PACKS[runPack] ? PACKS[runPack] + ' · '
+            : mode === 'round' ? '1v1 · Round ' + roundNo + ' · ' : '';
+        return pre + 'Prompt ' + n + ' of ' + (total || 7);
     }
 
     function prompt(p) {
         if ($('dive').hidden) show('dive');
-        dive = p.dive || p.run || dive;
+        dive = p.dive || p.run || p.round || dive;
         if (p.pack) runPack = p.pack;
+        if (p.n) roundNo = p.n;
         step = p.step;
         endsAt = p.endsAt;
         state = 'dive';
@@ -355,7 +375,8 @@
         busy = true;
         let r;
         try {
-            r = sync(await (mode === 'run' ? source.runAnswer(dive, text, step) : source.answer(dive, text, step)));
+            r = sync(await (mode === 'run' ? source.runAnswer(dive, text, step)
+                : mode === 'round' ? source.duelAnswer(dive, text, step) : source.answer(dive, text, step)));
         } catch (err) {
             busy = false;
             if (err.status === 409) {
@@ -413,16 +434,19 @@
         let n;
         for (let i = 0; ; i++) {
             try {
-                n = sync(await (mode === 'run' ? source.runNext(dive, step) : source.next(dive, step)));
+                n = sync(await (mode === 'run' ? source.runNext(dive, step)
+                    : mode === 'round' ? source.duelNext(dive, step) : source.next(dive, step)));
                 break;
             } catch (e) {
+                // a 1v1 that ended (or ran out of time) mid-round: back to its screen, saying why
+                if (mode === 'round' && (e.status === 403 || e.status === 404 || e.status === 409)) return openDuel(roundDuel, e.message);
                 // next is safe to repeat: it only moves on from the prompt shown
                 if (!e.offline || i >= 2) return trouble(e);
                 say('Lost the connection. Trying again…', 'hint');
                 await wait(1500);
             }
         }
-        if (n.done) return results();
+        if (n.done) return mode === 'round' ? openDuel(roundDuel) : results();
         prompt(n);
     }
 
@@ -465,41 +489,7 @@
         $('boardBox').hidden = run;
         const list = $('resList');
         list.textContent = '';
-        res.answers.forEach(function (a) {
-            const li = document.createElement('li');
-            li.className = 'Wh-row' + (a.tier ? ' t' + a.tier : ' is-miss');
-            const m = document.createElement('span');
-            m.className = 'Wh-row-mark';
-            m.setAttribute('aria-hidden', 'true');
-            m.textContent = mark(a);
-            const main = document.createElement('div');
-            main.className = 'Wh-row-main';
-            const p = document.createElement('p');
-            p.className = 'Wh-row-prompt';
-            p.textContent = a.prompt;
-            const said = document.createElement('p');
-            said.className = 'Wh-row-said';
-            said.textContent = a.said ? '“' + a.said + '”' : 'No answer';
-            if (a.name && window.WhallionMatch.key(a.said) !== window.WhallionMatch.key(a.name)) said.textContent += ' → ' + a.name;
-            main.appendChild(p);
-            main.appendChild(said);
-            if (a.rarer) {
-                const r = document.createElement('p');
-                r.className = 'Wh-row-rarer';
-                r.textContent = 'Rarer: ' + a.rarer;
-                main.appendChild(r);
-            }
-            const pts = document.createElement('span');
-            pts.className = 'Wh-row-pts';
-            pts.textContent = a.tier ? '+' + a.points + ' m' : '0 m';
-            const label = document.createElement('small');
-            label.textContent = a.tier ? TIERS[a.tier - 1].name : (MISSES[a.kind] || MISSES.unlisted)[0];
-            pts.appendChild(label);
-            li.appendChild(m);
-            li.appendChild(main);
-            li.appendChild(pts);
-            list.appendChild(li);
-        });
+        res.answers.forEach(function (a) { list.appendChild(answerRow(a, false)); });
         if (!run) {
             $('shareText').textContent = shareText(res);
             $('shareStatus').textContent = '';
@@ -517,14 +507,60 @@
         game.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' });
     }
 
-    async function share() {
-        const text = $('shareText').textContent;
-        const status = $('shareStatus');
-        // phones: the share sheet; a cancelled sheet is fine, any other failure copies instead
-        const phone = window.matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
-        if (navigator.share && phone) {
+    /* one answer in a list: yours shows what you typed; the other player's in a 1v1
+       (theirs) shows only the list's name for a right answer, never what they typed */
+    function answerRow(a, theirs) {
+        const li = document.createElement('li');
+        li.className = 'Wh-row' + (a.tier ? ' t' + a.tier : ' is-miss');
+        const m = document.createElement('span');
+        m.className = 'Wh-row-mark';
+        m.setAttribute('aria-hidden', 'true');
+        m.textContent = mark(a);
+        const main = document.createElement('div');
+        main.className = 'Wh-row-main';
+        const p = document.createElement('p');
+        p.className = 'Wh-row-prompt';
+        p.textContent = a.prompt;
+        const said = document.createElement('p');
+        said.className = 'Wh-row-said';
+        if (theirs) said.textContent = a.tier && a.name ? a.name : 'No answer';
+        else {
+            said.textContent = a.said ? '“' + a.said + '”' : 'No answer';
+            if (a.name && window.WhallionMatch.key(a.said) !== window.WhallionMatch.key(a.name)) said.textContent += ' → ' + a.name;
+        }
+        main.appendChild(p);
+        main.appendChild(said);
+        if (a.rarer && !theirs) {
+            const r = document.createElement('p');
+            r.className = 'Wh-row-rarer';
+            r.textContent = 'Rarer: ' + a.rarer;
+            main.appendChild(r);
+        }
+        const pts = document.createElement('span');
+        pts.className = 'Wh-row-pts';
+        pts.textContent = a.tier ? '+' + a.points + ' m' : '0 m';
+        const label = document.createElement('small');
+        label.textContent = a.tier ? TIERS[a.tier - 1].name : (MISSES[a.kind] || MISSES.unlisted)[0];
+        pts.appendChild(label);
+        li.appendChild(m);
+        li.appendChild(main);
+        li.appendChild(pts);
+        return li;
+    }
+
+    function share() { return shareFrom($('shareText'), $('shareStatus')); }
+
+    function isPhone() { return window.matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent); }
+
+    /* share the text in box (a <pre>, or an <input> holding a link): phones get the share
+       sheet (with sheet, if given, in place of the text), anything else copies it */
+    async function shareFrom(box, status, sheet) {
+        const field = box.tagName === 'INPUT';
+        const text = field ? box.value : box.textContent;
+        // a cancelled sheet is fine; any other failure copies instead
+        if (navigator.share && isPhone()) {
             try {
-                await navigator.share({ text: text });
+                await navigator.share({ text: sheet || text });
                 status.textContent = 'Shared!';
                 return;
             } catch (e) {
@@ -534,14 +570,17 @@
         try {
             // some browsers wait on a permission prompt forever: give up after 1.5 s
             await Promise.race([navigator.clipboard.writeText(text), new Promise(function (ok, no) { setTimeout(no, 1500); })]);
-            status.textContent = 'Copied! Paste it anywhere.';
+            status.textContent = field ? 'Copied! Send it to a friend.' : 'Copied! Paste it anywhere.';
         } catch (e) {
-            const range = document.createRange();
-            range.selectNodeContents($('shareText'));
-            const sel = window.getSelection();
-            sel.removeAllRanges();
-            sel.addRange(range);
-            status.textContent = 'Select the text above and copy it.';
+            if (field) { box.focus(); box.select(); }
+            else {
+                const range = document.createRange();
+                range.selectNodeContents(box);
+                const sel = window.getSelection();
+                sel.removeAllRanges();
+                sel.addRange(range);
+            }
+            status.textContent = field ? 'Select the link and copy it.' : 'Select the text above and copy it.';
         }
     }
 
@@ -549,12 +588,12 @@
     let boardDay = null;
 
     /* a player's picture: one of our pfps or an OG whale; anything else, the first pfp */
-    function picture(image) {
+    function picture(image, big) {
         const pic = document.createElement('img');
-        pic.className = 'Wh-brow-pic';
+        pic.className = big ? 'Wh-vs-pic' : 'Wh-brow-pic';
         pic.alt = '';
-        pic.width = 32;
-        pic.height = 32;
+        pic.width = big ? 64 : 32;
+        pic.height = big ? 64 : 32;
         pic.loading = 'lazy';
         const pfp = typeof image === 'string' ? PFP_SAFE.exec(image) : null;
         const og = !pfp && typeof image === 'string' && IMAGE_SAFE.test(image);
@@ -635,6 +674,421 @@
         }, 500);
     });
 
+    /* ---------- 1v1: best of 3 against a friend ---------- */
+    const DUEL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const WHY = { rarest: 'on the rarest answer', time: 'on time', first: 'by finishing first', forfeit: '(the other didn’t play it)' };
+    const OFFLINE = 'Can’t reach the sea right now. Try again.';
+    let pollTimer = 0, polls = 0;
+
+    /* the address bar keeps the 1v1 on screen, so a reload comes back to it */
+    function setDuelParam(id) {
+        try {
+            const u = new window.URL(location.href);
+            if (id) u.searchParams.set('duel', id);
+            else if (u.searchParams.has('duel')) u.searchParams.delete('duel');
+            else return;
+            if (u.href !== location.href) history.replaceState(null, '', u.pathname + u.search + u.hash);
+        } catch (e) { /* an old browser: the address stays as it is */ }
+    }
+
+    function leaveDuel() {
+        duelToken++;
+        duelId = null;
+        duelNow = null;
+        clearTimeout(pollTimer);
+        setDuelParam(null);
+    }
+
+    /* the 1v1 part of home: only when the server has it */
+    function duelsHome() {
+        const d = day.duels;
+        $('duels').hidden = !d;
+        if (!d) return;
+        $('duoNameRow').hidden = !!myName;
+        $('duoSay').textContent = '';
+        const list = $('duoList');
+        list.textContent = '';
+        (d.list || []).forEach(function (x) {
+            const li = document.createElement('li');
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'Wh-duo-item' + (x.turn ? ' is-turn' : '');
+            const what = document.createElement('span');
+            what.className = 'Wh-duo-what';
+            what.textContent = duelLine(x);
+            const go = document.createElement('span');
+            go.className = 'Wh-duo-go';
+            go.setAttribute('aria-hidden', 'true');
+            go.textContent = x.turn ? 'Play ›' : '›';
+            b.appendChild(what);
+            b.appendChild(go);
+            b.addEventListener('click', function () { openDuel(x.duel); });
+            li.appendChild(b);
+            list.appendChild(li);
+        });
+        const left = Math.max(0, (d.perDay || 0) - (d.paid || 0));
+        $('duoPaid').textContent = left === 1 ? 'Your next finished 1v1 today earns Pearls: 50 to the winner, 10 to the loser.'
+            : left ? 'Your next ' + left + ' finished 1v1s today earn Pearls: 50 to the winner, 10 to the loser.'
+            : 'Today’s ' + d.perDay + ' Pearl 1v1s are done. Play on for fun!';
+    }
+
+    /* one of your 1v1s on home, in a line */
+    function duelLine(x) {
+        const them = x.them || 'a friend', s = x.score || [0, 0];
+        if (x.state === 'over') {
+            if (x.won === true) return 'You beat ' + them + ' ' + s[0] + '–' + s[1];
+            if (x.won === false) return them + ' beat you ' + s[1] + '–' + s[0];
+            return x.how === 'unjoined' ? 'Nobody accepted your challenge in time' : 'You vs ' + them + ': time ran out';
+        }
+        if (x.state === 'late') return 'You vs ' + them + ': time’s up, the result is coming';
+        if (x.state === 'open') return x.turn ? 'Waiting for a friend · play your rounds' : 'Waiting for a friend to accept';
+        return x.turn ? 'Your turn vs ' + them : 'Waiting for ' + them;
+    }
+
+    async function newDuel(e) {
+        if (e) e.preventDefault();
+        const btn = $('duoNew'), msg = $('duoSay');
+        if (btn.disabled || state !== 'home') return;
+        const name = myName ? null : $('duoName').value.trim();
+        if (!myName && !name) { msg.textContent = 'Pick a name first: the other player will see it.'; $('duoName').focus(); return; }
+        btn.disabled = true;
+        msg.textContent = '';
+        let v;
+        try { v = sync(await source.duelNew(name)); }
+        catch (err) { msg.textContent = err.offline ? OFFLINE : err.message; return; }
+        finally { btn.disabled = false; }
+        if (state !== 'home') return;
+        if (v.you) myName = v.you.name;
+        showDuel(v);
+    }
+
+    /* "New challenge" from a 1v1's screen: straight away if you have a name, else from home */
+    async function againDuel() {
+        const btn = $('duoAgain');
+        if (btn.disabled) return;
+        if (!myName) {
+            await home();
+            if (!$('duels').hidden) { $('duels').scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' }); $('duoName').focus({ preventScroll: true }); }
+            return;
+        }
+        btn.disabled = true;
+        let v;
+        try { v = sync(await source.duelNew(null)); }
+        catch (err) { $('duelSay').textContent = err.offline ? OFFLINE : err.message; return; }
+        finally { btn.disabled = false; }
+        if (state === 'duel') showDuel(v);
+    }
+
+    function showDuel(v) {
+        duelToken++;
+        state = 'duel';
+        duelId = v.duel;
+        polls = 0;
+        setDuelParam(v.duel);
+        renderDuel(v);
+        $('duelSay').textContent = '';
+    }
+
+    /* open a 1v1 by its id (a link, the list on home, or the end of a round) */
+    async function openDuel(id, note) {
+        const token = ++duelToken;
+        state = 'duel';
+        duelId = id;
+        polls = 0;
+        clearTimeout(pollTimer);
+        if (!DUEL_ID.test(id)) return duelGone('No such 1v1', 'Check the link, or start your own.');
+        setDuelParam(id);
+        let v;
+        try {
+            const got = await Promise.all([source.duel(id), source.today().catch(function () { return null; })]);
+            if (token !== duelToken) return;
+            if (got[1]) { day = sync(got[1]); myName = day.name || null; }
+            v = sync(got[0]);
+        } catch (e) {
+            if (token !== duelToken) return;
+            if (e.status === 404) return duelGone('No such 1v1', 'Check the link, or start your own.');
+            return duelGone('Can’t reach the sea right now', 'Reload the page to try again.');
+        }
+        renderDuel(v);
+        $('duelSay').textContent = note || '';
+    }
+
+    /* while you wait for the other player, look again every 30 s (for up to 20 minutes) */
+    function schedulePoll() {
+        clearTimeout(pollTimer);
+        const v = duelNow;
+        if (!v || !v.role || v.over || v.next || v.playing || polls >= 40) return;
+        pollTimer = setTimeout(refreshDuel, 30000);
+    }
+    async function refreshDuel() {
+        if (state !== 'duel' || !duelId || !duelNow || document.hidden) return;
+        polls++;
+        const token = duelToken, id = duelId;
+        let v;
+        try { v = sync(await source.duel(id)); } catch (e) { if (token === duelToken) schedulePoll(); return; }
+        if (token === duelToken && state === 'duel') renderDuel(v);
+    }
+
+    function duelGone(title, sub) {
+        duelNow = null;
+        ['vs', 'joinForm', 'linkBox', 'duoPlay', 'roundList', 'duoPearlsBox', 'duoShareBox'].forEach(function (id) { $(id).hidden = true; });
+        $('duoTitle').textContent = title;
+        $('duoSub').textContent = sub;
+        $('duoClock').textContent = '';
+        $('duelSay').textContent = '';
+        $('duoAgain').textContent = 'Start your own 1v1';
+        $('duoAgain').hidden = false;
+        show('duel');
+    }
+
+    /* one side of the 1v1: a whale and a name, or a question mark */
+    function vsSide(el, who, empty) {
+        el.textContent = '';
+        if (who) el.appendChild(picture(who.image, true));
+        else {
+            const q = document.createElement('span');
+            q.className = 'Wh-vs-pic Wh-vs-none';
+            q.setAttribute('aria-hidden', 'true');
+            q.textContent = '?';
+            el.appendChild(q);
+        }
+        const n = document.createElement('span');
+        n.className = 'Wh-vs-name';
+        n.textContent = who ? who.name : empty;
+        el.appendChild(n);
+    }
+
+    /* the headline and the line under it */
+    function duelTexts(v) {
+        const other = 'Start your own 1v1 instead.';
+        if (!v.role) {
+            const h = v.host.name, g = v.guest ? v.guest.name : 'a friend';
+            if (v.over && v.over.winner) {
+                const host = v.over.winner === 'host', s = v.over.score;
+                return { title: (host ? h : g) + ' beat ' + (host ? g : h) + ' ' + (host ? s[0] + '–' + s[1] : s[1] + '–' + s[0]), sub: 'Fancy a go? Challenge a friend of your own.' };
+            }
+            if (v.over) return v.over.how === 'unjoined' ? { title: 'Nobody accepted this challenge in time', sub: other } : { title: 'This 1v1 ran out of time', sub: 'Nobody won. ' + other };
+            if (v.canJoin) return { title: h + ' challenges you', sub: 'Best of 3 dives, with the same 7 prompts for both of you each round. Play your rounds whenever you like: the deeper dive wins the round.' };
+            if (v.guest) return { title: h + ' vs ' + g, sub: 'Someone already accepted this challenge. ' + other };
+            return { title: 'This challenge has run out of time', sub: other };
+        }
+        const them = v.them ? v.them.name : null, s = v.score;
+        if (v.over) {
+            const late = v.over.how === 'time' ? 'Won on time: the other rounds weren’t played within 48 hours.' : '';
+            if (v.over.winner === 'you') return { title: 'You won ' + s[0] + '–' + s[1] + '!', sub: late };
+            if (v.over.winner === 'them') return { title: them + ' won ' + s[1] + '–' + s[0], sub: late || 'So close! Fancy a rematch?' };
+            if (v.over.how === 'unjoined') return { title: 'Nobody accepted in time', sub: 'A challenge lasts 48 hours. Send a new one!' };
+            return { title: 'Time ran out: nobody won', sub: 'Neither of you won 2 rounds within 48 hours.' };
+        }
+        if (now() >= v.expiresAt) return { title: 'Time’s up', sub: 'The result comes in a few minutes.' };
+        if (v.playing || v.next) {
+            if (!them) return { title: 'Send the link to a friend', sub: 'You can play rounds 1 and 2 before they accept. They see your depths only once they’ve played the same round.' };
+            return { title: 'Your turn: round ' + (v.playing || v.next), sub: 'Same prompts for both of you. Answers stay hidden until you’ve both played the round.' };
+        }
+        if (!them) return { title: 'Waiting for a friend to accept', sub: 'Your rounds are in. They stay hidden until your friend plays them too.' };
+        return { title: 'Waiting for ' + them, sub: 'You’ll see their depths and answers once they’ve played the round.' };
+    }
+
+    function roundLine(who, what, side) {
+        const p = document.createElement('p');
+        p.className = 'Wh-round-line' + (side ? ' Wh-round-' + side : '');
+        const w = document.createElement('span');
+        w.className = 'Wh-round-who';
+        w.textContent = who;
+        const t = document.createElement('span');
+        t.className = 'Wh-round-what';
+        t.textContent = what;
+        p.appendChild(w);
+        p.appendChild(document.createTextNode(' '));
+        p.appendChild(t);
+        return p;
+    }
+
+    function answersBox(label, answers, theirs, open) {
+        const box = document.createElement('details');
+        box.className = 'Wh-round-answers ' + (theirs ? 'Wh-round-theirs' : 'Wh-round-mine');
+        box.open = open;
+        const sum = document.createElement('summary');
+        sum.textContent = label;
+        const list = document.createElement('ol');
+        list.className = 'Wh-list';
+        answers.forEach(function (a) { list.appendChild(answerRow(a, theirs)); });
+        box.appendChild(sum);
+        box.appendChild(list);
+        return box;
+    }
+
+    /* a round: who won it, both depths (theirs once you've both played it), and the answers */
+    function roundItem(v, r, opened) {
+        const them = v.them ? v.them.name : 'Your friend', over = !!v.over;
+        const li = document.createElement('li');
+        li.className = 'Wh-round' + (r.winner === 'you' ? ' is-won' : r.winner === 'them' ? ' is-lost' : '');
+        li.dataset.n = String(r.n);
+        const head = document.createElement('p');
+        head.className = 'Wh-round-head';
+        const t = document.createElement('strong');
+        t.textContent = 'Round ' + r.n;
+        head.appendChild(t);
+        if (r.winner) {
+            head.appendChild(document.createTextNode(' '));
+            const w = document.createElement('span');
+            w.className = 'Wh-round-win';
+            w.textContent = (r.winner === 'you' ? 'You won' : them + ' won') + (WHY[r.why] ? ' ' + WHY[r.why] : '');
+            head.appendChild(w);
+        }
+        li.appendChild(head);
+        if (r.n === 3 && !r.you.started && !r.them.done && !r.winner) {
+            const decided = v.rounds[0].winner && v.rounds[0].winner === v.rounds[1].winner;
+            li.appendChild(roundLine(over ? (decided ? 'Not needed' : 'Not played') : 'Only played if it’s 1–1', ''));
+            return li;
+        }
+        const mine = r.you.done ? r.you.depth + ' m' : r.you.started ? (over ? 'didn’t finish' : 'are playing it now')
+            : over ? 'didn’t play' : 'haven’t played yet';
+        const theirs = r.them.done ? (r.them.depth !== null ? r.them.depth + ' m' : 'has played (you’ll see how deep after yours)')
+            : over ? 'didn’t play' : 'hasn’t played yet';
+        li.appendChild(roundLine('You', mine, 'you'));
+        li.appendChild(roundLine(them, theirs, 'them'));
+        if (r.you.answers) li.appendChild(answersBox('Your answers', r.you.answers, false, opened.has(r.n + 'mine')));
+        if (r.them.answers) li.appendChild(answersBox(them + '’s answers', r.them.answers, true, opened.has(r.n + 'theirs')));
+        return li;
+    }
+
+    function duelShareText(v) {
+        const won = v.over.winner === 'you';
+        const w = won ? v.you.name : v.them.name, l = won ? v.them.name : v.you.name;
+        const s = won ? v.score : [v.score[1], v.score[0]];
+        const depths = v.rounds.filter(function (r) { return r.you.done && r.them.depth !== null; })
+            .map(function (r) { return (won ? r.you.depth + '–' + r.them.depth : r.them.depth + '–' + r.you.depth) + ' m'; });
+        return w + ' beat ' + l + ' ' + s[0] + '–' + s[1] + ' in Whallion \u{1F40B}\n' +
+            (depths.length ? depths.join(' · ') + '\n' : '') + '#TogetherWeWhale\n' + URL;
+    }
+
+    /* what this 1v1 earned you: added once (a reload or another tab never pays twice) */
+    function duelPearlsLine(v) {
+        const p = v.role && v.over ? v.pearls : null;
+        $('duoPearlsBox').hidden = !p;
+        if (!p) return;
+        let text;
+        if (p.amount > 0) {
+            if (Pearls && p.claim) Pearls.claim(p.claim, p.amount);
+            text = '+' + p.amount + ' Pearls';
+        } else if (p.capped) {
+            text = 'No Pearls this time: you’ve had today’s ' + ((day && day.duels && day.duels.perDay) || 3) + ' Pearl 1v1s.';
+        } else {
+            text = 'No Pearls for this 1v1.';
+        }
+        $('duoPearls').textContent = text;
+        showBalance();
+    }
+
+    function renderDuel(v) {
+        const fresh = !duelNow || duelNow.duel !== v.duel;
+        duelNow = v;
+        const player = !!v.role, over = v.over;
+        $('vs').hidden = false;
+        if (player) { vsSide($('vsYou'), v.you, ''); vsSide($('vsThem'), v.them, 'Your friend'); }
+        else { vsSide($('vsYou'), v.host, ''); vsSide($('vsThem'), v.guest, v.canJoin ? 'You?' : '?'); }
+        const sc = player ? v.score : over ? over.score : null;
+        $('vsScore').textContent = sc ? sc[0] + ' – ' + sc[1] : 'vs';
+        const t = duelTexts(v);
+        $('duoTitle').textContent = t.title;
+        $('duoSub').textContent = t.sub;
+
+        $('joinForm').hidden = !(!player && v.canJoin);
+        $('joinNameRow').hidden = !!myName;
+
+        const lonely = player && v.role === 'host' && !v.them && !over;
+        $('linkBox').hidden = !lonely;
+        if (lonely) {
+            $('linkText').value = URL + '?duel=' + v.duel;
+            $('linkCopy').textContent = navigator.share && isPhone() ? 'Send link' : 'Copy link';
+        }
+        if (fresh) { $('linkStatus').textContent = ''; $('duoShareStatus').textContent = ''; }
+
+        const n = player && !over ? (v.playing || v.next) : null;
+        $('duoPlay').hidden = !n;
+        if (n) $('duoPlay').textContent = v.playing ? 'Carry on with round ' + n : 'Play round ' + n;
+
+        const list = $('roundList');
+        const opened = new Set();
+        if (!fresh) list.querySelectorAll('details[open]').forEach(function (d) {
+            opened.add(d.closest('li').dataset.n + (d.classList.contains('Wh-round-theirs') ? 'theirs' : 'mine'));
+        });
+        list.textContent = '';
+        list.hidden = !player;
+        if (player) v.rounds.forEach(function (r) { list.appendChild(roundItem(v, r, opened)); });
+
+        duelPearlsLine(v);
+        const shareable = player && over && over.winner && v.them;
+        $('duoShareBox').hidden = !shareable;
+        if (shareable) $('duoShareText').textContent = duelShareText(v);
+
+        $('duoAgain').textContent = player ? 'New challenge' : 'Start your own 1v1';
+        $('duoAgain').hidden = !(over || (!player && !v.canJoin));
+        show('duel');
+        duelClock();
+        schedulePoll();
+    }
+
+    function duelClock() {
+        const v = duelNow, el = $('duoClock');
+        if (!v || v.over) { el.textContent = ''; return; }
+        const left = v.expiresAt - now();
+        el.textContent = left <= 0 ? 'Time’s up.' : (!v.role && v.canJoin ? 'Accept within ' : 'Ends in ') + clockText(left);
+    }
+
+    /* accept a challenge from its link */
+    async function joinDuel(e) {
+        e.preventDefault();
+        const btn = $('joinBtn'), msg = $('duelSay');
+        if (btn.disabled || !duelId) return;
+        const name = myName ? null : $('joinName').value.trim();
+        if (!myName && !name) { msg.textContent = 'Pick a name first: the other player will see it.'; $('joinName').focus(); return; }
+        btn.disabled = true;
+        msg.textContent = '';
+        const id = duelId, token = duelToken;
+        let v;
+        try { v = sync(await source.duelJoin(id, name)); }
+        catch (err) {
+            if (token !== duelToken) return;
+            if (err.offline) { msg.textContent = OFFLINE; return; }
+            // taken, over or out of time: show the 1v1 as it is now, and why
+            if (err.status === 409 && !/name/i.test(err.message)) return openDuel(id, err.message);
+            msg.textContent = err.message;
+            return;
+        } finally { btn.disabled = false; }
+        if (token !== duelToken) return;
+        if (v.you) myName = v.you.name;
+        showDuel(v);
+    }
+
+    /* play your next round (or carry on with the one that's going) */
+    async function playDuel() {
+        const v = duelNow;
+        if (state !== 'duel' || !v || !v.role) return;
+        mode = 'round';
+        roundDuel = v.duel;
+        roundNo = v.playing || v.next || 1;
+        duelToken++;
+        clearTimeout(pollTimer);
+        opening();
+        state = 'starting';
+        let s;
+        try { s = sync(await source.duelPlay(roundDuel)); }
+        catch (e) {
+            if (e.status === 403 || e.status === 404 || e.status === 409) return openDuel(roundDuel, e.message);
+            return trouble(e);
+        }
+        if (s.done) return openDuel(roundDuel);
+        if (s.step === 0) {
+            scene.set(0);
+            shownDepth = 0;
+            $('depth').textContent = '0 m';
+            scene.start();
+        }
+        prompt(s);
+    }
+
     function trouble(e) {
         state = 'error';
         show('dive');
@@ -695,9 +1149,28 @@
     window.addEventListener('storage', function (e) { if (!e.key || e.key === (Pearls && Pearls.STORE)) showBalance(); });
     $('share').addEventListener('click', share);
     $('nameForm').addEventListener('submit', saveName);
+    $('duoForm').addEventListener('submit', newDuel);
+    $('joinForm').addEventListener('submit', joinDuel);
+    $('duoPlay').addEventListener('click', playDuel);
+    $('linkCopy').addEventListener('click', function () {
+        shareFrom($('linkText'), $('linkStatus'), 'Can you out-dive me? A best-of-3 1v1 in Whallion \u{1F40B}\n' + $('linkText').value);
+    });
+    $('linkText').addEventListener('focus', function () { $('linkText').select(); });
+    $('duoShare').addEventListener('click', function () { shareFrom($('duoShareText'), $('duoShareStatus')); });
+    $('duoAgain').addEventListener('click', againDuel);
+    $('duoHome').addEventListener('click', function () { home(); });
     setInterval(countdown, 1000);
-    document.addEventListener('visibilitychange', function () { if (!document.hidden && state === 'dive') tick(); });
-    home();
+    document.addEventListener('visibilitychange', function () {
+        if (document.hidden) return;
+        if (state === 'dive') tick();
+        // back on a 1v1 you're waiting on: look again now
+        if (state === 'duel' && duelNow && duelNow.role && !duelNow.over) { polls = 0; refreshDuel(); }
+    });
+
+    /* a ?duel= link opens its 1v1; anything else, home */
+    const linked = new URLSearchParams(location.search).get('duel');
+    if (linked !== null) { $('home').hidden = true; openDuel(linked.trim()); }
+    else home();
 
     window.WhallionPage = { shareText: shareText };
 })();

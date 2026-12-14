@@ -106,6 +106,24 @@
                         <p class="Wh-unl-note"><span id="unlAnswered" hidden></span> <span id="unlPaid"></span></p>
                     </div>
 
+                    <!-- 1v1: best of 3 against a friend -->
+                    <div class="Wh-unl Wh-duels" id="duels" hidden>
+                        <div class="Wh-unl-head">
+                            <h3 class="Wh-unl-title">1v1</h3>
+                            <p class="Wh-size">Best of 3</p>
+                        </div>
+                        <p class="Wh-unl-lede">Challenge a friend: you both get the same prompts and play your rounds whenever you like. First to win 2 rounds wins.</p>
+                        <form class="Wh-duo-new" id="duoForm" novalidate>
+                            <div class="Wh-name-row" id="duoNameRow">
+                                <input type="text" id="duoName" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Your name (2&ndash;16 letters)" aria-label="Your name (the other player sees it)">
+                            </div>
+                            <button type="submit" class="Btn Wh-unl-play" id="duoNew">Challenge a friend</button>
+                        </form>
+                        <p class="Wh-unl-say" id="duoSay" role="status" aria-live="polite"></p>
+                        <ul class="Wh-duo-list" id="duoList" aria-label="Your 1v1s"></ul>
+                        <p class="Wh-unl-note" id="duoPaid"></p>
+                    </div>
+
                     <p class="Wh-pearls">
                         <span class="Wh-pearl" aria-hidden="true"></span><span><strong id="pearlBal">0</strong>&nbsp;Pearls</span>
                         <a class="Wh-pearls-shop" id="pearlShop" href="whale-pool.html#shop">Spend them in Whale Pool&rsquo;s Cue Shop</a>
@@ -186,6 +204,49 @@
                         <ol class="Wh-board-list" id="boardList"></ol>
                     </div>
                     <p class="Wh-next" id="resNext"></p>
+                </div>
+
+                <!-- 1v1: the two whales, the rounds, the result -->
+                <div class="Wh-screen" id="duel" hidden>
+                    <p class="Wh-kicker">1v1 <span>&middot; Best of 3</span></p>
+                    <div class="Wh-vs" id="vs">
+                        <div class="Wh-vs-side" id="vsYou"></div>
+                        <p class="Wh-vs-score" id="vsScore"></p>
+                        <div class="Wh-vs-side" id="vsThem"></div>
+                    </div>
+                    <h2 class="Wh-title Wh-duo-title" id="duoTitle"></h2>
+                    <p class="Wh-duo-sub" id="duoSub"></p>
+                    <p class="Wh-next" id="duoClock"></p>
+                    <form class="Wh-duo-join" id="joinForm" novalidate hidden>
+                        <div class="Wh-name-row" id="joinNameRow">
+                            <input type="text" id="joinName" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Your name (2&ndash;16 letters)" aria-label="Your name (the other player sees it)">
+                        </div>
+                        <button type="submit" class="Btn Btn--primary" id="joinBtn">Accept the challenge</button>
+                    </form>
+                    <div class="Wh-duo-link" id="linkBox" hidden>
+                        <label class="Wh-name-label" for="linkText">Send this link to a friend <span>The first to open it and accept plays you. It runs out in 48 hours.</span></label>
+                        <div class="Wh-name-row">
+                            <input type="text" id="linkText" readonly>
+                            <button type="button" class="Btn" id="linkCopy">Copy link</button>
+                        </div>
+                        <p class="Wh-share-status" id="linkStatus" role="status" aria-live="polite"></p>
+                    </div>
+                    <button type="button" class="Btn Btn--primary" id="duoPlay" hidden>Play round 1</button>
+                    <p class="Wh-unl-say" id="duelSay" role="status" aria-live="polite"></p>
+                    <ol class="Wh-rounds" id="roundList"></ol>
+                    <p class="Wh-pearls Wh-res-pearls" id="duoPearlsBox" hidden>
+                        <span class="Wh-pearl" aria-hidden="true"></span><span class="Wh-res-paid" id="duoPearls"></span>
+                        <span class="Wh-res-bal">You have <strong id="duoBal">0</strong> &middot; <a href="whale-pool.html#shop">Cue Shop</a></span>
+                    </p>
+                    <div class="Wh-share" id="duoShareBox" hidden>
+                        <pre class="Wh-share-text" id="duoShareText"></pre>
+                        <button type="button" class="Btn Btn--primary" id="duoShare">Share the result</button>
+                        <p class="Wh-share-status" id="duoShareStatus" role="status" aria-live="polite"></p>
+                    </div>
+                    <div class="Wh-again">
+                        <button type="button" class="Btn" id="duoAgain" hidden>New challenge</button>
+                        <button type="button" class="Btn" id="duoHome">Back to Whallion</button>
+                    </div>
                 </div>
             </div>
         </section>

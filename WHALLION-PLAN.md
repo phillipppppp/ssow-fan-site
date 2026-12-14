@@ -17,7 +17,8 @@ This file is the plan, the status and the notes for whoever builds the next step
 | A | The bigger bank: 1,079 prompts and 36,904 answers; the Daily pool lasts about 28 days (Daily letter prompts need 30+ answers; growing it to 60+ days is the next bank update); fast or flagged dives no longer count toward rarity; approving can't overwrite a bank answer, and rejected words survive a re-upload. See [The bigger bank](#the-bigger-bank-milestone-a). | **Released 2026-12-11** (11:00 UTC, merge 84b430a). A full backup came first (`originals/whallion/backups/2026-12-11-before-milestone-a/`), the other games' 233 database objects are unchanged, and the live tests passed (49/49, test players deleted). The Daily pool runs to about 2027-01-08; next, grow it back to 60+ days. |
 | A2 | Bank update: the Daily pool back to about 66 days with new checked master lists, Ocean first, and the same 30+ answer rule for Daily letter prompts. 1,685 prompts and 75,759 answers. See [Back to 60+ days](#back-to-60-days-bank-update-a2). Data only: no database or page change. | **Released 2026-12-12** with milestone B. The upload used the new letter rules (see [Fewer letter prompts](#fewer-letter-prompts-2026-12-12)): 766 prompts and 66,662 answers live, and the Daily pool lasts about 23 days. |
 | B | Unlimited Dive (endless, no repeats; see [Unlimited Dive](#unlimited-dive-version-2-the-endless-plan)), themed packs, Pearls (`pearls.js`) and "Use my whale". See [Build plan for milestone B](#build-plan-for-milestone-b). | **Released 2026-12-12** (14:47–14:53 UTC, merge 41977a4), with the owner's pre-release changes ([Fewer letter prompts](#fewer-letter-prompts-2026-12-12)). A full backup came first (`originals/whallion/backups/2026-12-12-before-milestone-b/`) and a rehearsal on a copy of the live data passed (51/51). The other games' 233 database objects are unchanged, and the public key reaches no Whallion table or function (11 and 26). The live tests passed (Unlimited 17/17, page 49/49) and the test players were deleted. Next: more master lists, so the Daily pool lasts 60+ days again. |
-| C | 1v1 best of 3, the winner screen and the Discord post | Not started |
+| A3 | Bank update: 253 new checked master lists with no letter (Ocean first; the Crypto pack unchanged), so the Daily pool lasts about 62 days again (788 Daily prompts: 676 General, 112 Ocean), with the letter rules from milestone B. The upload holds 1,268 prompts and 103,523 answers (live now: 766 and 66,662). Data only: no database or page change. | **Ready, not released.** Checked with 0 problems; the upload is built and the private bank is backed up. It goes live on "publish it", with the usual release rules (backup first, other games' objects fingerprinted, not near 00:00 UTC). Counting from Dive #1 (2026-12-11), the Daily then runs to about 2027-02-10 before any prompt repeats. |
+| C | 1v1 best of 3, the winner screen and the Discord post. See [Build plan for milestone C](#build-plan-for-milestone-c). | **Built 2026-12-14, waiting for the owner's test** (reviewed by a separate agent; its findings fixed). Not released. |
 | D | The admin page, same-day re-scoring, sounds and polish | Not started |
 
 After each milestone: commit, push to the `whallion` branch, and give steps for testing it. Nothing goes to `main` until the owner says "publish it". Deploying the server to Supabase needs the owner's OK first. Since Version 1 is live, a milestone only **adds** to the database (new columns, tables and functions, or a function replaced by one that does everything the old one did) and never breaks the live game. The security parts (the admin page, 1v1) get a separate reviewer before release.
@@ -144,7 +145,7 @@ Each answer starts with the tier set in the bank. Real answers then take over.
 - Because the day is stored, everyone gets the same dive. Because the pick is random, nobody can work out tomorrow's dive from the code.
 - **No letter twice** (milestone A). A day avoids two letter prompts with the same letter, so a dive never has two "…starting with B" prompts. If nothing else is left, it allows it.
 - **At most one letter prompt a day** (2026-12-12). About half the days may have one and the rest have none, and the General kinds with the most unused master lists go first. When the pool runs short, the oldest-used prompts come back, still with at most one letter prompt (more only if nothing else is left, which the real bank never reaches).
-- **Running out:** if fewer than 7 unused Daily prompts are left, the oldest-used ones are reused and the server logs a warning. Version 1 shipped with 14 days (98 prompts). Milestone A brings the Daily pool to 223 prompts (180 General, 43 Ocean): about 28 days when the picker is played out with all its rules. The target is 60 days: the bank tool refuses a pool under 14 days and warns under 60. Ocean is the tightest part (43), so the next lists should be Ocean ones first. The bank update (A2) makes it 467 prompts (401 General, 66 Ocean), about 66 days; Ocean is still what runs out first.
+- **Running out:** if fewer than 7 unused Daily prompts are left, the oldest-used ones are reused and the server logs a warning. Version 1 shipped with 14 days (98 prompts). Milestone A brings the Daily pool to 223 prompts (180 General, 43 Ocean): about 28 days when the picker is played out with all its rules. The target is 60 days: the bank tool refuses a pool under 14 days and warns under 60. Ocean is the tightest part (43), so the next lists should be Ocean ones first. The bank update (A2) makes it 467 prompts (401 General, 66 Ocean), about 66 days; Ocean is still what runs out first. With the one-letter-prompt rule it went live at about 23 days, and bank update A3 brings it to 788 prompts (676 General, 112 Ocean), about 62 days.
 - Crypto and SSoW prompts are for their packs only (version 2), because newcomers would score 0 on them. This is my call and is listed on the review page.
 
 ### Unlisted answers and same-day approval
@@ -645,3 +646,67 @@ All of these are callable by the service role only.
 - [ ] **UI test** (`whallion/ui.js`, desktop and phone): the home size line and pack picker; a full Unlimited dive and "Dive again"; Pearls added once (reload the result); the whale panel on the name screen; pictures on the board.
 - [ ] Implement in `whallion.html`, `whallion.js`, `whallion-dive.js`, `whallion.css`.
 - [ ] Commit, push, and give the owner preview test steps. **STOP: the owner tests milestone B before release.**
+
+## Build plan for milestone C
+
+> **For agentic workers:** use superpowers:executing-plans to implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking. The owner's workflow: commit and push to `whallion`, test each part on the preview, merge to main only when the owner says "publish it". A separate reviewer checks the security parts before release.
+
+**Goal:** a 1v1 best of 3 ("Challenge a friend"), with a winner screen, a share card, Pearls for a few matches a day and the result posted to Discord.
+
+**Architecture:** a 1v1 lives in two new tables: `wh_duels` (the two players, the 21 prompts, the 48 hours, the result) and `wh_duel_rounds` (one row per player per round, the same columns as an Unlimited run). The function's new `duel_*` actions reuse the run machinery for each round (the clock, the answer checking, the live tier tables), so the Daily and Unlimited don't change. Nothing in the database changes for the other modes except two widenings: `wh_claims` and `wh_claim` also accept the source `duel`.
+
+**Spec:** the owner's first Whallion request (2026-12-10, the 1v1 part), the Version 2 request (milestone C), and [Pearls](#pearls-version-2-the-economy-check) above.
+
+### What it does (the owner's asks, then my calls)
+
+- **Challenge a friend.** "Challenge a friend" on the home screen makes a challenge and its link (`whallion.html?duel=<id>`), with a Copy and a Share button. The first other player to open the link and press Accept becomes the opponent. The link's id is a random UUID, so nobody can guess one.
+  - **Names:** a 1v1 shows both names, so you need a board name to make or accept a challenge. If you have none yet, the challenge and accept forms ask for one (the same rules and word filter as the board). My call: the board's "finish a dive first" rule doesn't apply here.
+  - **Limits (my calls, to protect the free plan):** a player can have 5 open challenges that nobody has accepted, and a network can make 100 challenges a UTC day.
+- **The same prompts for both.** A 1v1 picks its 21 prompts when it's made: 3 rounds of 7, from General and Ocean (the Mixed pack), never that day's Daily prompts, no prompt twice in a 1v1. Each round has 7 different kinds where it can and at most one letter prompt, like the Daily.
+- **Anytime mode.** Each player plays their rounds when they're free: 7 prompts, 25 s each, the same answer rules and depths as Unlimited (each prompt's live tier table; 1v1 answers never change the rarity counts). A player can play rounds 1 and 2 back to back, even before the friend accepts. Round 3 opens only when both have played rounds 1 and 2 and it's 1–1 (my call: so nobody plays a round that turns out not to count). Leaving mid-round and coming back carries on (a prompt whose clock ran out counts as no answer).
+- **Hidden answers.** Your opponent's answers and depth for a round show only once you've both finished that round. Before that you only see that they've played it. You see their right answers by the list's name and their misses as a miss, never the text they typed (my call: what someone types is never shown to anyone else).
+- **Winning.** The deeper dive wins the round, and the first to win 2 rounds wins. Tie-breaks: the rarest single answer (the lower share of players), then the faster total time, then (my call, so there's never a draw) whoever finished the round first.
+- **48 hours.** A 1v1 ends 48 hours after it's made. A round can't start after that; a round already going gets 5 more minutes. Then (my calls): nobody accepted → it just expires; a round only one player finished counts as won by that player; if that gives someone 2 wins they win "on time", otherwise it ends with no winner. A win on time pays no Pearls and isn't posted.
+- **The winner screen** shows both whales (each player's board picture, from "Use my whale", or the pfp), both names, the score and every round's depths, and a share card: "Deez beat Doc 2–1 in Whallion 🐋" with the link, shared or copied like the Daily's.
+- **Your 1v1s** on the home screen: your open and recent 1v1s, with "Your turn", "Waiting for Doc" or the result, so a lost link doesn't lose a match.
+- **Pearls:** winner 50, loser 10, for the first 3 finished 1v1s per player per UTC day, only when both players played every round. A player with no right answer in the whole 1v1, or a round answered inhumanly fast, gets nothing (the Daily's and Unlimited's rules). Claims are made for both players the moment it ends (`wh_claims`, source `duel`), so the cap counts 1v1s whose result was never opened, and playing yourself in two browsers still hits it.
+- **Discord.** When a 1v1 ends with both players having played every round, the function posts "🐋 **Deez** beat **Doc** 2–1 in Whallion (412–380 m, 210–455 m, 390–300 m)" and the game's link to the `WHALLION_DISCORD_WEBHOOK` secret, with mentions switched off (`allowed_mentions: { parse: [] }`) and names escaped so they can't format the message. Each 1v1 posts once, even if both players finish at the same moment. My calls: a hidden name shows as "A whale"; at most 20 posts an hour (so a script can't flood the channel); nothing is posted if the secret isn't set or isn't a Discord webhook address; the address is never logged or sent to a browser. How to add the secret: [Version 2: two secrets](#milestone-a-release) above, steps 4–6.
+- **Ready for a live mode later:** `wh_duels.mode` is `anytime` for now, and the round logic doesn't assume the players play at different times.
+
+### Global constraints
+
+- The database: only add. New `wh_*` tables, columns and functions; nothing another game uses changes. `wh_claims`' source check and `wh_claim` only widen (they still take everything they took before). RLS on and every grant revoked on each new table; every `wh_*` function only for the service role.
+- Release rules: back up every `wh_*` table and function first, fingerprint the other games' objects before and after, never between 23:00 and 01:00 UTC, and only after the owner says "publish it".
+- The bank stays private; the public code and this plan hold no answers. Code comments use made-up names.
+- Test data uses Zz names and is deleted afterwards.
+
+### Review focus
+
+1. Your opponent's answers or depth for a round reach you before you've finished that round (any action, any field, an expired or ended 1v1 included).
+2. A third browser with the link joins a taken 1v1, plays a round, or sees answers; the host joins their own challenge.
+3. Pearls paid twice for one 1v1 (a reload, the other player, two tabs), past the cap, or when someone didn't play every round; one player's claim id reaching the other.
+4. A 1v1 posted twice when both finish at once; a name that mentions or formats; the webhook address in a reply or a log.
+5. A round started after the 48 hours, a round played twice, round 3 played when it isn't needed, or two settlements giving different winners.
+
+### Task C1: the database (`supabase/migrations/20261217000000_whallion_duels.sql`)
+
+- [ ] **Tests first** in `whallion/db-c-test.ts` (PGlite, every real migration): the new tables are closed to anon and authenticated, and every new function too; `wh_duel_new` picks 21 different prompts from General and Ocean, never today's Daily, 7 kinds a round where it can, at most one letter prompt a round; the open-challenge and network limits; `wh_duel_join` takes the first other player only, never the host, never after 48 hours; `wh_round_open` makes one row per player and round (two tabs: one row) with that round's 7 prompts; `wh_save_round` saves only on the right version, logs unlisted answers and never touches `wh_answers.n`, `wh_dives` or `wh_runs`; `wh_duel_end` ends once; `wh_duel_post` says yes once per 1v1 and at most 20 times an hour; `wh_claim` takes `duel` with its cap, and still `daily` and `unlimited` exactly as before; the cleanup trigger clears 1v1s older than 30 days and expired ones nobody accepted.
+- [ ] New: `wh_duels`, `wh_duel_rounds`; functions `wh_duel_new`, `wh_duel_join`, `wh_round_open`, `wh_save_round`, `wh_duel_end`, `wh_duel_post`, `wh_duel_list`, a widened `wh_claim`, and a new trigger function `wh_cleanup_duels` on `wh_days`.
+- [ ] Commit.
+
+### Task C2: the function
+
+- [ ] **Tests first** in `whallion/server-c-test.ts`: `duel_new` (needs a name; sets one if you have none; the limits), `duel` (what a player, the other player and a stranger each see; nothing of a round shows to the other player before they finish it), `duel_join`, `duel_play` / `duel_answer` / `duel_next` (the rounds, round 3 only at 1–1, nothing after the end), the round and match winners with every tie-break, expiry with each outcome, Pearls (50/10, once, the cap of 3, none on time or when someone didn't play), the Discord post (once, mentions off, names escaped, 20 an hour, none without the secret), and `today` gaining your 1v1s.
+- [ ] Implement in `handler.ts`, sharing the run machinery; the Discord post is a dependency, so the tests never reach Discord.
+- [ ] Commit.
+
+### Task C3: the page
+
+- [ ] **UI test** (`whallion/ui-c.js`, two browsers, desktop and phone): make a challenge (with a name), copy the link, accept it in the other browser, play rounds, the hidden-answers message, round 3 at 1–1, the winner screen with both whales, the share text and Pearls added once (reload); your 1v1s on home; a stranger's view of a taken link; an expired link.
+- [ ] Implement in `whallion.html`, `whallion.js`, `whallion.css`.
+- [ ] Commit and push.
+
+### Task C4: the security review, then STOP
+
+- [ ] A separate reviewer agent reads the whole milestone against the review focus; fix what it finds, each with a test first.
+- [ ] Give the owner the preview test steps and the Discord secret steps. **STOP: the owner tests milestone C before release.**

@@ -1,0 +1,136 @@
+# Cigar Lounge: 60-player tournaments (plan)
+
+Branch: `poker-60` (from `main` at 8f26e6d). Nothing is merged or released until the owner says "publish it".
+
+## Status
+
+| Step | What | Status |
+|---|---|---|
+| 0 | This plan | **Written 2026-12-16, waiting for the owner's OK** (and the 3 decisions below) |
+| 1 | Engine and dealer: 9-seat tables, 60 players, per-table updates, tests | Not started |
+| 2 | The page: 9-seat table (desktop and phone), lobby, watching, standings | Not started |
+| 3 | 60-bot load tests (local, then the live preview test if the owner agrees) | Not started |
+| 4 | Release, on "publish it" | Not started |
+
+## 1. How many players one tournament link holds now, and why
+
+**20 players, at tables of up to 6.**
+
+- **A fixed limit.** The dealer (`supabase/functions/poker/handler.ts`) has `T_MAX = 20`, with the comment "raise when the pod outgrows it". Join refuses the 21st player.
+- **Table size.** The poker engine (`poker-engine.js`) has exactly 6 seats (`SEATS = 6`). The felt (`poker.css`) has 6 seat positions, and the dealer draws tournaments into tables of up to 6 (`T_SEATS = 6`). A normal (non-tournament) table seats 2–6.
+- **The database is not the limit.** A whole tournament is one saved row (`pk_tables`), plus one public copy (`pk_public`) that every player's browser receives live. Measured locally on 2026-12-16 with 20 players at 4 tables, each saved row is about 10 KB and each public update about 8.4 KB.
+- **What really stops a simple raise to 60** is how updates are sent. Every move sends the whole tournament (every table) to every player. At 60 players that is about 25–30 KB sent 60 times per move. Supabase's free plan allows Realtime only **100 messages a second for the whole project**, and going over disconnects people. So about 2 moves a second across all tables would hit the cap.
+
+What already exists (built for 20 players):
+- one invite link;
+- tables drawn as evenly as possible;
+- a player moved to a table that is 2 or more short;
+- the shortest table broken up once everyone fits round fewer tables, ending in one final table;
+- the host starting early with 2 or more;
+- a lobby count ("12 of 20 signed up");
+- knocked-out players watching any table;
+- a standings list (chips for those still in, places for the rest).
+
+Late registration also exists as an advanced setting, **off by default**.
+
+## 2. What has to change, and how many sessions
+
+1. **Tables of 9.** The engine takes its seat count from each table (6 or 9) instead of a fixed 6. The felt gets a 9-seat layout for desktop and phone. Normal tables and the practice game keep 6 seats, unchanged.
+2. **The limit: 60.** `T_MAX = 60`, tables of up to 9. Examples of the draw:
+   - 60 players → 7 tables (9, 9, 9, 9, 8, 8, 8);
+   - 42 → 5 tables (9, 9, 8, 8, 8);
+   - 10 → 2 tables (5, 5).
+
+   The existing balancing and table-breaking rules work at 9 unchanged, and the final table forms when 9 or fewer remain.
+3. **Send each table's updates only to the people at that table.** A new public table (`pk_public_tables`, one row per table) is the only database change, and it only adds. Each player receives:
+   - their own table's updates (about 2–3 KB, sent to about 10 people instead of 60);
+   - a slim tournament update (names, places, who sits where) only when someone busts, moves, or a table closes.
+4. **Fewer "clock" calls.** Today any open browser in the tournament may ask the dealer to move the clock when any table's timer runs out. After the change, only the players at that table do, and the host does for tournament-wide events like breaks.
+5. **Presence per table.** The "who has the page open" signal moves to each table's own channel. Today every arrival is announced to everyone in the tournament (60 messages each).
+6. **The page.** It shows:
+   - the lobby as "42 / 60";
+   - your table, following you when you're moved;
+   - a table picker for watching once you're out;
+   - the final standings from 1st to last when it ends.
+7. **Tests, rebuilt.** The poker tests from earlier sessions were lost when the temp folder was cleared. This rebuilds them:
+   - engine checks, including random games that count every chip, at 6 and 9 seats;
+   - dealer checks, with small tournaments compared before and after;
+   - page checks, on desktop and phone;
+   - **a 60-bot tournament from start to the last whale**.
+
+**Sessions: about 4.** One each for steps 1–3 below, and a short one for the release. Add 1–2 if the load test shows the single saved row is too busy (see Risks).
+
+## Decisions for the owner
+
+1. **Late join after the start.** Recommended: keep it as it is: off by default, but the host can switch on "late registration until level N" in the advanced settings. The alternative is to remove it for tournaments over 20 players.
+2. **Small tournaments with 7–9 players.** Today they play on 2 tables of 6 (for example 5 + 4). With tables of 9 they would play on one table of 7–9. Recommended: yes, one table, since that is the "final table at 9 or fewer" rule.
+   - Tournaments of 2–6 players stay exactly as today: the same 6-seat table and the same updates.
+   - Normal tables (2–6 seats) are not touched.
+3. **A live preview test.** Realtime and its 100-a-second cap can't be tested on this computer. Recommended:
+   - add the new table to the live database (it only adds; the live game doesn't use it);
+   - deploy the new dealer under a **temporary second name** (`poker-preview`) that real players never reach;
+   - run one fast 60-bot tournament with 60 bot browsers listening;
+   - measure the messages, and delete the test data and the temporary function afterwards.
+
+   This uses about 1–2 % of the month's free Realtime messages. The alternative is to test locally only and measure live on release day.
+
+## Can Supabase's free plan handle it?
+
+These are the free plan's limits, per Supabase's docs (checked 2026-12-16). **All of them are shared with every other game on the Whale-road project.**
+
+| Limit | Free plan |
+|---|---|
+| Realtime messages per second | 100 (going over disconnects people) |
+| Realtime messages per month | 2 million |
+| Realtime connections at once | 200 |
+| Egress (data sent out) per month | 5 GB |
+| Edge Function calls per month | 500,000 |
+
+- **Today's design at 60: no.** Busy moments would pass 100 messages a second. Each hour would also send several GB, against 5 GB for the whole month.
+- **The new design: yes, for occasional tournaments.** These are estimates; the 60-bot run measures the real figures.
+  - **Messages per second:** about 20 in normal play, and busy moments stay under 100.
+  - **One 60-player tournament of 2–3 hours:** about 200,000 Realtime messages (10 % of the month), about 0.6–0.8 GB of egress (12–16 %), about 30,000 function calls (6 %), and 60–70 connections (out of 200).
+  - **About 4–6 such tournaments a month fit**, one at a time, if the other games stay at their usual use.
+  - Weekly or more frequent 60-player events, or two at once, would need the Pro plan.
+
+## Design notes (for the builder)
+
+- **One saved row per tournament stays.** Moves between tables remain one safe write. Moves at different tables can collide; the dealer already re-reads and retries (up to 14 times).
+  - Pass bar for the 60-bot run: no "the table is busy" errors, and 95 % of moves saved within 1 second.
+- **Database addition** (new migration, additive only):
+  - `pk_public_tables (code, no, version, data)`, referencing `pk_tables(code)` with cascade delete, so the 24-hour cleanup still removes everything;
+  - RLS on, read-only for anon, added to the Realtime publication;
+  - a new save function `pk_save_t` that writes the state, the tournament row, and only the table rows that changed;
+  - `pk_save` and `pk_create` unchanged.
+- **Which tournaments use the split.** Only multi-table tournaments created by the new dealer, marked in their state. A single-table tournament keeps everything in `pk_public`, as today.
+- **Seat layouts.** A 9-seat table uses seat positions 0–8, arrivals spread round the rail, and a 9-entry slots table.
+- **Tests use a simulated clock.** The dealer's `deps.now` lets a whole 60-player tournament run in minutes.
+
+## Rules for this work
+
+- Work on `poker-60`, never on `main`. Don't merge or release until the owner says "publish it".
+- Database: only add Cigar Lounge (`pk_*`) objects. Never touch the other games' tables. Keep RLS on and anon read-only.
+- 2–6 player tournaments and normal tables must behave exactly as before. A test compares them with today's code.
+- The OpenSea key stays on the server. Never print secrets.
+- Test players are bots named `Bot…`, and test data is deleted afterwards.
+- Release:
+  - back up the poker tables;
+  - fingerprint the other games' database objects before and after;
+  - check no real tournament is running;
+  - then the migration, the function deploy and a live check.
+
+## Review focus (what the tests must also cover)
+
+1. A browser still showing the old page when the release goes out, meeting a new 60-player tournament: it should be told to reload, not break.
+2. A player moved to another table: their page must switch to the new table's updates.
+3. Two tables finishing hands at the same moment, both wanting to move or break: no lost chips, and no player seated twice.
+4. Odd numbers at the start (10, 19, 61st player refused) and as players bust: tables never differ by 2 or more for long.
+5. A watcher who isn't in the tournament, whose table closes: they land on another table.
+
+## How a new chat continues
+
+Read this file and the Status table. Then work through steps 1–4 in order, ticking the Status table after each step with its commits and test results.
+
+Local backend: `npx -y deno@2 run -A tools/dev-poker.ts` (port 8788, no live data). Open `poker.html?backend=local`.
+
+Tests go in the session's scratchpad, with copies under `originals/poker-tests/` (git-ignored), so they survive the temp folder being cleared.

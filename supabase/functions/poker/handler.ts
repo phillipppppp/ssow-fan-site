@@ -1568,6 +1568,17 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
         };
     }
 
+    /* A page loaded before tables of nine (it doesn't send lounge: 2) can't draw one, so once such a
+       tournament has started it is told to reload. Its poll shows a 404's text and stops; its seat
+       lookup gets a 409, because on a 404 there it would forget the seat key it needs after the reload.
+       Lobbies, 2–6 player tournaments and normal tables carry on as before for it. Today's page skips this read. */
+    const RELOAD = 'The Cigar Lounge has been updated for bigger tournaments: reload this page to keep playing (your seat is kept).';
+    async function oldPage(b: Any) {
+        const st = (await load(cleanCode(b.code))).state;
+        if (!isT(st) || seatsOf(st) <= T_SEATS) return;
+        throw new Fail(b.action === 'state' ? 404 : 409, RELOAD);
+    }
+
     const ACTIONS: Record<string, (b: Any) => Promise<unknown>> = {
         wallet, legend, create, join, leave, start, act, back, tick, me, state,
         settings: changeSettings, pause, rebuy, addon
@@ -1585,6 +1596,7 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
         const fn = ACTIONS[body && body.action];
         if (!fn) return reply(400, { error: 'unknown action' });
         try {
+            if (body.code && !(Number(body.lounge) >= 2)) await oldPage(body);
             return reply(200, await fn(body));
         } catch (e) {
             if (e instanceof Fail) return reply(e.status, { error: e.message });

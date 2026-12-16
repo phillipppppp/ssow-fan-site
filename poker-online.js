@@ -96,6 +96,14 @@
     let myEntrant = -1;      /* your number in the tournament */
     let viewTable = -1;      /* which of its tables is on screen */
     let pickedTable = -1;    /* the table you chose to watch once you're out */
+    /* A tournament on several tables is "split": the tournament row (tour) carries who
+       sits where, and each table has its own row, sent only to the browsers at it. */
+    let rows = {};           /* table no -> its latest row */
+    let rowVer = {};         /* table no -> that row's version */
+    let tableChannel = null; /* the live feed (and presence) of the table on screen */
+    let tableFeed = '';      /* which table that feed is for: 'CODE-n' (set once it's subscribing) */
+    let feedLive = false;    /* that feed is connected: the poll can slow right down */
+    let lastNews = 0;        /* when the dealer last told this page anything */
     let notice = null;       /* { text, until }: "you've been moved" */
     let outNoted = false;
     let quietDue = 0;        /* a deadline a tick already found nothing to do for */
@@ -200,7 +208,9 @@
             res = await fetch(API, {
                 method: 'POST',
                 headers: { 'content-type': 'application/json' },
-                body: JSON.stringify(Object.assign({ action: action }, body || {}))
+                /* lounge: 2 says this page draws tables of nine (older pages are told to reload) */
+                body: JSON.stringify(Object.assign({ action: action, lounge: 2 }, body || {},
+                    body && body.code && body.code === code ? { split: 1, watch: viewTable >= 0 ? viewTable + 1 : undefined } : {}))
             });
         } catch (e) {
             const err = new Error('the lounge isn’t answering — check your connection and try again');
@@ -324,7 +334,7 @@
             saveHost();
             endEdit();
             rulesKey = '';
-            onPublic(r.table);
+            take(r);
             draw();
             els.lounge.scrollIntoView({ block: 'start', behavior: 'smooth' });
         } catch (e) {
@@ -472,6 +482,8 @@
         myEntrant = entrant === undefined || entrant === null ? -1 : entrant;
         viewTable = -1;
         pickedTable = -1;
+        rows = {};
+        rowVer = {};
         notice = null;
         outNoted = false;
         els.tourney.hidden = true;
@@ -521,6 +533,7 @@
         if (active && offerView) offerView.show(null);
         active = false;
         if (channel) { try { channel.unsubscribe(); } catch (e) { /* gone */ } channel = null; }
+        dropTableFeed();
         clearInterval(pollTimer);
         clearInterval(clockTimer);
         pollTimer = null;
@@ -544,7 +557,13 @@
        missed; with no Realtime (local testing) it polls quickly. */
     function listen() {
         const fast = LOCAL || !CONFIG.supabaseUrl || !CONFIG.anonKey;
-        pollTimer = setInterval(function () { if (!document.hidden || fast) refresh(); }, fast ? 1000 : 8000);
+        pollTimer = setInterval(function () {
+            if (document.hidden && !fast) return;
+            /* a split tournament whose table feed is live: the poll is only a backstop, after 30 s without news
+               (sixty pages polling every 8 s would cost more than the free plan should spend) */
+            if (!fast && tour && tour.split && feedLive && Date.now() - lastNews < 30000) return;
+            refresh();
+        }, fast ? 1000 : 8000);
         if (fast) return;
         loadRealtime(function () {
             if (!active || !window.supabase || !window.supabase.createClient) return;
@@ -556,6 +575,7 @@
                         if (active && code === myCode && msg.new && msg.new.data) onPublic(msg.new.data);
                     })
                     .on('presence', { event: 'sync' }, function () {
+                        if (tour && tour.split) return;      /* each table keeps its own */
                         const state = channel.presenceState();
                         present = {};
                         Object.keys(state).forEach(function (k) { if (/^(\d|e\d+)$/.test(k)) present[k] = true; });
@@ -563,12 +583,56 @@
                     })
                     .subscribe(function (status) {
                         if (status === 'SUBSCRIBED') {
-                            channel.track({ at: Date.now() });
+                            if (!(tour && tour.split)) channel.track({ at: Date.now() });
                             refresh();
                         }
                     });
+                realtime = client;
+                followTable();
             } catch (e) { /* the poll still works */ }
         });
+    }
+
+    let realtime = null;     /* the Supabase client, once loaded */
+
+    /* a split tournament: listen to the table on screen (and say you're there), not all of them */
+    function followTable() {
+        const want = tour && tour.split && viewTable >= 0 && tour.status === 'playing' ? code + '-' + (viewTable + 1) : '';
+        if (want === tableFeed) return;
+        dropTableFeed();
+        if (!want) return;
+        if (channel && tour && tour.split) { try { channel.untrack(); } catch (e) { /* not tracked */ } }
+        /* Realtime not loaded yet (this runs again once it is), or local testing: the poll asks for this table */
+        if (!realtime) return;
+        tableFeed = want;
+        try {
+            const feed = want;
+            tableChannel = realtime.channel('lounge-' + feed, { config: { presence: { key: myEntrant >= 0 ? 'e' + myEntrant : 'watch-' + Math.random() } } })
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'pk_public_tables', filter: 'key=eq.' + feed }, function (msg) {
+                    if (active && tableFeed === feed && msg.new && msg.new.data) onRow(msg.new.data);
+                })
+                .on('presence', { event: 'sync' }, function () {
+                    if (tableFeed !== feed || !tableChannel) return;
+                    const state = tableChannel.presenceState();
+                    present = {};
+                    Object.keys(state).forEach(function (k) { if (/^e\d+$/.test(k)) present[k] = true; });
+                    if (pub) draw();
+                })
+                .subscribe(function (status) {
+                    if (tableFeed !== feed) return;
+                    feedLive = status === 'SUBSCRIBED';
+                    if (status === 'SUBSCRIBED' && tableChannel) {
+                        if (myEntrant >= 0) tableChannel.track({ at: Date.now() });
+                        refresh();
+                    }
+                });
+        } catch (e) { /* the poll still works */ }
+    }
+
+    function dropTableFeed() {
+        if (tableChannel) { try { tableChannel.unsubscribe(); } catch (e) { /* gone */ } tableChannel = null; }
+        tableFeed = '';
+        feedLive = false;
     }
 
     let realtimeLoading = null;
@@ -588,7 +652,7 @@
         if (!active || !code) return;
         try {
             const r = await api('state', { code: code });
-            onPublic(r.table);
+            take(r);
         } catch (e) {
             if (e.status === 404) { T.status(e.message); stop(); }
         }
@@ -619,7 +683,7 @@
         api('tick', { code: code })
             .then(function (r) {
                 if (!r.changed) { quietDue = due; quietUntil = Date.now() + 4000; }
-                onPublic(r.table);
+                take(r);
             })
             .catch(function () { /* the next look will try again */ })
             .then(function () { setTimeout(function () { ticking = false; }, 600); });
@@ -628,6 +692,26 @@
     function tourClock() {
         if (tour.status !== 'playing' || ticking) return;
         let due = 0;
+        if (tour.split) {
+            const row = rows[viewTable + 1];
+            const me = myEntrant >= 0 ? tour.entrants[myEntrant] : null;
+            const seated = !!me && !me.place && !me.moving && me.table === viewTable;
+            let spread = 0;
+            if (row && row.wake) { due = row.wake; spread = seated ? 250 + Math.max(0, mySeat) * 180 : 2500 + ((myEntrant >= 0 ? myEntrant : 21) % 24) * 110; }
+            if (amHost() && tour.wake && (!due || tour.wake < due)) { due = tour.wake; spread = 250; }
+            if (!due) return;
+            if (due === quietDue && Date.now() < quietUntil) return;
+            if (serverNow() < due + spread) return;
+            ticking = true;
+            api('tick', { code: code })
+                .then(function (r) {
+                    if (!r.changed) { quietDue = due; quietUntil = Date.now() + 4000; }
+                    take(r);
+                })
+                .catch(function () { /* the next look will try again */ })
+                .then(function () { setTimeout(function () { ticking = false; }, 600); });
+            return;
+        }
         if (tour.wake !== undefined) due = tour.wake;
         else tour.tables.forEach(function (Tb) {
             if (Tb.closed || Tb.idle || !Tb.table) return;
@@ -646,7 +730,7 @@
         api('tick', { code: code })
             .then(function (r) {
                 if (!r.changed) { quietDue = due; quietUntil = Date.now() + 4000; }
-                onPublic(r.table);
+                take(r);
             })
             .catch(function () { /* the next look will try again */ })
             .then(function () { setTimeout(function () { ticking = false; }, 600); });
@@ -678,7 +762,7 @@
         const p = tour || pub;
         if (!p || pausing) return;
         pausing = true;
-        try { onPublic((await api('pause', { code: code, key: key, on: !(p.clock && p.clock.pausedAt) })).table); }
+        try { take(await api('pause', { code: code, key: key, on: !(p.clock && p.clock.pausedAt) })); }
         catch (e) { T.status(e.message); }
         finally { pausing = false; }
     }
@@ -726,7 +810,7 @@
         try {
             const r = await api(action, Object.assign({ code: code, key: key }, extra));
             if (action === 'rebuy' && !extra.skip) T.sound('turn', 0.05);
-            onPublic(r.table);
+            take(r);
         } catch (e) {
             T.status(e.message);
             await refresh();
@@ -749,7 +833,7 @@
         T.status('Sending…');
         try {
             const r = await api('act', Object.assign({ code: code, key: key, hand: pub.table.hand.no, table: tour ? viewTable + 1 : undefined }, action));
-            onPublic(r.table);
+            take(r);
         } catch (e) {
             T.status(e.message);
             await refresh();
@@ -781,11 +865,35 @@
         });
         /* you always sit at the bottom: turn the table round your seat */
         const turn = mySeat >= 0 ? mySeat : 0;
-        T.setPlayers(who, mySeat, function (s) { return (s - turn + 6) % 6; });
+        const n = p.players.length;
+        T.setPlayers(who, mySeat, function (s) { return (s - turn + n) % n; });
+    }
+
+    /* an answer from the dealer: the table on screen (split tournaments), then the tournament */
+    function take(r) {
+        if (!r) return;
+        onRow(r.at);
+        onPublic(r.table);
+    }
+
+    /* one table's row of a split tournament */
+    function onRow(row) {
+        if (!active || !row || row.code !== code || row.kind !== 'table') return;
+        lastNews = Date.now();
+        if (rowVer[row.no] !== undefined && row.version <= rowVer[row.no]) return;
+        rows[row.no] = row;
+        rowVer[row.no] = row.version;
+        if (tour && tour.split && row.no === viewTable + 1) {
+            if (row.version >= version) clockOffset = row.now - Date.now();
+            pub = tourView(tour);
+            seatPlayers(pub);
+            draw();
+        }
     }
 
     function onPublic(p) {
         if (!active || !p || p.code !== code) return;
+        lastNews = Date.now();
         if (p.version < version) return;
         const fresh = p.version > version;
         version = p.version;
@@ -793,8 +901,19 @@
         if (p.kind === 'tournament') { tour = p; pub = tourView(p); }
         else { tour = null; pub = p; }
         seatPlayers(pub);
+        if (tour) followTable();
         if (fresh) draw();
+        /* split: the table on screen has no row yet (just moved, or just arrived): ask for it */
+        if (tour && tour.split && viewTable >= 0 && !rows[viewTable + 1] && !rowAsked) {
+            rowAsked = true;
+            refresh().then(function () { rowAsked = false; });
+        }
     }
+
+    let rowAsked = false;
+
+    /* players still in at table i (counted from the tournament, so it works split or not) */
+    function seatedAt(p, i) { return p.entrants.filter(function (e) { return e && !e.place && e.table === i; }).length; }
 
     /* ---------------------------------------------------------
        Tournaments
@@ -803,22 +922,26 @@
     /* the tournament, seen as one table: yours, or the one you watch */
     function tourView(p) {
         const me = myEntrant >= 0 ? p.entrants[myEntrant] : null;
+        /* split: each table's summary, with its own row when this page has it */
+        const tables = p.split ? p.tables.map(function (x, i) {
+            const row = rows[i + 1];
+            return row ? Object.assign({}, row, { closed: x.closed || row.closed, final: x.final }) : x;
+        }) : p.tables;
         let ti = -1;
         if (me && !me.place && me.table >= 0) ti = me.table;
-        else if (pickedTable >= 0 && p.tables[pickedTable] && !p.tables[pickedTable].closed) ti = pickedTable;
+        else if (pickedTable >= 0 && tables[pickedTable] && !tables[pickedTable].closed) ti = pickedTable;
         else {
             /* the busiest open table */
             let best = -1;
-            p.tables.forEach(function (Tb, i) {
-                if (Tb.closed || !Tb.table) return;
-                const n = Tb.table.seats.filter(Boolean).length;
-                if (best < 0 || n > p.tables[best].table.seats.filter(Boolean).length) best = i;
+            tables.forEach(function (Tb, i) {
+                if (Tb.closed) return;
+                if (best < 0 || seatedAt(p, i) > seatedAt(p, best)) best = i;
             });
             ti = best;
         }
         if (ti !== viewTable) {
             if (viewTable >= 0 && ti >= 0 && me && !me.place) {
-                notice = { text: p.tables[ti].final ? 'You’re at the final table!' : 'You’ve been moved to Table ' + (ti + 1) + '.', until: Date.now() + 9000 };
+                notice = { text: tables[ti].final ? 'You’re at the final table!' : 'You’ve been moved to Table ' + (ti + 1) + '.', until: Date.now() + 9000 };
                 T.sound('turn', 0.5);
             }
             viewTable = ti;
@@ -832,8 +955,9 @@
             T.hush(1500);
         }
         mySeat = me && !me.place && !me.moving && me.table === ti ? me.seat : -1;
-        const Tb = ti >= 0 ? p.tables[ti] : null;
-        const players = [0, 1, 2, 3, 4, 5].map(function (s) {
+        const Tb = ti >= 0 ? tables[ti] : null;
+        const nSeats = Tb && Tb.table ? Tb.table.seats.length : 6;
+        const players = Array.from({ length: nSeats }, function (x, s) { return s; }).map(function (s) {
             const seat = Tb && Tb.table && Tb.table.seats[s];
             if (!seat) return null;
             const ei = Number(String(seat.id).slice(1));
@@ -842,11 +966,11 @@
         });
         return {
             code: p.code, version: p.version, now: p.now, status: p.status,
-            settings: Object.assign({}, p.settings, { seats: 6 }),
+            settings: Object.assign({}, p.settings, { seats: nSeats }),
             host: -1, players: players,
             startedAt: p.startedAt, deadline: Tb ? Tb.deadline : 0, deadlineFrom: Tb ? Tb.deadlineFrom || 0 : 0,
             bankSeat: Tb && Tb.bankSeat !== undefined ? Tb.bankSeat : -1, resultAt: Tb ? Tb.resultAt : 0,
-            clock: p.clock, wake: p.wake,
+            clock: p.clock, wake: p.split ? (Tb && Tb.wake) || 0 : p.wake,
             levelMs: p.levelMs, turnMs: p.turnMs, table: Tb ? withPlaces(p, Tb.table) : null, tour: true
         };
     }
@@ -901,13 +1025,13 @@
         els.roomBack.hidden = true;
         els.roomLeave.hidden = myEntrant < 0;
         els.roomStatus.textContent = tour.status === 'closed' ? 'This tournament was closed.'
-            : list.length + ' of ' + tour.settings.max + ' signed up · ' +
+            : list.length + ' / ' + tour.settings.max + ' signed up · ' +
               (amHost ? (list.length < 2 ? 'waiting for at least one more player' : 'start whenever everyone’s in')
                       : 'waiting for the host to start');
         T.status(myEntrant < 0 ? 'Watching' : 'You’re in — waiting for the start');
         els.roomEdit.hidden = !amHost || tour.status !== 'waiting';
         els.tourney.hidden = false;
-        els.tourneyLine.textContent = 'Tournament · up to ' + tour.settings.max + ' players at tables of 6 · ' +
+        els.tourneyLine.textContent = 'Tournament · up to ' + tour.settings.max + ' players at tables of up to ' + (list.length <= 6 ? 6 : 9) + ' · ' +
             fmt(structureOf(tour).chips) + ' chips each · last whale standing wins';
         showRules(tour);
         els.tourneyTables.textContent = '';
@@ -965,13 +1089,15 @@
                 const b = document.createElement('button');
                 b.type = 'button';
                 b.className = 'Btn';
-                b.textContent = 'Table ' + (i + 1) + ' · ' + (x.table ? x.table.seats.filter(Boolean).length : 0);
+                b.textContent = 'Table ' + (i + 1) + ' · ' + seatedAt(tour, i);
                 b.setAttribute('aria-pressed', i === viewTable ? 'true' : 'false');
                 b.addEventListener('click', function () {
                     pickedTable = i;
                     pub = tourView(tour);
                     seatPlayers(pub);
+                    followTable();
                     draw();
+                    if (tour.split && !rows[i + 1]) refresh();
                 });
                 els.tourneyTables.appendChild(b);
             });
@@ -1199,7 +1325,8 @@
         return '';
     }
 
-    function ordinal(n) { return n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'); }
+    /* 1st 2nd 3rd 4th … 11th 12th 13th … 21st 22nd 23rd (tournaments go up to 60th) */
+    function ordinal(n) { const t = n % 100, u = n % 10; return n + (t >= 11 && t <= 13 ? 'th' : u === 1 ? 'st' : u === 2 ? 'nd' : u === 3 ? 'rd' : 'th'); }
 
     function gameOver(v) {
         if (tour) { tourOver(); return; }
@@ -1255,11 +1382,11 @@
     els.roomStart.addEventListener('click', async function () {
         endEdit();
         els.roomStart.disabled = true;
-        try { onPublic((await api('start', { code: code, key: key })).table); }
+        try { take(await api('start', { code: code, key: key })); }
         catch (e) { els.roomStatus.textContent = e.message; els.roomStart.disabled = false; }
     });
     els.roomBack.addEventListener('click', async function () {
-        try { onPublic((await api('back', { code: code, key: key })).table); }
+        try { take(await api('back', { code: code, key: key })); }
         catch (e) { T.status(e.message); }
     });
     els.roomLeave.addEventListener('click', async function () {

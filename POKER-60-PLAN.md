@@ -8,7 +8,7 @@ Branch: `poker-60` (from `main` at 8f26e6d). Nothing is merged or released until
 |---|---|---|
 | 0 | This plan | **Approved 2026-12-16** with all 3 recommendations (late join stays an off-by-default host option; 7–9 players on one 9-seat table; live preview test under a temporary function) |
 | 1 | Engine and dealer: 9-seat tables, 60 players, per-table updates, tests | **Done 2026-12-16** (see Session 1 log). The page still draws 6 seats: don't release before step 2. |
-| 2 | The page: 9-seat table (desktop and phone), lobby, watching, standings | Not started |
+| 2 | The page: 9-seat table (desktop and phone), lobby, watching, standings | **Done 2026-12-17** (see Session 2 log). Not released: Realtime is checked live in step 3. |
 | 3 | 60-bot load tests (local, then the live preview test if the owner agrees) | Not started |
 | 4 | Release, on "publish it" | Not started |
 
@@ -171,10 +171,49 @@ These are the free plan's limits, per Supabase's docs (checked 2026-12-16). **Al
 - the standings from 1st to last;
 - a watcher whose table closes moves to another table.
 
+## Session 2 log (2026-12-17)
+
+**Done (the page):**
+- **Nine seats on the felt** (`poker.css`, "Tournament tables of nine"; `poker-table.js`). A table of 9 sizes its seats from the felt's own width, so they fit from a phone held sideways up to a wide screen. Phones get their own tall layout. Long names end in "…". Bets and the dealer button sit clear of the seats and the board. Tables of 6 are untouched.
+- **Following a split tournament** (`poker-online.js`):
+  - every request says `lounge: 2`; requests about your tournament add `split: 1` and `watch: <table>`;
+  - the page listens to the tournament row plus the row of the table on screen (`lounge-CODE-n`), with presence per table, and switches when you're moved or pick another table;
+  - it ticks for its own table's `wake` (the host also for the tournament's).
+- **The lobby** reads "42 / 60 signed up" and "tables of up to 6" or "up to 9".
+- **Watching:** a knocked-out player or a visitor picks any open table; if that table closes, the page moves to the busiest one.
+- **Standings** run 1st to last. Places now read 21st, 22nd, 23rd (they read "21th" before).
+- **Old pages:** a page loaded before the release can't draw 9 seats. Once a tournament on tables of 9 starts, the dealer tells it to reload (`handler.ts`, `oldPage`), and the player keeps their seat. Lobbies, 2–6 player tournaments and normal tables carry on as before for old pages.
+- **Backup poll:** on a split tournament whose table feed is live, the page polls only after 30 s without news (8 s before). Everything else still polls every 8 s.
+
+**Tests** (scratchpad `poker60/`; copies in `originals/poker-tests/`):
+- `ui-poker.js` (headless Edge, local dealer with a fast clock, bots): 35–41 checks, all passing on several runs.
+  - A 4-player tournament keeps the 6-seat felt.
+  - A 60-player tournament: lobby "60 / 60"; 9-seat felt on desktop and phone with no overlaps; the player acts with the buttons; moved to another table, the page follows within about 1 s; a knocked-out player and a phone watcher switch tables with the picker; the end screen and standings 1st–60th.
+  - Answers are 13–14 KB at most. No script or server errors.
+- `lay-poker.js`: the 9-seat felt at 8 screen sizes (phone 360 px to laptop 1440 px, phone sideways in full screen), seated and watching, with every bet, every dealer spot, five board cards and a timer on every seat: no overlaps, nothing off screen.
+- `old-page.js`: main's page meets a 60-player tournament that starts. It says to reload and keeps the seat key; after the reload the player is back at their seat. On a 4-player tournament the old page plays on as before.
+- `poll-test.js` (a stand-in Realtime client, no network): with the table feed live, no backup polls in 62 s; with the feed down, a poll every 8 s; small tournaments as before.
+- `dealer-test-3.ts`: 22/22, the old-page rules.
+- Re-run: `engine-test.js` 6/6, `dealer-test.ts` 49/49, `dealer-test-2.ts` 13/13; 30 seeded 60-bot runs (`dealer-bal.ts`) all keep the balancing rule.
+
+**Found and fixed during testing:**
+- The page never opened its table's live feed when Realtime loaded after the first draw (the usual order on the live site). It now opens once Realtime is in.
+- **A display bug that is also on main:** the button style overrode `hidden`, so every online game's end screen showed "Play again" and "Change settings" (which start a practice game). It now shows only "Back to the lobby", as the code meant. Practice games are unchanged.
+
+**Rulings:**
+- **The balancing check is now taken after every request.** One test step could end one table's hand (players knocked out) and start another table's hand, which made a level table look 3 above the shortest. The dealer was not changed.
+- **Old pages get a 404 on `state`** (the only error an old page shows during play, and it stops polling) **but a 409 elsewhere**. On a 404 from its seat lookup, an old page forgets the seat key. Cost if wrong: an old page might show the message only after a button press.
+- **The first answer when a page opens a link is the full view** (about 10 KB at 60 players). It happens once per page open, so it was kept.
+
+**Next (session 3):**
+- the 60-bot load test (parallel requests, locally);
+- the live preview test under a temporary `poker-preview` function (approved). It measures Realtime messages per second, the table feeds and presence per table, the backup polls, egress and function calls against the free-plan figures above. Delete the test data and the function afterwards.
+
 ## How a new chat continues
 
 Read this file and the Status table. Then work through steps 1–4 in order, ticking the Status table after each step with its commits and test results.
 
 Local backend: `npx -y deno@2 run -A tools/dev-poker.ts` (port 8788, no live data). Open `poker.html?backend=local`.
 
-Tests go in the session's scratchpad, with copies under `originals/poker-tests/` (git-ignored), so they survive the temp folder being cleared.
+Tests go in the session's scratchpad, with copies under `originals/poker-tests/` (git-ignored), so they survive the temp folder being cleared. To run them, copy them back into `<scratchpad>/poker60/`. Browser tests also need `royale/browser.js` and `royale/serve.js` (Edge and puppeteer-core) beside that folder, and `mk-root.sh` first (a site copy talking to port 8793).
+- Ports: 8788 and 8790 are the owner's dev servers, so the tests use 8793/5195 (`ui-poker.js`), 8794/5196–5198 (layout, old-page and poll tests).

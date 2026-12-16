@@ -6,8 +6,8 @@ Branch: `poker-60` (from `main` at 8f26e6d). Nothing is merged or released until
 
 | Step | What | Status |
 |---|---|---|
-| 0 | This plan | **Written 2026-12-16, waiting for the owner's OK** (and the 3 decisions below) |
-| 1 | Engine and dealer: 9-seat tables, 60 players, per-table updates, tests | Not started |
+| 0 | This plan | **Approved 2026-12-16** with all 3 recommendations (late join stays an off-by-default host option; 7–9 players on one 9-seat table; live preview test under a temporary function) |
+| 1 | Engine and dealer: 9-seat tables, 60 players, per-table updates, tests | **Done 2026-12-16** (see Session 1 log). The page still draws 6 seats: don't release before step 2. |
 | 2 | The page: 9-seat table (desktop and phone), lobby, watching, standings | Not started |
 | 3 | 60-bot load tests (local, then the live preview test if the owner agrees) | Not started |
 | 4 | Release, on "publish it" | Not started |
@@ -126,6 +126,50 @@ These are the free plan's limits, per Supabase's docs (checked 2026-12-16). **Al
 3. Two tables finishing hands at the same moment, both wanting to move or break: no lost chips, and no player seated twice.
 4. Odd numbers at the start (10, 19, 61st player refused) and as players bust: tables never differ by 2 or more for long.
 5. A watcher who isn't in the tournament, whose table closes: they land on another table.
+
+## Session 1 log (2026-12-16)
+
+**Done:**
+- **Engine** (`poker-engine.js`, copied to `supabase/functions/_shared/` by `tools/sync-backend.js`). Each table now uses its own seat count. `createTable` makes 6 seats, or as many as the list it's given (9 for big tournaments).
+- **Dealer** (`supabase/functions/poker/handler.ts`):
+  - `T_MAX = 60`. Six or fewer at the start play on one 6-seat table, exactly as before; seven or more play on tables of 9 (`T_BIG`, `st.tseats`).
+  - A tournament on 2+ tables is "split" (`st.split`, set at the start or when late registration opens a second table). It saves through `pk_save_t`: the state, the slim tournament row (`tTour`) and only the table rows (`tRow`) whose fingerprint changed (`canon` + `sumOf`, kept in `st.pubh`).
+  - Answers: a page that sends `split: 1` and `watch: <table no>` gets `{ table: <tournament row>, at: <that table's row> }`. Older pages (no flag) get the full view as before.
+  - Each table row has its own `wake`. The tournament row's `wake` is only for rebuy windows.
+- **Database:** `supabase/migrations/20261219000000_lounge_big_tournaments.sql` (adds only). It adds `pk_public_tables` (key `CODE-n`, RLS on, anon read-only, in the Realtime publication, removed with its tournament) and `pk_save_t`.
+
+**Tests** (scratchpad `poker60/`; copies in `originals/poker-tests/`):
+- `engine-test.js`: 6/6. 300 six-seat games play move for move the same as the engine on main; 400 nine-seat games of 2–9 players keep every chip and finish with places 1..n.
+- `dealer-test.ts`: 49/49, run several times with random bots:
+  - 2–6 players: the same seats and the same public row as before;
+  - 7–9 players: one 9-seat table;
+  - 60 players: tables of 9, 9, 9, 9, 8, 8, 8, and the 61st refused;
+  - a move writes only its own table's row;
+  - a whole 60-bot tournament to the last whale, every chip kept, places 1–60, a final table once 9 or fewer are left.
+- `dealer-test-2.ts`: 13/13. Normal tables are unchanged, and late registration grows a 6-seat or 9-seat start onto a second table, which then splits.
+
+**Figures from the 60-bot run** (local):
+- a table row is about 1.7 KB;
+- the tournament row is about 11 KB;
+- each save writes about 1.07 table rows.
+
+**Rulings:**
+- **Tables even up between hands only** (players can't move mid-hand). Bots knocking out many players at once can leave tables up to 6 apart for part of a hand.
+  - The rule tested: a table never deals a new hand while it's 2 or more above the shortest table.
+  - The exception: while a table is due to close, the others don't top it up.
+  - Cost if wrong: a short wait at a thin table.
+- **The tournament row goes to every player, so chip counts alone reach it at most every 30 s** (`T_CHIPS_MS`). This keeps hand ends at several tables from stacking up past 100 Realtime messages a second. Busts, moves, tables and the clock go at once, and your own table's row always has live chips.
+  - Cost if wrong: the "Nth in chips" line lags up to 30 s.
+- **Only multi-table tournaments split.** One-table tournaments and normal tables keep using `pk_public` alone, unchanged.
+
+**Next (session 2, the page):**
+- draw 9 seats (desktop and phone);
+- follow the tournament row plus your table's row (send `split: 1, watch`), switching rows when moved;
+- tick only for your own table's `wake` (the host also for the tournament's);
+- presence per table;
+- the lobby as "N / 60";
+- the standings from 1st to last;
+- a watcher whose table closes moves to another table.
 
 ## How a new chat continues
 

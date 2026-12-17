@@ -1244,7 +1244,7 @@ export function createHandler(db: Any, deps: {
             decidedAt: x.decided_at ? msOf(x.decided_at) : null,
             answer: x.answer ? { name: String(x.answer.name), tier: Number(x.answer.tier) } : null
         }));
-        return { rows, total: Number(v.total) || 0, page: ADMIN_PAGE };
+        return { rows, total: Number(v.total) || 0, page: ADMIN_PAGE, now: now() };
     }
 
     async function adminApprove(b: Any) {

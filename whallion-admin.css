@@ -1,0 +1,181 @@
+/* ============================================================
+   Whallion admin (whallion-admin.html): the sign-in box, then the
+   review list, recent decisions and names, in the site's comic look.
+   Shared chrome comes from base.css.
+   ============================================================ */
+
+.Wa { max-width: 900px; margin: 0 auto; }
+.Wa-intro h1 { --title-h: clamp(3rem, 8vw, 5.5rem); }
+.Wa [hidden] { display: none !important; }
+
+.Wa-card {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-width: 0;
+    padding: clamp(1rem, 3vw, 1.75rem);
+    background: var(--paper);
+    border: var(--line) solid var(--ink);
+    border-radius: var(--radius);
+    box-shadow: var(--pop-lg);
+}
+
+.Wa-title { font-family: var(--font-display); font-size: clamp(1.6rem, 4vw, 2.2rem); font-weight: 400; line-height: 1.05; }
+
+.Wa-signin { max-width: 26rem; }
+.Wa-signform { display: grid; gap: 0.6rem; }
+
+.Wa-label { font-weight: 900; }
+.Wa-hint { font-size: 0.8rem; font-weight: 700; color: var(--ink-3); }
+
+.Wa-input {
+    width: 100%;
+    min-width: 0;
+    padding: 0.6rem 0.8rem;
+    font-family: var(--font-body);
+    font-size: 1rem;              /* 16px so phones don't zoom in */
+    font-weight: 800;
+    color: var(--ink);
+    background: var(--bg);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: var(--radius-sm, 12px);
+}
+.Wa-input:focus { outline: none; box-shadow: 0 0 0 4px var(--bg-turquoise); }
+
+.Wa-say { font-weight: 800; color: var(--accent); overflow-wrap: anywhere; }
+.Wa-say:empty { display: none; }
+
+/* ---------- the bar, the pool line and the tabs ---------- */
+
+.Wa-admin { display: flex; flex-direction: column; gap: 1.25rem; min-width: 0; }
+
+.Wa-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.Wa-pool {
+    padding: 0.35rem 0.9rem;
+    font-weight: 900;
+    background: var(--bg-green);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: 999px;
+    box-shadow: var(--pop-sm);
+}
+.Wa-pool:empty { display: none; }
+.Wa-pool.is-low { background: var(--bg-coral); }
+
+.Wa-tabs { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.Wa-tab {
+    padding: 0.5rem 1rem;
+    font-family: var(--font-body);
+    font-size: 0.8rem;
+    font-weight: 900;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--ink);
+    background: var(--paper);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: 999px;
+    box-shadow: var(--pop-sm);
+    cursor: pointer;
+}
+.Wa-tab[aria-pressed="true"] { background: var(--gold); }
+.Wa-tab:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.Wa-find { display: flex; gap: 0.5rem; min-width: 0; }
+.Wa-find .Btn { flex-shrink: 0; }
+
+.Wa-count, .Wa-note { font-weight: 800; color: var(--ink-3); }
+.Wa-count:empty, .Wa-note:empty { display: none; }
+
+.Wa-more { align-self: center; }
+
+/* ---------- a row ---------- */
+
+.Wa-list { display: grid; gap: 0.75rem; list-style: none; }
+
+.Wa-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    min-width: 0;
+    padding: 0.85rem 1rem;
+    background: var(--bg);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: 14px;
+}
+.Wa-item.is-done { background: var(--paper-2); }
+.Wa-item.is-approved { background: var(--accent-wash); }
+.Wa-item.is-empty { font-weight: 800; color: var(--ink-3); }
+
+.Wa-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.Wa-chip {
+    padding: 0.1rem 0.55rem;
+    font-size: 0.72rem;
+    font-weight: 900;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    background: var(--bg-lightblue);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: 999px;
+}
+.Wa-chip.is-today { background: var(--gold); }
+.Wa-chip.is-off { background: var(--bg-lightgray); }
+.Wa-chip.is-flag { background: var(--bg-coral); }
+
+.Wa-prompt { font-weight: 800; color: var(--ink-2); overflow-wrap: anywhere; }
+.Wa-said { font-family: var(--font-display); font-size: 1.45rem; line-height: 1.15; overflow-wrap: anywhere; white-space: pre-wrap; }
+.Wa-meta { font-size: 0.85rem; font-weight: 800; color: var(--ink-3); }
+.Wa-status { font-weight: 900; color: var(--accent); overflow-wrap: anywhere; }
+.Wa-status:empty { display: none; }
+
+.Wa-actions, .Wa-form-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.Wa-actions .Btn, .Wa-form-actions .Btn, .Wa-undo, .Wa-hide { width: auto; }
+.Wa-undo { align-self: flex-start; }
+
+/* ---------- approving ---------- */
+
+.Wa-form { display: grid; gap: 0.55rem; padding-top: 0.4rem; border-top: var(--line-thin) dashed var(--ink-4); }
+
+.Wa-tiers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; border: 0; padding: 0; margin: 0; min-width: 0; }
+.Wa-tiers legend { margin-bottom: 0.35rem; }
+.Wa-tier {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.4rem 0.55rem;
+    font-size: 0.85rem;
+    font-weight: 800;
+    background: var(--tier, var(--paper));
+    border: var(--line-thin) solid var(--ink);
+    border-radius: 10px;
+    cursor: pointer;
+}
+.Wa-tier:has(input:checked) { box-shadow: 0 0 0 3px var(--ink); }
+.Wa-tier.t1 { --tier: var(--bg-lightgray); }
+.Wa-tier.t2 { --tier: var(--bg-orange); }
+.Wa-tier.t3 { --tier: var(--bg-lightblue); }
+.Wa-tier.t4 { --tier: var(--bg-purple); }
+.Wa-tier.t5 { --tier: #6f9fd0; }
+.Wa-tier.t6 { --tier: var(--gold); }
+
+.Wa-check { display: flex; align-items: center; gap: 0.45rem; font-weight: 800; }
+.Wa-check input, .Wa-tier input { width: 1.1rem; height: 1.1rem; accent-color: var(--ink); flex-shrink: 0; }
+
+.Wa-confirm { display: grid; gap: 0.5rem; padding: 0.7rem; background: var(--gold-bright); border: var(--line-thin) solid var(--ink); border-radius: 12px; }
+.Wa-sure { font-weight: 900; overflow-wrap: anywhere; }
+
+/* ---------- names ---------- */
+
+.Wa-prow { flex-direction: row; align-items: center; gap: 0.7rem; }
+.Wa-prow.is-hidden { background: var(--paper-2); }
+.Wa-place { width: 1.6rem; flex-shrink: 0; font-family: var(--font-display); font-size: 1.2rem; text-align: center; }
+.Wa-pmain { display: flex; flex-direction: column; gap: 0.25rem; flex: 1; min-width: 0; }
+.Wa-pname { font-weight: 900; font-size: 1.05rem; overflow-wrap: anywhere; }
+.Wa-pdepth { flex-shrink: 0; font-family: var(--font-display); font-size: 1.15rem; }
+
+@media (max-width: 560px) {
+    .Wa-tiers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .Wa-prow { flex-wrap: wrap; }
+    .Wa-pmain { flex-basis: calc(100% - 2.4rem); }
+    .Wa-prow .Wa-pdepth { margin-left: 2.3rem; }
+    .Wa-prow .Wa-hide { margin-left: auto; }
+    .Wa-find .Btn { padding-inline: 0.9rem; }
+}

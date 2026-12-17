@@ -530,6 +530,13 @@
         }
         main.appendChild(p);
         main.appendChild(said);
+        // approved on the admin page after the dive: what it added
+        if (a.approved && !theirs) {
+            const later = document.createElement('p');
+            later.className = 'Wh-row-later';
+            later.textContent = 'Approved later: +' + Math.max(0, (a.points || 0) - (a.was || 0)) + ' m';
+            main.appendChild(later);
+        }
         if (a.rarer && !theirs) {
             const r = document.createElement('p');
             r.className = 'Wh-row-rarer';

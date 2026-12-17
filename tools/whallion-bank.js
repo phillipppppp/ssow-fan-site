@@ -222,8 +222,9 @@ function variation(p, l) {
 /* a combined prompt (combine: list-id +shift; ...) gets every answer of those lists, each
    that many tiers rarer (a fruit is rarer among all foods than among fruits), capped at
    Whallion. Its own tier lines win and can add answers. An answer in two lists is one
-   answer at its commoner tier; an alias that is already another answer is left out. Only
-   the combined prompt's own which and not words count. The lists themselves don't change. */
+   answer at its commoner tier; an alias that is already another answer, or one of the
+   combined prompt's own which and not words, is left out. Only the combined prompt's own
+   which and not words count. The lists themselves don't change. */
 function combineAll(prompts) {
     const byId = new Map(prompts.map(function (p) { return [p.id, p]; }));
     return prompts.map(function (p) {
@@ -231,6 +232,9 @@ function combineAll(prompts) {
         const q = Object.assign({}, p, { answers: [], bad: p.bad.slice(),
             notes: p.notes.concat(['Combined from ' + p.combine.map(function (c) { return c.id + (c.shift ? ' +' + c.shift : ''); }).join(', ') + '.']) });
         const keys = new Map(), list = [];
+        const marked = new Set();
+        p.which.forEach(function (w) { marked.add(M.key(w.word)); });
+        p.not.forEach(function (n) { n.names.forEach(function (x) { marked.add(M.key(x)); }); });
         function add(a, tier, own) {
             const k = M.key(a.name);
             let e = keys.get(k);
@@ -239,6 +243,7 @@ function combineAll(prompts) {
             else if (!e.own) { e.tier = Math.min(e.tier, tier); e.hidden = e.hidden && a.hidden; }
             a.aliases.forEach(function (n) {
                 const ak = M.key(n);
+                if (!own && marked.has(ak)) return;
                 if (!ak || keys.has(ak)) { if (own && ak && keys.get(ak) !== e) q.bad.push('"' + n + '" is already an answer'); return; }
                 keys.set(ak, e); e.aliases.push(n);
             });

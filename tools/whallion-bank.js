@@ -463,10 +463,16 @@ function toSql(prompts) {
         out.push(p.answers.map(function (a) {
             return '    (' + lit(p.id) + ', ' + lit(a.name) + ', ' + arr(a.aliases) + ', ' + arr(keysOf(a)) + ', ' + a.tier + ', ' + (a.hidden ? 'true' : 'false') + ')';
         }).join(',\n'));
+        // an answer approved on the admin page that the bank now lists becomes the bank's (its count kept)
         out.push('on conflict (prompt_id, name) do update set aliases = excluded.aliases, keys = excluded.keys,');
-        out.push('    tier = excluded.tier, hidden = excluded.hidden, retired = false;');
+        out.push('    tier = excluded.tier, hidden = excluded.hidden, retired = false, source = \'bank\';');
         out.push('update public.wh_answers set retired = true where prompt_id = ' + lit(p.id) + ' and source = \'bank\' and not retired');
         out.push('    and name <> all (' + arr(p.answers.map(function (a) { return a.name; })) + ');');
+        // the bank's copy wins: an approved answer with a spelling the bank has is retired
+        const bankKeys = [];
+        p.answers.forEach(function (a) { keysOf(a).forEach(function (k) { if (bankKeys.indexOf(k) < 0) bankKeys.push(k); }); });
+        out.push('update public.wh_answers set retired = true where prompt_id = ' + lit(p.id) + ' and source = \'review\' and not retired');
+        out.push('    and keys && ' + arr(bankKeys) + ';');
         // only the bank's own words: the "not" words added in review stay
         out.push('delete from public.wh_marks where prompt_id = ' + lit(p.id) + ' and source = \'bank\';');
         const marks = [];

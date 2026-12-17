@@ -102,7 +102,9 @@
     let rowVer = {};         /* table no -> that row's version */
     let tableChannel = null; /* the live feed (and presence) of the table on screen */
     let tourSubscribed = false, tourTracked = false;   /* presence on the tournament's own channel */
-    let feedTrackTimer = null;
+    let tourFeedOk = false;  /* Supabase said the tournament's feed is subscribed ("Subscribed to PostgreSQL") */
+    let feedTrackTimer = null, feedJoinTimer = null, feedRetry = null, tourRetry = null;
+    let feedFails = 0, tourFails = 0;   /* feeds that failed in a row (each retry waits longer) */
     let tableFeed = '';      /* which table that feed is for: 'CODE-n' (set once it's subscribing) */
     let feedLive = false;    /* that feed is connected: the poll can slow right down */
     let lastNews = 0;        /* when the dealer last told this page anything */
@@ -537,6 +539,8 @@
         if (channel) { try { channel.unsubscribe(); } catch (e) { /* gone */ } channel = null; }
         tourSubscribed = false;
         tourTracked = false;
+        tourFeedOk = false;
+        clearTimeout(tourRetry);
         dropTableFeed();
         clearInterval(pollTimer);
         clearInterval(clockTimer);
@@ -563,10 +567,10 @@
         const fast = LOCAL || !CONFIG.supabaseUrl || !CONFIG.anonKey;
         pollTimer = setInterval(function () {
             if (document.hidden && !fast) return;
-            /* a split tournament whose table feed is live, or a tournament lobby whose feed is live: the poll
+            /* a split tournament whose feeds are live, or a tournament lobby whose feed is live: the poll
                is only a backstop, after 30 s without news (sixty pages polling every 8 s would cost more
                than the free plan should spend) */
-            const live = !!tour && ((tour.split && feedLive) || (tour.status === 'waiting' && tourSubscribed));
+            const live = !!tour && tourFeedOk && ((tour.split && feedLive) || tour.status === 'waiting');
             if (!fast && live && Date.now() - lastNews < 30000) return;
             refresh();
         }, fast ? 1000 : 8000);
@@ -574,34 +578,65 @@
         loadRealtime(function () {
             if (!active || !window.supabase || !window.supabase.createClient) return;
             try {
-                const client = window.supabase.createClient(CONFIG.supabaseUrl, CONFIG.anonKey, { auth: { persistSession: false } });
-                const myCode = code;
-                channel = client.channel('lounge-' + myCode, { config: { presence: { key: myEntrant >= 0 ? 'e' + myEntrant : String(mySeat >= 0 ? mySeat : 'watch-' + Math.random()) } } })
-                    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'pk_public', filter: 'code=eq.' + myCode }, function (msg) {
-                        if (active && code === myCode && msg.new && msg.new.data) onPublic(msg.new.data);
-                    })
-                    .on('presence', { event: 'sync' }, function () {
-                        if (tour && tour.split) return;      /* each table keeps its own */
-                        const state = channel.presenceState();
-                        present = {};
-                        Object.keys(state).forEach(function (k) { if (/^(\d|e\d+)$/.test(k)) present[k] = true; });
-                        if (pub) draw();
-                    })
-                    .subscribe(function (status) {
-                        tourSubscribed = status === 'SUBSCRIBED';
-                        if (status === 'SUBSCRIBED') {
-                            tourTracked = false;     /* a (re)join starts with nothing tracked */
-                            tourPresence();
-                            refresh();
-                        }
-                    });
-                realtime = client;
+                realtime = window.supabase.createClient(CONFIG.supabaseUrl, CONFIG.anonKey, { auth: { persistSession: false } });
+                openTour();
                 followTable();
             } catch (e) { /* the poll still works */ }
         });
     }
 
     let realtime = null;     /* the Supabase client, once loaded */
+
+    /* A feed counts as live only once Supabase says "Subscribed to PostgreSQL". If it reports an
+       error instead (in the live 60-player test, sixty feeds asked for at once got "Too many database
+       timeouts", and the channel itself still looked fine), the page polls every 8 s and joins again
+       a little later, waiting longer each time it fails. */
+    function retryWait(fails) { return Math.min(60000, 4000 * Math.pow(2, Math.min(fails, 5) - 1)) + Math.random() * 4000; }
+    function feedNews(p) { return p && p.extension === 'postgres_changes' ? (p.status === 'ok' ? 'ok' : 'error') : ''; }
+
+    /* the tournament's (or table's) own channel: its public row, and presence */
+    function openTour() {
+        if (!realtime || !active) return;
+        const myCode = code;
+        tourFeedOk = false;
+        const ch = realtime.channel('lounge-' + myCode, { config: { presence: { key: myEntrant >= 0 ? 'e' + myEntrant : String(mySeat >= 0 ? mySeat : 'watch-' + Math.random()) } } })
+            .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'pk_public', filter: 'code=eq.' + myCode }, function (msg) {
+                if (active && code === myCode && msg.new && msg.new.data) onPublic(msg.new.data);
+            })
+            .on('presence', { event: 'sync' }, function () {
+                if (channel !== ch || (tour && tour.split)) return;      /* a split tournament: each table keeps its own */
+                const state = ch.presenceState();
+                present = {};
+                Object.keys(state).forEach(function (k) { if (/^(\d|e\d+)$/.test(k)) present[k] = true; });
+                if (pub) draw();
+            })
+            .on('system', {}, function (p) {
+                const news = feedNews(p);
+                if (channel !== ch || !news) return;
+                tourFeedOk = news === 'ok';
+                if (news === 'ok') { tourFails = 0; return; }
+                clearTimeout(tourRetry);
+                tourRetry = setTimeout(function () {
+                    if (channel !== ch || !active) return;
+                    try { ch.unsubscribe(); } catch (e) { /* gone */ }
+                    channel = null;
+                    tourSubscribed = false;
+                    tourTracked = false;
+                    openTour();
+                }, retryWait(++tourFails));
+            })
+            .subscribe(function (status) {
+                if (channel !== ch) return;
+                tourSubscribed = status === 'SUBSCRIBED';
+                if (status !== 'SUBSCRIBED') tourFeedOk = false;
+                if (status === 'SUBSCRIBED') {
+                    tourTracked = false;     /* a (re)join starts with nothing tracked */
+                    tourPresence();
+                    refresh();
+                }
+            });
+        channel = ch;
+    }
 
     /* "this page is open", on the tournament's own channel: for a normal table, or a tournament
        playing on one table. A lobby never shows it and a split tournament says it per table, so
@@ -636,32 +671,57 @@
         /* Realtime not loaded yet (this runs again once it is), or local testing: the poll asks for this table */
         if (!realtime) return;
         tableFeed = want;
+        /* at the start every page joins at once: each waits its turn (entrant % 20 x 0.4 s, over 8 s),
+           so Supabase isn't asked for sixty live feeds in the same second */
+        const early = !!tour.startedAt && serverNow() - tour.startedAt < 15000;
+        const wait = early && myEntrant >= 0 ? (myEntrant % 20) * 400 : 0;
+        if (wait) feedJoinTimer = setTimeout(function () { if (tableFeed === want && !tableChannel) joinTable(want); }, wait);
+        else joinTable(want);
+    }
+
+    function joinTable(feed) {
         try {
-            const feed = want;
-            tableChannel = realtime.channel('lounge-' + feed, { config: { presence: { key: myEntrant >= 0 ? 'e' + myEntrant : 'watch-' + Math.random() } } })
+            const ch = realtime.channel('lounge-' + feed, { config: { presence: { key: myEntrant >= 0 ? 'e' + myEntrant : 'watch-' + Math.random() } } })
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'pk_public_tables', filter: 'key=eq.' + feed }, function (msg) {
                     if (active && tableFeed === feed && msg.new && msg.new.data) onRow(msg.new.data);
                 })
                 .on('presence', { event: 'sync' }, function () {
-                    if (tableFeed !== feed || !tableChannel) return;
-                    const state = tableChannel.presenceState();
+                    if (tableChannel !== ch) return;
+                    const state = ch.presenceState();
                     present = {};
                     Object.keys(state).forEach(function (k) { if (/^e\d+$/.test(k)) present[k] = true; });
                     if (pub) draw();
                 })
+                .on('system', {}, function (p) {
+                    const news = feedNews(p);
+                    if (tableChannel !== ch || !news) return;
+                    feedLive = news === 'ok';
+                    if (news === 'ok') { feedFails = 0; return; }
+                    clearTimeout(feedRetry);
+                    feedRetry = setTimeout(function () {
+                        if (tableChannel !== ch) return;
+                        dropTableFeed();
+                        followTable();
+                    }, retryWait(++feedFails));
+                })
                 .subscribe(function (status) {
-                    if (tableFeed !== feed) return;
-                    feedLive = status === 'SUBSCRIBED';
-                    if (status === 'SUBSCRIBED' && tableChannel) {
-                        if (myEntrant >= 0) trackTable(feed);
+                    if (tableChannel !== ch) return;
+                    if (status !== 'SUBSCRIBED') feedLive = false;
+                    if (status === 'SUBSCRIBED') {
+                        /* "I'm here" only from players still in (watchers' presence is never shown) */
+                        const me = tour && myEntrant >= 0 ? tour.entrants[myEntrant] : null;
+                        if (me && !me.place) trackTable(feed);
                         refresh();
                     }
                 });
+            tableChannel = ch;
         } catch (e) { /* the poll still works */ }
     }
 
     function dropTableFeed() {
         clearTimeout(feedTrackTimer);
+        clearTimeout(feedJoinTimer);
+        clearTimeout(feedRetry);
         if (tableChannel) { try { tableChannel.unsubscribe(); } catch (e) { /* gone */ } tableChannel = null; }
         tableFeed = '';
         feedLive = false;
@@ -963,6 +1023,9 @@
         let ti = -1;
         if (me && !me.place && me.table >= 0) ti = me.table;
         else if (pickedTable >= 0 && tables[pickedTable] && !tables[pickedTable].closed) ti = pickedTable;
+        /* a watcher stays at the table it watches until that table closes (it doesn't jump whenever
+           another table gets busier, and sixty watchers don't all switch channels at once) */
+        else if (viewTable >= 0 && tables[viewTable] && !tables[viewTable].closed) ti = viewTable;
         else {
             /* the busiest open table */
             let best = -1;
@@ -1441,6 +1504,8 @@
             tour: function () { return tour; },
             seat: function () { return mySeat; },
             entrant: function () { return myEntrant; },
+            view: function () { return viewTable; },
+            feed: function () { return { table: tableFeed, live: feedLive, tourOk: typeof tourFeedOk === 'undefined' ? null : tourFeedOk }; },
             api: API
         };
     }

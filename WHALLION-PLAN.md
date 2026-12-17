@@ -19,7 +19,9 @@ This file is the plan, the status and the notes for whoever builds the next step
 | B | Unlimited Dive (endless, no repeats; see [Unlimited Dive](#unlimited-dive-version-2-the-endless-plan)), themed packs, Pearls (`pearls.js`) and "Use my whale". See [Build plan for milestone B](#build-plan-for-milestone-b). | **Released 2026-12-12** (14:47–14:53 UTC, merge 41977a4), with the owner's pre-release changes ([Fewer letter prompts](#fewer-letter-prompts-2026-12-12)). A full backup came first (`originals/whallion/backups/2026-12-12-before-milestone-b/`) and a rehearsal on a copy of the live data passed (51/51). The other games' 233 database objects are unchanged, and the public key reaches no Whallion table or function (11 and 26). The live tests passed (Unlimited 17/17, page 49/49) and the test players were deleted. Next: more master lists, so the Daily pool lasts 60+ days again. |
 | A3 | Bank update: 253 new checked master lists with no letter (Ocean first; the Crypto pack unchanged), so the Daily pool lasts about 62 days again (788 Daily prompts: 676 General, 112 Ocean), with the letter rules from milestone B. The upload holds 1,268 prompts and 103,523 answers (live now: 766 and 66,662). Data only: no database or page change. | **Released 2026-12-16** (17:10–17:11 UTC, 15 parts). A full backup came first (`originals/whallion/backups/2026-12-16-before-bank-a3/`) and a rehearsal on a copy of the live data passed (44/44). Live after the upload: 1,268 prompts (788 Daily), 103,523 answers, none on a hard letter, none without answers; every answer count and every past Daily date unchanged; today's Daily untouched. The other games' 233 database objects are unchanged, and the public key reaches no Whallion table or function (13 and 34). Counting from Dive #1 (2026-12-11), the Daily runs to about 2027-02-10 before any prompt repeats. |
 | C | 1v1 best of 3, the winner screen and the Discord post. See [Build plan for milestone C](#build-plan-for-milestone-c). | **Released 2026-12-14** (13:43–13:48 UTC, merge 6d3d091), after a review by a separate agent and its fixes. A full backup came first (`originals/whallion/backups/2026-12-14-before-milestone-c/`) and a rehearsal on a copy of the live data passed (11/11). The other games' 233 database objects are unchanged, and the public key reaches no Whallion table or function (13 and 34). A live 1v1 between two test players passed (2–0, 50 Pearls to the winner, nothing posted to Discord) and the test players were deleted. Discord posts start once the owner adds the WHALLION_DISCORD_WEBHOOK secret. |
-| D | The admin page, same-day re-scoring, sounds and polish | Not started |
+| D | The admin page (review logged answers, same-day re-scoring, hide names), sounds with a mute button, and the old small issues. See [Build plan for milestone D](#build-plan-for-milestone-d). | **Plan written 2026-12-17, waiting for the owner's OK.** Nothing built yet. |
+
+**Where to work (since 2026-12-17):** the main folder is used for Whale Royale, so the `whallion` branch is checked out in its own folder next to it, `../Vibe-Athon-whallion` (a git worktree). Work on Whallion there. The private bank, backups and test copies stay where they were, in the main folder's `originals/whallion/`.
 
 After each milestone: commit, push to the `whallion` branch, and give steps for testing it. Nothing goes to `main` until the owner says "publish it". Deploying the server to Supabase needs the owner's OK first. Since Version 1 is live, a milestone only **adds** to the database (new columns, tables and functions, or a function replaced by one that does everything the old one did) and never breaks the live game. The security parts (the admin page, 1v1) get a separate reviewer before release.
 
@@ -283,7 +285,7 @@ When the owner says "publish it", in this order (the live game keeps working bet
 
 1. Go to supabase.com, sign in and open the project **Whale-road**.
 2. In the left menu, open **Edge Functions**, then **Secrets**.
-3. **Add new secret:** name `WHALLION_ADMIN_PASSWORD`. For the value, choose a long password you don't use anywhere else. Save.
+3. **Add new secret:** name `WHALLION_ADMIN_PASSWORD`. For the value, choose a long password you don't use anywhere else, **at least 16 characters** (the admin page stays switched off with a shorter one). Save.
 4. In Discord, open **Server Settings → Integrations → Webhooks → New Webhook**. Name it "Whallion", pick the channel for match results, and press **Copy Webhook URL**. This needs the Manage Webhooks permission; ask Champ or Doc if you don't have it.
 5. Back in Supabase, add a secret named `WHALLION_DISCORD_WEBHOOK` with that URL as the value.
 6. Tell me they're there. Functions read new secrets without a redeploy.
@@ -710,3 +712,120 @@ All of these are callable by the service role only.
 
 - [ ] A separate reviewer agent reads the whole milestone against the review focus; fix what it finds, each with a test first.
 - [ ] Give the owner the preview test steps and the Discord secret steps. **STOP: the owner tests milestone C before release.**
+
+## Build plan for milestone D
+
+> **For agentic workers:** use superpowers:executing-plans to implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking. The owner's workflow: commit and push to `whallion` (in `../Vibe-Athon-whallion`, see [Status](#status)), test before release, merge to main only when the owner says "publish it". A separate reviewer checks the admin page and the password before release.
+
+**Goal:** the last Whallion milestone: a private admin page (review logged answers with same-day re-scoring, hide names), small sounds with a mute button, and the old small issues fixed.
+
+**Architecture:** the admin page is a static page that talks to the same `whallion` function through new `admin_*` actions. The function checks the password against the `WHALLION_ADMIN_PASSWORD` secret and hands back a short-lived signed pass, so the password is sent once per sign-in. A new table, `wh_tries`, remembers who gave each logged answer, which gives the "how many players" count and lets an approval find today's dives to fix. Sounds use the site's shared sound kit (`arcade-sound.js`), like Whale 2048, Whale Pool and the poker lounge.
+
+**Spec:** the owner's milestone D request (2026-12-17): admin page, sounds, polish and old small issues, a security review by a separate agent; the same release rules.
+
+### What it does (the owner's asks, then my calls)
+
+**1. The admin page** (`whallion-admin.html`, `whallion-admin.js`)
+- **Private.** It's linked from nowhere and tells search engines not to list it (`noindex`). The site build ships it like every top-level page, but without the password it shows only a sign-in box: the page's code holds no answers, names or data.
+- **The password** is the `WHALLION_ADMIN_PASSWORD` secret on Whale-road, which the owner sets (steps in [Version 2: two secrets](#milestone-a-release)). It's never in the page, the code, the tests or a log, and I never see it.
+  - Signing in sends it once. The function compares it in constant time and returns a pass that lasts 2 hours, signed with a key made from the password, so changing the secret signs everyone out at once. The page keeps the pass for that tab only (`sessionStorage`), never the password.
+  - My calls: the admin page stays off unless the secret is set and at least 16 characters long. Wrong passwords are limited to 5 an hour from one network and 30 an hour in total; after that, signing in waits for the next hour. Networks are counted by the same salted hash as the Daily (no addresses are stored). The trade-off: someone guessing 30 times can keep the owner out of the admin page for an hour, but never out of the game.
+- **To review:** the logged answers that aren't in the bank, waiting for a decision, most players first. Each row shows the prompt, its pack, a "today's Daily" mark, what was typed, **how many players** gave it and how many times, and when it was last seen. A search box finds a prompt or a word. 50 at a time.
+  - The players count starts at this release (answers logged before it show only how many times).
+- **Approve** picks a rarity (Minnow to Whallion), with the name (the typed text, which can be tidied up), optional other spellings, and "never show as an example" (my call, for a right answer that's not family-friendly). It asks "Are you sure?" first.
+  - It refuses a name that's already a bank answer, a spelling that belongs to another answer, and, on a "starting with" prompt, a name that doesn't start with the letter (the bank tool's own rules).
+  - The approved answer joins the prompt for everyone straight away (and today's fixed table if the prompt is in today's Daily). Logged typos of it leave the list too.
+  - It lives in the database like the bank answers and survives bank uploads (they only retire the bank's own answers). My call: if a later bank upload lists an answer with the same spelling, the bank's copy wins and the approved one is retired, so a prompt never has two answers that match the same text.
+- **Reject** adds the word to the prompt's "not" list, as `wh_reject` does today, so it's never logged again and stays rejected after bank uploads. My call: "Recently decided" lists the last 50 decisions, with **Undo** for a reject (one-click buttons need an undo). An approval has no undo, because it may already have changed players' scores.
+- **Same-day re-scoring.** When the owner approves an answer on a prompt in today's Daily, today's Daily dives that tried it on that prompt are fixed at once:
+  - The tries are matched the way play is, typos included: the function runs every try logged on that prompt today through the matcher with the new answer added.
+  - A prompt that ran out of time now scores the approved answer.
+  - A prompt that scored less than the approved answer now scores the approved answer (it was typed first, so it would have been their answer).
+  - **A prompt that scored more keeps its score** (my call: an approval never lowers anyone's dive). *Waiting for the owner's OK.*
+  - The dive's depth, its rarest answer and the board change at once. A finished dive that counts toward rarity adds the approved answer to its count. The results show "Approved later: +35 m" on that prompt.
+  - Pearls stay as paid (my call): they were paid when the dive finished, and topping them up would need a second claim per dive.
+  - Only today's Daily (by UTC). Unlimited has no board, and a 1v1 is settled (and posted) when it ends, so neither changes afterwards. A prompt still being played when the approval lands isn't re-scored; the player can just type the answer again.
+- **Names:** today's board with hidden players included, flagged dives marked ("too fast", "busy network"), and a search for any name. **Hide** and **Show** take one click. It replaces the SQL step in the Names bullet of [Fair play](#fair-play).
+- **The Daily pool** (my call): one line at the top, "Unused Daily prompts: N General, M Ocean (about X days)", so the next bank update is never a surprise.
+
+**2. Sounds** (`whallion-sound.js`, on top of `arcade-sound.js`)
+- Made in code with Web Audio, like the other games: nothing to download and no third-party sounds.
+- A right answer: a bubbly blip, richer for rarer tiers. A near miss ("Check your spelling?", "Which one?"): a soft up-and-down blip. A wrong answer ("Not on our list", "doesn't count here", the wrong letter) and "Time's up": a soft low thud. The last 5 seconds: a quiet tick each second while the prompt is open. The dive finished: a short whale-song swoop with a splash. A 1v1 won or lost: a three-note rise or a two-note fall on the winner screen.
+- **A mute button** (🔊 / 🔇) in the corner of the game, remembered in this browser (`ssow-whallion-muted`), with the same labels as Whale 2048's for screen readers.
+- **On by default** (my recommendation): the site's other games start with sound on; the kit is quiet; nothing plays until the player taps something; and an iPhone on silent stays silent. The mute button is always in sight.
+- No sounds on the admin page.
+
+**3. Polish and the old small issues**
+- **Double tap on Start.** The Daily's Start gets the same guard as Unlimited and 1v1, so a double tap starts the dive once and plays the surface splash once.
+- **Yesterday's dive number after midnight.** Already fixed in Version 1: the home screen shows an unfinished dive's own number, and the results carry their own day. D adds a test across midnight for home, the dive and the results, and fixes anything it finds.
+- **The timer for screen readers.** The timer is marked as a timer. A hidden line, read out by screen readers, says each prompt as it comes ("Prompt 2 of 7: Name a fruit. 25 seconds.") and then "10 seconds left" and "5 seconds left". The digits don't announce every second, which would drown out typing.
+- **Long answers.** The function cuts what was typed to 80 characters before cleaning it, and refuses a request over 8 KB before reading it.
+- **Reused Ocean prompts.** The day picker logs a warning when it has to reuse an Ocean prompt, as it already does for General, and the admin page shows the pool line above.
+- **The 2 Daily tests with a fixed date.** `ui.js` stops relying on 1 January 2027 being a letter day: it moves the local clock day by day until that day's Daily has a "starting with" prompt.
+- **The rest of the deferred list:**
+  - A lost reply after "Check your spelling?": the page's automatic resend now says it's a resend, so the function answers "Check your spelling?" again instead of "Not on our list" (and doesn't log it).
+  - An impossible board date (like 2026-02-31) gets "bad day" instead of a server error.
+  - The minigames-page test that failed once in 6 runs: it now names the check that failed and ignores other sites' requests.
+  - Left as they are: which address in `x-forwarded-for` the network flag trusts (the admin sign-in limit also has a total cap, so a forged address can't get round it), and the free plan's monthly call limit (the same for every game on Whale-road). The milestone C reviewer's "declined to judge" items stay the owner's calls.
+  - Already done in earlier milestones: the sea pausing when it's off screen, text typed during the result pause, a failed answer skipping a prompt, fast dives counting toward rarity, the daily cleanup, approving over a bank answer, and rejected words surviving uploads.
+
+**4. Security.** A separate reviewer agent reads the admin page, the password and pass handling, every `admin_*` action and the re-scoring against the review focus below, before the owner tests. Each finding is fixed with a test first.
+
+### Global constraints
+
+- The database: only add. New `wh_*` tables, columns and functions; a replaced function keeps its signature and does everything the old one did. RLS on and every grant revoked on each new table; every `wh_*` function only for the service role. Nothing another game uses changes.
+- The password only ever comes from the secret. Tests pass a made-up test password to the handler directly; the local server reads `WHALLION_ADMIN_PASSWORD` from its own terminal. No default password anywhere.
+- Text from players (what they typed, names) is shown with `textContent` on the admin page too.
+- Release rules: back up every `wh_*` table and function first, fingerprint the other games' objects before and after, rehearse on a copy of the live data, never between 23:00 and 01:00 UTC, and only after the owner says "publish it".
+- The bank stays private; the public code and this plan hold no answers. Test data uses Zz names and is deleted afterwards.
+
+### Review focus
+
+1. Any `admin_*` action without a valid pass (none, forged, expired, made with an old password, the wrong type) does nothing and reveals nothing.
+2. The password or a pass in a reply, a log line, an error, a URL or a stored row; replies that take measurably longer for a nearly right password.
+3. Guessing: the per-network and total limits hold, also when the request forges `x-forwarded-for`.
+4. Script in what players typed or in a name running on the admin page.
+5. Re-scoring: only today's Daily; once per dive and prompt (approving twice, two tabs at once); never lowering a score; the rarity count added once; the board order following.
+6. An approval changing a bank answer, taking another answer's spelling, or breaking a "starting with" prompt.
+
+### Task D1: the database (`supabase/migrations/20261218000000_whallion_admin.sql`)
+
+- [ ] **Tests first** in `whallion/db-d-test.ts` (PGlite, every real migration): the new table and functions are closed to anon and authenticated; a logged answer records its player (and Daily dive and prompt) from all three save functions, which otherwise behave exactly as before; the players count is distinct players; `wh_approve` refuses bank names, taken spellings and wrong letters, adds to today's table, re-scores today's matching dives once (timed out → scores; lower → approved; higher → kept), adds the rarity count once, and leaves yesterday's dives, runs and rounds alone; `wh_unreject` undoes a reject; the sign-in limits per network and in total; the Ocean reuse warning; the cleanup trims old tries and sign-in counts and nothing else new.
+- [ ] New: `wh_tries` (one row per logged answer per dive, run or round: the logged answer, the player, the Daily dive and prompt number if it was a Daily, when; kept while the answer waits for review and cleared 2 days after it's decided), `wh_admin_fails` (the hour, the network hash, the count; cleared after a day); functions `wh_approve`, `wh_unreject`, `wh_admin_list`, `wh_admin_done`, `wh_admin_players`, `wh_hide`, `wh_admin_fail`, `wh_pool_left`. Replaced (same signatures): `wh_save_dive`, `wh_save_run`, `wh_save_round` (plus one insert each), `wh_new_day` (plus the Ocean warning), `wh_cleanup` (plus the two trims). `wh_accept` and `wh_reject` stay as they are.
+- [ ] Commit.
+
+### Task D2: the function
+
+- [ ] **Tests first** in `whallion/server-d-test.ts`: `admin_login` (right, wrong, too short or missing secret, the limits, a forged address), the pass (expiry, tampering, a changed password), each `admin_*` action refused without a pass, `admin_list` / `admin_done` / `admin_approve` (keys and typo matches worked out with the matcher) / `admin_reject` / `admin_unreject` / `admin_players` / `admin_hide` / `admin_pool`; no password or pass in any reply or log line; the 8 KB limit and the 80-character cut; the resend after "Check your spelling?"; the impossible board date; the results' "Approved later" line.
+- [ ] Implement in `handler.ts` (the password comes in through `deps`, like the clock, so tests never read the environment); `tools/dev-whallion.ts` passes its own terminal's `WHALLION_ADMIN_PASSWORD`.
+- [ ] Commit.
+
+### Task D3: the admin page
+
+- [ ] **UI test** (`whallion/ui-d.js`, desktop and phone, against the local server): sign in (wrong, then right), the review list and search, approve with a rarity (and a player's dive re-scored in a second browser, with the "Approved later" line and the board), reject and undo, hide and show a name (gone from the board in the other browser), the pool line, sign out, an expired pass back to the sign-in box, text with `<b>` shown as text.
+- [ ] Implement `whallion-admin.html`, `whallion-admin.js` (and its styles), with the site's comic look.
+- [ ] Commit.
+
+### Task D4: sounds, the mute button and the page polish
+
+- [ ] **UI tests** (in `ui-d.js` and `ui.js`): each event plays its sound once (a stub of the sound kit records what played), nothing plays when muted, and the choice survives a reload; the ticks only in the last 5 seconds of an open prompt; a double tap on Start starts once; the screen-reader line announces the prompt and the 10 and 5 seconds; across midnight, home, the dive and the results show the dive's own number.
+- [ ] Implement `whallion-sound.js` and the changes in `whallion.html`, `whallion.js`, `whallion.css`.
+- [ ] Commit.
+
+### Task D5: the old tests
+
+- [ ] `ui.js` finds its own letter day; the hub test names its failing check and ignores other sites' requests. Run the whole suite (match, bank, db, db-b, db-c, db-d, server, server-b, server-c, server-c-race, server-d, ui, ui-b, ui-c, ui-d, hub, pearls, pool-page) on the dev files, and the UI tests on the minified `_site` build.
+- [ ] Commit and push.
+
+### Task D6: the security review, then STOP
+
+- [ ] A separate reviewer agent reads the milestone against the review focus; fix what it finds, each with a test first.
+- [ ] Give the owner the test steps: the local server with a test password in its own terminal, the admin page on `?backend=local`, and the sounds. **STOP: the owner tests milestone D before release.**
+
+### Release (only on "publish it")
+
+1. Check the time (never 23:00–01:00 UTC). Back up every `wh_*` table and function into `originals/whallion/backups/<date>-before-milestone-d/`, and take the fingerprint of the other games' 233 objects.
+2. Rehearse on a copy of the live data (`rehearse-d.ts`): the migration, the rollback and the restore.
+3. Apply the migration, deploy the function, and check the fingerprint is unchanged and the public key reaches no Whallion table or function.
+4. Live tests with Zz names (sounds, the resend, a re-score through the database). On the live admin page I try only one wrong password, because more would lock the owner's own network out for an hour; **the owner signs in and checks the admin page.** Delete the test data.
+5. Merge `whallion` into `main`, push, and check both sites.

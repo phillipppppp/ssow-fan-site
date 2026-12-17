@@ -1,6 +1,6 @@
 # Cigar Lounge: 60-player tournaments (plan)
 
-Branch: `poker-60` (from `main` at 8f26e6d). Nothing is merged or released until the owner says "publish it".
+Branch: `poker-60` (from `main` at 8f26e6d). **Released 2026-12-17** on the owner's "publish it": merged into `main` as 4f0c825; the live `poker` function is version 10.
 
 ## Status
 
@@ -10,7 +10,7 @@ Branch: `poker-60` (from `main` at 8f26e6d). Nothing is merged or released until
 | 1 | Engine and dealer: 9-seat tables, 60 players, per-table updates, tests | **Done 2026-12-16** (see Session 1 log). The page still draws 6 seats: don't release before step 2. |
 | 2 | The page: 9-seat table (desktop and phone), lobby, watching, standings | **Done 2026-12-17** (see Session 2 log). Not released: Realtime is checked live in step 3. |
 | 3 | 60-bot load tests (local, then the live preview test if the owner agrees) | **Done 2026-12-17** (see Session 3 log; commits b286a96, e5aacfa). A 60-player live run finished with 0 errors. Cleaned up: `poker-preview` and the test data are deleted. The migration stays live (adds only; `pk_public_tables` is empty) |
-| 4 | Release, on "publish it" | Not started |
+| 4 | Release, on "publish it" | **Done 2026-12-17** (see Session 4 log). Chip updates kept at 30 s (owner's choice). Merge 4f0c825 on `main`; `poker` v10; Vercel live at 08:37 UTC; live checks passed; test data cleaned up |
 
 ## 1. How many players one tournament link holds now, and why
 
@@ -322,6 +322,49 @@ The owner kept the end-screen fix ("Play again" / "Change settings" gone from on
   - a live check with a short real tournament (2–3 test players, deleted afterwards);
   - the fingerprint diff again.
 - **Optional, if the owner wants it first:** chip updates every 2 minutes instead of 30 s (see the egress point above).
+
+## Session 4 log (2026-12-17, release)
+
+The owner said "Keep chip updates at 30 seconds. Publish it." The release started at 08:27 UTC, well outside 23:00–01:00.
+
+- **Before:**
+  - Tests on the release commit (e1a790c):
+
+    | Test | Result |
+    |---|---|
+    | `engine-test.js` | 6/6 |
+    | `dealer-test.ts` | 49/49 |
+    | `dealer-test-2.ts` | 13/13 |
+    | `dealer-test-3.ts` | 22/22 |
+    | `old-page.js` | 11/11 |
+    | `ui-poker.js` (FAST=4) | 36/36 |
+
+  - Nothing played in the last 2 hours.
+  - Backup: `originals/poker-backups/2026-12-17-before-release/`, identical to the morning's.
+  - The fingerprint of the 471 objects outside the Cigar Lounge was saved.
+- **Release:**
+  - **Migration:** this project has no migration history table, so migrations are applied with `db query`. It was re-applied; `pk_save_t` was unchanged and nothing else moved.
+  - **Dealer:** `poker` deployed at 08:33 UTC. It is now version 10 (ezbr_sha256 `dd3e1f50…`), with `verify_jwt` still false.
+  - **Page:** `main` merged (`--no-ff`, 4f0c825) and pushed at 08:37 UTC. Vercel's production deploy completed at 08:37.
+    - The site's build minifies the scripts with esbuild (`tools/build.js`), so the live files don't hash-match the repo.
+    - Checked by content instead: the live `poker-online.js` has the per-table feed (`pk_public_tables`), and `poker.css` has the 9-seat rules.
+- **Live checks:**
+  - **3 players on one table** (UF3D88), on the new dealer while the site still had the old page: the tournament finished. The old production page showed it correctly ("Bot01 won, out of 3 players"), with no script errors.
+  - **12 players on 2 tables** (two runs, 428G9A and SX8KZ3; both were cut short when the owner's interrupt and then a session restart stopped the bots):
+    - the dealer split them into 2 tables, merged into a final table, and played down to 3 left;
+    - 0 errors, 0 disconnects, 0 busy replies.
+  - **The production page as a spectator** (desktop and phone, opened during play) showed:
+    - the standings with each player's table, and places for those out;
+    - the clock, the 9-seat table and the hand log, with time-outs;
+    - no script errors.
+  - **Existing behaviour, unchanged by this release:** a page that opens a tournament link while it is still in the lobby, and doesn't join, keeps showing the settings and "press Take a seat" after the start. Pressing it then says the game has started and shows it to watch. A possible small follow-up: switch such pages to watching at the start.
+- **Cleanup:**
+  - Test tournaments UF3D88, SX8KZ3 and 428G9A were deleted (all bots).
+  - The dealer's 24-hour `pk_cleanup` had again removed the 2 old real rows from 2026-12-05. They were restored exactly from the backup.
+  - Counts: `pk_tables` 2, `pk_public` 2, `pk_public_tables` 0. `pk_cache` is identical (1370).
+  - The fingerprint of the 471 objects shows no differences against both this morning and just before the release.
+  - Functions: the other games' functions are unchanged.
+  - No test processes are left.
 
 ## How a new chat continues
 

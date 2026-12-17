@@ -29,8 +29,9 @@
 // the start time minus any pauses, read on the server.
 //
 // Tournaments (create with seats: 'tournament'): one link, up to
-// T_MAX players. At the start everyone is drawn into tables of up to
-// six; each table deals on its own, all on one blind clock. Between a
+// T_MAX players. At the start everyone is drawn into tables: one table
+// of six seats for six or fewer, else tables of up to nine; each table
+// deals on its own, all on one blind clock. Between a
 // table's hands the dealer pays out finishing places for anyone who
 // busted, moves a player (whoever would post the big blind next) to
 // the shortest table when that table is two or more short, and breaks
@@ -38,6 +39,10 @@
 // one final table remains. A whole tournament is ONE pk_tables row, so
 // every move between tables is saved in a single version-checked write.
 // The same actions work on it; a seat key finds your table and seat.
+// On several tables it is "split": pk_public holds the slim tournament
+// (who sits where, places, the clock) and each table has its own row in
+// pk_public_tables, so a move goes only to that table's browsers. A page
+// that sends split: 1 (and watch: <table no>) gets answers in that shape.
 //
 // The deck and every hole card live only in pk_tables, which no
 // browser can read. Everything a browser may see is projected into
@@ -76,10 +81,13 @@ const SPEED_MIN: Record<string, number> = { turbo: 5, regular: 8, slow: 12 };
 const SLOTS: Record<number, number[]> = { 2: [0, 3], 3: [0, 2, 4], 4: [1, 2, 4, 5], 5: [0, 1, 2, 4, 5], 6: [0, 1, 2, 3, 4, 5] };
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const LOG_TAIL = 120;               // a hand's whole history, even a long raising war
-export const T_MAX = 20;            // players in one tournament (raise when the pod outgrows it)
-const T_SEATS = 6;                  // seats round each tournament table
+export const T_MAX = 60;            // players in one tournament
+const T_SEATS = 6;                  // seats round a small tournament's table (six or fewer at the start)
+const T_BIG = 9;                    // seats round each table of a bigger tournament
 const T_LOG_TAIL = 40;              // shorter hand logs: a tournament carries several tables
 const T_SPREAD = [0, 3, 1, 4, 2, 5]; // where arrivals sit, spread round the rail
+const T_SPREAD9 = [0, 5, 2, 7, 4, 8, 1, 6, 3];   // the same round nine seats
+const T_CHIPS_MS = 30000;           // a split tournament's row gets new chip counts alone at most this often
 
 /* Avatars. A player picks either one of their OG whales (by token id)
    or one of our own whale pfps. The browser only ever sends which one;
@@ -407,13 +415,33 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
             const out = await fn(st);
             if (out === false) return { st, version: row.version, saved: false };
             st.version = row.version + 1;
-            const { data, error } = await db.rpc('pk_save', {
+            const { data, error } = isT(st) && st.split ? await saveSplit(code, row.version, st) : await db.rpc('pk_save', {
                 p_code: code, p_version: row.version, p_state: st, p_public: publicView(st)
             });
             if (error) throw new Fail(500, 'could not save the table');
             if (scalar(data) === true) return { st, version: st.version, saved: true, out };
         }
         throw new Fail(409, 'the table is busy — try again');
+    }
+
+    /* a split tournament: the state, plus the tournament row and the table rows that changed.
+       The tournament row goes to every player, so when only chip counts changed (a hand
+       ended) it waits until T_CHIPS_MS since its last write; each table's own row has its
+       chips live. Anything else (a bust, a move, a table, the clock) goes at once. */
+    function saveSplit(code: string, version: number, st: Any) {
+        const tour = tTour(st);
+        const parts = [tour].concat(st.tables.map((_: Any, i: number) => tRow(st, i)));
+        const sums = parts.map((p: Any) => sumOf(canon(p)));
+        const core = sumOf(canon(Object.assign({}, tour, { entrants: tour.entrants.map((e: Any) => e && Object.assign({}, e, { stack: 0 })) })));
+        const old = st.pubh || [];
+        const writeTour = sums[0] !== old[0] && (core !== st.pubc || now() - (st.pubAt || 0) >= T_CHIPS_MS);
+        if (writeTour) { st.pubc = core; st.pubAt = now(); }
+        st.pubh = sums.map((x: string, i: number) => (i === 0 && !writeTour ? old[0] : x));
+        const tables: Any[] = [];
+        for (let i = 1; i < parts.length; i++) if (sums[i] !== old[i]) tables.push({ no: i, data: stamp(st, parts[i]) });
+        return db.rpc('pk_save_t', {
+            p_code: code, p_version: version, p_state: st, p_public: writeTour ? stamp(st, tour) : null, p_tables: tables
+        });
     }
 
     async function seatOf(st: Any, key: unknown): Promise<number> {
@@ -610,7 +638,7 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
             }
             return slot;
         });
-        if (isT(r.st)) return { code, seat: -1, entrant: r.out, key, table: publicView(r.st) };
+        if (isT(r.st)) return Object.assign({ code, seat: -1, entrant: r.out, key }, viewFor(r.st, b));
         return { code, seat: r.out, key, table: publicView(r.st) };
     }
 
@@ -628,7 +656,7 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
             }
             return true;
         });
-        return { table: publicView(r.st) };
+        return viewFor(r.st, b);
     }
 
     async function start(b: Any) {
@@ -655,7 +683,7 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
             settle(st);
             return true;
         });
-        return { table: publicView(r.st) };
+        return viewFor(r.st, b);
     }
 
     /* host only, before the start: new settings for the same table (the seat count stays) */
@@ -671,7 +699,7 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
                 : Object.assign({ chips: s.chips, speed: s.speed, seats: st.settings.seats }, s.adv ? { adv: s.adv } : {});
             return true;
         });
-        return { table: publicView(r.st) };
+        return viewFor(r.st, b);
     }
 
     function lateOpenNow(st: Any) {
@@ -695,7 +723,7 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
             if (isT(st)) tSettle(st); else settle(st);
             return true;
         });
-        return { table: publicView(r.st) };
+        return viewFor(r.st, b);
     }
 
     /* a busted player inside their rebuy window: take it (b.skip = no thanks) */
@@ -722,7 +750,7 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
             settle(st);
             return true;
         });
-        return { table: publicView(r.st) };
+        return viewFor(r.st, b);
     }
 
     /* the one-time top-up, during the level after the rebuy period */
@@ -747,7 +775,7 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
             settle(st);
             return true;
         });
-        return { table: publicView(r.st) };
+        return viewFor(r.st, b);
     }
 
     async function act(b: Any) {
@@ -785,7 +813,7 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
             return true;
         });
         if (r.out && r.out.late) throw new Fail(409, 'your time ran out, so the dealer checked or folded for you');
-        return { table: publicView(r.st) };
+        return viewFor(r.st, b);
     }
 
     async function back(b: Any) {
@@ -804,13 +832,13 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
             st.players[s].timeouts = 0;
             return true;
         });
-        return { table: publicView(r.st) };
+        return viewFor(r.st, b);
     }
 
     async function tick(b: Any) {
         const code = cleanCode(b.code);
         const r = await mutate(code, (st: Any) => (isT(st) ? tSettle(st) : settle(st)) ? true : false);
-        return { changed: r.saved, table: publicView(r.st) };
+        return Object.assign({ changed: r.saved }, viewFor(r.st, b));
     }
 
     async function me(b: Any) {
@@ -831,7 +859,7 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
     async function state(b: Any) {
         const row = await load(cleanCode(b.code));
         row.state.version = row.version;
-        return { table: publicView(row.state) };
+        return viewFor(row.state, b);
     }
 
     /* ======================================================
@@ -839,6 +867,11 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
        ====================================================== */
 
     function isT(st: Any) { return !!st && st.kind === 'tournament'; }
+    /* seats round each of this tournament's tables (one that started before tables of nine: 6) */
+    function seatsOf(st: Any) { return st.tseats || T_SEATS; }
+    /* where n players sit at the start, spread round a table of size seats */
+    function slotsFor(size: number, n: number) { return size === T_SEATS ? (SLOTS[n] || SLOTS[6]) : Array.from({ length: n }, (_, k) => Math.round(k * size / n)); }
+    function spreadOf(size: number) { return size === T_SEATS ? T_SPREAD : T_SPREAD9; }
     function levelMsOf(st: Any) { const S = structOf(st); return S ? S.levelMs : SPEED_MIN[st.settings.speed] * 60000; }
     function seatAlive(seat: Any) { return !!seat && !seat.out && seat.stack > 0; }
     function entrantNo(seat: Any) { return Number(String(seat.id).slice(1)); }
@@ -863,22 +896,125 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
     /* the next moment any table (or a rebuy window) needs a tick; 0 = none */
     function tWake(st: Any) {
         if (st.status !== 'playing') return 0;
+        let w = Infinity;
+        st.tables.forEach((T: Any) => { const x = tableWake(st, T); if (x) w = Math.min(w, x); });
+        const b = bustWake(st);
+        if (b) w = Math.min(w, b);
+        return w === Infinity ? 0 : w;
+    }
+
+    /* the next moment one table needs a tick (a turn running out, the next hand, a break ending); 0 = none */
+    function tableWake(st: Any, T: Any) {
+        if (st.status !== 'playing' || T.closed || T.idle) return 0;
+        const h = T.engine.hand;
+        if (h && !h.result) return T.deadline || now();
         const S = structOf(st);
         const c = S ? PS.at(S, elapsedOf(st)) : null;
         const holdEnd = paused(st) ? Infinity : (c && c.inBreak ? playAt(st, c.end) : 0);
+        const due = h && h.result ? T.resultAt + waitOf(h) : now();
+        const w = holdEnd && now() >= due ? holdEnd : due;
+        return w === Infinity ? 0 : w;
+    }
+
+    /* the next rebuy window to close; 0 = none */
+    function bustWake(st: Any) {
+        if (st.status !== 'playing') return 0;
         let w = Infinity;
-        st.tables.forEach((T: Any) => {
-            if (T.closed || T.idle) return;
-            const h = T.engine.hand;
-            if (h && !h.result) { w = Math.min(w, T.deadline || now()); return; }
-            const due = h && h.result ? T.resultAt + waitOf(h) : now();
-            w = Math.min(w, holdEnd && now() >= due ? holdEnd : due);
-        });
         (st.busts || []).forEach((ei: number) => {
             const b = st.entrants[ei] && st.entrants[ei].bust;
             if (b && b.can && !b.declined) w = Math.min(w, b.until);
         });
         return w === Infinity ? 0 : w;
+    }
+
+    /* chips as they stood when the hand began, so the tournament row stays the same through a hand */
+    function chipsOf(st: Any, e: Any) {
+        if (!e || e.place > 1) return 0;
+        if (e.moving) return e.carry || 0;
+        const T = st.tables[e.table];
+        const seat = T && e.seat >= 0 ? T.engine.seats[e.seat] : null;
+        if (!seat) return 0;
+        const h = T.engine.hand;
+        return seat.stack + (h && !h.result && h.dealt[e.seat] ? h.total[e.seat] : 0);
+    }
+
+    /* the slim tournament (pk_public when split): no table views, nothing that moves with every bet */
+    function tTour(st: Any) {
+        const adv = !!st.settings.adv;
+        return {
+            kind: 'tournament',
+            split: true,
+            code: st.code,
+            status: st.status,
+            settings: st.settings,
+            host: st.host,
+            entrants: st.entrants.map((e: Any) => e && Object.assign({
+                name: e.name,
+                avatar: e.avatar,
+                image: e.image || null,
+                whale: e.avatar && e.avatar.kind === 'og' ? e.avatar.id : 0,
+                sittingOut: !!e.sittingOut,
+                table: e.table,
+                seat: e.moving ? -1 : e.seat,
+                moving: !!e.moving,
+                place: e.place || 0,
+                stack: chipsOf(st, e)
+            }, adv ? { rebuys: e.rebuys || 0, addon: !!e.addon, bust: bustInfo(e.bust), bank: e.bank || 0, late: !!e.late } : {})),
+            tables: st.tables.map((T: Any, i: number) => ({ no: i + 1, closed: !!T.closed, final: !!T.final, idle: !!T.idle, waiting: T.pending.length })),
+            moves: (st.moves || []).slice(-12),
+            startedAt: st.startedAt || 0,
+            finishedAt: st.finishedAt || 0,
+            winner: st.winner === undefined ? -1 : st.winner,
+            clock: { pausedAt: (st.clock && st.clock.pausedAt) || 0, pausedMs: (st.clock && st.clock.pausedMs) || 0 },
+            wake: bustWake(st),
+            levelMs: levelMsOf(st),
+            turnMs: turnMsOf(st)
+        };
+    }
+
+    /* one table of a split tournament (its row in pk_public_tables) */
+    function tRow(st: Any, i: number) {
+        const T = st.tables[i];
+        let table = null;
+        if (!T.closed) {
+            table = E.view(T.engine, -1);
+            if (table.hand) table.hand.log = table.hand.log.slice(-T_LOG_TAIL);
+        }
+        return {
+            kind: 'table', no: i + 1, closed: !!T.closed, final: !!T.final, idle: !!T.idle, deadline: T.deadline || 0,
+            deadlineFrom: T.deadlineFrom || 0, bankSeat: T.bankSeat === undefined ? -1 : T.bankSeat,
+            resultAt: T.resultAt || 0, waiting: T.pending.length, wake: tableWake(st, T), table
+        };
+    }
+
+    function stamp(st: Any, part: Any) { return Object.assign({ code: st.code, version: st.version, now: now() }, part); }
+
+    /* what an answer carries: the public view; for a split tournament, a page that asks
+       (split: 1) gets the slim tournament and the table it watches (watch: <table no>) */
+    function viewFor(st: Any, b: Any) {
+        if (!isT(st) || !st.split || !b || !b.split) return { table: publicView(st) };
+        const w = Number(b.watch) - 1;
+        return { table: stamp(st, tTour(st)), at: Number.isInteger(w) && w >= 0 && w < st.tables.length ? stamp(st, tRow(st, w)) : null };
+    }
+
+    /* JSON with every object's keys sorted: a part reads the same whether its state was just made or came back from the database (jsonb keeps its own key order) */
+    function canon(v: Any): string {
+        if (v === null || typeof v !== 'object') return JSON.stringify(v) ?? 'null';
+        if (Array.isArray(v)) return '[' + v.map(canon).join(',') + ']';
+        return '{' + Object.keys(v).filter((k) => v[k] !== undefined).sort().map((k) => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}';
+    }
+
+    /* a short fingerprint of a public part, to write only the parts that changed */
+    function sumOf(text: string) {
+        let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+        for (let i = 0; i < text.length; i++) {
+            const ch = text.charCodeAt(i);
+            h1 = Math.imul(h1 ^ ch, 2654435761);
+            h2 = Math.imul(h2 ^ ch, 1597334677);
+        }
+        h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+        h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+        return (h2 >>> 0).toString(36) + (h1 >>> 0).toString(36) + ':' + text.length;
     }
 
     function tPublic(st: Any) {
@@ -922,7 +1058,8 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
             clock: { pausedAt: (st.clock && st.clock.pausedAt) || 0, pausedMs: (st.clock && st.clock.pausedMs) || 0 },
             wake: tWake(st),
             levelMs: levelMsOf(st),
-            turnMs: turnMsOf(st)
+            turnMs: turnMsOf(st),
+            ...(st.split ? { split: true } : {})
         };
     }
 
@@ -988,12 +1125,14 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
             who.forEach((k: number) => { const e = st.entrants[k]; e.bank = S.bankMs; e.rebuys = 0; });
         }
         const chips = S ? S.chips : st.settings.chips;
-        const n = Math.ceil(who.length / T_SEATS);
+        const size = who.length <= T_SEATS ? T_SEATS : T_BIG;
+        st.tseats = size;
+        const n = Math.ceil(who.length / size);
         const groups: number[][] = Array.from({ length: n }, () => []);
         who.forEach((k: number, idx: number) => groups[idx % n].push(k));
         st.tables = groups.map((g: number[], t: number) => {
-            const slots = SLOTS[g.length] || SLOTS[6];
-            const seats: Any[] = [null, null, null, null, null, null];
+            const slots = slotsFor(size, g.length);
+            const seats: Any[] = new Array(size).fill(null);
             g.forEach((k: number, j: number) => {
                 const e = st.entrants[k];
                 seats[slots[j]] = { id: 'e' + k, name: e.name, stack: chips };
@@ -1002,6 +1141,7 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
             });
             return { engine: E.createTable(seats), deadline: 0, resultAt: 0, resultHand: 0, scoredHand: 0, closed: false, final: n === 1, pending: [] };
         });
+        if (n > 1) st.split = true;
         st.status = 'playing';
         st.startedAt = now();
         st.clock = { pausedAt: 0, pausedMs: 0 };
@@ -1024,14 +1164,15 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
 
     /* a table for players who arrive when every table is full (late registration, rebuys) */
     function newTable(st: Any) {
-        st.tables.push({ engine: E.createTable([null, null, null, null, null, null]), deadline: 0, resultAt: 0, resultHand: 0, scoredHand: 0, closed: false, final: false, pending: [] });
+        st.tables.push({ engine: E.createTable(new Array(seatsOf(st)).fill(null)), deadline: 0, resultAt: 0, resultHand: 0, scoredHand: 0, closed: false, final: false, pending: [] });
+        if (st.tables.length > 1) st.split = true;
         return st.tables.length - 1;
     }
 
     /* where an arriving player sits: their own table if it has room, else the shortest */
     function arrivalTable(st: Any, prefer: number) {
         const T = st.tables[prefer];
-        if (T && !T.closed && countAt(st, prefer) < T_SEATS) return prefer;
+        if (T && !T.closed && countAt(st, prefer) < seatsOf(st)) return prefer;
         const to = shortest(st, -1);
         return to >= 0 ? to : newTable(st);
     }
@@ -1126,7 +1267,7 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
         const t = T.engine;
         const h = t.hand;
         const busted: number[] = [];
-        for (let s = 0; s < T_SEATS; s++) {
+        for (let s = 0; s < t.seats.length; s++) {
             const seat = t.seats[s];
             if (h.dealt[s] && seat && seat.stack === 0) busted.push(s);
         }
@@ -1163,19 +1304,20 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
         const T = st.tables[j];
         let c = T.pending.length;
         /* everyone sitting there who hasn't busted: someone all-in mid-hand has no chips in front of them but still holds the seat */
-        for (let s = 0; s < T_SEATS; s++) { const seat = T.engine.seats[s]; if (seat && !seat.out) c++; }
+        for (let s = 0; s < T.engine.seats.length; s++) { const seat = T.engine.seats[s]; if (seat && !seat.out) c++; }
         return c;
     }
 
     /* who would post the big blind in this table's next hand */
     function nextBigBlind(t: Any) {
         const ok = (s: number) => seatAlive(t.seats[s]);
+        const n = t.seats.length;
         const next = (from: number) => {
-            for (let k = 1; k <= T_SEATS; k++) { const s = ((from + k) % T_SEATS + T_SEATS) % T_SEATS; if (ok(s)) return s; }
+            for (let k = 1; k <= n; k++) { const s = ((from + k) % n + n) % n; if (ok(s)) return s; }
             return -1;
         };
         let alive = 0;
-        for (let s = 0; s < T_SEATS; s++) if (ok(s)) alive++;
+        for (let s = 0; s < n; s++) if (ok(s)) alive++;
         const btn = next(t.button);
         const sb = alive === 2 ? btn : next(btn);
         return next(sb);
@@ -1195,7 +1337,7 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
     function shortest(st: Any, i: number) {
         let best = -1;
         st.tables.forEach((T: Any, j: number) => {
-            if (j === i || T.closed || countAt(st, j) >= T_SEATS) return;
+            if (j === i || T.closed || countAt(st, j) >= seatsOf(st)) return;
             if (best < 0 || countAt(st, j) < countAt(st, best)) best = j;
         });
         return best;
@@ -1207,12 +1349,12 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
         const T = st.tables[i];
         const t = T.engine;
         const total = open.reduce((a: number, j: number) => a + countAt(st, j), 0);
-        if (open.length > Math.ceil(total / T_SEATS)) {
+        if (open.length > Math.ceil(total / seatsOf(st))) {
             /* everyone fits round one table fewer: the shortest table breaks (ties: the highest number) */
             const smallest = open.slice().sort((a: number, b: number) => countAt(st, a) - countAt(st, b) || b - a)[0];
             if (smallest !== i) return false;
             const going: Any[] = [];
-            for (let s = 0; s < T_SEATS; s++) {
+            for (let s = 0; s < t.seats.length; s++) {
                 if (seatAlive(t.seats[s])) going.push([entrantNo(t.seats[s]), t.seats[s].stack]);
                 t.seats[s] = null;
             }
@@ -1228,7 +1370,7 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
         }
         /* evening up: this table sends players while it has two or more than the shortest */
         let changed = false;
-        for (let guard = 0; guard < T_SEATS; guard++) {
+        for (let guard = 0; guard < seatsOf(st); guard++) {
             const to = shortest(st, i);
             if (to < 0 || countAt(st, i) - countAt(st, to) < 2) break;
             const s = nextBigBlind(t);
@@ -1248,14 +1390,14 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
         const T = st.tables[i];
         const t = T.engine;
         let changed = false;
-        for (let s = 0; s < T_SEATS; s++) {
+        for (let s = 0; s < t.seats.length; s++) {
             const seat = t.seats[s];
             if (seat && (seat.out || seat.stack <= 0)) { t.seats[s] = null; changed = true; }
         }
         if (tRebalance(st, i)) changed = true;
         if (T.closed) return true;
         while (T.pending.length) {
-            const s = T_SPREAD.find((x) => !t.seats[x]);
+            const s = spreadOf(t.seats.length).find((x) => !t.seats[x]);
             if (s === undefined) break;
             const ei = T.pending.shift();
             const e = st.entrants[ei];
@@ -1266,7 +1408,7 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
             changed = true;
         }
         /* add-ons taken during the last hand */
-        for (let s = 0; s < T_SEATS; s++) {
+        for (let s = 0; s < t.seats.length; s++) {
             const seat = t.seats[s];
             const e = seat && st.entrants[entrantNo(seat)];
             if (e && e.addonDue && !seat.out && seat.stack > 0) { seat.stack += e.addonDue; e.addonDue = 0; changed = true; }
@@ -1281,7 +1423,7 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
        before busts are counted, so chips on their way mean you're not out */
     function tRescue(st: Any, i: number) {
         const t = st.tables[i].engine;
-        for (let s = 0; s < T_SEATS; s++) {
+        for (let s = 0; s < t.seats.length; s++) {
             const seat = t.seats[s];
             const e = seat && st.entrants[entrantNo(seat)];
             if (!e || !e.addonDue) continue;
@@ -1317,7 +1459,7 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
                 if (tBetween(st, i)) changed = true;
                 if (T.closed) break;
                 let alive = 0;
-                for (let s = 0; s < T_SEATS; s++) if (seatAlive(t.seats[s])) alive++;
+                for (let s = 0; s < t.seats.length; s++) if (seatAlive(t.seats[s])) alive++;
                 if (alive < 2) {                             // waiting for players to be moved here
                     if (!T.idle) { T.idle = true; changed = true; }
                     break;
@@ -1426,6 +1568,17 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
         };
     }
 
+    /* A page loaded before tables of nine (it doesn't send lounge: 2) can't draw one, so once such a
+       tournament has started it is told to reload. Its poll shows a 404's text and stops; its seat
+       lookup gets a 409, because on a 404 there it would forget the seat key it needs after the reload.
+       Lobbies, 2–6 player tournaments and normal tables carry on as before for it. Today's page skips this read. */
+    const RELOAD = 'The Cigar Lounge has been updated for bigger tournaments: reload this page to keep playing (your seat is kept).';
+    async function oldPage(b: Any) {
+        const st = (await load(cleanCode(b.code))).state;
+        if (!isT(st) || seatsOf(st) <= T_SEATS) return;
+        throw new Fail(b.action === 'state' ? 404 : 409, RELOAD);
+    }
+
     const ACTIONS: Record<string, (b: Any) => Promise<unknown>> = {
         wallet, legend, create, join, leave, start, act, back, tick, me, state,
         settings: changeSettings, pause, rebuy, addon
@@ -1443,6 +1596,7 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
         const fn = ACTIONS[body && body.action];
         if (!fn) return reply(400, { error: 'unknown action' });
         try {
+            if (body.code && !(Number(body.lounge) >= 2)) await oldPage(body);
             return reply(200, await fn(body));
         } catch (e) {
             if (e instanceof Fail) return reply(e.status, { error: e.message });

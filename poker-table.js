@@ -89,7 +89,9 @@
             me = mySeat;
             posOf = positions || function (s) { return s; };
             els.table.querySelectorAll('.Seat, .Bet, .Dealer').forEach(function (n) { n.remove(); });
-            for (let s = 0; s < E.SEATS; s++) {
+            /* a tournament table of nine gets its own seat layout */
+            els.table.dataset.seats = who.length > E.SEATS ? String(who.length) : '';
+            for (let s = 0; s < who.length; s++) {
                 const w = who[s];
                 if (!w) continue;
                 const pos = posOf(s);
@@ -154,7 +156,7 @@
             const result = h && h.result;
             const newHand = !!opts.newHand;
 
-            for (let s = 0; s < E.SEATS; s++) {
+            for (let s = 0; s < v.seats.length; s++) {
                 if (!who[s]) continue;
                 const seat = document.getElementById('seat' + s);
                 const p = v.seats[s];
@@ -471,7 +473,7 @@
                     log(nameOf(s) + ' shows ' + h.holes[s].map(cardText).join(' ') + ' — ' + r.hands[s]);
                 }
             });
-            for (let s = 0; s < E.SEATS; s++) if (r.won[s]) flash(s, '+' + fmt(r.won[s]));
+            for (let s = 0; s < r.won.length; s++) if (r.won[s]) flash(s, '+' + fmt(r.won[s]));
             sound('push', r.showdown ? 0.5 : 0.15);
             say(lines[0] || '');
             return lines[0] || '';

@@ -636,6 +636,8 @@ html.lounge-full { overflow: hidden; }
 }
 
 .Over[hidden] { display: none; }
+/* .Btn is inline-flex, which beats the hidden attribute: online games hide Play again and Change settings */
+.Over .Btn[hidden] { display: none; }
 
 .Over-kicker {
     padding: 0.15rem 0.8rem;
@@ -1266,4 +1268,101 @@ html.lounge-full { overflow: hidden; }
     .Levels-table td, .Levels-table th { padding-inline: 0.3rem; }
     .Adv-body { padding-inline: 0.6rem; }
     .Adv-off { margin-left: 0; }
+}
+
+/* ------------------------------------------------------------
+   Tournament tables of nine
+   Sized from the felt's own width (container units), so nine
+   seats fit from a phone held sideways up to a wide screen.
+   ------------------------------------------------------------ */
+
+.Table[data-seats="9"] { container-type: inline-size; }
+
+.Table[data-seats="9"] .Seat { width: min(7.4rem, 15cqw); }
+.Table[data-seats="9"] .Seat-avatar { width: min(3.9rem, 8cqw); height: min(3.9rem, 8cqw); }
+.Table[data-seats="9"] .Seat .Card { --cw: min(28px, 3.6cqw); }
+.Table[data-seats="9"] .Seat--you .Card { --cw: clamp(30px, 7cqw, 56px); }
+.Table[data-seats="9"] .Seat-cards { margin-bottom: -0.75rem; }
+.Table[data-seats="9"] .Seat-plate { min-width: min(6.2rem, 13cqw); max-width: 100%; padding: 0.15rem min(0.5rem, 1cqw) 0.2rem; }
+/* long names end in an ellipsis rather than spill onto the next seat */
+.Table[data-seats="9"] .Seat-name { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: clamp(0.68rem, 1.9cqw, 0.95rem); }
+.Table[data-seats="9"] .Seat-style { font-size: clamp(0.46rem, 1.15cqw, 0.58rem); }
+.Table[data-seats="9"] .Seat-stack { font-size: clamp(0.62rem, 1.55cqw, 0.78rem); }
+.Table[data-seats="9"] .Seat-timer { width: 75%; height: 6px; margin-top: 0.15rem; }
+.Table[data-seats="9"] .Bet { font-size: clamp(0.62rem, 1.5cqw, 0.78rem); }
+.Table[data-seats="9"] .Dealer { width: clamp(1.25rem, 3.3cqw, 1.65rem); height: clamp(1.25rem, 3.3cqw, 1.65rem); font-size: clamp(0.66rem, 1.7cqw, 0.85rem); }
+
+.Table[data-seats="9"] .Seat[data-pos="0"] { left: 50%; top: 96%; }
+.Table[data-seats="9"] .Seat[data-pos="1"] { left: 21.1%; top: 85.2%; }
+.Table[data-seats="9"] .Seat[data-pos="2"] { left: 5.7%; top: 58%; }
+.Table[data-seats="9"] .Seat[data-pos="3"] { left: 11%; top: 27%; }
+.Table[data-seats="9"] .Seat[data-pos="4"] { left: 34.6%; top: 6.8%; }
+.Table[data-seats="9"] .Seat[data-pos="5"] { left: 65.4%; top: 6.8%; }
+.Table[data-seats="9"] .Seat[data-pos="6"] { left: 89%; top: 27%; }
+.Table[data-seats="9"] .Seat[data-pos="7"] { left: 94.3%; top: 58%; }
+.Table[data-seats="9"] .Seat[data-pos="8"] { left: 78.9%; top: 85.2%; }
+
+.Table[data-seats="9"] .Bet[data-pos="0"] { left: 50%; top: 73.5%; }
+.Table[data-seats="9"] .Bet[data-pos="1"] { left: 34%; top: 67.5%; }
+.Table[data-seats="9"] .Bet[data-pos="2"] { left: 21.5%; top: 55%; }
+.Table[data-seats="9"] .Bet[data-pos="3"] { left: 26.6%; top: 37.3%; }
+.Table[data-seats="9"] .Bet[data-pos="4"] { left: 40.8%; top: 24.5%; }
+.Table[data-seats="9"] .Bet[data-pos="5"] { left: 59.2%; top: 24.5%; }
+.Table[data-seats="9"] .Bet[data-pos="6"] { left: 73.4%; top: 37.3%; }
+.Table[data-seats="9"] .Bet[data-pos="7"] { left: 78.5%; top: 55%; }
+.Table[data-seats="9"] .Bet[data-pos="8"] { left: 66%; top: 67.5%; }
+
+/* the button sits beside its seat, clear of the bets */
+.Table[data-seats="9"] .Dealer[data-pos="0"] { left: 60%; top: 84%; }
+.Table[data-seats="9"] .Dealer[data-pos="1"] { left: 30.5%; top: 76%; }
+.Table[data-seats="9"] .Dealer[data-pos="2"] { left: 17%; top: 46%; }
+.Table[data-seats="9"] .Dealer[data-pos="3"] { left: 23.9%; top: 26%; }
+.Table[data-seats="9"] .Dealer[data-pos="4"] { left: 29%; top: 26%; }
+.Table[data-seats="9"] .Dealer[data-pos="5"] { left: 71%; top: 26%; }
+.Table[data-seats="9"] .Dealer[data-pos="6"] { left: 76.1%; top: 26%; }
+.Table[data-seats="9"] .Dealer[data-pos="7"] { left: 83%; top: 46%; }
+.Table[data-seats="9"] .Dealer[data-pos="8"] { left: 69.5%; top: 76%; }
+
+/* phones: the tall table, three seats down each side */
+@media (max-width: 640px) {
+    .Table[data-seats="9"] .Seat { width: min(7rem, 23cqw); }
+    .Table[data-seats="9"] .Seat-avatar { width: min(3.6rem, 12.3cqw); height: min(3.6rem, 12.3cqw); }
+    .Table[data-seats="9"] .Seat-plate { min-width: min(5.6rem, 19.5cqw); padding: 0.1rem 0.3rem 0.15rem; }
+    .Table[data-seats="9"] .Seat-name { font-size: clamp(0.64rem, 3.3cqw, 0.85rem); }
+    .Table[data-seats="9"] .Seat-stack { font-size: clamp(0.6rem, 3.2cqw, 0.75rem); }
+    .Table[data-seats="9"] .Seat .Card { --cw: min(26px, 5.6cqw); }
+    .Table[data-seats="9"] .Seat--you .Card { --cw: min(56px, 12.4cqw); }
+    .Table[data-seats="9"] .Bet { font-size: clamp(0.6rem, 3cqw, 0.72rem); }
+    .Table[data-seats="9"] .Dealer { width: clamp(1.25rem, 6.4cqw, 1.6rem); height: clamp(1.25rem, 6.4cqw, 1.6rem); }
+
+    .Table[data-seats="9"] .Seat[data-pos="0"] { left: 50%; top: 96%; }
+    .Table[data-seats="9"] .Seat[data-pos="1"] { left: 13%; top: 82%; }
+    .Table[data-seats="9"] .Seat[data-pos="2"] { left: 11%; top: 57%; }
+    .Table[data-seats="9"] .Seat[data-pos="3"] { left: 11%; top: 32%; }
+    .Table[data-seats="9"] .Seat[data-pos="4"] { left: 31%; top: 6%; }
+    .Table[data-seats="9"] .Seat[data-pos="5"] { left: 69%; top: 6%; }
+    .Table[data-seats="9"] .Seat[data-pos="6"] { left: 89%; top: 32%; }
+    .Table[data-seats="9"] .Seat[data-pos="7"] { left: 89%; top: 57%; }
+    .Table[data-seats="9"] .Seat[data-pos="8"] { left: 87%; top: 82%; }
+
+    /* in front of each seat, clear of the pot and board in the middle */
+    .Table[data-seats="9"] .Bet[data-pos="0"] { left: 50%; top: 78%; }
+    .Table[data-seats="9"] .Bet[data-pos="1"] { left: 36%; top: 71%; }
+    .Table[data-seats="9"] .Bet[data-pos="2"] { left: 34%; top: 63%; }
+    .Table[data-seats="9"] .Bet[data-pos="3"] { left: 34%; top: 29%; }
+    .Table[data-seats="9"] .Bet[data-pos="4"] { left: 37%; top: 20%; }
+    .Table[data-seats="9"] .Bet[data-pos="5"] { left: 63%; top: 20%; }
+    .Table[data-seats="9"] .Bet[data-pos="6"] { left: 66%; top: 29%; }
+    .Table[data-seats="9"] .Bet[data-pos="7"] { left: 66%; top: 63%; }
+    .Table[data-seats="9"] .Bet[data-pos="8"] { left: 64%; top: 71%; }
+
+    .Table[data-seats="9"] .Dealer[data-pos="0"] { left: 69%; top: 88%; }
+    .Table[data-seats="9"] .Dealer[data-pos="1"] { left: 29%; top: 86%; }
+    .Table[data-seats="9"] .Dealer[data-pos="2"] { left: 20%; top: 69.5%; }
+    .Table[data-seats="9"] .Dealer[data-pos="3"] { left: 22%; top: 19%; }
+    .Table[data-seats="9"] .Dealer[data-pos="4"] { left: 46%; top: 13%; }
+    .Table[data-seats="9"] .Dealer[data-pos="5"] { left: 54%; top: 13%; }
+    .Table[data-seats="9"] .Dealer[data-pos="6"] { left: 78%; top: 19%; }
+    .Table[data-seats="9"] .Dealer[data-pos="7"] { left: 80%; top: 69.5%; }
+    .Table[data-seats="9"] .Dealer[data-pos="8"] { left: 71%; top: 86%; }
 }

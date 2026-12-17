@@ -162,10 +162,12 @@
        The table
        --------------------------------------------------------- */
 
-    /* players: up to six { id, name, stack, ... } (index = seat; null = empty) */
+    /* players: { id, name, stack, ... } by seat (null = empty). A table has six
+       seats, or as many as the list is long (a tournament table of nine). */
     function createTable(players) {
         const seats = [];
-        for (let i = 0; i < SEATS; i++) {
+        const n = Math.max(SEATS, players.length);
+        for (let i = 0; i < n; i++) {
             const p = players[i];
             seats.push(p ? Object.assign({}, p, { stack: p.stack, out: false }) : null);
         }
@@ -179,9 +181,10 @@
 
     function alive(t, s) { const p = t.seats[s]; return !!p && !p.out && p.stack > 0; }
 
-    function nextSeat(from, ok) {
-        for (let i = 1; i <= SEATS; i++) {
-            const s = (from + i + SEATS) % SEATS;
+    /* n: the table's seat count */
+    function nextSeat(from, ok, n) {
+        for (let i = 1; i <= n; i++) {
+            const s = (from + i + n) % n;
             if (ok(s)) return s;
         }
         return -1;
@@ -217,23 +220,24 @@
 
     function startHand(t, rand) {
         const players = [];
-        for (let s = 0; s < SEATS; s++) if (alive(t, s)) players.push(s);
+        for (let s = 0; s < t.seats.length; s++) if (alive(t, s)) players.push(s);
         if (players.length < 2) { t.finished = true; return t; }
 
         t.handNo++;
-        t.button = nextSeat(t.button, function (s) { return alive(t, s); });
+        t.button = nextSeat(t.button, function (s) { return alive(t, s); }, t.seats.length);
         const headsUp = players.length === 2;
-        const sb = headsUp ? t.button : nextSeat(t.button, function (s) { return alive(t, s); });
-        const bb = nextSeat(sb, function (s) { return alive(t, s); });
+        const sb = headsUp ? t.button : nextSeat(t.button, function (s) { return alive(t, s); }, t.seats.length);
+        const bb = nextSeat(sb, function (s) { return alive(t, s); }, t.seats.length);
         const lv = blinds(t);
 
-        const zeros = function () { return [0, 0, 0, 0, 0, 0]; };
-        const no = function () { return [false, false, false, false, false, false]; };
+        const n = t.seats.length;
+        const zeros = function () { return new Array(n).fill(0); };
+        const no = function () { return new Array(n).fill(false); };
         const h = t.hand = {
             no: t.handNo,
             deck: shuffledDeck(rand),
             board: [],
-            holes: [null, null, null, null, null, null],
+            holes: new Array(n).fill(null),
             dealt: no(), folded: no(), allIn: no(), acted: no(),
             bets: zeros(), total: zeros(), seen: zeros(),
             street: 'preflop',
@@ -251,7 +255,7 @@
         for (let round = 0; round < 2; round++) {
             let s = t.button;
             for (let k = 0; k < players.length; k++) {
-                s = nextSeat(s, function (x) { return h.dealt[x]; });
+                s = nextSeat(s, function (x) { return h.dealt[x]; }, t.seats.length);
                 h.holes[s].push(h.deck.pop());
             }
         }
@@ -275,7 +279,7 @@
             if (a) log(t, { seat: bb, type: 'bbante', amount: a });
         }
 
-        h.toAct = nextSeat(bb, function (s) { return needsToAct(t, s); });
+        h.toAct = nextSeat(bb, function (s) { return needsToAct(t, s); }, t.seats.length);
         if (h.toAct < 0) advance(t);
         return t;
     }
@@ -288,7 +292,7 @@
         const toCall = Math.max(0, h.currentBet - h.bets[s]);
         const maxTo = h.bets[s] + p.stack;
         let others = 0;
-        for (let x = 0; x < SEATS; x++) if (x !== s && canAct(t, x)) others++;
+        for (let x = 0; x < t.seats.length; x++) if (x !== s && canAct(t, x)) others++;
         const reopened = !h.acted[s] || h.seen[s] < h.raises;
         const canRaise = reopened && others > 0 && maxTo > h.currentBet;
         return {
@@ -340,11 +344,11 @@
     function advance(t, from) {
         const h = t.hand;
         const live = [];
-        for (let s = 0; s < SEATS; s++) if (inHand(h, s)) live.push(s);
+        for (let s = 0; s < t.seats.length; s++) if (inHand(h, s)) live.push(s);
 
         if (live.length === 1) { finishHand(t, live); return; }
 
-        const next = nextSeat(from === undefined ? h.toAct : from, function (s) { return needsToAct(t, s); });
+        const next = nextSeat(from === undefined ? h.toAct : from, function (s) { return needsToAct(t, s); }, t.seats.length);
         if (next >= 0) { h.toAct = next; return; }
 
         /* the street is over */
@@ -358,13 +362,13 @@
         }
 
         dealStreet(t);
-        h.bets = [0, 0, 0, 0, 0, 0];
-        h.acted = [false, false, false, false, false, false];
-        h.seen = [0, 0, 0, 0, 0, 0];
+        h.bets = new Array(t.seats.length).fill(0);
+        h.acted = new Array(t.seats.length).fill(false);
+        h.seen = new Array(t.seats.length).fill(0);
         h.currentBet = 0;
         h.minRaise = h.blinds[1];
         h.raises = 0;
-        h.toAct = nextSeat(t.button, function (s) { return canAct(t, s); });
+        h.toAct = nextSeat(t.button, function (s) { return canAct(t, s); }, t.seats.length);
     }
 
     function dealStreet(t) {
@@ -380,7 +384,7 @@
        still count; only players still in can win them. */
     function buildPots(h) {
         const levels = [];
-        for (let s = 0; s < SEATS; s++) {
+        for (let s = 0; s < h.total.length; s++) {
             if (inHand(h, s) && levels.indexOf(h.total[s]) < 0) levels.push(h.total[s]);
         }
         levels.sort(function (a, b) { return a - b; });
@@ -389,7 +393,7 @@
         levels.forEach(function (lv) {
             let amount = 0;
             const eligible = [];
-            for (let s = 0; s < SEATS; s++) {
+            for (let s = 0; s < h.total.length; s++) {
                 amount += Math.max(0, Math.min(h.total[s], lv) - prev);
                 if (inHand(h, s) && h.total[s] >= lv) eligible.push(s);
             }
@@ -398,7 +402,7 @@
         });
         /* anything above the top level (a folder who'd put in more) */
         let spare = 0;
-        for (let s = 0; s < SEATS; s++) spare += Math.max(0, h.total[s] - prev);
+        for (let s = 0; s < h.total.length; s++) spare += Math.max(0, h.total[s] - prev);
         if (spare && pots.length) pots[pots.length - 1].amount += spare;
         return pots;
     }
@@ -406,11 +410,11 @@
     function finishHand(t, live) {
         const h = t.hand;
         const showdown = live.length > 1;
-        const scores = [null, null, null, null, null, null];
+        const scores = new Array(t.seats.length).fill(null);
         if (showdown) live.forEach(function (s) { scores[s] = evaluate(h.holes[s].concat(h.board)); });
 
         const pots = buildPots(h);
-        const won = [0, 0, 0, 0, 0, 0];
+        const won = new Array(t.seats.length).fill(0);
         const potResults = pots.map(function (pot) {
             let winners;
             if (!showdown) {
@@ -424,14 +428,14 @@
             const share = Math.floor(pot.amount / winners.length);
             let odd = pot.amount - share * winners.length;
             winners.forEach(function (s) { won[s] += share; });
-            for (let i = 1; odd > 0 && i <= SEATS; i++) {
-                const s = (t.button + i) % SEATS;
+            for (let i = 1; odd > 0 && i <= t.seats.length; i++) {
+                const s = (t.button + i) % t.seats.length;
                 if (winners.indexOf(s) >= 0) { won[s]++; odd--; }
             }
             return { amount: pot.amount, winners: winners };
         });
 
-        for (let s = 0; s < SEATS; s++) if (won[s]) t.seats[s].stack += won[s];
+        for (let s = 0; s < t.seats.length; s++) if (won[s]) t.seats[s].stack += won[s];
 
         h.result = {
             showdown: showdown,
@@ -448,7 +452,7 @@
            eliminate(). The queue is in finishing order. */
         if (t.hold) {
             const broke = [];
-            for (let s = 0; s < SEATS; s++) if (h.dealt[s] && t.seats[s].stack === 0) broke.push(s);
+            for (let s = 0; s < t.seats.length; s++) if (h.dealt[s] && t.seats[s].stack === 0) broke.push(s);
             broke.sort(function (a, b) { return h.total[a] - h.total[b]; });
             t.busts = (t.busts || []).concat(broke);
             return;
@@ -456,12 +460,12 @@
 
         /* who's out — whoever started the hand with more finishes higher */
         const busted = [];
-        for (let s = 0; s < SEATS; s++) {
+        for (let s = 0; s < t.seats.length; s++) {
             if (h.dealt[s] && t.seats[s].stack === 0) busted.push(s);
         }
         busted.sort(function (a, b) { return h.total[a] - h.total[b]; });
         let remaining = 0;
-        for (let s = 0; s < SEATS; s++) if (alive(t, s)) remaining++;
+        for (let s = 0; s < t.seats.length; s++) if (alive(t, s)) remaining++;
         busted.forEach(function (s, i) {
             t.seats[s].out = true;
             t.seats[s].place = remaining + busted.length - i;
@@ -469,7 +473,7 @@
         });
         if (remaining <= 1) {
             t.finished = true;
-            for (let s = 0; s < SEATS; s++) if (alive(t, s)) { t.seats[s].place = 1; t.winner = s; }
+            for (let s = 0; s < t.seats.length; s++) if (alive(t, s)) { t.seats[s].place = 1; t.winner = s; }
         }
     }
 
@@ -479,7 +483,7 @@
         const p = t.seats[s];
         if (!p || p.out) return;
         let standing = 0;
-        for (let x = 0; x < SEATS; x++) if (t.seats[x] && !t.seats[x].out) standing++;
+        for (let x = 0; x < t.seats.length; x++) if (t.seats[x] && !t.seats[x].out) standing++;
         p.out = true;
         p.place = standing;
         t.places.push(s);
@@ -499,7 +503,7 @@
     /* one player with chips and nobody left deciding: that's the winner */
     function crown(t) {
         let alive = 0, last = -1, deciding = 0;
-        for (let x = 0; x < SEATS; x++) {
+        for (let x = 0; x < t.seats.length; x++) {
             const q = t.seats[x];
             if (!q || q.out) continue;
             if (q.stack > 0) { alive++; last = x; } else deciding++;

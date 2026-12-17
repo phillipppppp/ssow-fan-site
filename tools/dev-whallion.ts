@@ -14,6 +14,10 @@
 // still runs), for trying midnight without waiting for it.
 // POST /__clock {"add": ms} moves it on while it runs (for tests);
 // it answers with the new time. Local only: not in the function.
+//
+// The admin page (whallion-admin.html?backend=local) takes the
+// WHALLION_ADMIN_PASSWORD of the terminal this runs in (a test password
+// of 16+ characters, never the live one); without it the page stays off.
 // ============================================================
 
 import { makeLocalDb } from './dev-backend.ts';
@@ -33,7 +37,9 @@ try {
 const start = Deno.env.get('WHALLION_NOW');
 let shift = start ? Date.parse(start) - Date.now() : 0;
 const port = Number(Deno.env.get('PORT') ?? 8790);
-const handle = createHandler(client, { now: () => Date.now() + shift });
+// the admin pass key's server-only part: random each time this starts (passes end with it)
+const devKey = crypto.randomUUID() + crypto.randomUUID();
+const handle = createHandler(client, { now: () => Date.now() + shift, adminPepper: () => devKey });
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type', 'content-type': 'application/json' };
 Deno.serve({ port, onListen: () => console.log(`Whallion dev backend on http://localhost:${port}`) }, async (req) => {
     if (new URL(req.url).pathname !== '/__clock') return handle(req);

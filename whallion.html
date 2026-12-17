@@ -64,6 +64,7 @@
             <div class="Wh-scene">
                 <canvas id="sea" aria-hidden="true"></canvas>
                 <p class="Wh-depth" aria-live="off"><span id="depth">0 m</span></p>
+                <button type="button" class="Wh-mute" id="mute" aria-pressed="false" aria-label="Sound on — mute" title="Sound" hidden>&#x1F50A;</button>
             </div>
 
             <div class="Wh-panel">
@@ -122,6 +123,10 @@
                         <p class="Wh-unl-say" id="duoSay" role="status" aria-live="polite"></p>
                         <ul class="Wh-duo-list" id="duoList" aria-label="Your 1v1s"></ul>
                         <p class="Wh-unl-note" id="duoPaid"></p>
+                        <div class="Wh-recent" id="duoRecentBox" hidden>
+                            <h4 class="Wh-recent-title">Recent 1v1s</h4>
+                            <ol class="Wh-recent-list" id="duoRecent" aria-label="Recent 1v1s"></ol>
+                        </div>
                     </div>
 
                     <p class="Wh-pearls">
@@ -134,8 +139,8 @@
                 <div class="Wh-screen Wh-dive" id="dive" hidden>
                     <div class="Wh-top">
                         <p class="Wh-step" id="step"></p>
-                        <div class="Wh-timer" aria-hidden="true">
-                            <svg class="Wh-ring" viewBox="0 0 48 48">
+                        <div class="Wh-timer" role="timer" aria-label="Seconds left">
+                            <svg class="Wh-ring" viewBox="0 0 48 48" aria-hidden="true">
                                 <circle class="Wh-ring-bg" cx="24" cy="24" r="20"></circle>
                                 <circle class="Wh-ring-fg" id="ring" cx="24" cy="24" r="20"></circle>
                             </svg>
@@ -149,6 +154,8 @@
                         <button type="submit" class="Btn Btn--primary Wh-send" id="send">Dive</button>
                     </form>
                     <p class="Wh-say" id="say" role="status" aria-live="polite"></p>
+                    <!-- for screen readers: each prompt as it comes, then 10 and 5 seconds left -->
+                    <p class="Wh-sr" id="srLine" aria-live="polite"></p>
                 </div>
 
                 <!-- results -->
@@ -266,6 +273,8 @@
 <script defer src="whallion-match.js"></script>
 <script defer src="game-config.js"></script>
 <script defer src="whallion-dive.js"></script>
+<script defer src="arcade-sound.js"></script>
+<script defer src="whallion-sound.js"></script>
 <script defer src="pearls.js"></script>
 <script defer src="poker-avatar.js"></script>
 <script defer src="whallion.js"></script>

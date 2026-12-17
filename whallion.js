@@ -4,8 +4,10 @@
    Unlimited dives by pack (mode 'run'), and the rounds of a 1v1 (mode
    'round', best of 3 against a friend, opened by a ?duel= link). Pearls go
    into this browser's locker through pearls.js, once per claim; "Use my
-   whale" is the shared poker-avatar.js panel. Everything the server sends
-   is shown with textContent. */
+   whale" is the shared poker-avatar.js panel. Sounds come from
+   whallion-sound.js (on unless muted; the mute button is remembered). A
+   hidden line reads each prompt and the last 10 and 5 seconds out to screen
+   readers. Everything the server sends is shown with textContent. */
 (function () {
     'use strict';
     const TIERS = window.WhallionMatch.TIERS;
@@ -24,6 +26,9 @@
     const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const Pearls = window.SSoWPearls || null;
     const Av = window.LoungeAvatar || null;
+    const Snd = window.WhallionSound || null;
+    /* a sound, unless muted (the kit checks too) */
+    function sound(name, arg) { if (Snd && !Snd.isMuted()) Snd.play(name, 0, arg); }
 
     let offset = 0;                     // server clock minus this browser's
     let day = null;                     // the last today()
@@ -35,6 +40,9 @@
     let duelId = null, duelNow = null;  // the 1v1 on screen, and what the server said about it
     let duelToken = 0;                  // bumped on every 1v1 load, so a slow reply can't paint over a newer one
     let roundDuel = null, roundNo = 1;  // the 1v1 and round of the round being played
+    let ticked = 0, told = 99;          // the last second ticked, and the last "seconds left" read out
+    let lost = null;                    // an answer whose reply never came: { step, text }
+    const cheered = new Set();          // 1v1s whose win or loss already played on this page
 
     function sync(r) { if (r && typeof r.now === 'number') offset = r.now - Date.now(); return r; }
     function now() { return Date.now() + offset; }
@@ -61,6 +69,10 @@
             }
             return key;
         }
+
+        /* an answer sent again after a lost reply says so: the server then answers a
+           near miss with "Check your spelling?" again instead of taking it as final */
+        function withResend(body, again) { if (again) body.resend = true; return body; }
 
         async function call(body) {
             if (!api) throw new Error('The game server isn’t set up yet.');
@@ -93,11 +105,11 @@
         return {
             today: function () { return call({ action: 'today' }); },
             start: function () { return call({ action: 'start' }); },
-            answer: function (d, text, s) { return call({ action: 'answer', dive: d, text: text, step: s }); },
+            answer: function (d, text, s, again) { return call(withResend({ action: 'answer', dive: d, text: text, step: s }, again)); },
             next: function (d, s) { return call({ action: 'next', dive: d, step: s }); },
             result: function (d) { return call({ action: 'result', dive: d }); },
             run: function (p) { return call({ action: 'run', pack: p }); },
-            runAnswer: function (r, text, s) { return call({ action: 'run_answer', run: r, text: text, step: s }); },
+            runAnswer: function (r, text, s, again) { return call(withResend({ action: 'run_answer', run: r, text: text, step: s }, again)); },
             runNext: function (r, s) { return call({ action: 'run_next', run: r, step: s }); },
             runResult: function (r) { return call({ action: 'run_result', run: r }); },
             /* the whale ({ kind, id } or { kind, v }) goes along; the wallet never does */
@@ -108,7 +120,7 @@
             duel: function (id) { return call({ action: 'duel', duel: id }); },
             duelJoin: function (id, n) { return call(n ? { action: 'duel_join', duel: id, name: n } : { action: 'duel_join', duel: id }); },
             duelPlay: function (id) { return call({ action: 'duel_play', duel: id }); },
-            duelAnswer: function (r, text, s) { return call({ action: 'duel_answer', round: r, text: text, step: s }); },
+            duelAnswer: function (r, text, s, again) { return call(withResend({ action: 'duel_answer', round: r, text: text, step: s }, again)); },
             duelNext: function (r, s) { return call({ action: 'duel_next', round: r, step: s }); }
         };
     }
@@ -266,6 +278,9 @@
         if (!still && kind) { void el.offsetWidth; el.classList.add('is-pop'); }
     }
 
+    /* the hidden line screen readers read out */
+    function srSay(text) { $('srLine').textContent = text; }
+
     function stepLabel(n, total) {
         const pre = mode === 'run' && PACKS[runPack] ? PACKS[runPack] + ' · '
             : mode === 'round' ? '1v1 · Round ' + roundNo + ' · ' : '';
@@ -283,6 +298,9 @@
         busy = false;
         $('step').textContent = stepLabel(p.step + 1, p.total);
         $('prompt').textContent = p.prompt.text;
+        ticked = 0;
+        told = 99;
+        srSay(stepLabel(p.step + 1, p.total) + ': ' + p.prompt.text + '. ' + Math.max(0, Math.ceil((endsAt - now()) / 1000)) + ' seconds.');
         // the box isn't cleared here: anything typed during the pause is kept
         say('', '');
         if (typeof p.depth === 'number' && p.depth !== shownDepth) { scene.set(p.depth); depthLabel(p.depth); }
@@ -302,8 +320,11 @@
     }
 
     async function play() {
+        // a double tap starts the dive once (and splashes once)
+        if (state === 'starting') return;
         mode = 'daily';
         opening();
+        state = 'starting';
         let s;
         try { s = sync(await source.start()); } catch (e) { return trouble(e); }
         if (s.done) return home();
@@ -348,6 +369,13 @@
         const ring = $('ring');
         ring.style.strokeDashoffset = String(125.66 * (1 - Math.max(0, Math.min(1, left / 25000))));
         game.classList.toggle('is-low', state === 'dive' && left < 5000);
+        if (state === 'dive' && secs > 0) {
+            // a quiet tick each of the last 5 seconds, while the prompt is open
+            if (secs <= 5 && secs !== ticked) { ticked = secs; sound('tick'); }
+            // screen readers hear 10 and 5 seconds left, not every second
+            if (secs <= 5 && told > 5) { told = 5; srSay('5 seconds left'); }
+            else if (secs <= 10 && told > 10) { told = 10; srSay('10 seconds left'); }
+        }
         if (state === 'dive' && left <= 0 && !busy) return timeUp();
         if (state === 'dive' && !raf) raf = requestAnimationFrame(function () { raf = 0; tick(); });
     }
@@ -355,6 +383,8 @@
     function timeUp() {
         state = 'outcome';
         input.value = '';
+        lost = null;
+        sound('wrong');
         say('Time’s up!', 'miss', '0 m');
         setTimeout(advance, PAUSE);
     }
@@ -373,26 +403,44 @@
         const text = input.value;
         if (!text.trim()) { nudge(); return; }
         busy = true;
+        const at = step;
         let r;
-        try {
-            r = sync(await (mode === 'run' ? source.runAnswer(dive, text, step)
-                : mode === 'round' ? source.duelAnswer(dive, text, step) : source.answer(dive, text, step)));
-        } catch (err) {
-            busy = false;
-            if (err.status === 409) {
-                // the server has moved on from this prompt (another tab, or it's over)
-                state = 'outcome';
-                input.value = '';
-                return advance();
+        for (let i = 0; ; i++) {
+            // the same text again after a lost reply is a resend (the server may have had it)
+            const again = i > 0 || (!!lost && lost.step === at && lost.text === text);
+            try {
+                r = sync(await (mode === 'run' ? source.runAnswer(dive, text, at, again)
+                    : mode === 'round' ? source.duelAnswer(dive, text, at, again) : source.answer(dive, text, at, again)));
+                break;
+            } catch (err) {
+                if (err.status === 409) {
+                    busy = false;
+                    lost = null;
+                    // the server has moved on from this prompt (another tab, or it's over)
+                    state = 'outcome';
+                    input.value = '';
+                    return advance();
+                }
+                lost = { step: at, text: text };
+                // a lost connection: try again by itself, twice, while the prompt is still on
+                if (err.offline && i < 2 && state === 'dive' && step === at && endsAt - now() > 1500) {
+                    say('Lost the connection. Trying again…', 'hint');
+                    await wait(1200);
+                    continue;
+                }
+                busy = false;
+                // nothing was counted: keep the prompt and the text, and let them send it again
+                say('Connection problem, try again', 'hint', 'Nothing was counted. Press Dive to send it again.');
+                input.focus({ preventScroll: true });
+                return;
             }
-            // nothing was counted: keep the prompt and the text, and let them send it again
-            say('Connection problem, try again', 'hint', 'Nothing was counted. Press Dive to send it again.');
-            input.focus({ preventScroll: true });
-            return;
         }
         busy = false;
+        lost = null;
         if (!r.final) {
             // not a right answer: the same prompt stays open until a right answer or the clock
+            if (r.kind === 'spell' || r.kind === 'which') sound('near');
+            else if (r.kind !== 'blank') sound('wrong');
             if (r.kind === 'spell') say('Check your spelling?', 'hint', 'Fix it and dive again, or send it as it is.');
             else if (r.kind === 'which') say('Which one?', 'hint', 'Be a bit more exact.');
             else if (r.kind === 'blank') { nudge(); return; }
@@ -410,6 +458,7 @@
         }
         state = 'outcome';
         input.value = '';
+        sound(r.kind === 'answer' ? 'right' : 'wrong', r.kind === 'answer' ? r.tier : undefined);
         if (r.kind === 'answer') {
             const tier = TIERS[r.tier - 1];
             const same = window.WhallionMatch.key(text) === window.WhallionMatch.key(r.name);
@@ -446,7 +495,10 @@
                 await wait(1500);
             }
         }
-        if (n.done) return mode === 'round' ? openDuel(roundDuel) : results();
+        if (n.done) {
+            sound('finish');
+            return mode === 'round' ? openDuel(roundDuel) : results();
+        }
         prompt(n);
     }
 
@@ -530,6 +582,13 @@
         }
         main.appendChild(p);
         main.appendChild(said);
+        // approved on the admin page after the dive: what it added
+        if (a.approved && !theirs) {
+            const later = document.createElement('p');
+            later.className = 'Wh-row-later';
+            later.textContent = 'Approved later: +' + Math.max(0, (a.points || 0) - (a.was || 0)) + ' m';
+            main.appendChild(later);
+        }
         if (a.rarer && !theirs) {
             const r = document.createElement('p');
             r.className = 'Wh-row-rarer';
@@ -730,6 +789,49 @@
         $('duoPaid').textContent = left === 1 ? 'Your next finished 1v1 today earns Pearls: 50 to the winner, 10 to the loser.'
             : left ? 'Your next ' + left + ' finished 1v1s today earn Pearls: 50 to the winner, 10 to the loser.'
             : 'Today’s ' + d.perDay + ' Pearl 1v1s are done. Play on for fun!';
+        recentHome(d.recent);
+    }
+
+    /* Recent 1v1s: the last 10 played to the end, by anyone (names, score, when; no answers) */
+    function recentHome(rec) {
+        const box = $('duoRecentBox'), list = $('duoRecent');
+        box.hidden = !Array.isArray(rec);
+        list.textContent = '';
+        if (!Array.isArray(rec)) return;
+        if (!rec.length) {
+            const li = document.createElement('li');
+            li.className = 'Wh-recent-item is-empty';
+            li.textContent = 'No finished 1v1s yet. Challenge a friend and be the first!';
+            list.appendChild(li);
+        }
+        rec.slice(0, 10).forEach(function (x) {
+            const s = Array.isArray(x.score) ? x.score : [0, 0];
+            const li = document.createElement('li');
+            li.className = 'Wh-recent-item';
+            const what = document.createElement('span');
+            what.className = 'Wh-recent-what';
+            what.textContent = String(x.winner) + ' beat ' + String(x.loser) + ' ' + s[0] + '–' + s[1];
+            const when = document.createElement('time');
+            when.className = 'Wh-recent-when';
+            const at = Number(x.at);
+            if (isFinite(at)) {
+                when.dateTime = new Date(at).toISOString();
+                when.title = new Date(at).toLocaleString();
+                when.textContent = ago(at);
+            }
+            li.appendChild(what);
+            li.appendChild(when);
+            list.appendChild(li);
+        });
+    }
+
+    /* "just now", "5 min ago", "3 h ago", "2 d ago", by the server's clock */
+    function ago(at) {
+        const m = Math.max(0, Math.floor((now() - at) / 60000));
+        if (m < 1) return 'just now';
+        if (m < 60) return m + ' min ago';
+        const h = Math.floor(m / 60);
+        return h < 24 ? h + ' h ago' : Math.floor(h / 24) + ' d ago';
     }
 
     /* one of your 1v1s on home, in a line */
@@ -1019,6 +1121,10 @@
         if (player) v.rounds.forEach(function (r) { list.appendChild(roundItem(v, r, opened)); });
 
         duelPearlsLine(v);
+        if (player && over && (over.winner === 'you' || over.winner === 'them') && !cheered.has(v.duel)) {
+            cheered.add(v.duel);
+            sound(over.winner === 'you' ? 'win' : 'lose');
+        }
         const shareable = player && over && over.winner && v.them;
         $('duoShareBox').hidden = !shareable;
         if (shareable) $('duoShareText').textContent = duelShareText(v);
@@ -1128,6 +1234,23 @@
         li.appendChild(p);
         $('tiers').appendChild(li);
     });
+
+    /* ---------- the sound button (labels as in Whale 2048) ---------- */
+    function showMute(m) {
+        const b = $('mute');
+        b.textContent = m ? '\u{1F507}' : '\u{1F50A}';
+        b.setAttribute('aria-pressed', m ? 'true' : 'false');
+        b.setAttribute('aria-label', m ? 'Sound off — turn it on' : 'Sound on — mute');
+    }
+    if (Snd) {
+        $('mute').hidden = false;
+        showMute(Snd.isMuted());
+        $('mute').addEventListener('click', function () {
+            showMute(Snd.toggle());
+            // mid-prompt, typing carries on
+            if (state === 'dive') input.focus({ preventScroll: true });
+        });
+    }
 
     $('play').addEventListener('click', play);
     $('playUnl').addEventListener('click', playRun);

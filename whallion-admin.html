@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- private: linked from nowhere, and search engines are told not to list it -->
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="no-referrer">
+    <title>Whallion admin | Secret Society of Whales</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png">
+    <link rel="stylesheet" href="base.css">
+    <link rel="stylesheet" href="whallion-admin.css">
+</head>
+<body>
+
+<header>
+    <nav class="Nav" aria-label="Main">
+        <a class="Nav-logo" href="index.html" aria-label="Secret Society of Whales — home">
+            <img src="images/OG_logo-nav.webp" alt="" width="46" height="39">
+            <span class="Nav-brand" aria-hidden="true">SSoW</span>
+        </a>
+        <div class="Nav-links">
+            <a href="index.html">Home</a>
+            <a href="history.html">Whalestory</a>
+            <a href="meme.html">Meme</a>
+            <a href="idcard.html">ID Generator</a>
+            <a href="minigames.html">Minigames</a>
+        </div>
+        <a class="Nav-cta" href="game.html">Play Whale Road</a>
+    </nav>
+</header>
+
+<main>
+    <div class="Wa">
+        <section class="Intro Wa-intro">
+            <p class="Crumbs"><a href="whallion.html">&larr; Whallion</a></p>
+            <h1 data-stroke-text>Whallion admin</h1>
+        </section>
+
+        <!-- signing in: the password is sent once and never kept; the page keeps a 2-hour pass for this tab -->
+        <section class="Wa-card Wa-signin" id="signin" aria-labelledby="signTitle">
+            <h2 class="Wa-title" id="signTitle">Sign in</h2>
+            <form class="Wa-signform" id="signForm" novalidate>
+                <label class="Wa-label" for="pw">Password</label>
+                <input class="Wa-input" type="password" id="pw" autocomplete="current-password" spellcheck="false" autocapitalize="off">
+                <button type="submit" class="Btn Btn--primary" id="signBtn">Sign in</button>
+            </form>
+            <p class="Wa-say" id="signSay" role="status" aria-live="polite"></p>
+        </section>
+
+        <div class="Wa-admin" id="admin" hidden>
+            <div class="Wa-bar">
+                <p class="Wa-pool" id="pool"></p>
+                <button type="button" class="Btn Wa-out" id="signOut">Sign out</button>
+            </div>
+
+            <div class="Wa-tabs" role="group" aria-label="Show">
+                <button type="button" class="Wa-tab" id="tabReview" aria-pressed="true" aria-controls="review">To review</button>
+                <button type="button" class="Wa-tab" id="tabDecided" aria-pressed="false" aria-controls="decided">Recently decided</button>
+                <button type="button" class="Wa-tab" id="tabNames" aria-pressed="false" aria-controls="names">Names</button>
+            </div>
+
+            <!-- logged answers that aren't in the bank, most players first -->
+            <section class="Wa-card" id="review" aria-label="To review">
+                <form class="Wa-find" id="searchForm" role="search" novalidate>
+                    <input class="Wa-input" type="search" id="search" maxlength="80" placeholder="Search a prompt or a word" aria-label="Search a prompt or a word">
+                    <button type="submit" class="Btn" id="searchBtn">Search</button>
+                </form>
+                <p class="Wa-count" id="reviewCount" role="status" aria-live="polite"></p>
+                <ol class="Wa-list" id="reviewList"></ol>
+                <button type="button" class="Btn Wa-more" id="more" hidden>Show more</button>
+            </section>
+
+            <section class="Wa-card" id="decided" aria-label="Recently decided" hidden>
+                <p class="Wa-note">The last 50 decisions. A reject can be undone. An approval can&rsquo;t, because it may already have changed players&rsquo; dives.</p>
+                <ol class="Wa-list" id="decidedList"></ol>
+            </section>
+
+            <section class="Wa-card" id="names" aria-label="Names" hidden>
+                <form class="Wa-find" id="nameForm" role="search" novalidate>
+                    <input class="Wa-input" type="search" id="nameSearch" maxlength="80" placeholder="Find any name (empty: today&rsquo;s board)" aria-label="Find a name">
+                    <button type="submit" class="Btn" id="nameBtn">Find</button>
+                </form>
+                <p class="Wa-note" id="nameNote"></p>
+                <ol class="Wa-list" id="nameList"></ol>
+            </section>
+
+            <p class="Wa-say" id="say" role="status" aria-live="polite"></p>
+        </div>
+    </div>
+</main>
+
+<footer class="Footer" data-footer></footer>
+
+<script defer src="strokeText.js"></script>
+<script defer src="game-config.js"></script>
+<script defer src="whallion-match.js"></script>
+<script defer src="whallion-admin.js"></script>
+<script defer src="footer.js"></script>
+</body>
+</html>

@@ -37,7 +37,9 @@ try {
 const start = Deno.env.get('WHALLION_NOW');
 let shift = start ? Date.parse(start) - Date.now() : 0;
 const port = Number(Deno.env.get('PORT') ?? 8790);
-const handle = createHandler(client, { now: () => Date.now() + shift });
+// the admin pass key's server-only part: random each time this starts (passes end with it)
+const devKey = crypto.randomUUID() + crypto.randomUUID();
+const handle = createHandler(client, { now: () => Date.now() + shift, adminPepper: () => devKey });
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type', 'content-type': 'application/json' };
 Deno.serve({ port, onListen: () => console.log(`Whallion dev backend on http://localhost:${port}`) }, async (req) => {
     if (new URL(req.url).pathname !== '/__clock') return handle(req);

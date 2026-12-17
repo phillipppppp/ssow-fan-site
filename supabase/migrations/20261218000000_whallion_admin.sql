@@ -172,7 +172,9 @@ end $$;
 -- are the logged keys the matcher now takes as this answer (its typos). Every Daily dive
 -- of p_day that tried one of them on this prompt is re-scored,
 -- once, and never lowered: a prompt that ran out of time, or scored less, now scores
--- the approved answer; one that scored as much or more keeps its score. A finished,
+-- the approved answer; one that scored as much or more keeps its score. A prompt an
+-- earlier approval already re-scored changes again only if this word was typed before
+-- that one (it would have closed the prompt), and keeps what it scored in play. A finished,
 -- unflagged dive moves its rarity count to the approved answer. Returns how many dives
 -- changed.
 create or replace function public.wh_approve(
@@ -196,6 +198,11 @@ declare
     e jsonb;
     old_pts integer;
     old_aid bigint;
+    old_was integer;
+    v_at timestamptz;
+    v_tid bigint;
+    w_at timestamptz;
+    w_tid bigint;
     v_said text;
     v_key text;
     na jsonb;
@@ -253,12 +260,23 @@ begin
         old_pts := coalesce((e ->> 'points')::int, 0);
         continue when e ->> 'kind' = 'answer' and old_pts >= v_pts;   -- never lower a dive
         old_aid := case when e ->> 'kind' = 'answer' then (e ->> 'answer_id')::bigint end;
-        select t.said, u.key into v_said, v_key
+        select t.said, u.key, t.at, t.id into v_said, v_key, v_at, v_tid
         from wh_tries t join wh_unlisted u on u.id = t.unlisted_id
         where t.source_id = did and t.step = i and u.prompt_id = p_prompt and u.key = any (v_keys)
         order by t.at, t.id limit 1;
+        -- already re-scored by an earlier approval: the word typed first would have closed the
+        -- prompt, so a word typed after that one changes nothing; "was" stays what it scored in play
+        old_was := old_pts;
+        if (e ->> 'approved')::boolean is true then
+            select t.at, t.id into w_at, w_tid
+            from wh_tries t join wh_unlisted u on u.id = t.unlisted_id
+            where t.source_id = did and t.step = i and u.prompt_id = p_prompt and u.key = e ->> 'key'
+            order by t.at, t.id limit 1;
+            continue when not found or (w_at, w_tid) < (v_at, v_tid);
+            old_was := coalesce((e ->> 'was')::int, old_pts);
+        end if;
         e := e || jsonb_build_object('said', v_said, 'key', v_key, 'kind', 'answer', 'answer_id', aid, 'name', p_name,
-                                     'tier', p_tier, 'points', v_pts, 'share', v_share, 'approved', true, 'was', old_pts);
+                                     'tier', p_tier, 'points', v_pts, 'share', v_share, 'approved', true, 'was', old_was);
         na := jsonb_set(r.answers, array[i::text], e);
         update wh_dives set
             answers = na,

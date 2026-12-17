@@ -139,8 +139,10 @@ export function cleanSaid(raw: unknown) {
 /* ---------- the admin password and its pass ----------
    The password is the WHALLION_ADMIN_PASSWORD secret. It's compared in constant
    time (as SHA-256 digests) and never logged or sent back. A pass is
-   "<expiry in ms>.<HMAC-SHA256 of it>", keyed from the password, so changing
-   the secret signs everyone out. */
+   "<expiry in ms>.<HMAC-SHA256 of it>", keyed from the password mixed with a
+   server-only key (the function's service key), so changing the secret signs
+   everyone out and a pass that leaks can't be used to test password guesses
+   offline. */
 const enc = new TextEncoder();
 async function digest(text: string) {
     return new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(text)));
@@ -154,15 +156,18 @@ function same(a: Uint8Array, b: Uint8Array) {
 function b64url(u: Uint8Array) {
     return btoa(String.fromCharCode(...u)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
-async function passSig(password: string, exp: string) {
-    const key = await crypto.subtle.importKey('raw', await digest('whallion admin pass|' + password), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-    return b64url(new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode('pass|' + exp))));
+async function hmac(key: BufferSource, text: string) {
+    const k = await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    return new Uint8Array(await crypto.subtle.sign('HMAC', k, enc.encode(text)));
+}
+async function passSig(password: string, serverKey: string, exp: string) {
+    return b64url(await hmac(await hmac(enc.encode(serverKey), 'whallion admin pass|' + password), 'pass|' + exp));
 }
 
 export function createHandler(db: Any, deps: {
     now?: () => number; netLimit?: number; runLimit?: number; duelLimit?: number; postsPerHour?: number;
     opensea?: (path: string) => Promise<Any>; discord?: (payload: Any) => Promise<void>;
-    adminPassword?: () => string | undefined; adminPerNet?: number; adminTotal?: number;
+    adminPassword?: () => string | undefined; adminPepper?: () => string | undefined; adminPerNet?: number; adminTotal?: number;
 } = {}) {
     const now = deps.now ?? (() => Date.now());
     const netLimit = deps.netLimit ?? NET_LIMIT;
@@ -173,6 +178,8 @@ export function createHandler(db: Any, deps: {
     const discord = deps.discord ?? discordSend;
     // read when it's needed, so a changed secret takes effect at once
     const adminPassword = deps.adminPassword ?? (() => Deno.env.get('WHALLION_ADMIN_PASSWORD'));
+    // the server-only key mixed into the pass key: the service key the function reaches the database with
+    const adminPepper = deps.adminPepper ?? (() => Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'));
     const adminPerNet = deps.adminPerNet ?? ADMIN_PER_NET;
     const adminTotal = deps.adminTotal ?? ADMIN_TOTAL;
     let size: { day: string; at: number; value: Any } | null = null;
@@ -380,6 +387,8 @@ export function createHandler(db: Any, deps: {
         };
     }
 
+    const CHANGED = 'Your dive changed in another tab. Try again.';
+
     /* save if nobody saved the dive since it was read */
     async function save(dive: Dive, c: Any, t: number) {
         const next = {
@@ -399,7 +408,7 @@ export function createHandler(db: Any, deps: {
             : dive.isRound
                 ? scalar(await rpc('wh_save_round', { ...common, ...log }), 'wh_save_round')
                 : scalar(await rpc('wh_save_dive', { ...common, p_count: c.count ?? null, ...log }), 'wh_save_dive');
-        if (v === null || v === undefined) throw new Fail(409, 'Your dive changed in another tab. Try again.');
+        if (v === null || v === undefined) throw new Fail(409, CHANGED);
         // a 1v1 that ended while this answer was on its way: its rounds can't change any more
         if (dive.isRound && Number(v) === -1) throw new Fail(409, 'This 1v1 is over.');
         Object.assign(dive, next, { version: Number(v), touched: t });
@@ -607,7 +616,20 @@ export function createHandler(db: Any, deps: {
 
     async function answer(b: Any) {
         const p = await needPlayer(b);
-        return await answerIn(await own(b, p.id), b);
+        return await answerFresh(() => own(b, p.id), b);
+    }
+
+    /* an answer whose save lost a race (another save of the same dive came first: the
+       original request when the page's resend arrives, or an approval re-scoring the dive)
+       is worked out once more on a fresh read, instead of a 409 that would make the page
+       skip a prompt that's still open. It's safe to repeat for the same text. */
+    async function answerFresh(read: () => Promise<Dive>, b: Any) {
+        try {
+            return await answerIn(await read(), b);
+        } catch (e) {
+            if (!(e instanceof Fail) || e.message !== CHANGED) throw e;
+        }
+        return await answerIn(await read(), b);
     }
 
     /* an answer to a Daily dive or a run */
@@ -714,7 +736,7 @@ export function createHandler(db: Any, deps: {
 
     async function runAnswer(b: Any) {
         const p = await needPlayer(b);
-        return await answerIn(await ownRun(b, p.id), b);
+        return await answerFresh(() => ownRun(b, p.id), b);
     }
 
     async function runNext(b: Any) {
@@ -1131,9 +1153,11 @@ export function createHandler(db: Any, deps: {
 
     async function duelAnswer(b: Any) {
         const p = await needPlayer(b);
-        const r = await ownRound(b, p.id);
-        await stillOn(r);
-        return await answerIn(r, b);
+        return await answerFresh(async () => {
+            const r = await ownRound(b, p.id);
+            await stillOn(r);
+            return r;
+        }, b);
     }
 
     async function duelNext(b: Any) {
@@ -1168,21 +1192,24 @@ export function createHandler(db: Any, deps: {
          admin_players { search? }: today's board with hidden names, or a name search
          admin_hide    { player, hidden }      admin_pool: the unused Daily prompts */
 
-    /* the admin page is off until the secret is set, at least 16 characters long */
-    function adminSecret(): string {
-        const pw = adminPassword();
-        if (typeof pw !== 'string' || pw.length < ADMIN_MIN) throw new Fail(503, 'The admin page isn’t set up.');
-        return pw;
+    /* the admin page is off until the secret is set, at least 16 characters long (and the
+       server key is there) */
+    function adminSecret(): { pw: string; key: string } {
+        const pw = adminPassword(), key = adminPepper();
+        if (typeof pw !== 'string' || pw.length < ADMIN_MIN || typeof key !== 'string' || key.length < ADMIN_MIN) {
+            throw new Fail(503, 'The admin page isn’t set up.');
+        }
+        return { pw, key };
     }
 
     async function requireAdmin(b: Any) {
-        const pw = adminSecret();
+        const { pw, key } = adminSecret();
         const t = now();
         const m = typeof b.pass === 'string' ? /^(\d{13})\.([A-Za-z0-9_-]{43})$/.exec(b.pass) : null;
         let good = false;
         if (m) {
             const exp = Number(m[1]);
-            good = same(enc.encode(await passSig(pw, m[1])), enc.encode(m[2])) && exp > t && exp <= t + PASS_MS + 60000;
+            good = same(enc.encode(await passSig(pw, key, m[1])), enc.encode(m[2])) && exp > t && exp <= t + PASS_MS + 60000;
         }
         if (!good) throw new Fail(401, 'Please sign in again.');
     }
@@ -1190,7 +1217,7 @@ export function createHandler(db: Any, deps: {
     /* sign-in tries are counted before the password is checked (5 an hour from a
        network, 30 an hour in all); a right password gives its try back */
     async function adminLogin(b: Any, req: Request) {
-        const pw = adminSecret();
+        const { pw, key } = adminSecret();
         const t = now();
         const net = (await netOf(req, dayOf(t))) ?? 'unknown';
         const allowed = scalar(await rpc('wh_admin_attempt', { p_net: net, p_hour: iso(t), p_per_net: adminPerNet, p_total: adminTotal }), 'wh_admin_attempt');
@@ -1199,7 +1226,7 @@ export function createHandler(db: Any, deps: {
         if (!same(await digest(given), await digest(pw))) throw new Fail(401, 'Wrong password.');
         await rpc('wh_admin_refund', { p_net: net, p_hour: iso(t) });
         const exp = t + PASS_MS;
-        return { pass: exp + '.' + await passSig(pw, String(exp)), expires: exp };
+        return { pass: exp + '.' + await passSig(pw, key, String(exp)), expires: exp };
     }
 
     /* a search: text, at most 80 characters */

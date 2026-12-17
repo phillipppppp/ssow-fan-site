@@ -25,8 +25,9 @@
 //   duel_join   { duel, name? }: accepts it (the first other player)
 //   duel_play   { duel }: starts (or resumes) your next round
 //   duel_answer { round, step, text }   duel_next { round, step }
-// A finished 1v1 is posted to Discord (the WHALLION_DISCORD_WEBHOOK secret),
-// with mentions switched off.
+// Recent 1v1s: today's reply carries the last 10 1v1s played to the end (the
+// names, the score and when; never an answer), leaving out hidden names as the
+// board does. Nothing is posted anywhere else.
 //
 // The admin page (whallion-admin.html): admin_login { password } checks the
 // WHALLION_ADMIN_PASSWORD secret and gives a pass for 2 hours; admin_list,
@@ -85,9 +86,10 @@ const DUEL_LIMIT = 100;        // 1v1 challenges one network can make in a day (
 const DUEL_OPEN = 5;           // challenges nobody has accepted yet, per player
 const DUELS_PAID = 3;          // finished 1v1s that pay Pearls, per player per UTC day
 const DUEL_WIN = 50, DUEL_LOSE = 10;
-const POSTS_PER_HOUR = 20;     // Discord posts, so a script can't flood the channel
+const RECENT_PER_HOUR = 20;    // 1v1s that join Recent 1v1s an hour, so a script can't flood it
+const RECENT = 10;             // Recent 1v1s on the home screen
+const RECENT_MS = 60000;       // a function keeps that list for a minute
 const DUEL_LIST = 6;           // your 1v1s on the home screen
-const SITE = 'https://ssow-fan-site.vercel.app/whallion.html';
 const MAX_BODY = 8192;         // a request over 8 KB is refused before it's read
 const ADMIN_MIN = 16;          // the admin password: at least 16 characters, or the admin page stays off
 const PASS_MS = 2 * 3600000;   // an admin pass lasts 2 hours
@@ -121,11 +123,6 @@ const dayStr = (v: Any) => (v instanceof Date ? v.toISOString() : String(v)).sli
 const msOf = (v: Any) => (v instanceof Date ? v.getTime() : Date.parse(v));
 const iso = (t: number) => new Date(t).toISOString();
 const points = (tier: number) => M.TIERS[tier - 1].points as number;
-
-/* a Discord webhook address, and nothing else */
-export function isWebhook(url: unknown): boolean {
-    return typeof url === 'string' && /^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/.test(url);
-}
 
 /* what someone typed, safe to store: whole characters, no control
    characters (Postgres refuses NUL), at most 80. It's cut before it's
@@ -165,17 +162,17 @@ async function passSig(password: string, serverKey: string, exp: string) {
 }
 
 export function createHandler(db: Any, deps: {
-    now?: () => number; netLimit?: number; runLimit?: number; duelLimit?: number; postsPerHour?: number;
-    opensea?: (path: string) => Promise<Any>; discord?: (payload: Any) => Promise<void>;
+    now?: () => number; netLimit?: number; runLimit?: number; duelLimit?: number; recentPerHour?: number; recentMs?: number;
+    opensea?: (path: string) => Promise<Any>;
     adminPassword?: () => string | undefined; adminPepper?: () => string | undefined; adminPerNet?: number; adminTotal?: number;
 } = {}) {
     const now = deps.now ?? (() => Date.now());
     const netLimit = deps.netLimit ?? NET_LIMIT;
     const runLimit = deps.runLimit ?? RUN_LIMIT;
     const duelLimit = deps.duelLimit ?? DUEL_LIMIT;
-    const postsPerHour = deps.postsPerHour ?? POSTS_PER_HOUR;
+    const recentPerHour = deps.recentPerHour ?? RECENT_PER_HOUR;
+    const recentMs = deps.recentMs ?? RECENT_MS;
     const opensea = deps.opensea ?? openseaGet;
-    const discord = deps.discord ?? discordSend;
     // read when it's needed, so a changed secret takes effect at once
     const adminPassword = deps.adminPassword ?? (() => Deno.env.get('WHALLION_ADMIN_PASSWORD'));
     // the server-only key mixed into the pass key: the service key the function reaches the database with
@@ -183,6 +180,7 @@ export function createHandler(db: Any, deps: {
     const adminPerNet = deps.adminPerNet ?? ADMIN_PER_NET;
     const adminTotal = deps.adminTotal ?? ADMIN_TOTAL;
     let size: { day: string; at: number; value: Any } | null = null;
+    let recent: { at: number; value: Any[] } | null = null;
 
     const CORS = {
         'Access-Control-Allow-Origin': '*',
@@ -583,6 +581,7 @@ export function createHandler(db: Any, deps: {
             if (typeof l === 'string') l = JSON.parse(l);
             duels.list = (l ?? []).map((x: Any) => duelItem(x, t));
         }
+        duels.recent = await recentDuels(t);
         return {
             number: d.number, day, resetsAt: Date.parse(day) + DAY, now: t, played, active, name: p ? p.name : null,
             size: await poolSize(day, t), unlimited, duels
@@ -814,7 +813,7 @@ export function createHandler(db: Any, deps: {
             ended: row.ended_at !== null && row.ended_at !== undefined ? msOf(row.ended_at) : null,
             how: (row.how ?? null) as string | null, winner: row.winner_id ? String(row.winner_id) : null,
             hostWins: Number(row.host_wins), guestWins: Number(row.guest_wins),
-            decided: row.posted_at !== null && row.posted_at !== undefined     // its Discord post was decided
+            decided: row.posted_at !== null && row.posted_at !== undefined     // whether it joins Recent 1v1s was decided
         };
     }
     type Duel = ReturnType<typeof duelShape>;
@@ -896,7 +895,7 @@ export function createHandler(db: Any, deps: {
     }
 
     /* End the 1v1 if it's decided (someone has 2 wins) or its time is up. Only the call
-       that ends it makes both players' Pearl claims and the Discord post. If a round
+       that ends it makes both players' Pearl claims and decides whether it joins Recent 1v1s. If a round
        finished while the result was being worked out, it's worked out again. */
     async function settle(duel: Duel, t: number, tries = 0): Promise<Duel> {
         if (duel.ended !== null) return duel;
@@ -928,7 +927,7 @@ export function createHandler(db: Any, deps: {
             // claimed now, so the daily cap counts every 1v1 a player finishes, opened or not
             await duelPearls(fresh, rounds, fresh.host);
             await duelPearls(fresh, rounds, fresh.guest as string);
-            await duelPost(fresh, rounds, t);
+            await duelListed(fresh, rounds, t);
         }
         return fresh;
     }
@@ -954,35 +953,25 @@ export function createHandler(db: Any, deps: {
         return got > 0 ? { amount: got, claim: String(row.id) } : { amount: 0, claim: null, capped: true };
     }
 
-    /* a name in a Discord message: no formatting, no mentions */
-    function plain(name: string) {
-        return name.replace(/[\\*_~`|>#[\]()<:]/g, '\\$&').replace(/@/g, '@\u200b');
-    }
-
-    /* "Ann Bell beat Carl III 2-1 in Whallion!" to Discord, once per 1v1 played to the end
-       with a right answer from each player (as for Pearls) and no inhumanly fast round,
-       and at most postsPerHour an hour */
-    async function duelPost(duel: Duel, rounds: Dive[], t: number) {
+    /* whether a 1v1 joins Recent 1v1s, decided once: played to the end with a right answer
+       from each player (as for Pearls), no round answered inhumanly fast, and at most
+       recentPerHour an hour */
+    async function duelListed(duel: Duel, rounds: Dive[], t: number) {
         if (duel.how !== 'played' || !duel.winner || !duel.guest || rounds.some((r) => r.flagged === 'fast')) return;
         const answered = (p: string) => rounds.some((r) => r.player === p && r.finished && r.answers.some((a: Any) => a && a.kind === 'answer'));
         if (!answered(duel.host) || !answered(duel.guest)) return;
-        if (scalar(await rpc('wh_duel_post', { p_duel: duel.id, p_now: iso(t), p_hour_cap: postsPerHour }), 'wh_duel_post') !== true) return;
-        const won = duel.winner, lost = won === duel.host ? duel.guest : duel.host;
-        const w = await person(won, null), l = await person(lost, null);
-        const score = won === duel.host ? duel.hostWins + '–' + duel.guestWins : duel.guestWins + '–' + duel.hostWins;
-        const depths: string[] = [];
-        for (let n = 1; n <= 3; n++) {
-            const a = rounds.find((r) => r.n === n && r.player === won && r.finished), b = rounds.find((r) => r.n === n && r.player === lost && r.finished);
-            if (a && b) depths.push(a.depth + '–' + b.depth + ' m');
-        }
-        const content = '🐋 **' + plain(w.name) + '** beat **' + plain(l.name) + '** ' + score + ' in Whallion! (' + depths.join(' · ') + ')\nPlay: <' + SITE + '>';
-        const job = Promise.resolve()
-            .then(() => discord({ content, username: 'Whallion', allowed_mentions: { parse: [] } }))
-            .catch(() => console.error('discord post failed'));
-        // on Supabase the reply doesn't wait for Discord
-        const er = (globalThis as Any).EdgeRuntime;
-        if (er && typeof er.waitUntil === 'function') er.waitUntil(job);
-        else await job;
+        if (scalar(await rpc('wh_duel_post', { p_duel: duel.id, p_now: iso(t), p_hour_cap: recentPerHour }), 'wh_duel_post') === true) recent = null;
+    }
+
+    /* Recent 1v1s for the home screen: the same for everyone, so a function keeps it for a
+       minute (and drops it when it lists a 1v1 itself) */
+    async function recentDuels(t: number) {
+        if (recent && t >= recent.at && t - recent.at < recentMs) return recent.value;
+        let l = scalar(await rpc('wh_duel_recent', { p_limit: RECENT }), 'wh_duel_recent');
+        if (typeof l === 'string') l = JSON.parse(l);
+        const value = (l ?? []).map((x: Any) => ({ winner: String(x.winner), loser: String(x.loser), score: [Number(x.won), Number(x.lost)], at: msOf(x.at) }));
+        recent = { at: t, value };
+        return value;
     }
 
     /* the other player's answers in a round you've both finished: the list's name for a
@@ -1033,8 +1022,8 @@ export function createHandler(db: Any, deps: {
         const score = over ? [duel.hostWins, duel.guestWins] : [s.host, s.guest];
         if (role === 'guest') score.reverse();
         const going = over ? undefined : rounds.find((r) => r.player === me && !r.finished);
-        // a post the ending call couldn't make (it stopped half way) goes out now
-        if (over && duel.how === 'played' && !duel.decided) await duelPost(duel, rounds, t);
+        // a listing the ending call couldn't decide (it stopped half way) is decided now
+        if (over && duel.how === 'played' && !duel.decided) await duelListed(duel, rounds, t);
         return {
             ...base, role, you: await person(me, me), them: other ? await person(other, me) : null,
             score, rounds: list,
@@ -1437,22 +1426,6 @@ export function createHandler(db: Any, deps: {
             return reply(500, { error: 'something went wrong' });
         }
     };
-}
-
-/* a 1v1 result to the Discord channel. The webhook address is the project's
-   WHALLION_DISCORD_WEBHOOK secret: it's never logged or sent to a browser,
-   and nothing is posted if it isn't set or isn't a Discord webhook. */
-async function discordSend(payload: Any): Promise<void> {
-    const url = Deno.env.get('WHALLION_DISCORD_WEBHOOK');
-    if (!isWebhook(url)) return;
-    const res = await fetch(url as string, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(5000)
-    });
-    if (!res.ok) console.error('discord post', res.status);
-    await res.body?.cancel();
 }
 
 /* OpenSea's API, with the key from the project's secrets (the same one

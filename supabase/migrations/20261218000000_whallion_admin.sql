@@ -11,6 +11,8 @@
 -- wh_accept and wh_reject stay as they are. The admin page approves
 -- through wh_approve, which re-scores today's Daily dives that tried
 -- the answer (never lowering one).
+-- wh_duel_recent gives the home screen's Recent 1v1s (it replaced the
+-- Discord post; the posted columns from milestone C now mean "listed").
 -- ============================================================
 
 -- when a logged answer was decided, and the answer it was approved as
@@ -543,6 +545,30 @@ begin
     delete from wh_admin_fails where hour < new.day - 1;
     return null;
 end;
+$$;
+
+-- Recent 1v1s on the Whallion page: the last p_limit 1v1s played to the end that made the
+-- list (wh_duel_post decided it once: a right answer from each player, no inhumanly fast
+-- round, a few an hour), newest first. A 1v1 with a hidden or nameless player is left out,
+-- as on the board. Only the names, the score (the winner's first) and when it ended.
+create or replace function public.wh_duel_recent(p_limit integer)
+returns jsonb
+language sql stable security definer set search_path = public as $$
+    select coalesce(jsonb_agg(jsonb_build_object('winner', x.winner, 'loser', x.loser, 'won', x.won, 'lost', x.lost, 'at', x.ended_at)
+                              order by x.ended_at desc), '[]')
+    from (
+        select w.name::text as winner, l.name::text as loser,
+               case when d.winner_id = d.host_id then d.host_wins else d.guest_wins end as won,
+               case when d.winner_id = d.host_id then d.guest_wins else d.host_wins end as lost,
+               d.ended_at
+        from wh_duels d
+        join wh_players w on w.id = d.winner_id
+        join wh_players l on l.id = case when d.winner_id = d.host_id then d.guest_id else d.host_id end
+        where d.posted and d.how = 'played' and d.ended_at is not null
+          and w.name is not null and not w.hidden and l.name is not null and not l.hidden
+        order by d.ended_at desc
+        limit greatest(0, least(p_limit, 50))
+    ) x;
 $$;
 
 -- Only the service role (the edge function) may call any of this.

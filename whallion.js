@@ -789,6 +789,49 @@
         $('duoPaid').textContent = left === 1 ? 'Your next finished 1v1 today earns Pearls: 50 to the winner, 10 to the loser.'
             : left ? 'Your next ' + left + ' finished 1v1s today earn Pearls: 50 to the winner, 10 to the loser.'
             : 'Today’s ' + d.perDay + ' Pearl 1v1s are done. Play on for fun!';
+        recentHome(d.recent);
+    }
+
+    /* Recent 1v1s: the last 10 played to the end, by anyone (names, score, when; no answers) */
+    function recentHome(rec) {
+        const box = $('duoRecentBox'), list = $('duoRecent');
+        box.hidden = !Array.isArray(rec);
+        list.textContent = '';
+        if (!Array.isArray(rec)) return;
+        if (!rec.length) {
+            const li = document.createElement('li');
+            li.className = 'Wh-recent-item is-empty';
+            li.textContent = 'No finished 1v1s yet. Challenge a friend and be the first!';
+            list.appendChild(li);
+        }
+        rec.slice(0, 10).forEach(function (x) {
+            const s = Array.isArray(x.score) ? x.score : [0, 0];
+            const li = document.createElement('li');
+            li.className = 'Wh-recent-item';
+            const what = document.createElement('span');
+            what.className = 'Wh-recent-what';
+            what.textContent = String(x.winner) + ' beat ' + String(x.loser) + ' ' + s[0] + '–' + s[1];
+            const when = document.createElement('time');
+            when.className = 'Wh-recent-when';
+            const at = Number(x.at);
+            if (isFinite(at)) {
+                when.dateTime = new Date(at).toISOString();
+                when.title = new Date(at).toLocaleString();
+                when.textContent = ago(at);
+            }
+            li.appendChild(what);
+            li.appendChild(when);
+            list.appendChild(li);
+        });
+    }
+
+    /* "just now", "5 min ago", "3 h ago", "2 d ago", by the server's clock */
+    function ago(at) {
+        const m = Math.max(0, Math.floor((now() - at) / 60000));
+        if (m < 1) return 'just now';
+        if (m < 60) return m + ' min ago';
+        const h = Math.floor(m / 60);
+        return h < 24 ? h + ' h ago' : Math.floor(h / 24) + ' d ago';
     }
 
     /* one of your 1v1s on home, in a line */

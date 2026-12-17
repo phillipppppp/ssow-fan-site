@@ -167,16 +167,17 @@ begin
 end $$;
 
 -- Approve a logged answer from the admin page: it joins the prompt from review (and
--- the day's fixed table when the prompt is in that Daily). p_keys are the answer's own
--- matcher keys; p_match are the logged keys the matcher now takes as this answer (its
--- typos). Every Daily dive of p_day that tried one of them on this prompt is re-scored,
+-- the day's fixed table when the prompt is in that Daily). The lists are JSON, like
+-- the other lists the function sends: p_keys are the answer's own matcher keys; p_match
+-- are the logged keys the matcher now takes as this answer (its typos). Every Daily dive
+-- of p_day that tried one of them on this prompt is re-scored,
 -- once, and never lowered: a prompt that ran out of time, or scored less, now scores
 -- the approved answer; one that scored as much or more keeps its score. A finished,
 -- unflagged dive moves its rarity count to the approved answer. Returns how many dives
 -- changed.
 create or replace function public.wh_approve(
-    p_prompt text, p_name text, p_aliases text[], p_keys text[], p_tier smallint,
-    p_hidden boolean, p_match text[], p_day date
+    p_prompt text, p_name text, p_aliases jsonb, p_keys jsonb, p_tier smallint,
+    p_hidden boolean, p_match jsonb, p_day date
 )
 returns integer
 language plpgsql security definer set search_path = public as $$
@@ -185,6 +186,9 @@ declare
     v_share numeric;
     v_pts integer;
     v_keys text[];
+    v_aliases text[] := array(select jsonb_array_elements_text(case when jsonb_typeof(p_aliases) = 'array' then p_aliases else '[]' end));
+    v_own text[] := array(select jsonb_array_elements_text(case when jsonb_typeof(p_keys) = 'array' then p_keys else '[]' end));
+    v_match text[] := array(select jsonb_array_elements_text(case when jsonb_typeof(p_match) = 'array' then p_match else '[]' end));
     done integer := 0;
     did uuid;
     r record;
@@ -200,7 +204,7 @@ begin
         raise exception 'whallion: the tier must be 1 (Minnow) to 6 (Whallion)';
     end if;
     if p_name is null or btrim(p_name) = '' then raise exception 'whallion: an answer needs a name'; end if;
-    if coalesce(array_length(p_keys, 1), 0) = 0 or '' = any (p_keys) then
+    if coalesce(array_length(v_own, 1), 0) = 0 or '' = any (v_own) then
         raise exception 'whallion: an answer needs at least one key';
     end if;
     -- one approval of a prompt at a time
@@ -213,18 +217,18 @@ begin
     if exists (select 1 from wh_answers where prompt_id = p_prompt and name = p_name and not retired) then
         raise exception 'whallion: "%" is already an answer of %', p_name, p_prompt;
     end if;
-    if exists (select 1 from wh_answers where prompt_id = p_prompt and name <> p_name and not retired and keys && p_keys) then
+    if exists (select 1 from wh_answers where prompt_id = p_prompt and name <> p_name and not retired and keys && v_own) then
         raise exception 'whallion: one of those keys already belongs to another answer of %', p_prompt;
     end if;
 
     v_share := wh_start_share(p_tier);
     v_pts := wh_points(p_tier);
     insert into wh_answers (prompt_id, name, aliases, keys, tier, hidden, source)
-    values (p_prompt, p_name, coalesce(p_aliases, '{}'), p_keys, p_tier, coalesce(p_hidden, false), 'review')
+    values (p_prompt, p_name, v_aliases, v_own, p_tier, coalesce(p_hidden, false), 'review')
     on conflict (prompt_id, name) do update set
         aliases = excluded.aliases, keys = excluded.keys, tier = excluded.tier, hidden = excluded.hidden, retired = false
     returning id into aid;
-    v_keys := array(select distinct k from unnest(p_keys || coalesce(p_match, '{}')) k where k <> '');
+    v_keys := array(select distinct k from unnest(v_own || v_match) k where k <> '');
     update wh_unlisted set status = 'accepted', answer_id = aid
     where prompt_id = p_prompt and key = any (v_keys) and status = 'new';
 

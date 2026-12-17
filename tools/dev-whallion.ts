@@ -14,6 +14,10 @@
 // still runs), for trying midnight without waiting for it.
 // POST /__clock {"add": ms} moves it on while it runs (for tests);
 // it answers with the new time. Local only: not in the function.
+//
+// The admin page (whallion-admin.html?backend=local) takes the
+// WHALLION_ADMIN_PASSWORD of the terminal this runs in (a test password
+// of 16+ characters, never the live one); without it the page stays off.
 // ============================================================
 
 import { makeLocalDb } from './dev-backend.ts';

@@ -101,6 +101,8 @@
     let rows = {};           /* table no -> its latest row */
     let rowVer = {};         /* table no -> that row's version */
     let tableChannel = null; /* the live feed (and presence) of the table on screen */
+    let tourSubscribed = false, tourTracked = false;   /* presence on the tournament's own channel */
+    let feedTrackTimer = null;
     let tableFeed = '';      /* which table that feed is for: 'CODE-n' (set once it's subscribing) */
     let feedLive = false;    /* that feed is connected: the poll can slow right down */
     let lastNews = 0;        /* when the dealer last told this page anything */
@@ -533,6 +535,8 @@
         if (active && offerView) offerView.show(null);
         active = false;
         if (channel) { try { channel.unsubscribe(); } catch (e) { /* gone */ } channel = null; }
+        tourSubscribed = false;
+        tourTracked = false;
         dropTableFeed();
         clearInterval(pollTimer);
         clearInterval(clockTimer);
@@ -559,9 +563,11 @@
         const fast = LOCAL || !CONFIG.supabaseUrl || !CONFIG.anonKey;
         pollTimer = setInterval(function () {
             if (document.hidden && !fast) return;
-            /* a split tournament whose table feed is live: the poll is only a backstop, after 30 s without news
-               (sixty pages polling every 8 s would cost more than the free plan should spend) */
-            if (!fast && tour && tour.split && feedLive && Date.now() - lastNews < 30000) return;
+            /* a split tournament whose table feed is live, or a tournament lobby whose feed is live: the poll
+               is only a backstop, after 30 s without news (sixty pages polling every 8 s would cost more
+               than the free plan should spend) */
+            const live = !!tour && ((tour.split && feedLive) || (tour.status === 'waiting' && tourSubscribed));
+            if (!fast && live && Date.now() - lastNews < 30000) return;
             refresh();
         }, fast ? 1000 : 8000);
         if (fast) return;
@@ -582,8 +588,10 @@
                         if (pub) draw();
                     })
                     .subscribe(function (status) {
+                        tourSubscribed = status === 'SUBSCRIBED';
                         if (status === 'SUBSCRIBED') {
-                            if (!(tour && tour.split)) channel.track({ at: Date.now() });
+                            tourTracked = false;     /* a (re)join starts with nothing tracked */
+                            tourPresence();
                             refresh();
                         }
                     });
@@ -595,13 +603,36 @@
 
     let realtime = null;     /* the Supabase client, once loaded */
 
+    /* "this page is open", on the tournament's own channel: for a normal table, or a tournament
+       playing on one table. A lobby never shows it and a split tournament says it per table, so
+       neither tracks here (the free plan allows 20 presence messages a second, and each one is
+       sent to everyone on the channel: sixty pages tracking, or untracking at the start, would
+       cost sixty times sixty) */
+    function tourPresence() {
+        if (!channel || !tourSubscribed) return;
+        const want = !tour || ((tour.status === 'playing' || tour.status === 'finished') && !tour.split);
+        if (want === tourTracked) return;
+        tourTracked = want;
+        try { if (want) channel.track({ at: Date.now() }); else channel.untrack(); } catch (e) { /* the poll still works */ }
+    }
+
+    /* "I'm at this table". At the start every page arrives at once, so each waits its turn
+       (0.3 s + entrant % 20 x 0.7 s: about 4 a second, spread over 14 s) */
+    function trackTable(feed) {
+        clearTimeout(feedTrackTimer);
+        const early = !!tour && !!tour.startedAt && serverNow() - tour.startedAt < 15000;
+        feedTrackTimer = setTimeout(function () {
+            if (tableFeed !== feed || !tableChannel) return;
+            try { tableChannel.track({ at: Date.now() }); } catch (e) { /* the poll still works */ }
+        }, early ? 300 + (myEntrant % 20) * 700 : 0);
+    }
+
     /* a split tournament: listen to the table on screen (and say you're there), not all of them */
     function followTable() {
         const want = tour && tour.split && viewTable >= 0 && tour.status === 'playing' ? code + '-' + (viewTable + 1) : '';
         if (want === tableFeed) return;
         dropTableFeed();
         if (!want) return;
-        if (channel && tour && tour.split) { try { channel.untrack(); } catch (e) { /* not tracked */ } }
         /* Realtime not loaded yet (this runs again once it is), or local testing: the poll asks for this table */
         if (!realtime) return;
         tableFeed = want;
@@ -622,7 +653,7 @@
                     if (tableFeed !== feed) return;
                     feedLive = status === 'SUBSCRIBED';
                     if (status === 'SUBSCRIBED' && tableChannel) {
-                        if (myEntrant >= 0) tableChannel.track({ at: Date.now() });
+                        if (myEntrant >= 0) trackTable(feed);
                         refresh();
                     }
                 });
@@ -630,6 +661,7 @@
     }
 
     function dropTableFeed() {
+        clearTimeout(feedTrackTimer);
         if (tableChannel) { try { tableChannel.unsubscribe(); } catch (e) { /* gone */ } tableChannel = null; }
         tableFeed = '';
         feedLive = false;
@@ -901,6 +933,7 @@
         if (p.kind === 'tournament') { tour = p; pub = tourView(p); }
         else { tour = null; pub = p; }
         seatPlayers(pub);
+        tourPresence();
         if (tour) followTable();
         if (fresh) draw();
         /* split: the table on screen has no row yet (just moved, or just arrived): ask for it */
@@ -1241,7 +1274,9 @@
             else if (!tick) fetchMyCards(h.no);
         }
 
-        const away = p.players.map(function (x, s) { return !!x && !!present && !present[x.pkey || String(s)] && s !== mySeat; });
+        /* (in a tournament's first 16 s the pages are still saying they're open: nobody looks away yet) */
+        const settling = !!tour && !!tour.startedAt && serverNow() - tour.startedAt < 16000;
+        const away = p.players.map(function (x, s) { return !settling && !!x && !!present && !present[x.pkey || String(s)] && s !== mySeat; });
         const sittingOut = p.players.map(function (x) { return !!(x && x.sittingOut); });
         /* the bar runs from when this countdown started: the turn, or the time bank after it */
         const timer = h && !h.result && p.deadline ? { seat: h.toAct, endsAt: p.deadline - clockOffset, total: p.deadlineFrom ? p.deadline - p.deadlineFrom : p.turnMs } : null;

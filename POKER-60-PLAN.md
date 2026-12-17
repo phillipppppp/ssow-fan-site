@@ -9,7 +9,7 @@ Branch: `poker-60` (from `main` at 8f26e6d). Nothing is merged or released until
 | 0 | This plan | **Approved 2026-12-16** with all 3 recommendations (late join stays an off-by-default host option; 7–9 players on one 9-seat table; live preview test under a temporary function) |
 | 1 | Engine and dealer: 9-seat tables, 60 players, per-table updates, tests | **Done 2026-12-16** (see Session 1 log). The page still draws 6 seats: don't release before step 2. |
 | 2 | The page: 9-seat table (desktop and phone), lobby, watching, standings | **Done 2026-12-17** (see Session 2 log). Not released: Realtime is checked live in step 3. |
-| 3 | 60-bot load tests (local, then the live preview test if the owner agrees) | Not started |
+| 3 | 60-bot load tests (local, then the live preview test if the owner agrees) | **In progress 2026-12-17** (see Session 3 log). Live: migration applied (adds only), `poker-preview` deployed for the test; both test data and `poker-preview` must be deleted at the end |
 | 4 | Release, on "publish it" | Not started |
 
 ## 1. How many players one tournament link holds now, and why
@@ -208,6 +208,36 @@ These are the free plan's limits, per Supabase's docs (checked 2026-12-16). **Al
 **Next (session 3):**
 - the 60-bot load test (parallel requests, locally);
 - the live preview test under a temporary `poker-preview` function (approved). It measures Realtime messages per second, the table feeds and presence per table, the backup polls, egress and function calls against the free-plan figures above. Delete the test data and the function afterwards.
+
+## Session 3 log (2026-12-17, in progress)
+
+The owner kept the end-screen fix ("Play again" / "Change settings" gone from online games) in this update.
+
+**Found before the live run (Supabase's limits page, read 2026-12-17):** the free plan also allows only **20 presence messages a second**, and 5 presence calls per page per 30 s. Going over 100 messages a second disconnects the whole project (`tenant_events`), every game included. Each presence change is sent to everyone on the channel.
+- **The problem:** every page tracked presence on the tournament channel from the lobby on, and all of them untracked at the same instant when a split tournament started. At 60 players that is about 60 x 60 = 3,600 messages in a second or two.
+- **Fixed** (`poker-online.js`):
+  - A tournament lobby doesn't track (nothing in the lobby shows presence). A one-table tournament tracks once it plays, as before; normal tables are unchanged.
+  - A split tournament never tracks or untracks on the tournament channel. At the start, each page tracks on its table's channel after 0.3 s + (entrant % 20) x 0.7 s, spread over 14 s, about 4 a second.
+  - No seat shows "away" in a tournament's first 16 s.
+- **Also fixed: lobby polling.** A tournament lobby whose feed is live now polls only after 30 s without news. Before, it polled every 8 s: with 60 pages waiting, that was 450 function calls a minute. One-table tournaments in play and normal tables still poll every 8 s.
+- **Tests:**
+  - `presence-test.js` 15/15 (failed 5 before the fix);
+  - `poll-lobby.js` 4/4 (failed before the fix);
+  - re-run: `ui-poker.js` 35/35, `poll-test.js` 9/9.
+
+**Local load test** (`load60.js`, MODE=local): 60 bots, each behaving like one open page, all at once against the real dealer (PGlite). The tournament played to the end with places 1–60. There were 0 "table is busy" errors, 0 server errors, and 100 % of moves saved within 1 s (95 % within 14 ms locally).
+
+**Live preview (Whale-road):**
+- Backup: `originals/poker-backups/2026-12-17-before-preview/`. Before: `pk_tables` 2, `pk_public` 2, `pk_cache` 1370 rows; nothing played in the 2 hours before.
+- Migration `20261219000000_lounge_big_tournaments.sql` applied with `db query`. `pk_public_tables` is empty, RLS on, anon read-only, in the Realtime publication; `pk_save_t` exists.
+- Fingerprint of the 471 objects outside the Cigar Lounge: no differences.
+- `poker-preview` deployed (`supabase/functions/poker-preview/`, NOT committed). The live `poker` function is untouched: version 9.
+- Test codes are listed in `<scratchpad>/poker60/live-codes.txt`. `cleanup-preview.js` deletes them, and only if every person in them is a bot.
+- **Cleanup to do at the end:**
+  - `node cleanup-preview.js delete`;
+  - `npx supabase@2.119.0 functions delete poker-preview --project-ref brinxceqiczxanmxvoph`;
+  - remove `supabase/functions/poker-preview/`;
+  - fingerprint diff again.
 
 ## How a new chat continues
 

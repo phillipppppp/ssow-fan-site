@@ -9,7 +9,7 @@ Branch: `poker-60` (from `main` at 8f26e6d). Nothing is merged or released until
 | 0 | This plan | **Approved 2026-12-16** with all 3 recommendations (late join stays an off-by-default host option; 7–9 players on one 9-seat table; live preview test under a temporary function) |
 | 1 | Engine and dealer: 9-seat tables, 60 players, per-table updates, tests | **Done 2026-12-16** (see Session 1 log). The page still draws 6 seats: don't release before step 2. |
 | 2 | The page: 9-seat table (desktop and phone), lobby, watching, standings | **Done 2026-12-17** (see Session 2 log). Not released: Realtime is checked live in step 3. |
-| 3 | 60-bot load tests (local, then the live preview test if the owner agrees) | **In progress 2026-12-17** (see Session 3 log). Live: migration applied (adds only), `poker-preview` deployed for the test; both test data and `poker-preview` must be deleted at the end |
+| 3 | 60-bot load tests (local, then the live preview test if the owner agrees) | **Done 2026-12-17** (see Session 3 log; commits b286a96, e5aacfa). A 60-player live run finished with 0 errors. Cleaned up: `poker-preview` and the test data are deleted. The migration stays live (adds only; `pk_public_tables` is empty) |
 | 4 | Release, on "publish it" | Not started |
 
 ## 1. How many players one tournament link holds now, and why
@@ -87,7 +87,15 @@ These are the free plan's limits, per Supabase's docs (checked 2026-12-16). **Al
 | Edge Function calls per month | 500,000 |
 
 - **Today's design at 60: no.** Busy moments would pass 100 messages a second. Each hour would also send several GB, against 5 GB for the whole month.
-- **The new design: yes, for occasional tournaments.** These are estimates; the 60-bot run measures the real figures.
+- **Measured 2026-12-17 (session 3, live 60-bot run): yes.** The real figures are lower than the estimate below. For one human-paced 2.5-hour, 60-player tournament where everyone keeps watching to the end:
+  - about 85,000 Realtime messages (4 % of the month);
+  - about 0.5 GB of egress (10 %; this is the tightest limit);
+  - about 8,000 function calls (under 2 %);
+  - 61–70 connections (out of 200);
+  - about 10 messages a second on average, with one-second bursts of 60–260 when tables merge or the tournament ends.
+
+  That fits about 10 such tournaments a month, shared with the other games; more in practice, since knocked-out players leave. The working is in the Session 3 log.
+- **The new design, as estimated before the test:** yes, for occasional tournaments.
   - **Messages per second:** about 20 in normal play, and busy moments stay under 100.
   - **One 60-player tournament of 2–3 hours:** about 200,000 Realtime messages (10 % of the month), about 0.6–0.8 GB of egress (12–16 %), about 30,000 function calls (6 %), and 60–70 connections (out of 200).
   - **About 4–6 such tournaments a month fit**, one at a time, if the other games stay at their usual use.
@@ -209,7 +217,7 @@ These are the free plan's limits, per Supabase's docs (checked 2026-12-16). **Al
 - the 60-bot load test (parallel requests, locally);
 - the live preview test under a temporary `poker-preview` function (approved). It measures Realtime messages per second, the table feeds and presence per table, the backup polls, egress and function calls against the free-plan figures above. Delete the test data and the function afterwards.
 
-## Session 3 log (2026-12-17, in progress)
+## Session 3 log (2026-12-17, done)
 
 The owner kept the end-screen fix ("Play again" / "Change settings" gone from online games) in this update.
 
@@ -233,11 +241,87 @@ The owner kept the end-screen fix ("Play again" / "Change settings" gone from on
 - Fingerprint of the 471 objects outside the Cigar Lounge: no differences.
 - `poker-preview` deployed (`supabase/functions/poker-preview/`, NOT committed). The live `poker` function is untouched: version 9.
 - Test codes are listed in `<scratchpad>/poker60/live-codes.txt`. `cleanup-preview.js` deletes them, and only if every person in them is a bot.
-- **Cleanup to do at the end:**
-  - `node cleanup-preview.js delete`;
-  - `npx supabase@2.119.0 functions delete poker-preview --project-ref brinxceqiczxanmxvoph`;
-  - remove `supabase/functions/poker-preview/`;
-  - fingerprint diff again.
+- **12-bot live check** (TWEMNC): Realtime delivered both feeds and presence, with 0 errors and 0 disconnects. 98 % of moves were saved within 1 s (95 % within 0.64 s), and the tournament finished with places 1–12.
+- **First 60-player live run** (9X6ZKJ; stopped after 4.7 minutes to read its errors):
+  - **Feeds failed at the start.** About 5 s after the start, Supabase answered the table feeds with `system` errors: "Too many database timeouts" (`extension: postgres_changes`), 81 in all. The channels still showed SUBSCRIBED, so pages trusted dead feeds.
+  - **Presence was the largest cost:** about 3,100 of 8,300 messages, mostly watchers jumping together to "the busiest table".
+  - **Over 100 messages a second, with no disconnect:** one second reached 232 messages (presence + tournament rows). There were 0 `tenant_events` disconnects.
+  - **The dealer was fine:** 0 "table is busy" errors, 0 server errors, 98.4 % of moves saved within 1 s.
+- **Fixed** (commit e5aacfa, `feed-test.js` 16/16, failed 9 before):
+  - a feed counts as live only after Supabase's "Subscribed to PostgreSQL"; after an error the page polls every 8 s and joins again (4 s, 8 s, 16 s … up to 1 min);
+  - table feeds are joined in turn at the start (entrant % 20 x 0.4 s);
+  - watchers stay at their table until it closes;
+  - only players still in track presence at a table.
+  - Re-run: presence 15/15, poll 9/9, lobby poll 4/4, old page 11/11, `ui-poker.js` 36/36.
+- **Second 60-player live run** (MDNS57; 60 bots acting every 1.5–4 s, plus 4 real browser pages: Bot01 desktop, Bot30 desktop, Bot45 phone, a visitor). It ran 13.9 minutes (lobby 2.1, play 11.4) and **finished with places 1–60**; Bot24 won.
+  - **Feeds:** all 57 tournament and 161 table subscriptions were confirmed by Supabase. 0 errors, 0 retries, 0 disconnects.
+  - **Realtime messages:** 17,367 in all.
+    - Lobby: 2,777, peak 101 in one second (60 joins in 2 minutes).
+    - Play: 20.9 a second on average. The busiest 10 s averaged 62.9 a second, the busiest minute 36.8.
+    - One-second peaks of 259 (a table merge with moves) and 258 (the finish). As in run 1, there was no disconnect.
+    - Presence: 2,710 in all (run 1: 3,100 in its first 4.7 minutes), peak 4 a second (limit 20).
+    - Rows delivered: tournament row 4,300 (48.8 MB), table rows 10,357 (24.4 MB).
+  - **Connections:** 61 at most (limit 200).
+  - **Function calls:** 1,342, about 106 a minute in play.
+    - act 320, state 612 (6 by the harness), me 259, tick 96, join 59, create 1, start 1.
+  - **Egress:** 12.7 MB of function replies plus 74 MB of Realtime, about 87 MB in all.
+    - Supabase's Realtime doesn't compress messages (checked: it refuses `permessage-deflate`), so these sizes are what is sent.
+  - **Moves:**
+    - 98.1 % were saved within 1 s (p50 284 ms, p95 754 ms, max 2.8 s).
+    - 0 "table is busy", 0 server errors.
+    - One bot shove was refused with "raising is not allowed here" (correct: a raise wasn't allowed there). The bot then called.
+  - **Real pages:**
+    - 0 script errors.
+    - Bot01, Bot30 and Bot45 were knocked out (22nd, 23rd, 28th), watched to the end, and saw their place and the winner.
+    - The "visitor" page shared browser storage with Bot45's (a harness mistake), so it acted as a second Bot45 rather than a pure watcher. `load60.js` now gives each page its own storage. A pure watcher is covered by `feed-test.js`, which gives each page its own browser profile.
+  - **Row sizes:**
+    - The tournament row is about 12.9 KB with 60 entrants (165 bytes each). Real avatar links make it somewhat bigger.
+    - A table row is about 2 KB while playing and 0.4 KB once closed.
+- **Usage for a real tournament** (worked from the measured sizes). Assumptions: human pace (about 7 s a decision, against about 3 s for the bots), 2.5 hours, and all 61 pages watching to the end. That is the worst case: many knocked-out players will leave.
+  - **Tournament row:** at most one chip update per 30 s (300) plus about 70 knockouts and moves, so about 370 updates x 61 viewers = about 22,600 messages, x 11 KB = **about 255 MB**.
+  - **Table rows:** each page watches one table, so about 6 deliveries a second in all, about 57,000 messages x 2.35 KB = **about 135 MB**.
+  - **Presence:** 3,000–5,000 messages.
+  - **Function calls:** about 3,700 moves, 2,900 "me" calls and 1,000 others = **about 8,000**, with about 75 MB of replies.
+  - **Totals against the free plan:**
+
+    | | One tournament | Free plan per month | Share |
+    |---|---|---|---|
+    | Realtime messages | about 85,000 | 2 million | 4 % |
+    | Egress | about 0.47 GB | 5 GB | about 10 % |
+    | Function calls | about 8,000 | 500,000 | under 2 % |
+    | Connections | 61–70 | 200 at once | |
+
+  - **Messages a second:** about 10 on average. A table merge or the finish sends one-second bursts of 60–260. Supabase states 100 a second; neither live run was disconnected by its bursts (232 and 259), so it seems to measure over a longer window. That is not confirmed, though.
+  - **Egress is the tightest limit:** about 10 full-watch tournaments a month, shared with the other games. About half of it is the tournament row's 30 s chip updates (300 x 61 x 12 KB). Updating chips every 2 minutes instead would save about 0.17 GB a tournament. That is the owner's call.
+  - Supabase's dashboard (Usage page) can confirm the totals for the test window, 07:20–08:15 UTC on 2026-12-17.
+- **Cleanup (done 2026-12-17):**
+  - **Test data:**
+    - `cleanup-preview.js delete` removed TWEMNC, 9X6ZKJ and MDNS57, after checking that everyone in them was a bot.
+    - That also removed their `pk_public` and `pk_public_tables` rows; `pk_public_tables` is now 0.
+  - **Two real rows came back from the backup.** Creating a tournament runs the dealer's own `pk_cleanup`, which deletes tables nobody touched for 24 hours. The test's creates therefore removed 2 real rows from 2026-12-05: TXE7YU (a finished 4-player tournament) and 3DB33B (a lobby with 1 player).
+    - They were restored exactly from the backup (checked against it). Counts are back to `pk_tables` 2, `pk_public` 2.
+    - The next real "create" on the live site will expire them, as it would have anyway.
+    - `pk_cache` is identical to the backup: 1370 rows, same content.
+  - **`poker-preview`:** deleted on Supabase, and the folder removed locally. It was never committed.
+  - **Live functions:** `poker` is still version 9 (ezbr_sha256 `ecc7ae39…`).
+  - **Fingerprint** of the 471 objects outside the Cigar Lounge: no differences.
+  - **Stays live:** the migration (`pk_public_tables`, empty, with RLS and anon read-only; and `pk_save_t`). It only adds, and the release needs it. Re-applying it is safe.
+  - Copies of the tests and reports are in `originals/poker-tests/`, including `load-live60-run2.json`.
+
+**Next (session 4, only when the owner says "publish it"):**
+- Never release between 23:00 and 01:00 UTC (Whallion rollover).
+- **Before:**
+  - back up the `pk_*` tables;
+  - fingerprint the other games;
+  - check that no real tournament is running.
+- **Release:**
+  - the migration is already live; re-applying it is harmless;
+  - deploy `poker` from this branch;
+  - merge `poker-60` into `main` (Vercel deploys the page).
+- **After:**
+  - a live check with a short real tournament (2–3 test players, deleted afterwards);
+  - the fingerprint diff again.
+- **Optional, if the owner wants it first:** chip updates every 2 minutes instead of 30 s (see the egress point above).
 
 ## How a new chat continues
 
@@ -246,4 +330,5 @@ Read this file and the Status table. Then work through steps 1–4 in order, tic
 Local backend: `npx -y deno@2 run -A tools/dev-poker.ts` (port 8788, no live data). Open `poker.html?backend=local`.
 
 Tests go in the session's scratchpad, with copies under `originals/poker-tests/` (git-ignored), so they survive the temp folder being cleared. To run them, copy them back into `<scratchpad>/poker60/`. Browser tests also need `royale/browser.js` and `royale/serve.js` (Edge and puppeteer-core) beside that folder, and `mk-root.sh` first (a site copy talking to port 8793).
-- Ports: 8788 and 8790 are the owner's dev servers, so the tests use 8793/5195 (`ui-poker.js`), 8794/5196–5198 (layout, old-page and poll tests).
+- Ports: 8788 and 8790 are the owner's dev servers, so the tests use 8793/5195 (`ui-poker.js`), 8794/5196–5198 (layout, old-page, poll, presence and feed tests), 8795 (local load test) and 5199 (the live run's page server).
+- **Never commit a temporary `supabase/functions/poker-preview/`.** A live test that creates tournaments runs `pk_cleanup`, which removes real tables older than 24 h. Back up first, and restore them afterwards (`restore-real.js`).

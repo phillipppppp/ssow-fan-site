@@ -50,6 +50,42 @@
     pointer-events: none;
 }
 
+/* sound on / off, in the sea's top corner (remembered in this browser) */
+.Wh-mute {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+    font-size: 1.05rem;
+    line-height: 1;
+    background: var(--paper);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: 50%;
+    box-shadow: var(--pop-sm);
+    cursor: pointer;
+}
+.Wh-mute[hidden] { display: none; }
+.Wh-mute:hover, .Wh-mute:focus-visible { background: var(--gold); }
+.Wh-mute:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.Wh-mute[aria-pressed="true"] { background: var(--bg-lightgray); }
+
+/* read out by screen readers, never seen */
+.Wh-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}
+
 .Wh-panel {
     display: flex;
     flex-direction: column;
@@ -544,6 +580,7 @@
 
     /* the keyboard is open: tighten up */
     .Wh-game.is-short .Wh-depth { top: 0.4rem; font-size: 1.1rem; padding: 0.05rem 0.6rem; }
+    .Wh-game.is-short .Wh-mute { top: 0.4rem; width: 2rem; height: 2rem; font-size: 0.9rem; }
     .Wh-game.is-short .Wh-dive { gap: 0.5rem; }
     .Wh-game.is-short .Wh-prompt { min-height: 0; font-size: 1.45rem; }
     .Wh-game.is-short .Wh-timer { width: 3rem; height: 3rem; }

@@ -55,6 +55,9 @@
                 unlisted name either way; Jr. and III aren't names)
        combine: fruit +1; vegetable +2   (every answer of those lists,
                 each that many tiers rarer; its own tier lines win)
+       theme: philippines   (a theme that isn't a pack: the list and its
+                letter variations are kept for that theme's day, Sunday,
+                and never come on another day's Daily)
    ============================================================ */
 'use strict';
 
@@ -73,6 +76,11 @@ const KINDS = ['geography', 'food', 'animals', 'nature', 'science', 'space', 'mu
 const PACKS = ['general', 'ocean', 'crypto', 'ssow'];
 const USES = ['daily', 'bank', 'source'];
 const DAILY_PACKS = ['general', 'ocean'];
+/* themes that aren't packs (the bank's "theme:" line), and the theme of each weekday
+   (1 Monday .. 7 Sunday, the UTC day), as wh_new_day has them */
+const THEMES = ['philippines'];
+const WEEK = { 1: 'ocean', 3: 'crypto', 5: 'ssow', 7: 'philippines' };
+const DAY_NAMES = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const DAILY_MIN_ANSWERS = 40;
 /* a letter prompt is a slice of a checked list. A Daily one needs 30+ answers so it's never
    too hard or random (the owner, 2026-12-11); smaller ones go to Unlimited and the packs */
@@ -118,6 +126,11 @@ function parse(text, file) {
                 if (c) p.combine.push({ id: c[1], shift: c[2] ? Number(c[2]) : 0 });
                 else p.bad.push('combine: takes "list-id +shift" items (' + where(i) + '): ' + it);
             });
+            return;
+        }
+        if (k === 'theme') {
+            if (THEMES.indexOf(v) >= 0) p.theme = v;
+            else p.bad.push('theme: takes ' + THEMES.join(' or ') + ' (' + where(i) + ')');
             return;
         }
         if (k === 'letter') {
@@ -214,7 +227,7 @@ function variation(p, l) {
     return {
         id: p.id + '-' + l, file: p.file, from: p.id, notes: ['Letter ' + L + ' of ' + p.id + ', cut from its answers.'],
         answers: retier(answers), which: which, not: not, bad: [],
-        pack: p.pack, kind: p.kind, use: p.use === 'daily' && answers.length >= LETTER.daily ? 'daily' : 'bank', letter: l, names: !!p.names,
+        pack: p.pack, kind: p.kind, use: p.use === 'daily' && answers.length >= LETTER.daily ? 'daily' : 'bank', letter: l, names: !!p.names, theme: p.theme || null,
         prompt: p.letters ? p.letters.replace(/\{L\}/g, L) : p.prompt + ' starting with ' + L
     };
 }
@@ -342,27 +355,65 @@ function closePairs(p) {
     return near;
 }
 
-/* plays wh_new_day's picker on unused prompts (ties by id, not at random):
-   how many days of 1 Ocean + 6 General, 7 different kinds, at most one letter
-   prompt a day. The database lets a letter in on about half the days, at
-   random; here every other day does, and its first General kind takes it. */
-function simulate(prompts) {
-    const pool = prompts.filter(function (p) { return p.use === 'daily' && DAILY_PACKS.indexOf(p.pack) >= 0; })
-        .map(function (p) { return { id: p.id, pack: p.pack, kind: p.kind, letter: p.letter || null, used: false }; })
+/* a prompt of the theme (as wh_new_day takes them): Ocean Day the Daily's Ocean prompts,
+   Philippines Day the Daily prompts kept for it, Crypto and SSoW Days their packs' master
+   lists and Daily-sized letter prompts */
+function inTheme(p, t) {
+    if (p.use === 'source') return false;
+    if (t === 'philippines') return p.theme === 'philippines' && p.use === 'daily';
+    if (t === 'ocean') return p.pack === 'ocean' && p.use === 'daily' && !p.theme;
+    return p.pack === t && !p.theme && (p.use === 'daily' || !p.letter);
+}
+
+/* plays wh_new_day's picker on unused prompts (ties by id, not at random), day by day from
+   the given weekday (1 Monday .. 7 Sunday, the UTC day; tomorrow's by default): how many
+   days get only unused General and Ocean prompts. Monday (Ocean Day) takes 7 Ocean prompts;
+   Wednesday, Friday and Sunday take 4 of their theme's (Crypto & Web3, SSoW, Philippines)
+   and 3 General, or are mixed days if the bank has none of the theme; the other days take
+   1 Ocean and 6 General, 7 different kinds. The theme's own prompts aren't counted here (a
+   theme that runs out reuses its oldest), and the Philippines prompts are kept for Sundays,
+   never in this pool. At most one letter prompt a day: the database lets one in on about
+   half the days, at random; here every other day does, and its first General kind takes it. */
+function simulate(prompts, start) {
+    const pool = prompts.filter(function (p) { return p.use === 'daily' && DAILY_PACKS.indexOf(p.pack) >= 0 && !p.theme; })
+        .map(function (p) { return { id: p.id, pack: p.pack, kind: p.kind, letter: p.letter || null, list: p.letter && p.from ? p.from : p.id, used: false }; })
         .sort(function (a, b) { return a.id < b.id ? -1 : a.id > b.id ? 1 : 0; });
+    const has = {};
+    Object.keys(WEEK).forEach(function (d) { has[WEEK[d]] = prompts.some(function (p) { return inTheme(p, WEEK[d]); }); });
+    let dow = start || ((new Date().getUTCDay() || 7) % 7) + 1;
     let days = 0, letterDays = 0, maxLetters = 0;
+    const log = [];
     for (;;) {
         let letterOk = days % 2 === 0;
         const ok = function (p) { return !p.letter || letterOk; };
         const free = pool.filter(function (p) { return !p.used; });
         const all = {};
         free.forEach(function (p) { all[p.kind] = (all[p.kind] || 0) + 1; });
-        const ocean = free.filter(function (p) { return p.pack === 'ocean' && !p.letter; }).sort(function (a, b) { return all[b.kind] - all[a.kind]; })[0] ||
-            free.filter(function (p) { return p.pack === 'ocean' && ok(p); }).sort(function (a, b) { return all[b.kind] - all[a.kind]; })[0];
-        if (!ocean) break;
-        if (ocean.letter) letterOk = false;
-        const chosen = [ocean], kinds = [ocean.kind];
-        // the General kinds with the most unused master lists first
+        const theme = has[WEEK[dow]] ? WEEK[dow] : null;
+        const chosen = [], kinds = [];
+        const take = function (p) { chosen.push(p); kinds.push(p.kind); if (p.letter) letterOk = false; };
+        if (theme === 'ocean') {
+            // 7 Ocean prompts: kinds the day doesn't have first, a master list before a letter
+            // prompt, from the kind with the most unused prompts; never a list and its own letter prompt
+            for (let i = 0; i < 7; i++) {
+                const c = free.filter(function (p) {
+                    return p.pack === 'ocean' && ok(p) && chosen.indexOf(p) < 0 && !chosen.some(function (x) { return x.list === p.list; });
+                }).sort(function (a, b) {
+                    return (kinds.indexOf(a.kind) >= 0) - (kinds.indexOf(b.kind) >= 0) || !!a.letter - !!b.letter || all[b.kind] - all[a.kind] || (a.id < b.id ? -1 : 1);
+                });
+                if (!c.length) break;
+                take(c[0]);
+            }
+            if (chosen.length < 7) break;
+        } else {
+            if (!theme) {
+                const ocean = free.filter(function (p) { return p.pack === 'ocean' && !p.letter; }).sort(function (a, b) { return all[b.kind] - all[a.kind]; })[0] ||
+                    free.filter(function (p) { return p.pack === 'ocean' && ok(p); }).sort(function (a, b) { return all[b.kind] - all[a.kind]; })[0];
+                if (!ocean) break;
+                take(ocean);
+            }
+        // the General kinds with the most unused master lists first (on a theme day, 3 of them)
+        const want = theme ? 3 : 7;
         const masters = {}, any = {};
         free.forEach(function (p) {
             if (p.pack !== 'general') return;
@@ -370,23 +421,24 @@ function simulate(prompts) {
             if (!p.letter) masters[p.kind] = (masters[p.kind] || 0) + 1;
         });
         Object.keys(any).sort(function (a, b) { return (masters[b] || 0) - (masters[a] || 0) || any[b] - any[a] || (a < b ? -1 : 1); }).forEach(function (k) {
-            if (chosen.length >= 7 || kinds.indexOf(k) >= 0) return;
+            if (chosen.length >= want || kinds.indexOf(k) >= 0) return;
             const c = free.filter(function (p) { return p.pack === 'general' && p.kind === k; });
             const pick = (letterOk && c.find(function (p) { return p.letter; })) || c.find(function (p) { return !p.letter; });
             if (!pick) return;
-            if (pick.letter) letterOk = false;
-            chosen.push(pick);
-            kinds.push(k);
+            take(pick);
         });
-        if (chosen.length < 7) break;
+        if (chosen.length < want) break;
+        }
         const n = chosen.filter(function (p) { return p.letter; }).length;
         if (n) letterDays++;
         maxLetters = Math.max(maxLetters, n);
         chosen.forEach(function (p) { p.used = true; });
+        log.push({ dow: dow, theme: theme, ids: chosen.map(function (p) { return p.id; }) });
         days++;
+        dow = (dow % 7) + 1;
     }
     return { days: days, daily: pool.length, ocean: pool.filter(function (p) { return p.pack === 'ocean'; }).length, left: pool.filter(function (p) { return !p.used; }).length,
-        letterDays: letterDays, maxLetters: maxLetters };
+        letterDays: letterDays, maxLetters: maxLetters, start: log.length ? log[0].dow : dow, log: log };
 }
 
 function checkPool(prompts) {
@@ -395,10 +447,13 @@ function checkPool(prompts) {
     const kinds = {};
     daily.forEach(function (p) { kinds[p.kind] = (kinds[p.kind] || 0) + 1; });
     const errs = [], warns = [];
-    if (sim.days < POOL.min) errs.push('the Daily pool lasts ' + sim.days + ' days of 7 different kinds (1 Ocean + 6 General Knowledge); it needs at least ' + POOL.min + ' days');
+    const week = ' (theme weeks from ' + DAY_NAMES[sim.start] + ': Monday 7 Ocean; Wednesday, Friday and Sunday 3 General with the theme; other days 1 Ocean + 6 General Knowledge)';
+    if (sim.days < POOL.min) errs.push('the Daily pool lasts ' + sim.days + ' days' + week + '; it needs at least ' + POOL.min + ' days');
     else if (sim.days < POOL.target) warns.push('the Daily pool is short of the ' + POOL.target + '-day target (' + sim.days + ' days): add more master lists');
+    const kept = THEMES.map(function (t) { return t + ' ' + prompts.filter(function (p) { return p.theme === t && !p.letter && p.use !== 'source'; }).length; }).join(', ');
     const summary = 'Daily pool: ' + daily.length + ' prompts (' + (sim.daily - sim.ocean) + ' General Knowledge, ' + sim.ocean + ' Ocean), lasts ' + sim.days +
-        ' days; kinds ' + Object.keys(kinds).sort().map(function (k) { return k + ' ' + kinds[k]; }).join(', ');
+        ' days from ' + DAY_NAMES[sim.start] + '; kinds ' + Object.keys(kinds).sort().map(function (k) { return k + ' ' + kinds[k]; }).join(', ') +
+        '; kept for theme days: ' + kept + ' lists';
     return { errs: errs, warns: warns, summary: summary, days: sim.days };
 }
 
@@ -486,6 +541,17 @@ function toSql(prompts) {
         if (marks.length) out.push('insert into public.wh_marks (prompt_id, kind, word) values ' + marks.join(', ') + ' on conflict do nothing;');
         out.push('');
     });
+    // the theme lines (milestone E keeps them in wh_prompts.theme; a database from before it has no column)
+    const themed = {};
+    prompts.forEach(function (p) { if (p.theme) (themed[p.theme] = themed[p.theme] || []).push(p.id); });
+    const names = Object.keys(themed).sort();
+    const value = 'case ' + names.map(function (t) { return 'when id = any (' + arr(themed[t]) + ') then ' + lit(t); }).join(' ') + ' end';
+    out.push('do $$ begin');
+    out.push('    if exists (select 1 from information_schema.columns where table_schema = \'public\' and table_name = \'wh_prompts\' and column_name = \'theme\') then');
+    if (names.length) out.push('        update public.wh_prompts set theme = ' + value + ' where theme is distinct from (' + value + ');');
+    else out.push('        update public.wh_prompts set theme = null where theme is not null;');
+    out.push('    end if;');
+    out.push('end $$;');
     // the size line follows the upload (milestone E stores it per day; a database from before it has no column)
     out.push('do $$ begin');
     out.push('    if exists (select 1 from information_schema.columns where table_schema = \'public\' and table_name = \'wh_days\' and column_name = \'size\') then');
@@ -531,4 +597,4 @@ function main(argv) {
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
 
-module.exports = { TIERS: TIERS, KINDS: KINDS, POOL: POOL, LETTER: LETTER, parse: parse, expand: expand, simulate: simulate, check: check, checkPool: checkPool, closePairs: closePairs, toSql: toSql };
+module.exports = { TIERS: TIERS, KINDS: KINDS, THEMES: THEMES, WEEK: WEEK, POOL: POOL, LETTER: LETTER, parse: parse, expand: expand, simulate: simulate, check: check, checkPool: checkPool, closePairs: closePairs, toSql: toSql };

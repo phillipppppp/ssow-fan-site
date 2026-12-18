@@ -16,6 +16,9 @@
     const PAUSE = 1500;                 // how long an outcome stays up
     const REGION = 'ap-northeast-1';    // the function runs here, next to the database (Tokyo)
     const PACKS = { mixed: 'Mixed', general: 'General', ocean: 'Ocean & Sea Life', crypto: 'Crypto & Web3', ssow: 'SSoW' };
+    /* theme days (the server picks them by the weekday): the line under the dive number */
+    const THEME_LINES = { ocean: 'Today: Ocean Day \u{1F30A}', crypto: 'Today: Crypto & Web3 Day \u{1FA99}', ssow: 'Today: SSoW Day \u{1F40B}',
+        philippines: 'Today: Philippines Day \u{1F1F5}\u{1F1ED}' };
     const PACK_STORE = 'ssow-whallion-pack';
     /* board pictures: one of our pfps, or an OG whale from OpenSea's image hosts */
     const PFP_SAFE = /^images\/pfp\/whale-([0-5])\.svg$/;
@@ -239,6 +242,10 @@
         myName = day.name || null;
         // a dive still going from before midnight keeps its own number
         $('diveNo').textContent = '#' + (day.active || day.number);
+        // a theme day: its line, but not while a dive from before midnight is still going (that's yesterday's)
+        const theme = (!day.active || day.active === day.number) && THEME_LINES[day.theme] || '';
+        $('theme').textContent = theme;
+        $('theme').hidden = !theme;
         const played = day.played;
         $('fresh').hidden = !!played;
         $('played').hidden = !played;

@@ -182,7 +182,9 @@
         try {
             const p = await admin('admin_pool');
             const line = $('pool');
-            line.textContent = 'Unused Daily prompts: ' + p.general + ' General, ' + p.ocean + ' Ocean (about ' + plural(p.days, 'day', 'days') + ')';
+            const th = p.themes;
+            line.textContent = 'Unused Daily prompts: ' + p.general + ' General, ' + p.ocean + ' Ocean (about ' + plural(p.days, 'day', 'days') + ')' +
+                (th ? '. Theme lists left: Crypto & Web3 ' + th.crypto + ', SSoW ' + th.ssow + ', Philippines ' + th.philippines : '');
             line.classList.toggle('is-low', p.days < 14);
         } catch (e) { /* the line stays empty; the lists say what went wrong */ }
     }

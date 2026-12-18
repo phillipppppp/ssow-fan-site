@@ -118,6 +118,9 @@
     line-height: 1.05;
 }
 
+/* a theme day's line under the dive number ("Today: Ocean Day 🌊") */
+.Wh-theme { margin-top: -0.2rem; font-family: var(--font-display); font-size: 1.25rem; line-height: 1.1; color: var(--ink); }
+
 .Wh-rules { display: grid; gap: 0.45rem; margin: 0.25rem 0 0.5rem; list-style: none; font-weight: 700; color: var(--ink-2); }
 .Wh-rules li { position: relative; padding-left: 1.6rem; }
 .Wh-rules li::before {

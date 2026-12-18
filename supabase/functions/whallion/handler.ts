@@ -2,7 +2,7 @@
 // whallion handler — the server half of Whallion's Daily Dive.
 //
 // One endpoint, POST { action, key, ... } (key: the browser's key):
-//   today   today's dive number, when it resets, your finished dive
+//   today   today's dive number and theme, when it resets, your finished dive
 //   start   starts (or resumes) your Daily Dive: the prompt and its deadline
 //   answer  { dive, step, text }: the outcome; a near miss keeps the prompt open
 //   next    { dive, step }: the next prompt and its clock, or done
@@ -254,15 +254,20 @@ export function createHandler(db: Any, deps: {
 
     /* ---------- days, players, dives ---------- */
 
-    /* the day's number (made by wh_new_day the first time it's asked for); read without
-       its rarity table, which is 25-75 KB */
+    /* the day's theme (milestone E): Monday ocean, Wednesday crypto, Friday ssow, Sunday
+       philippines; null on a mixed day (or a day from before the themes) */
+    const THEMES = ['ocean', 'crypto', 'ssow', 'philippines'];
+    const themeOf = (v: unknown) => (typeof v === 'string' && THEMES.includes(v) ? v : null);
+
+    /* the day's number and theme (made by wh_new_day the first time it's asked for); read
+       without its rarity table, which is 25-75 KB */
     async function theDay(day: string) {
-        const { data, error } = await db.from('wh_days').select('day, number').eq('day', day).maybeSingle();
+        const { data, error } = await db.from('wh_days').select('day, number, theme').eq('day', day).maybeSingle();
         if (error) throw new Fail(500, 'something went wrong');
-        if (data) return { day: dayStr(data.day), number: Number(data.number) };
+        if (data) return { day: dayStr(data.day), number: Number(data.number), theme: themeOf(data.theme) };
         const row = first(await rpc('wh_new_day', { p_day: day }));
         if (!row) throw new Fail(503, 'no Daily Dive today');
-        return { day: dayStr(row.day), number: Number(row.number) };
+        return { day: dayStr(row.day), number: Number(row.number), theme: themeOf(row.theme) };
     }
 
     async function numberOf(day: string) {
@@ -637,7 +642,7 @@ export function createHandler(db: Any, deps: {
         duels.recent = recentList;
         const size = await sized;
         return {
-            number: d.number, day, resetsAt: Date.parse(day) + DAY, now: t, played, active, name: p ? p.name : null,
+            number: d.number, day, theme: d.theme, resetsAt: Date.parse(day) + DAY, now: t, played, active, name: p ? p.name : null,
             size, unlimited, duels
         };
     }
@@ -1423,7 +1428,11 @@ export function createHandler(db: Any, deps: {
     async function adminPool(b: Any) {
         await requireAdmin(b);
         const v = asJson(scalar(await rpc('wh_pool_left', {}), 'wh_pool_left')) ?? {};
-        return { general: Number(v.general) || 0, ocean: Number(v.ocean) || 0, days: Number(v.days) || 0 };
+        const th = v.themes ?? {};
+        return {
+            general: Number(v.general) || 0, ocean: Number(v.ocean) || 0, days: Number(v.days) || 0,
+            themes: { crypto: Number(th.crypto) || 0, ssow: Number(th.ssow) || 0, philippines: Number(th.philippines) || 0 }
+        };
     }
 
     const ACTIONS: Record<string, (b: Any, req: Request) => Promise<unknown>> = {

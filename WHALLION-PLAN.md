@@ -935,15 +935,17 @@ Daily and Unlimited are the same. The phone's slower processor was emulated reli
   - Unused theme prompts first. When a theme has none left, the ones used longest ago come back (as the Daily does when its pool runs out), the server logs a warning, and the admin page's pool line shows what each theme has left.
   - A theme with no prompts at all (a fresh test database) makes a normal mixed day, with no theme line.
 - **Philippines** isn't a pack: the private bank marks its lists with a new `theme: philippines` line (letter variations inherit it), and the database keeps it in a new `theme` column of `wh_prompts`. The ids stay out of the public repo. Philippines prompts are kept for Sundays: mixed days and Ocean Day leave them out.
-- **What each theme has** (live, 2026-12-18; the dates are an estimate from these counts, and task E6 replaces them with the real picker played out):
+- **What each theme has** (live, 2026-12-18). The dates come from the real picker played out (`whallion/sim-themes.ts`: every migration in PGlite, the bank with its theme lines, the live "last used" dates, day by day from Saturday 2026-12-19, 6 runs, all the same):
 
-  | Theme | Unused lists now | Fresh theme days | Repeats from about |
+  | Theme | Unused lists now | Fresh theme days | First repeat |
   |---|---|---|---|
-  | Ocean (Mondays) | 53 Ocean lists (+49 letter prompts, at most one a day) | about 6 Mondays (each uses 6–7, and mixed days use 1) | 2027-02-01 |
-  | Crypto & Web3 (Wednesdays) | 10 | 2 Wednesdays, then 2 fresh + 2 back | 2027-01-06 |
-  | SSoW (Fridays) | 8 | 2 Fridays | 2027-01-08 |
-  | Philippines (Sundays) | 14 lists (+17 letter prompts, at most one a day) | 3–4 Sundays | 2027-01-10 to 01-17 |
-  | General (the rest) | 297 lists | used more slowly than now (27 a week instead of about 40) | mid-March 2027 (now about 2027-02-10) |
+  | Ocean (Mondays) | 53 Ocean lists (+49 letter prompts, at most one a day) | 5 Mondays (12-21 to 01-18) | Monday 2027-01-25 (mixed days' Ocean prompt from 01-26 to 01-30) |
+  | Crypto & Web3 (Wednesdays) | 10 | 2 Wednesdays (12-23, 12-30) | Wednesday 2027-01-06 |
+  | SSoW (Fridays) | 8 | 2 Fridays (12-25, 01-01) | Friday 2027-01-08 |
+  | Philippines (Sundays) | 14 lists (+17 letter prompts, at most one a day) | 3 Sundays (12-20, 12-27, 01-03) | Sunday 2027-01-10 |
+  | General (the rest) | 297 lists | used more slowly than now (27 a week instead of about 40) | about 2027-03-11 (now about 2027-02-10) |
+
+  A repeat takes the theme's lists used longest ago, so a repeated theme day is still that theme, with lists last seen 2–5 weeks earlier. The bank tool's pool check plays theme weeks out too (`check --pool`: 44 days from a Saturday, with every list counted as unused).
 
   To keep themes fresh for longer, the bank needs more Crypto, SSoW and Philippines lists (SSoW only from the real trait data).
 

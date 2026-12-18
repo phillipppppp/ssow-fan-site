@@ -284,6 +284,28 @@
         if (!still && kind) { void el.offsetWidth; el.classList.add('is-pop'); }
     }
 
+    /* while an answer is checked: the typed answer straight away, " · checking…" fading in
+       only if the reply is slow (the CSS waits 150 ms, so a fast reply never flickers), the
+       box read-only and Dive busy, so nothing is sent twice. on = false undoes it. */
+    function checking(text, on) {
+        input.readOnly = !!on;
+        const send = $('send');
+        send.classList.toggle('is-busy', !!on);
+        send.setAttribute('aria-busy', on ? 'true' : 'false');
+        if (!on) return;
+        const el = $('say');
+        el.className = 'Wh-say is-check';
+        el.textContent = '';
+        const said = document.createElement('span');
+        said.className = 'Wh-say-said';
+        said.textContent = '\u201c' + text.trim() + '\u201d';
+        const dots = document.createElement('span');
+        dots.className = 'Wh-say-dots';
+        dots.textContent = ' \u00b7 checking\u2026';
+        el.appendChild(said);
+        el.appendChild(dots);
+    }
+
     /* the hidden line screen readers read out */
     function srSay(text) { $('srLine').textContent = text; }
 
@@ -311,6 +333,7 @@
         endsAt = p.endsAt;
         state = 'dive';
         busy = false;
+        checking('', false);
         $('step').textContent = stepLabel(p.step + 1, p.total);
         $('prompt').textContent = p.prompt.text;
         ticked = 0;
@@ -328,6 +351,7 @@
         $('step').textContent = stepLabel(1, 7);
         $('prompt').textContent = '';
         input.value = '';
+        checking('', false);
         say('', '');
         show('dive');
         input.focus({ preventScroll: true });
@@ -419,6 +443,7 @@
         const text = input.value;
         if (!text.trim()) { nudge(); return; }
         busy = true;
+        checking(text, true);
         const at = step;
         let r;
         for (let i = 0; ; i++) {
@@ -436,6 +461,7 @@
                 }
                 if (err.status === 409) {
                     busy = false;
+                    checking('', false);
                     lost = null;
                     // the server has moved on from this prompt (another tab, or it's over)
                     state = 'outcome';
@@ -450,6 +476,7 @@
                     continue;
                 }
                 busy = false;
+                checking('', false);
                 // nothing was counted: keep the prompt and the text, and let them send it again
                 say('Connection problem, try again', 'hint', 'Nothing was counted. Press Dive to send it again.');
                 input.focus({ preventScroll: true });
@@ -458,6 +485,7 @@
         }
         busy = false;
         lost = null;
+        checking('', false);
         if (!r.final) {
             // not a right answer: the same prompt stays open until a right answer or the clock
             if (r.kind === 'spell' || r.kind === 'which') sound('near');

@@ -253,6 +253,9 @@
             shownDepth = 0;
             $('depth').textContent = '0 m';
         }
+        // "Use my whale": the one panel, closed, under the Daily
+        $('homeWhale').appendChild($('whaleBox'));
+        $('whaleBox').open = false;
         $('unlSay').textContent = '';
         unlimitedHome();
         duelsHome();
@@ -609,7 +612,8 @@
             boardDay = res.day || null;
             $('nameForm').hidden = !!myName;
             $('nameStatus').textContent = '';
-            // no name yet: the whale picker sits open next to the name box
+            // the whale panel moves onto the board; with no name yet it sits open next to the name box
+            $('boardWhale').appendChild($('whaleBox'));
             $('whaleBox').open = !myName;
             loadBoard();
         }

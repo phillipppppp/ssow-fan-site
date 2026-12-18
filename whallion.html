@@ -85,6 +85,31 @@
                         <p class="Wh-marks" id="playedMarks"></p>
                         <button type="button" class="Btn Btn--primary" id="seeResults">See your answers</button>
                     </div>
+                    <div class="Wh-whale-slot" id="homeWhale">
+                        <!-- "Use my whale": the shared panel (poker-avatar.js), as in the other games. One panel:
+                             closed here under the Daily, and on the board after a Daily (whallion.js moves it) -->
+                        <details class="Wh-you" id="whaleBox">
+                            <summary class="Wh-you-sum">
+                                <span class="Wh-you-pic"><img id="avatarPreview" src="images/pfp/whale-0.svg" alt="" width="48" height="48"></span>
+                                <span class="Wh-you-text">Your whale on the board: <strong id="avatarLabel">Blue whale</strong></span>
+                                <span class="Wh-you-go">Use my whale</span>
+                            </summary>
+                            <div class="Field">
+                                <span class="Field-label">Use my whale</span>
+                                <div class="Wallet-row">
+                                    <input type="text" id="walletInput" placeholder="0x&hellip; your wallet" spellcheck="false" autocomplete="off" aria-label="Wallet address">
+                                    <button type="button" class="Btn" id="walletLoad">Load</button>
+                                </div>
+                                <p class="Wallet-status" id="walletStatus" role="status" aria-live="polite"></p>
+                                <div class="Avatar-grid" id="walletGrid" hidden></div>
+                                <p class="Wallet-note">Your wallet stays in this browser. The board only shows your whale and your name &mdash; no signing needed.</p>
+                            </div>
+                            <div class="Field">
+                                <span class="Field-label">No whale? Pick a pfp</span>
+                                <div class="Avatar-row" id="pfpRow"></div>
+                            </div>
+                        </details>
+                    </div>
                     <p class="Wh-next" id="countdown"></p>
 
                     <!-- Unlimited: as many dives as you like, by pack -->
@@ -187,27 +212,8 @@
                             </div>
                         </form>
                         <p class="Wh-name-status" id="nameStatus" role="status" aria-live="polite"></p>
-                        <!-- "Use my whale": the shared panel (poker-avatar.js), as in the other games -->
-                        <details class="Wh-you" id="whaleBox">
-                            <summary class="Wh-you-sum">
-                                <span class="Wh-you-pic"><img id="avatarPreview" src="images/pfp/whale-0.svg" alt="" width="48" height="48"></span>
-                                <span class="Wh-you-text">Your whale on the board: <strong id="avatarLabel">Blue whale</strong></span>
-                            </summary>
-                            <div class="Field">
-                                <span class="Field-label">Use my whale</span>
-                                <div class="Wallet-row">
-                                    <input type="text" id="walletInput" placeholder="0x&hellip; your wallet" spellcheck="false" autocomplete="off" aria-label="Wallet address">
-                                    <button type="button" class="Btn" id="walletLoad">Load</button>
-                                </div>
-                                <p class="Wallet-status" id="walletStatus" role="status" aria-live="polite"></p>
-                                <div class="Avatar-grid" id="walletGrid" hidden></div>
-                                <p class="Wallet-note">Your wallet stays in this browser. The board only shows your whale and your name &mdash; no signing needed.</p>
-                            </div>
-                            <div class="Field">
-                                <span class="Field-label">No whale? Pick a pfp</span>
-                                <div class="Avatar-row" id="pfpRow"></div>
-                            </div>
-                        </details>
+                        <!-- the whale panel sits here after a Daily (whallion.js moves it) -->
+                        <div class="Wh-whale-slot" id="boardWhale"></div>
                         <ol class="Wh-board-list" id="boardList"></ol>
                     </div>
                     <p class="Wh-next" id="resNext"></p>

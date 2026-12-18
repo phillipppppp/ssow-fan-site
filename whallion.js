@@ -74,6 +74,9 @@
         /* an answer sent again after a lost reply says so: the server then answers a
            near miss with "Check your spelling?" again instead of taking it as final */
         function withResend(body, again) { if (again) body.resend = true; return body; }
+        /* hold: a final answer's reply (or a next) brings the next prompt, whose clock starts
+           when the result pause ends, so it shows without another wait */
+        function withHold(body, hold) { if (hold) body.hold = true; return body; }
 
         async function call(body) {
             if (!api) throw new Error('The game server isn’t set up yet.');
@@ -99,6 +102,7 @@
             if (!res.ok || !data) {
                 const err = new Error((data && data.error) || 'Something went wrong.');
                 err.status = res.status;
+                err.data = data;
                 throw err;
             }
             return data;
@@ -107,12 +111,12 @@
         return {
             today: function () { return call({ action: 'today' }); },
             start: function () { return call({ action: 'start' }); },
-            answer: function (d, text, s, again) { return call(withResend({ action: 'answer', dive: d, text: text, step: s }, again)); },
-            next: function (d, s) { return call({ action: 'next', dive: d, step: s }); },
+            answer: function (d, text, s, again) { return call(withResend({ action: 'answer', dive: d, text: text, step: s, hold: true }, again)); },
+            next: function (d, s, hold) { return call(withHold({ action: 'next', dive: d, step: s }, hold)); },
             result: function (d) { return call({ action: 'result', dive: d }); },
             run: function (p) { return call({ action: 'run', pack: p }); },
-            runAnswer: function (r, text, s, again) { return call(withResend({ action: 'run_answer', run: r, text: text, step: s }, again)); },
-            runNext: function (r, s) { return call({ action: 'run_next', run: r, step: s }); },
+            runAnswer: function (r, text, s, again) { return call(withResend({ action: 'run_answer', run: r, text: text, step: s, hold: true }, again)); },
+            runNext: function (r, s, hold) { return call(withHold({ action: 'run_next', run: r, step: s }, hold)); },
             runResult: function (r) { return call({ action: 'run_result', run: r }); },
             /* the whale ({ kind, id } or { kind, v }) goes along; the wallet never does */
             name: function (n, avatar) { return call(avatar ? { action: 'name', name: n, avatar: avatar } : { action: 'name', name: n }); },
@@ -122,8 +126,8 @@
             duel: function (id) { return call({ action: 'duel', duel: id }); },
             duelJoin: function (id, n) { return call(n ? { action: 'duel_join', duel: id, name: n } : { action: 'duel_join', duel: id }); },
             duelPlay: function (id) { return call({ action: 'duel_play', duel: id }); },
-            duelAnswer: function (r, text, s, again) { return call(withResend({ action: 'duel_answer', round: r, text: text, step: s }, again)); },
-            duelNext: function (r, s) { return call({ action: 'duel_next', round: r, step: s }); }
+            duelAnswer: function (r, text, s, again) { return call(withResend({ action: 'duel_answer', round: r, text: text, step: s, hold: true }, again)); },
+            duelNext: function (r, s, hold) { return call(withHold({ action: 'duel_next', round: r, step: s }, hold)); }
         };
     }
 
@@ -289,8 +293,17 @@
         return pre + 'Prompt ' + n + ' of ' + (total || 7);
     }
 
+    let openTimer = 0;
     function prompt(p) {
+        clearTimeout(openTimer);
         if ($('dive').hidden) show('dive');
+        // a prompt held during the result pause (or met again after a reload) shows when it opens
+        const early = (typeof p.opensAt === 'number' ? p.opensAt : 0) - now();
+        if (early > 30) {
+            state = 'outcome';
+            openTimer = setTimeout(function () { prompt(p); }, early);
+            return;
+        }
         dive = p.dive || p.run || p.round || dive;
         if (p.pack) runPack = p.pack;
         if (p.n) roundNo = p.n;
@@ -388,7 +401,8 @@
         lost = null;
         sound('wrong');
         say('Time’s up!', 'miss', '0 m');
-        setTimeout(advance, PAUSE);
+        // the next prompt is asked for now and shows when the pause ends (its clock starts then)
+        advance(true, Date.now());
     }
 
     const MISSES = {
@@ -415,6 +429,11 @@
                     : mode === 'round' ? source.duelAnswer(dive, text, at, again) : source.answer(dive, text, at, again)));
                 break;
             } catch (err) {
+                // not open yet by the server's clock (a prompt held during the pause): wait, then send again
+                if (err.status === 425 && i < 3 && state === 'dive' && step === at) {
+                    await wait(Math.min(2000, Math.max(50, Number(err.data && err.data.opensIn) || 300)));
+                    continue;
+                }
                 if (err.status === 409) {
                     busy = false;
                     lost = null;
@@ -459,6 +478,7 @@
             return;
         }
         state = 'outcome';
+        const shown = Date.now();
         input.value = '';
         sound(r.kind === 'answer' ? 'right' : 'wrong', r.kind === 'answer' ? r.tier : undefined);
         if (r.kind === 'answer') {
@@ -471,7 +491,9 @@
             const m = MISSES[r.kind] || MISSES.unlisted;
             say(m[0], 'miss', r.kind === 'unlisted' && r.logged ? 'Sent for review. 0 m for now.' : m[1]);
         }
-        setTimeout(advance, PAUSE);
+        // the reply brought what comes next (an older server doesn't: ask after the pause, as before)
+        if (r.next) after(r.next, shown);
+        else setTimeout(advance, PAUSE);
     }
 
     function nudge() {
@@ -481,12 +503,14 @@
         input.focus({ preventScroll: true });
     }
 
-    async function advance() {
+    /* the next prompt (or the end). With hold (after "Time's up") it's asked for straight
+       away and shown when the pause that began at shownAt is over. */
+    async function advance(hold, shownAt) {
         let n;
         for (let i = 0; ; i++) {
             try {
-                n = sync(await (mode === 'run' ? source.runNext(dive, step)
-                    : mode === 'round' ? source.duelNext(dive, step) : source.next(dive, step)));
+                n = sync(await (mode === 'run' ? source.runNext(dive, step, hold)
+                    : mode === 'round' ? source.duelNext(dive, step, hold) : source.next(dive, step, hold)));
                 break;
             } catch (e) {
                 // a 1v1 that ended (or ran out of time) mid-round: back to its screen, saying why
@@ -497,6 +521,13 @@
                 await wait(1500);
             }
         }
+        return after(n, hold ? shownAt : 0);
+    }
+
+    /* what comes after a result or "Time's up", once the pause that began at shownAt is over
+       (a held prompt also waits in prompt() until it opens) */
+    async function after(n, shownAt) {
+        await wait(Math.max(0, (shownAt || 0) + PAUSE - Date.now()));
         if (n.done) {
             sound('finish');
             return mode === 'round' ? openDuel(roundDuel) : results();

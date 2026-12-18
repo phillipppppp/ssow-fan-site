@@ -67,6 +67,7 @@ const M = (globalThis as Any).WhallionMatch;
 
 const TIME = 25000;            // a prompt's clock
 const GRACE = 2000;            // on top, for the trip over the network
+const HOLD = 1500;             // with hold, the next prompt opens this long after a final answer (the page's result pause)
 const PROMPTS = 7;
 const NET_CAP = 30;            // dives one network starts in a day before the rest are flagged
 const NET_LIMIT = 300;        // new Daily Dives one network can start in a day (protects the shared free plan)
@@ -193,9 +194,11 @@ export function createHandler(db: Any, deps: {
 
     class Fail extends Error {
         status: number;
-        constructor(status: number, message: string) {
+        extra: Any;
+        constructor(status: number, message: string, extra: Any = null) {
             super(message);
             this.status = status;
+            this.extra = extra;
         }
     }
 
@@ -392,7 +395,8 @@ export function createHandler(db: Any, deps: {
         const out: Any = dive.isRun ? { run: dive.id, pack: dive.pack } : dive.isRound ? { round: dive.id, duel: dive.duel, n: dive.n } : { dive: dive.id };
         return Object.assign(out, {
             step: dive.step, total: PROMPTS, prompt: { text: await promptText(dive.prompts[dive.step]) },
-            endsAt: dive.issued + TIME, depth: dive.depth, now: t
+            // a prompt issued with hold opens after the result pause (opensAt is later than now)
+            opensAt: dive.issued, endsAt: dive.issued + TIME, depth: dive.depth, now: t
         });
     }
 
@@ -443,7 +447,7 @@ export function createHandler(db: Any, deps: {
 
     /* the prompt is over (time ran out or they moved on): record a miss
        if it has no answer, then issue the next prompt, or finish */
-    async function advance(dive: Dive, t: number) {
+    async function advance(dive: Dive, t: number, hold = false) {
         let c: Any = {};
         if (!dive.answers[dive.step]) {
             const kind = t - dive.issued > TIME ? 'late' : 'blank';
@@ -454,8 +458,18 @@ export function createHandler(db: Any, deps: {
             if (c.finished) { await save(dive, c, t); await onFinish(dive, t); }
             return doneOf(dive, t);
         }
-        await save(dive, { ...c, step: dive.step + 1, issued: t, tried: null }, t);
+        await save(dive, { ...c, step: dive.step + 1, issued: hold ? t + HOLD : t, tried: null }, t);
         return await view(dive, t);
+    }
+
+    /* with hold, a final answer's reply carries what comes next: the next prompt (issued in
+       the same save, opening HOLD ms after the answer) or done. An answer that moved on
+       without hold (an older page) has none: the page asks with next, as before. */
+    async function held(out: Any, dive: Dive, step: number, t: number, b: Any) {
+        if (b.hold !== true) return out;
+        if (dive.finished) out.next = doneOf(dive, t);
+        else if (dive.step === step + 1) out.next = await view(dive, t);
+        return out;
     }
 
     function outcome(e: Any, dive: Dive, t: number) {
@@ -679,11 +693,13 @@ export function createHandler(db: Any, deps: {
         const step = Number.isInteger(b.step) ? b.step : dive.step;
         const done = dive.answers[step];
         if (done) {
-            // the same answer again (a retry after a lost reply) gets the same outcome
-            if (done.key === k) return outcome(done, dive, t);
+            // the same answer again (a retry after a lost reply) gets the same outcome, and the same next prompt
+            if (done.key === k) return await held(outcome(done, dive, t), dive, step, t, b);
             throw new Fail(409, 'This prompt is already answered.');
         }
         if (dive.finished || step !== dive.step) throw new Fail(409, 'This prompt is over.');
+        // a prompt held during the result pause isn't open yet: nothing counts before it opens
+        if (t < dive.issued) throw new Fail(425, 'This prompt isn’t open yet.', { opensIn: dive.issued - t });
 
         const [prompt] = await bundle(dive, [dive.prompts[step]]);
         if (!prompt) throw new Fail(500, 'something went wrong');
@@ -700,9 +716,11 @@ export function createHandler(db: Any, deps: {
         // a run's right answers only add to the player's Unlimited count
         const c: Any = record(dive, entry, t);
         if (dive.isRun && entry.kind === 'answer') c.answered = true;
+        // with hold, the final answer also moves on: the next prompt opens when the result pause ends
+        if (b.hold === true && !c.finished) Object.assign(c, { step: dive.step + 1, issued: t + HOLD, tried: null });
         await save(dive, c, t);
         if (c.finished) await onFinish(dive, t);
-        return outcome(entry, dive, t);
+        return await held(outcome(entry, dive, t), dive, step, t, b);
     }
 
     /* not a right answer: the prompt stays open until a right answer or the clock.
@@ -734,7 +752,9 @@ export function createHandler(db: Any, deps: {
         if (dive.finished) return doneOf(dive, t);
         // a repeat (or a stale tab) gets the prompt that's on now
         if (Number.isInteger(b.step) && b.step !== dive.step) return await view(dive, t);
-        return await advance(dive, t);
+        // a prompt held during the result pause hasn't opened yet: never skip it
+        if (t < dive.issued) return await view(dive, t);
+        return await advance(dive, t, b.hold === true);
     }
 
     async function result(b: Any) {
@@ -1451,7 +1471,7 @@ export function createHandler(db: Any, deps: {
         try {
             return reply(200, await fn(body, req));
         } catch (e) {
-            if (e instanceof Fail) return reply(e.status, { error: e.message });
+            if (e instanceof Fail) return reply(e.status, { error: e.message, ...(e.extra ?? {}) });
             console.error(e);
             return reply(500, { error: 'something went wrong' });
         }

@@ -20,6 +20,7 @@ This file is the plan, the status and the notes for whoever builds the next step
 | A3 | Bank update: 253 new checked master lists with no letter (Ocean first; the Crypto pack unchanged), so the Daily pool lasts about 62 days again (788 Daily prompts: 676 General, 112 Ocean), with the letter rules from milestone B. The upload holds 1,268 prompts and 103,523 answers (live now: 766 and 66,662). Data only: no database or page change. | **Released 2026-12-16** (17:10–17:11 UTC, 15 parts). A full backup came first (`originals/whallion/backups/2026-12-16-before-bank-a3/`) and a rehearsal on a copy of the live data passed (44/44). Live after the upload: 1,268 prompts (788 Daily), 103,523 answers, none on a hard letter, none without answers; every answer count and every past Daily date unchanged; today's Daily untouched. The other games' 233 database objects are unchanged, and the public key reaches no Whallion table or function (13 and 34). Counting from Dive #1 (2026-12-11), the Daily runs to about 2027-02-10 before any prompt repeats. |
 | C | 1v1 best of 3, the winner screen and the Discord post (removed in milestone D at the owner's request; Recent 1v1s on the page instead). See [Build plan for milestone C](#build-plan-for-milestone-c). | **Released 2026-12-14** (13:43–13:48 UTC, merge 6d3d091), after a review by a separate agent and its fixes. A full backup came first (`originals/whallion/backups/2026-12-14-before-milestone-c/`) and a rehearsal on a copy of the live data passed (11/11). The other games' 233 database objects are unchanged, and the public key reaches no Whallion table or function (13 and 34). A live 1v1 between two test players passed (2–0, 50 Pearls to the winner, nothing posted to Discord) and the test players were deleted. (Milestone D removed the Discord post at the owner's request.) |
 | D | The admin page (review logged answers, same-day re-scoring, hide names), sounds with a mute button, and the old small issues. See [Build plan for milestone D](#build-plan-for-milestone-d). | **Released 2026-12-17** (15:57–16:04 UTC, merge dabe32a), after a review by a separate agent and its fixes, and the owner's local test. A full backup came first (`originals/whallion/backups/2026-12-17-before-milestone-d/`) and a rehearsal on a copy of the live data passed (27/27). The Discord post is gone; the 1v1 box shows Recent 1v1s instead. The bank upload widened the Philippines prompts ("Name a famous Filipino" 117 → 519 answers). The other games' 246 database objects are unchanged, and the public key reaches no Whallion table or function (15 and 45). A live test with test players passed and they were deleted; both sites show the new page (21/21). **The admin page stays off until `WHALLION_ADMIN_PASSWORD` is at least 16 characters:** the live function found the secret shorter, so the owner sets it again. |
+| E | Speed (the result in about 0.3 s instead of 0.7 s, the next prompt right when the pause ends), a "checking…" line while an answer is checked, "Use my whale" on the home screen, and theme days (Monday Ocean, Wednesday Crypto & Web3, Friday SSoW, Sunday Philippines). See [Build plan for milestone E](#build-plan-for-milestone-e). | **Building** (the owner approved the plan with fix 3 and added theme days, 2026-12-18). |
 
 **Where to work (since 2026-12-17):** the main folder is used for Whale Royale, so the `whallion` branch is checked out in its own folder next to it, `../Vibe-Athon-whallion` (a git worktree). Work on Whallion there. The private bank, backups and test copies stay where they were, in the main folder's `originals/whallion/`.
 
@@ -851,3 +852,167 @@ All of these are callable by the service role only.
 3. Apply the migration, deploy the function, upload the bank (`node tools/whallion-bank.js sql`, in parts under 1 MB), and check the fingerprint is unchanged and the public key reaches no Whallion table or function.
 4. Live tests with Zz names (sounds, the resend, a re-score through the database). On the live admin page I try only one wrong password, because more would lock the owner's own network out for an hour; **the owner signs in and checks the admin page.** Delete the test data.
 5. Merge `whallion` into `main`, push, and check both sites.
+
+## Build plan for milestone E
+
+> **For agentic workers:** use superpowers:executing-plans to implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking. The owner's workflow: commit and push to `whallion` (in `../Vibe-Athon-whallion`, see [Status](#status)), test before release, merge to main only when the owner says "publish it". A separate reviewer checks the clock change and the theme picker before the owner tests.
+
+**Goal:** answers feel instant (the result in about 0.3 s instead of 0.7 s, the next prompt right when the result pause ends, a "checking…" line while waiting), "Use my whale" on the home screen, and theme days.
+
+**Architecture:** almost all the waiting is the network and the database, not the page or the matcher. The page calls the function in Tokyo, next to the database, and sends requests in a form browsers send without a pre-check. The function makes fewer database trips one after another: it reads the player and the dive together, keeps prompt texts, makes the home screen's reads at the same time, reads the day without its rarity table, and stores the bank size per day. A right answer's reply carries the next prompt, whose clock starts when the result pause ends. The day picker (`wh_new_day`) picks a theme from the weekday and stores it with the day.
+
+**Spec:** the owner's speed request (2026-12-18), the plan the owner approved with fix 3 ("Approved with fix 3", 2026-12-18), and theme days (Doc's idea, added at approval). No hint button and no multiple choice: the game stays as it is.
+
+### What we measured (2026-12-18, live, with test players, all deleted)
+
+| Step | Desktop | Emulated phone |
+|---|---|---|
+| **Tap Dive → result on screen** | **about 0.7 s** (0.5–0.9 s, peaks of 1.3 s) | about the same |
+| Page work before sending / after the reply / drawing | 0 ms / 1 ms / 10 ms | 0 ms / 12–45 ms / 10 ms |
+| The browser's pre-check (on about 60% of calls) | 140–180 ms | |
+| Network to the function and back | about 100 ms | |
+| Function + database | about 230 ms (4 database calls in a row, from Seoul or Singapore to the database in Tokyo) | |
+| … the database's own work | about 45 ms | |
+| The matcher | about 2 ms, even on the biggest list | |
+| **Result → next prompt** | **about 2.0 s** (the 1.5 s pause, then 0.3–0.8 s fetching the prompt) | the same |
+| Home screen | 0.8–4 s (fresh function copies recount the bank size: 0.5–2 s) | |
+
+Daily and Unlimited are the same. The phone's slower processor was emulated reliably but its mobile network wasn't, so on real mobile data every round trip is longer and the network fixes help phones more. The timing scripts are kept in `originals/whallion/tests/whallion/perf/` (`api.js` times the function, `page.js` the page; both use test players and send only right answers).
+
+### What it does (the owner's asks, then my calls)
+
+**1. Calls in Tokyo.** The page adds `?forceFunctionRegion=ap-northeast-1` to the function's address (only the Supabase one, not `?backend=local`), so the function runs next to the database. Measured live: an answer 334 → 209 ms, a fresh home screen 2.9 → 0.8 s. The admin page too.
+
+**2. No pre-check.** The page sends its JSON as plain text (`content-type: text/plain`), which browsers send straight away; the function already reads the body whatever its type. The function's pre-check reply gets `Access-Control-Max-Age: 7200`, so any pre-check that's still made is remembered for 2 hours. The admin page too.
+
+**3. The next prompt during the pause** (the owner's decision, 2026-12-18: yes). The new page sends `hold: true` with every answer and every "next".
+- A final answer (right, or too late) with `hold` moves the dive on in the same save: the next prompt is issued with its clock starting 1.5 s later (`HOLD = 1500`, the page's result pause), and the reply carries it (`next`: the prompt, `opensAt`, `endsAt` = `opensAt` + 25 s), or `next: { done: true }` after the last prompt. The page shows the result, then the next prompt exactly at `opensAt`, without another request.
+- "Time's up": the page asks for the next prompt at once with `hold`, and shows it when the pause ends.
+- **An answer sent before its prompt opens is refused** (status 425, "This prompt isn't open yet.", with `opensIn`), and a "next" before the prompt opens never skips it. The page never sends early; if the server's clock says it did, the page waits `opensIn` and sends again.
+- The trade-off the owner accepted: the next prompt's text reaches the browser up to 1.5 s before it's shown, so someone reading developer tools gets 1.5 s more thinking time.
+- A page from before the release sends no `hold` and gets exactly the old behaviour; the new page against the old function (for the few minutes of a release) sees no `next` in the reply and asks for it after the pause, as before.
+
+**4. Fewer database trips, one after another** (function only).
+- An answer or a "next" reads the player and the dive (run, round) **at the same time** and checks they belong together, instead of one after the other.
+- Prompt texts are kept by each copy of the function for 10 minutes (they change only when the bank is uploaded).
+- The day is read without its rarity table (25–75 KB on every home screen and start today): `day, number, theme`, and `wh_new_day` only when the day doesn't exist yet.
+- The home screen's reads for a known player go out together: today's and yesterday's dives (one read, used for both "played" and "carry on"), the Pearl claims (one read for Unlimited and 1v1), the open run, your 1v1s, Recent 1v1s and the bank size.
+- My call: answer lists are not cached, so an answer approved on the admin page counts straight away, as now.
+
+**5. The bank size stored per day.** New `wh_day_size(p_day)` returns the day's stored size, working it out once (`wh_pool_size`, unchanged) the first time it's asked for that day; it lives in a new `size` column of `wh_days`. A bank upload clears it, so the size line follows the upload.
+
+**6. "Checking…" while waiting** (page only).
+```
+ Prompt 3 of 7                           ⏱ 18
+ Name a famous Filipino
+ [ Rizal                    ]  [ Dive ]   ← box locked, button dimmed
+ "Rizal" · checking…
+```
+- The moment Dive is tapped, the line under the box shows the typed answer in quotes; "checking…" fades in only if the reply takes longer than 150 ms, so fast replies don't flicker.
+- No colour, tier, mark or sound until the reply; then the result replaces the line, exactly as now.
+- The answer box is read-only (not disabled, so a phone keeps its keyboard open) and the Dive button is dimmed and marked busy; a second tap or Enter sends nothing (the existing `busy` guard).
+- The timer keeps running; the server's clock still decides. "Lost the connection. Trying again…" and "Connection problem" work as now and unlock the box.
+
+**7. "Use my whale" on the home screen** (page only).
+```
+ Daily Dive #8
+ Today: Ocean Day 🌊
+ How deep can you go?
+ [ Start today's dive ]
+ (🐋) Your whale on the board: Blue whale · Use my whale ›   ← new
+ Next Daily Dive in 5:12:09 …
+```
+- The existing panel (`#whaleBox`, the shared `poker-avatar.js`) moves between the home screen (closed, under the Daily) and the board on the results (where it opens by itself for a player without a name, as now). It's one panel, so its ids stay unique.
+- A pick is kept in this browser and goes onto the board when the player has a name: straight away if they already have one (the existing `lounge:avatar` handler), or with the name after their first dive.
+
+**8. Theme days** (Doc's idea).
+- **The week, by the UTC day** (the Daily changes at 00:00 UTC): Monday **Ocean Day 🌊**, Wednesday **Crypto & Web3 Day 🪙**, Friday **SSoW Day 🐋**, Sunday **Philippines Day 🇵🇭**; Tuesday, Thursday and Saturday stay mixed (6 General + 1 Ocean, as now).
+- **The home screen** says "Today: Ocean Day 🌊" under the dive number on a theme day, and nothing on a mixed day. My call: no change to the share text.
+- **What a theme day holds** (my calls, so newcomers still score and the small themes last):
+  - Ocean Day: all 7 prompts from Ocean & Sea Life (the pack is big enough).
+  - Crypto & Web3, SSoW and Philippines Days: 4 prompts from the theme and 3 General.
+  - The theme's prompts prefer different kinds (Crypto and SSoW prompts are all one kind each, so those repeat); the General ones are 3 more different kinds, as now. Still at most one "starting with" prompt a day, and only Daily-sized letter prompts (30+ answers), so Crypto's and SSoW's small letter prompts never come.
+  - Unused theme prompts first. When a theme has none left, the ones used longest ago come back (as the Daily does when its pool runs out), the server logs a warning, and the admin page's pool line shows what each theme has left.
+  - A theme with no prompts at all (a fresh test database) makes a normal mixed day, with no theme line.
+- **Philippines** isn't a pack: the private bank marks its lists with a new `theme: philippines` line (letter variations inherit it), and the database keeps it in a new `theme` column of `wh_prompts`. The ids stay out of the public repo. Philippines prompts are kept for Sundays: mixed days and Ocean Day leave them out.
+- **What each theme has** (live, 2026-12-18; the dates are an estimate from these counts, and task E6 replaces them with the real picker played out):
+
+  | Theme | Unused lists now | Fresh theme days | Repeats from about |
+  |---|---|---|---|
+  | Ocean (Mondays) | 53 Ocean lists (+49 letter prompts, at most one a day) | about 6 Mondays (each uses 6–7, and mixed days use 1) | 2027-02-01 |
+  | Crypto & Web3 (Wednesdays) | 10 | 2 Wednesdays, then 2 fresh + 2 back | 2027-01-06 |
+  | SSoW (Fridays) | 8 | 2 Fridays | 2027-01-08 |
+  | Philippines (Sundays) | 14 lists (+17 letter prompts, at most one a day) | 3–4 Sundays | 2027-01-10 to 01-17 |
+  | General (the rest) | 297 lists | used more slowly than now (27 a week instead of about 40) | mid-March 2027 (now about 2027-02-10) |
+
+  To keep themes fresh for longer, the bank needs more Crypto, SSoW and Philippines lists (SSoW only from the real trait data).
+
+### Global constraints
+
+- The database: only add. New columns (`wh_days.theme`, `wh_days.size`, `wh_prompts.theme`) and functions (`wh_day_size`); replaced functions keep their signatures and everything they did (`wh_new_day`, `wh_pool_left`). RLS stays on; every `wh_*` function only for the service role. Nothing another game uses changes.
+- The page and the function stay compatible both ways during a release (an old page with the new function, the new page with the old function).
+- No hint button, no multiple choice, no change to scoring, rarity, the timer's 25 s or the stay-on-the-prompt rules.
+- Text from players and the server is shown with `textContent`.
+- Release rules: back up every `wh_*` table and function first, fingerprint the other games' objects before and after, rehearse on a copy of the live data, never between 23:00 and 01:00 UTC, and only after the owner says "publish it".
+- The bank stays private; the public code and this plan hold no answers and no Philippines ids. Test data uses Zz names or test keys and is deleted afterwards; the live tests send only right answers (`answers.json`), never made-up words.
+
+### Review focus
+
+1. An answer sent before its prompt opens (a script reading the reply early, two tabs, a server clock a little ahead) is never scored early, and neither it nor a "next" ever skips the prompt.
+2. A lost reply after a right answer: the resend gets the same result and the same next prompt, and the dive moves on once; a double tap while checking sends one answer.
+3. A dive across 00:00 UTC: it keeps its own day's prompts and theme, and a held prompt that opens after midnight still plays.
+4. The theme picker: always 7 prompts, never two letter prompts, never a Philippines prompt on a mixed day, and a theme running out never breaks a day.
+5. The cache and the stored size: an approved answer counts at once (answer lists aren't cached); a bank upload's new prompt texts and size show within 10 minutes and on the next home screen.
+
+### Task E1: calls in Tokyo with no pre-check
+
+- [ ] **Tests first.** `whallion/server-e-test.ts` (Deno): an OPTIONS reply has `Access-Control-Max-Age: 7200`; a POST with `content-type: text/plain;charset=UTF-8` and a JSON body is answered as before. `whallion/ui-e.js` (the page pointed at the local server through `WHALE_ROAD_CONFIG.supabaseUrl`, desktop and phone): every request goes to `…/functions/v1/whallion?forceFunctionRegion=ap-northeast-1` as `text/plain`, and no OPTIONS request is made through a whole Daily; `?backend=local` has no region; the admin page the same.
+- [ ] Implement in `whallion.js` (`serverSource`), `whallion-admin.js` and `handler.ts` (`CORS`).
+- [ ] Commit.
+
+### Task E2: fewer database trips and the stored bank size
+
+- [ ] **Tests first.** `server-e-test.ts` with a database wrapper that logs when each call starts and ends: an answer and a "next" (Daily, run, 1v1 round) start the player and the dive reads before either ends, and still refuse someone else's dive (404 "no such dive", as now); a second "next" to the same prompt reads no prompt text, and 10 minutes later (on the test clock) it reads it again; an answer approved after a first answer to the prompt counts for the next player at once (answer lists aren't kept); today reads the day as `day, number, theme` only and calls `wh_new_day` only when the day is missing; today's reads for a known player go out together (no more than 3 waits in a row), with the same reply as before; the bank size comes from `wh_day_size`. `whallion/db-e-test.ts` (PGlite, every real migration): `wh_day_size` works the size out once and returns the stored one after; the bank upload's SQL clears it; both closed to anon and authenticated.
+- [ ] Implement in `handler.ts`, the migration `supabase/migrations/20261219000000_whallion_speed_themes.sql` (`wh_days.size`, `wh_day_size`), and `tools/whallion-bank.js` (the upload clears the stored size, guarded so it also runs before the migration).
+- [ ] Commit.
+
+### Task E3: the next prompt during the pause
+
+- [ ] **Tests first.** `server-e-test.ts`: a right answer with `hold` saves the next step with its clock 1500 ms later and replies with `next` (`step`, `prompt.text`, `opensAt` = now + 1500, `endsAt` = `opensAt` + 25000); after the last prompt `next: { done: true }`, the dive finished and its Pearls claimed once; without `hold`, the old behaviour; an answer to the held prompt before `opensAt` gets 425 with `opensIn` and changes nothing, and at `opensAt` it counts with its time measured from `opensAt`; a "next" before `opensAt` returns the held prompt without skipping it; the resend of the right answer gets the same outcome and the same `next`; "next" with `hold` after time's up issues the prompt 1500 ms later; a prompt held across 00:00 UTC opens and counts on the dive's own day; runs and 1v1 rounds the same. `ui-e.js`: after a right answer no "next" request is sent and the next prompt shows 1.4–1.9 s after the result; after "Time's up" the next prompt shows when the pause ends; a reload during the pause shows the prompt only when it opens; a 425 (made by the test) is waited out and sent again by itself; text typed during the pause is kept.
+- [ ] Implement in `handler.ts` (`answerIn`, `nextIn`, `advance`, `view`) and `whallion.js` (`submit`, `timeUp`, `advance`, `prompt`).
+- [ ] Commit.
+
+### Task E4: "checking…"
+
+- [ ] **Tests first** (`ui-e.js`, desktop and phone, with the answer request held back 800 ms by the test): straight after Dive the line shows `"Rizal"` and "checking…" with no tier class and no sound (the sound stub records nothing), the box is read-only and the Dive button `aria-busy="true"`; a second Enter and a second tap send nothing (one answer request); after the reply the result shows, the box is unlocked and empty; after a wrong answer the box is unlocked with the message, and after a lost connection with "Connection problem"; a reply under 150 ms never shows "checking…".
+- [ ] Implement in `whallion.js` (`submit`, `say`), `whallion.css` (the line, the fade-in, the dimmed button).
+- [ ] Commit.
+
+### Task E5: "Use my whale" on the home screen
+
+- [ ] **Tests first** (`ui-e.js`, desktop and phone): on home the whale row shows under the Daily block, with the whale's picture and label, closed; opening it shows the wallet box and the pfps; a pfp picked on home changes the row; with a name the pick is sent (`name` with the avatar) and shows on the board; without a name it's kept and goes with the name after the first dive; after a Daily the panel sits on the results board again, open for a player without a name; the page has one `#whaleBox` at all times.
+- [ ] Implement in `whallion.html` (a home slot), `whallion.js` (`home`, `results`), `whallion.css`.
+- [ ] Commit.
+
+### Task E6: theme days
+
+- [ ] **Tests first.** `db-e-test.ts`: a Monday is 7 Ocean prompts of different kinds while it can, theme `ocean`; a Wednesday 4 Crypto + 3 General of 3 different kinds, theme `crypto`; a Friday 4 SSoW + 3 General; a Sunday 4 Philippines + 3 General of kinds the 4 don't have; Tuesday, Thursday and Saturday as before (6 General + 1 Ocean, 7 kinds, no theme) and never a Philippines prompt; at most one letter prompt every day, and never a letter prompt under 30 answers; unused theme prompts first, then the longest-ago used with a warning; a theme with no prompts makes a mixed day with no theme; the old picker tests still pass (`db-letters`, `db-d`). `bank-test.js`: `theme: philippines` is accepted and inherited by letter variations, an unknown theme is refused, the upload sets `wh_prompts.theme` and clears it when the line is removed. `server-e-test.ts`: today carries `theme` (null on a mixed day); `admin_pool` adds what each theme has left. `ui-e.js`: the home line for each theme, none on a mixed day, as text. `ui-d.js`: the admin pool line with the themes.
+- [ ] Implement: the migration (`wh_prompts.theme`, `wh_days.theme`, `wh_new_day` and `wh_pool_left` replaced), `tools/whallion-bank.js`, `handler.ts` (`today`, `admin_pool`), `whallion.html` / `whallion.js` / `whallion.css` (the home line), `whallion-admin.js` (the pool line). Add `theme: philippines` to the 15 Philippines lists in the private bank and zip the bank into Downloads.
+- [ ] Play the real picker out on the bank with the live used dates (`whallion/sim-themes.ts`), and replace the estimate in the table above with the dates it gives.
+- [ ] Commit.
+
+### Task E7: the whole suite, the timings and the review, then STOP
+
+- [ ] Run the whole suite (`whallion/suite-e.sh`: everything in `suite-d.sh` plus server-e, db-e, ui-e) on the dev files and the UI tests on the minified `_site` build.
+- [ ] Time the local server before and after with `page.js` (the network part only shows live).
+- [ ] A separate reviewer agent reads the milestone against the review focus; fix what it finds, each with a test first.
+- [ ] Commit, push, and give the owner the test steps. **STOP: the owner tests milestone E before release.**
+
+### Release (only on "publish it")
+
+1. Check the time (never 23:00–01:00 UTC). Back up every `wh_*` table and function into `originals/whallion/backups/<date>-before-milestone-e/`, and take the fingerprint of the other games' objects.
+2. Rehearse on a copy of the live data (`rehearse-e.ts`): the migration, the rollback and the restore, the bank upload, and a week of days played out.
+3. Apply the migration, upload the bank (with the theme lines), deploy the function, and check the fingerprint is unchanged and the public key reaches no Whallion table or function.
+4. Live tests with test players (right answers only); delete the test data.
+5. Merge `whallion` into `main`, push, and check both sites.
+6. Time the live site again with `api.js` and `page.js`, and give the owner the before/after table.

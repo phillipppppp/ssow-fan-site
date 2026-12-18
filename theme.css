@@ -1,0 +1,437 @@
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Lilita+One&family=Nunito:ital,wght@0,400;0,600;0,700;0,800;0,900;1,400&display=swap');
+
+/* ============================================================
+   Secret Society of Whales — THE THEME
+
+   Every colour and font the site's interface uses lives here, in
+   four blocks:
+
+     1. BRAND PALETTE  the raw colours (--c-*) and the fonts.
+                       To re-brand the site (say, with the official
+                       SSoW colours), change the values in this block.
+                       The "deep" and "light" lines are the dark-mode
+                       versions: re-pick those too when the brand
+                       colours change.
+     2. LIGHT ROLES    what each colour is FOR (page, panel, text,
+                       outline, shadow, button, board …), built from
+                       the palette. This is the default look.
+     3. DARK ROLES     the same roles for dark mode. Only roles that
+                       change are listed; the rest stay as in light.
+     4. LIGHT ISLANDS  things that stay light in dark mode: gold
+                       buttons and chips, playing cards and the game
+                       boards. Block 2 applies to them in dark mode
+                       too, so inside them everything looks exactly
+                       as it does in light mode.
+
+   The rule for the other stylesheets: use a ROLE (--text, --paper,
+   --ink, --bg-coral …) for anything that should change with the
+   mode, and a PALETTE colour (--c-*) only for things that look the
+   same in both modes (the drawn page titles, say).
+
+   Load order: theme.css first, then base.css, then the page sheet.
+   A tiny script at the top of every page sets
+   <html data-theme="light|dark"> before anything is drawn, and
+   theme.js makes the 🌙/☀️ button in the top menu work.
+
+   Artwork is NOT here on purpose: whales, creatures, cues, playing
+   card faces, NFT pictures, the Whale Road harbour, the race lanes,
+   the pool table and the ID card / meme downloads are drawn by the
+   games' own scripts and look the same in both modes.
+   ============================================================ */
+
+/* ---------- 1. BRAND PALETTE ---------- */
+:root {
+    /* ink: the art's outline black, and its greys */
+    --c-ink:          #1d1b20;
+    --c-ink-2:        #3e3a43;
+    --c-ink-3:        #5d5862;
+    --c-ink-4:        #75707a;
+
+    /* paper */
+    --c-cream:        #f7f0e3;
+    --c-paper:        #fffaf1;
+    --c-paper-2:      #efe5d3;
+    --c-white:        #ffffff;
+
+    /* the eleven OG backgrounds, sampled from the art itself */
+    --c-turquoise:    #83c7b3;
+    --c-lightblue:    #add4db;
+    --c-green:        #c1dbb6;
+    --c-blue:         #a1c0d6;
+    --c-purple:       #ab9abf;
+    --c-coral:        #e0887a;
+    --c-orange:       #e28537;
+    --c-wood:         #ba976a;
+    --c-army:         #496342;
+    --c-gray:         #94989c;
+    --c-lightgray:    #bec4c3;
+
+    /* gold skin, cigar ember */
+    --c-gold:         #f4b740;
+    --c-gold-bright:  #ffcd5e;
+    --c-gold-deep:    #b9790f;
+    --c-ember:        #d9503a;
+
+    /* deep turquoise (text-safe), amethyst, status */
+    --c-teal:         #17695a;
+    --c-amethyst:     #5f4c88;
+    --c-surf:         #2f6f8f;
+    --c-warn:         #a8650c;
+    --c-error:        #b8331f;
+    --c-success:      #2e9e5b;
+
+    /* night: the dark-mode page, panels, outlines and cream text */
+    --c-night:        #16141b;
+    --c-night-2:      #211e27;
+    --c-night-3:      #2b2733;
+    --c-night-4:      #37323f;
+    --c-night-ink:    #0b0a0e;
+    --c-night-line:   #4b4555;
+    --c-moon:         #f3ebdd;
+    --c-moon-2:       #d9d0c3;
+    --c-moon-3:       #bdb4a8;
+    --c-moon-4:       #a9a196;
+
+    /* the eleven backgrounds, deep (dark-mode fills: same hue,
+       lightness 22%, so cream text reads on every one of them) */
+    --c-turquoise-deep: #264a40;
+    --c-lightblue-deep: #26454b;
+    --c-green-deep:     #324828;
+    --c-blue-deep:      #253b4b;
+    --c-purple-deep:    #372d43;
+    --c-coral-deep:     #502721;
+    --c-orange-deep:    #503621;
+    --c-wood-deep:      #4a3a27;
+    --c-army-deep:      #33422f;
+    --c-gray-deep:      #36383a;
+    --c-lightgray-deep: #363a3a;
+
+    /* Whallion's "Blue Whale" tier, and its deep version */
+    --c-whaleblue:      #6f9fd0;
+    --c-whaleblue-deep: #284562;
+
+    /* pale tints behind a message or a highlighted row, and the
+       hover fills of poker's Fold and Call buttons; then their
+       deep versions */
+    --c-coral-tint:     #f6d6cf;
+    --c-coral-tint-2:   #f6cfc6;
+    --c-coral-tint-3:   #fbe3dc;
+    --c-amber-tint:     #fbecc9;
+    --c-gold-tint:      #fff6dd;
+    --c-gold-tint-2:    #fdf1d4;
+    --c-mint-tint:      #eaf6f1;
+    --c-coral-hover:    #e99d91;
+    --c-lightblue-hover:#c2e0e5;
+    --c-coral-tint-deep:     #48231e;
+    --c-amber-tint-deep:     #48391e;
+    --c-gold-tint-deep:      #45371c;
+    --c-mint-tint-deep:      #214037;
+    --c-coral-hover-deep:    #6d352c;
+    --c-lightblue-hover-deep:#325f67;
+
+    /* the boards: felt and 2048-sea shading, the card face, pool
+       balls and pearls. These look the same in both modes. */
+    --c-turquoise-hi:   #9ad6c4;
+    --c-turquoise-lo:   #6eb19d;
+    --c-lightblue-hi:   #c9e6ec;
+    --c-lightblue-lo:   #8dbac4;
+    --c-purple-hi:      #c7bbd7;
+    --c-purple-lo:      #8e7ca6;
+    --c-coral-hi:       #eeaa9f;
+    --c-coral-lo:       #c56d5f;
+    --c-gold-hi:        #fbe0a0;
+    --c-gold-lo:        #d39621;
+    --c-felt-rim:       rgba(255, 250, 241, 0.18);
+    --c-felt-mark:      rgba(23, 105, 90, 0.26);
+    --c-sea-mark:       rgba(23, 105, 90, 0.24);
+    --c-veil:           rgba(247, 240, 227, 0.86);
+    --c-veil-won:       rgba(255, 246, 222, 0.9);
+    --c-veil-rays:      rgba(244, 183, 64, 0.32);
+    --c-card:           #fffdf8;
+    --c-ball-9:         #f5c400;
+    --c-ball-10:        #2563c9;
+    --c-cueball:        #f4efe4;
+    --c-pearl:          #f3eef8;
+    --c-pearl-2:        #d9cfe6;
+    --c-cue-glow:       rgba(255, 255, 255, 0.4);
+
+    /* text-safe accents on the dark panels */
+    --c-teal-light:     #7fd0b9;
+    --c-amethyst-light: #c2b1e0;
+    --c-surf-light:     #86c3e3;
+    --c-warn-light:     #f0b25a;
+    --c-error-light:    #ff9a85;
+    --c-success-light:  #6fd69a;
+
+    /* fonts */
+    --font-display:   'Lilita One', 'Arial Rounded MT Bold', 'Trebuchet MS', sans-serif;
+    --font-body:      'Nunito', 'Segoe UI', system-ui, sans-serif;
+    /* labels used to be monospaced; the comic look wants them chunky.
+       Real code (wallets, hashes) uses --font-code. */
+    --font-mono:      'Nunito', 'Segoe UI', system-ui, sans-serif;
+    --font-code:      'JetBrains Mono', ui-monospace, 'Cascadia Mono', monospace;
+}
+
+/* ---------- 2. LIGHT ROLES (the default, and the light islands) ---------- */
+:root,
+:where(:root[data-theme="dark"]) :where(
+    /* gold things you press, and gold chips (see block 4) */
+    .Nav .Nav-cta, .Btn--primary, .Btn--gold, .Act--raise, .Game-play,
+    .Crumbs a:hover, .Crumbs a:focus-visible,
+    .Footer-links a:hover, .Footer-links a:focus-visible,
+    .Footer-social:hover, .Footer-social:focus-visible,
+    .Chapters a:hover, .Chapters a:focus-visible, .Today a,
+    .Daily-heading, .Daily-link,
+    .Caption-btn:hover, .Caption-btn:focus-visible,
+    .Step, .Holding.is-active, .Records div + div, .Leader:nth-child(1),
+    .Stage-note.is-warning,
+    .Or-seg input:checked + span, .Or-icon:hover, .Or-icon:focus-visible, .Podium .is-1 .Podium-step,
+    .Speeds input:checked + span, .Mode[aria-selected="true"],
+    .Raise-presets button:hover, .Raise-presets button:focus-visible,
+    .Tourney-tables .Btn[aria-pressed="true"], .Tourney-list li.is-me,
+    .Adv.is-on .Adv-state, .Chip[aria-pressed="true"], .Levels-tag, .Clock-level, .Offer,
+    .W2-mute:hover, .W2-mute:focus-visible, .Discover, .is-medal-1 .Lb-rank,
+    .Seat.is-turn, .Where-tab[aria-selected="true"],
+    .Wa-tab[aria-pressed="true"], .Wa-chip.is-today, .Wa-confirm, .Wa-tier.t6, .t6,
+    /* playing cards, the game boards, pool balls, cue-rarity tags */
+    .Card, .Table, .Board, .Pool-game .Stage, .Wh-scene, .Or-pool,
+    .Spin-face, .Spin-big, .Mode-ball, .Mini, .Cue-rarity
+) {
+    color-scheme: light;
+    color: var(--text);
+
+    /* text */
+    --text:          var(--c-ink);
+    --text-2:        var(--c-ink-2);
+    --text-3:        var(--c-ink-3);
+    --text-4:        var(--c-ink-4);
+    /* text that sits on a fill that stays light in both modes
+       (gold buttons, pastel chips, playing cards) */
+    --text-on-light: var(--c-ink);
+    --text-on-light-2: var(--c-ink-3);
+
+    /* the comic kit: outlines and hard shadows */
+    --ink:           var(--c-ink);
+    --shadow-ink:    var(--c-ink);
+    --ink-2:         var(--c-ink-2);
+    --ink-3:         var(--c-ink-3);
+    --ink-4:         var(--c-ink-4);
+
+    /* page and panels */
+    --bg:            var(--c-cream);
+    --paper:         var(--c-paper);
+    --paper-2:       var(--c-paper-2);
+    --surface:       var(--c-paper);
+    --surface-2:     var(--c-paper-2);
+    --rule:          var(--c-ink);
+    --rule-soft:     rgba(29, 27, 32, 0.14);
+
+    /* the eleven backgrounds as FILLS (chips, labels, the nav bar).
+       Whales' own backdrops use the --c-* palette instead. */
+    --bg-turquoise:  var(--c-turquoise);
+    --bg-lightblue:  var(--c-lightblue);
+    --bg-green:      var(--c-green);
+    --bg-blue:       var(--c-blue);
+    --bg-purple:     var(--c-purple);
+    --bg-coral:      var(--c-coral);
+    --bg-orange:     var(--c-orange);
+    --bg-wood:       var(--c-wood);
+    --bg-army:       var(--c-army);
+    --bg-gray:       var(--c-gray);
+    --bg-lightgray:  var(--c-lightgray);
+
+    /* gold: anything you press */
+    --gold:          var(--c-gold);
+    --gold-bright:   var(--c-gold-bright);
+    --gold-deep:     var(--c-gold-deep);
+    --ember:         var(--c-ember);
+
+    /* accent: text-safe deep turquoise for numbers, links, live things.
+       Fills use the pastel; text uses this. */
+    --accent:        var(--c-teal);
+    --accent-bright: var(--c-turquoise);
+    --accent-line:   rgba(23, 105, 90, 0.45);
+    --accent-glow:   rgba(131, 199, 179, 0.5);
+    --accent-wash:   rgba(131, 199, 179, 0.32);
+
+    /* secondary: marks the featured / selected thing */
+    --amethyst:      var(--c-amethyst);
+    --amethyst-line: rgba(95, 76, 136, 0.45);
+    --amethyst-wash: rgba(171, 154, 191, 0.35);
+
+    /* status */
+    --surf:          var(--c-surf);
+    --warn:          var(--c-warn);
+    --error:         var(--c-error);
+    --success:       var(--c-success);
+
+    /* see-through ink: soft shading, rows, dimming behind pop-ups */
+    --shade-1:       rgba(29, 27, 32, 0.035);
+    --shade-2:       rgba(29, 27, 32, 0.05);
+    --shade-3:       rgba(29, 27, 32, 0.06);
+    --shade-4:       rgba(29, 27, 32, 0.07);
+    --shade-5:       rgba(29, 27, 32, 0.08);
+    --shade-6:       rgba(29, 27, 32, 0.1);
+    --shade-7:       rgba(29, 27, 32, 0.12);
+    --shade-8:       rgba(29, 27, 32, 0.18);
+    --shade-line:    rgba(29, 27, 32, 0.3);
+    --shade-line-2:  rgba(29, 27, 32, 0.32);
+    --shade-line-3:  rgba(29, 27, 32, 0.35);
+    --scrim:         rgba(29, 27, 32, 0.35);
+    --scrim-2:       rgba(29, 27, 32, 0.55);
+    --scrim-3:       rgba(29, 27, 32, 0.62);
+    --scrim-4:       rgba(29, 27, 32, 0.85);
+    --paper-glass:   rgba(255, 250, 241, 0.55);
+    --gold-glow:     rgba(244, 183, 64, 0.55);
+
+    /* aliases kept so components written against the old names
+       keep working without a second rename pass */
+    --abyss:         var(--c-ink);
+    --deep:          var(--c-paper-2);
+    --midnight:      var(--c-paper-2);
+    --panel:         var(--c-paper);
+    --panel-soft:    var(--c-paper);
+    --text-soft:     var(--c-ink-2);
+    --text-muted:    var(--c-ink-3);
+    --text-faint:    var(--c-ink-4);
+
+    /* the comic kit */
+    --line:          3px;
+    --line-thin:     2px;
+    --radius:        20px;
+    --radius-sm:     12px;
+    --pop-sm:        2px 2px 0 var(--shadow-ink);
+    --pop:           4px 4px 0 var(--shadow-ink);
+    --pop-lg:        7px 7px 0 var(--shadow-ink);
+
+    /* focus and "this is you" rings */
+    --ring:          var(--c-turquoise);
+    /* inverted chips: dark fill, light text */
+    --inverse:       var(--c-ink);
+    --on-inverse:    var(--c-paper);
+    /* a strong line on the page itself (the Whalestory timeline) */
+    --rail:          var(--c-ink);
+
+    /* Whallion's tiers that aren't one of the eleven */
+    --bg-whaleblue:  var(--c-whaleblue);
+
+    /* hover fills of poker's Fold and Call */
+    --bg-coral-hover:     var(--c-coral-hover);
+    --bg-lightblue-hover: var(--c-lightblue-hover);
+
+    /* pale tints behind a message or a highlighted row */
+    --error-tint:    var(--c-coral-tint);
+    --error-tint-2:  var(--c-coral-tint-2);
+    --error-tint-3:  var(--c-coral-tint-3);
+    --warn-tint:     var(--c-amber-tint);
+    --gold-tint:     var(--c-gold-tint);
+    --gold-tint-2:   var(--c-gold-tint-2);
+    --accent-tint:   var(--c-mint-tint);
+
+    --gutter: clamp(1rem, 5vw, 5rem);
+}
+
+/* ---------- 3. DARK ROLES ---------- */
+:root[data-theme="dark"] {
+    color-scheme: dark;
+
+    --text:          var(--c-moon);
+    --text-2:        var(--c-moon-2);
+    --text-3:        var(--c-moon-3);
+    --text-4:        var(--c-moon-4);
+
+    --ink:           var(--c-night-ink);
+    --shadow-ink:    #000000;
+    --ink-2:         var(--c-night-line);
+    --ink-3:         var(--c-night-line);
+    --ink-4:         var(--c-night-line);
+
+    --bg:            var(--c-night);
+    --paper:         var(--c-night-3);
+    --paper-2:       var(--c-night-2);
+    --surface:       var(--c-night-3);
+    --surface-2:     var(--c-night-2);
+    --rule:          var(--c-night-ink);
+    --rule-soft:     rgba(243, 235, 221, 0.16);
+
+    --bg-turquoise:  var(--c-turquoise-deep);
+    --bg-lightblue:  var(--c-lightblue-deep);
+    --bg-green:      var(--c-green-deep);
+    --bg-blue:       var(--c-blue-deep);
+    --bg-purple:     var(--c-purple-deep);
+    --bg-coral:      var(--c-coral-deep);
+    --bg-orange:     var(--c-orange-deep);
+    --bg-wood:       var(--c-wood-deep);
+    --bg-army:       var(--c-army-deep);
+    --bg-gray:       var(--c-gray-deep);
+    --bg-lightgray:  var(--c-lightgray-deep);
+    --bg-whaleblue:  var(--c-whaleblue-deep);
+    --bg-coral-hover:     var(--c-coral-hover-deep);
+    --bg-lightblue-hover: var(--c-lightblue-hover-deep);
+
+    --error-tint:    var(--c-coral-tint-deep);
+    --error-tint-2:  var(--c-coral-tint-deep);
+    --error-tint-3:  var(--c-coral-tint-deep);
+    --warn-tint:     var(--c-amber-tint-deep);
+    --gold-tint:     var(--c-gold-tint-deep);
+    --gold-tint-2:   var(--c-gold-tint-deep);
+    --accent-tint:   var(--c-mint-tint-deep);
+
+    --accent:        var(--c-teal-light);
+    --accent-bright: var(--c-turquoise);
+    --accent-line:   rgba(127, 208, 185, 0.5);
+    --accent-glow:   rgba(131, 199, 179, 0.35);
+    --accent-wash:   rgba(131, 199, 179, 0.18);
+
+    --amethyst:      var(--c-amethyst-light);
+    --amethyst-line: rgba(194, 177, 224, 0.5);
+    --amethyst-wash: rgba(171, 154, 191, 0.2);
+
+    --surf:          var(--c-surf-light);
+    --warn:          var(--c-warn-light);
+    --error:         var(--c-error-light);
+    --success:       var(--c-success-light);
+
+    /* shading on dark panels is a little light, not a little dark */
+    --shade-1:       rgba(243, 235, 221, 0.035);
+    --shade-2:       rgba(243, 235, 221, 0.05);
+    --shade-3:       rgba(243, 235, 221, 0.06);
+    --shade-4:       rgba(243, 235, 221, 0.07);
+    --shade-5:       rgba(243, 235, 221, 0.08);
+    --shade-6:       rgba(243, 235, 221, 0.1);
+    --shade-7:       rgba(243, 235, 221, 0.12);
+    --shade-8:       rgba(243, 235, 221, 0.18);
+    --shade-line:    rgba(243, 235, 221, 0.3);
+    --shade-line-2:  rgba(243, 235, 221, 0.32);
+    --shade-line-3:  rgba(243, 235, 221, 0.35);
+    --scrim:         rgba(0, 0, 0, 0.45);
+    --scrim-2:       rgba(0, 0, 0, 0.62);
+    --scrim-3:       rgba(0, 0, 0, 0.7);
+    --scrim-4:       rgba(0, 0, 0, 0.88);
+    --paper-glass:   rgba(243, 235, 221, 0.14);
+
+    --abyss:         var(--c-night-ink);
+    --deep:          var(--c-night-2);
+    --midnight:      var(--c-night-2);
+    --panel:         var(--c-night-3);
+    --panel-soft:    var(--c-night-3);
+    --text-soft:     var(--c-moon-2);
+    --text-muted:    var(--c-moon-3);
+    --text-faint:    var(--c-moon-4);
+
+    --inverse:       var(--c-moon);
+    --on-inverse:    var(--c-night);
+    --rail:          var(--c-moon-4);
+}
+
+/* ---------- 4. LIGHT ISLANDS ----------
+   The list of things that stay light in dark mode is the selector
+   list at the top of block 2: add a gold button or a board there.
+   Text drawn by a pseudo-element can't go in that list, so it gets
+   its own line here. */
+:root[data-theme="dark"] ::selection { color: var(--c-ink); }
+:root[data-theme="dark"] .Ladder-item.is-top::after { color: var(--c-ink); }
+
+/* small grey text on gold that is a little too faint even in light
+   mode; dark mode gets the darker grey */
+:root[data-theme="dark"] .Speeds input:checked + span small { color: var(--c-ink-2); }

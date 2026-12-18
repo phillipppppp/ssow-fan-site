@@ -9,7 +9,7 @@
 
 main { max-width: 1240px; }
 
-.Intro h1 { --title-fill: var(--bg-lightblue); }
+.Intro h1 { --title-fill: var(--c-lightblue); }
 
 .Sr-only {
     position: absolute;
@@ -69,7 +69,7 @@ main { max-width: 1240px; }
     font-weight: 900;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: var(--ink-3);
+    color: var(--text-3);
 }
 
 .Score strong {
@@ -131,7 +131,7 @@ main { max-width: 1240px; }
     position: relative;
     padding: clamp(0.55rem, 2.2vw, 0.9rem);
     background:
-        repeating-linear-gradient(100deg, rgba(29, 27, 32, 0.07) 0 3px, transparent 3px 14px),
+        repeating-linear-gradient(100deg, var(--shade-4) 0 3px, transparent 3px 14px),
         var(--bg-wood);
     border: 4px solid var(--ink);
     border-radius: 26px;
@@ -147,11 +147,11 @@ main { max-width: 1240px; }
     position: relative;
     padding: 3.2%;
     background:
-        radial-gradient(rgba(29, 27, 32, 0.08) 1px, transparent 1.6px) 0 0 / 16px 16px,
-        radial-gradient(ellipse at 50% 40%, #9ad6c4 0%, var(--bg-turquoise) 55%, #6eb19d 100%);
+        radial-gradient(var(--shade-5) 1px, transparent 1.6px) 0 0 / 16px 16px,
+        radial-gradient(ellipse at 50% 40%, var(--c-turquoise-hi) 0%, var(--bg-turquoise) 55%, var(--c-turquoise-lo) 100%);
     border: var(--line) solid var(--ink);
     border-radius: 18px;
-    box-shadow: inset 0 0 0 6px rgba(255, 250, 241, 0.18);
+    box-shadow: inset 0 0 0 6px var(--c-felt-rim);
 }
 
 /* the SSoW crest, printed into the felt like the Lounge table */
@@ -170,7 +170,7 @@ main { max-width: 1240px; }
 @supports ((mask-image: url("")) or (-webkit-mask-image: url(""))) {
     .Board-sea::before {
         opacity: 1;
-        background: rgba(23, 105, 90, 0.24);
+        background: var(--c-sea-mark);
         -webkit-mask: url("images/cards/ssow-badge.webp") center / contain no-repeat;
         mask: url("images/cards/ssow-badge.webp") center / contain no-repeat;
     }
@@ -193,8 +193,8 @@ main { max-width: 1240px; }
     top: calc(var(--y) * 25.75%);
     width: 22.75%;
     height: 22.75%;
-    background: rgba(29, 27, 32, 0.07);
-    border: 2px dashed rgba(29, 27, 32, 0.32);
+    background: var(--shade-4);
+    border: 2px dashed var(--shade-line-2);
     border-radius: 16%;
 }
 
@@ -228,7 +228,7 @@ main { max-width: 1240px; }
     background: var(--tile);
     border: var(--line) solid var(--ink);
     border-radius: 16%;
-    box-shadow: 3px 3px 0 var(--ink);
+    box-shadow: 3px 3px 0 var(--shadow-ink);
 }
 
 .Tile-art {
@@ -250,7 +250,7 @@ main { max-width: 1240px; }
     font-size: 0.8rem;
     font-size: clamp(0.68rem, 3.9cqw, 1.05rem);
     line-height: 1.3;
-    color: var(--ink);
+    color: var(--text);
     background: var(--paper);
     border: 2px solid var(--ink);
     border-radius: 999px;
@@ -358,7 +358,7 @@ main { max-width: 1240px; }
     display: grid;
     place-items: center;
     padding: 1rem;
-    background: rgba(247, 240, 227, 0.86);
+    background: var(--c-veil);
     border-radius: 22px;
     animation: fadeIn 0.35s ease;
     touch-action: manipulation;
@@ -366,8 +366,8 @@ main { max-width: 1240px; }
 .Board-over[hidden] { display: none; }
 .Board.is-won .Board-over {
     background:
-        repeating-conic-gradient(from 0deg at 50% 38%, rgba(244, 183, 64, 0.32) 0deg 10deg, transparent 10deg 20deg),
-        rgba(255, 246, 222, 0.9);
+        repeating-conic-gradient(from 0deg at 50% 38%, var(--c-veil-rays) 0deg 10deg, transparent 10deg 20deg),
+        var(--c-veil-won);
 }
 
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
@@ -396,11 +396,11 @@ main { max-width: 1240px; }
     color: var(--gold);
     -webkit-text-stroke: 3px var(--ink);
     paint-order: stroke fill;
-    text-shadow: 3px 3px 0 var(--ink);
+    text-shadow: 3px 3px 0 var(--shadow-ink);
 }
 .Board.is-over .Over-title { color: var(--bg-coral); }
 
-.Over-text { font-weight: 800; color: var(--ink-2); }
+.Over-text { font-weight: 800; color: var(--text-2); }
 .Over-net { min-height: 1.3em; font-size: 0.85rem; font-weight: 800; color: var(--accent); }
 .Over-net:empty { display: none; }
 
@@ -412,7 +412,7 @@ main { max-width: 1240px; }
    Under the board
    ------------------------------------------------------------ */
 
-.W2-hint { font-size: 0.85rem; font-weight: 700; color: var(--ink-3); text-align: center; }
+.W2-hint { font-size: 0.85rem; font-weight: 700; color: var(--text-3); text-align: center; }
 .W2-hint kbd {
     display: inline-block;
     min-width: 1.5em;
@@ -424,7 +424,7 @@ main { max-width: 1240px; }
     background: var(--paper);
     border: 1.5px solid var(--ink);
     border-radius: 6px;
-    box-shadow: 1px 1px 0 var(--ink);
+    box-shadow: 1px 1px 0 var(--shadow-ink);
 }
 .Only-touch { display: none; }
 @media (hover: none) and (pointer: coarse) {
@@ -432,7 +432,7 @@ main { max-width: 1240px; }
     .Only-keys { display: none; }
 }
 
-.W2-net { min-height: 1.3em; font-size: 0.85rem; font-weight: 800; color: var(--ink-2); text-align: center; }
+.W2-net { min-height: 1.3em; font-size: 0.85rem; font-weight: 800; color: var(--text-2); text-align: center; }
 .W2-net:empty { display: none; }
 .W2-net.is-ok { color: var(--accent); }
 .W2-net.is-warn { color: var(--warn); }
@@ -456,12 +456,12 @@ main { max-width: 1240px; }
     font-family: var(--font-body);
     font-size: 1rem;
     font-weight: 800;
-    color: var(--ink);
+    color: var(--text);
     background: var(--bg);
     border: var(--line-thin) solid var(--ink);
     border-radius: var(--radius-sm);
 }
-.W2 .Panel input[type="text"]:focus { outline: none; box-shadow: 0 0 0 3px var(--bg-turquoise); }
+.W2 .Panel input[type="text"]:focus { outline: none; box-shadow: 0 0 0 3px var(--ring); }
 .W2 .Panel #walletInput { font-family: var(--font-code); font-size: 0.85rem; font-weight: 400; }
 
 .You .You-head h2 { font-size: 1.6rem; }
@@ -480,7 +480,7 @@ main { max-width: 1240px; }
     border: 2px solid transparent;
     border-radius: 14px;
 }
-.Lb-row:nth-child(odd) { background: rgba(29, 27, 32, 0.035); }
+.Lb-row:nth-child(odd) { background: var(--shade-1); }
 .Lb-row.is-you { background: var(--accent-wash); border-color: var(--ink); }
 
 .Lb-rank {
@@ -510,9 +510,9 @@ main { max-width: 1240px; }
 .Lb-art { display: block; width: 100%; height: 100%; }
 .Lb-score { font-family: var(--font-code); font-size: 0.92rem; font-weight: 600; text-align: right; }
 
-.Lb-empty, .Lb-you { margin-top: 0.8rem; font-weight: 800; color: var(--ink-2); }
+.Lb-empty, .Lb-you { margin-top: 0.8rem; font-weight: 800; color: var(--text-2); }
 .Lb-empty[hidden], .Lb-you[hidden] { display: none; }
-.Lb-note { margin-top: 0.9rem; font-size: 0.78rem; font-weight: 700; color: var(--ink-3); }
+.Lb-note { margin-top: 0.9rem; font-size: 0.78rem; font-weight: 700; color: var(--text-3); }
 
 /* ------------------------------------------------------------
    The ladder
@@ -556,8 +556,8 @@ main { max-width: 1240px; }
 
 /* not reached this game: faded; where you are now: lifted, gold ring */
 .Ladder-item:not(.is-reached) .Ladder-tile { opacity: 0.5; filter: saturate(0.55); }
-.Ladder-item:not(.is-reached) .Ladder-name { color: var(--ink-4); }
-.Ladder-item.is-top .Ladder-tile { box-shadow: 0 0 0 3px var(--gold), 4px 4px 0 3px var(--ink); transform: translateY(-3px); }
+.Ladder-item:not(.is-reached) .Ladder-name { color: var(--text-4); }
+.Ladder-item.is-top .Ladder-tile { box-shadow: 0 0 0 3px var(--gold), 4px 4px 0 3px var(--shadow-ink); transform: translateY(-3px); }
 .Ladder-item.is-top::after,
 .Ladder-item.is-best::after {
     padding: 0 0.55em;
@@ -595,7 +595,7 @@ main { max-width: 1240px; }
     .W2-mute { width: 2.4rem; height: 2.4rem; font-size: 1rem; }
     .Board { padding: 0.4rem; border-radius: 20px; }
     .Board-sea { padding: 2.4%; border-radius: 14px; }
-    .Tile-in { box-shadow: 2px 2px 0 var(--ink); border-width: 2.5px; }
+    .Tile-in { box-shadow: 2px 2px 0 var(--shadow-ink); border-width: 2.5px; }
     .Tile-n { border-width: 1.5px; }
     .Ladder-list { grid-template-columns: repeat(auto-fill, minmax(4.4rem, 1fr)); gap: 0.85rem 0.55rem; }
     .Ladder-name { font-size: 0.72rem; }

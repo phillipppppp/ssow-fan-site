@@ -3,7 +3,7 @@
    Only what this page has that the meme page doesn't.
    ============================================================ */
 
-.Intro h1 { --title-fill: var(--bg-lightblue); }
+.Intro h1 { --title-fill: var(--c-lightblue); }
 
 /* ------------------------------------------------------------
    "or" divider
@@ -14,7 +14,7 @@
     align-items: center;
     gap: 0.9rem;
     margin: 1.5rem 0 1rem;
-    color: var(--ink-3);
+    color: var(--text-3);
 }
 
 .Divider::before, .Divider::after { content: ""; flex: 1; border-top: var(--line-thin) dashed var(--rule-soft); }
@@ -52,7 +52,7 @@
 .Swatch:hover, .Swatch:focus-visible { transform: translate(-1px, -1px); box-shadow: var(--pop-sm); }
 
 /* the chosen finish gets a gold ring and a shadow */
-.Swatch[aria-checked="true"] { box-shadow: 0 0 0 3px var(--gold), 3px 3px 0 3px var(--ink); }
+.Swatch[aria-checked="true"] { box-shadow: 0 0 0 3px var(--gold), 3px 3px 0 3px var(--shadow-ink); }
 
 /* ------------------------------------------------------------
    Wallet holdings
@@ -80,7 +80,7 @@
     font-family: var(--font-code);
     font-size: 0.75rem;
     font-weight: 600;
-    color: var(--ink);
+    color: var(--text);
     background: var(--bg);
     border: var(--line-thin) solid var(--ink);
     border-radius: 999px;

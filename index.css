@@ -55,10 +55,10 @@
     font-size: 1.5rem;
     font-weight: 400;
     line-height: 1.1;
-    color: var(--ink);
+    color: var(--text);
 }
 
-.Pillar p { font-size: 0.95rem; font-weight: 600; line-height: 1.6; color: var(--ink); }
+.Pillar p { font-size: 0.95rem; font-weight: 600; line-height: 1.6; color: var(--text); }
 
 /* ------------------------------------------------------------
    Hero — the title on the left, the pod of whales on the right
@@ -148,11 +148,11 @@
     font-size: clamp(3rem, 9vw, 6.5rem);
     font-weight: 400;
     line-height: 0.9;
-    color: var(--ink);
+    color: var(--text);
     text-shadow: 4px 4px 0 var(--bg-turquoise);
 }
 
-.Floor-unit { font-size: 0.32em; letter-spacing: 0.04em; color: var(--ink-3); text-shadow: none; }
+.Floor-unit { font-size: 0.32em; letter-spacing: 0.04em; color: var(--text-3); text-shadow: none; }
 
 .Floor-stats { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 
@@ -165,23 +165,25 @@
 }
 
 .Floor-stats dt { font-size: 0.66rem; font-weight: 900; letter-spacing: 0.08em;
-                  text-transform: uppercase; color: var(--ink-3); }
-.Floor-stats dd { font-family: var(--font-display); font-size: 1.35rem; line-height: 1.2; color: var(--ink); }
+                  text-transform: uppercase; color: var(--text-3); }
+.Floor-stats dd { font-family: var(--font-display); font-size: 1.35rem; line-height: 1.2; color: var(--text); }
 
 .Floor-figure { position: relative; margin: 0; }
 .Floor-svg { display: block; width: 100%; height: auto; overflow: visible; }
 
 .Floor-grid    { stroke: var(--rule-soft); stroke-width: 1; stroke-dasharray: 4 4; }
-.Floor-axis    { fill: var(--ink-3); font-family: var(--font-body); font-weight: 800; font-size: 11px; }
+.Floor-axis    { fill: var(--text-3); font-family: var(--font-body); font-weight: 800; font-size: 11px; }
 .Floor-area    { fill: url(#floorFill); }
-.Floor-line    { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+/* the shading under the line (floorchart.js draws it; its colour lives in theme.css) */
+.Floor-svg stop { stop-color: var(--c-turquoise); }
+.Floor-line    { fill: none; stroke: var(--text); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
 .Floor-dot     { fill: var(--gold); stroke: var(--ink); stroke-width: 1.5; }
 .Floor-dot.is-edge { fill: var(--ember); stroke: var(--ink); stroke-width: 2; }
-.Floor-callout { fill: var(--ink); font-family: var(--font-body); font-weight: 900; font-size: 11px; }
-.Floor-cross   { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.Floor-callout { fill: var(--text); font-family: var(--font-body); font-weight: 900; font-size: 11px; }
+.Floor-cross   { stroke: var(--text); stroke-width: 1.5; stroke-dasharray: 3 3; }
 
 .Floor-caption { margin-top: 1rem; max-width: 44rem; font-size: 0.78rem;
-                 font-weight: 600; line-height: 1.6; color: var(--ink-3); }
+                 font-weight: 600; line-height: 1.6; color: var(--text-3); }
 
 .Floor-tip {
     position: absolute;
@@ -197,20 +199,20 @@
 }
 .Floor-tip[hidden] { display: none; }
 .Floor-tip strong { display: block; font-family: var(--font-display); font-weight: 400;
-                    font-size: 1rem; color: var(--ink); }
-.Floor-tip span   { font-size: 0.7rem; font-weight: 700; color: var(--ink-3); }
+                    font-size: 1rem; color: var(--text); }
+.Floor-tip span   { font-size: 0.7rem; font-weight: 700; color: var(--text-3); }
 
-.Floor-data { margin-top: 1rem; font-size: 0.82rem; color: var(--ink-2); }
+.Floor-data { margin-top: 1rem; font-size: 0.82rem; color: var(--text-2); }
 .Floor-data summary { display: inline-block; cursor: pointer; font-size: 0.72rem; font-weight: 900;
-                      letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink);
+                      letter-spacing: 0.06em; text-transform: uppercase; color: var(--text);
                       text-decoration: underline; text-decoration-thickness: 2px;
                       text-underline-offset: 3px; }
 .Floor-data table { width: 100%; margin-top: 1rem; border-collapse: collapse; font-size: 0.8rem; }
 .Floor-data th, .Floor-data td { padding: 0.35rem 0.5rem; text-align: left;
                                  border-bottom: 1px solid var(--rule-soft); }
-.Floor-data th { color: var(--ink-3); font-weight: 900; }
+.Floor-data th { color: var(--text-3); font-weight: 900; }
 
-.Floor-empty { padding: 2rem 0; font-size: 0.8rem; font-weight: 800; color: var(--ink-3); }
+.Floor-empty { padding: 2rem 0; font-size: 0.8rem; font-weight: 800; color: var(--text-3); }
 
 /* ------------------------------------------------------------
    Whale of the Day + Spotlight, side by side
@@ -253,7 +255,7 @@
     background: var(--paper);
 }
 
-.Daily-loading { font-size: 0.85rem; font-weight: 900; letter-spacing: 0.04em; color: var(--ink-3); }
+.Daily-loading { font-size: 0.85rem; font-weight: 900; letter-spacing: 0.04em; color: var(--text-3); }
 
 .Daily-art img {
     display: block;
@@ -274,7 +276,7 @@
     border-radius: var(--radius-sm);
 }
 
-.Daily-date { font-size: 0.7rem; font-weight: 900; letter-spacing: 0.08em; color: var(--ink-3); }
+.Daily-date { font-size: 0.7rem; font-weight: 900; letter-spacing: 0.08em; color: var(--text-3); }
 
 .Daily-id {
     margin: 0.1rem 0 1rem;
@@ -282,7 +284,7 @@
     font-size: clamp(2.75rem, 6vw, 4.5rem);
     font-weight: 400;
     line-height: 0.95;
-    color: var(--ink);
+    color: var(--text);
 }
 
 /* traits as little tags */
@@ -298,8 +300,8 @@
 }
 
 .Daily-traitType { font-size: 0.6rem; font-weight: 900; letter-spacing: 0.08em;
-                   text-transform: uppercase; color: var(--ink-3); }
-.Daily-traitValue { font-size: 0.88rem; font-weight: 800; line-height: 1.3; color: var(--ink); }
+                   text-transform: uppercase; color: var(--text-3); }
+.Daily-traitValue { font-size: 0.88rem; font-weight: 800; line-height: 1.3; color: var(--text); }
 
 .Daily-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1rem; }
 
@@ -310,24 +312,24 @@
     font-family: var(--font-display);
     font-size: 1rem;
     letter-spacing: 0.02em;
-    color: var(--ink);
+    color: var(--text);
     text-decoration: none;
     background: var(--gold);
     border: var(--line-thin) solid var(--ink);
     border-radius: 999px;
-    box-shadow: 3px 3px 0 var(--ink);
+    box-shadow: 3px 3px 0 var(--shadow-ink);
     transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.15s ease;
 }
 .Daily-link:hover, .Daily-link:focus-visible {
     background: var(--gold-bright);
     transform: translate(-1px, -1px);
-    box-shadow: 4px 4px 0 var(--ink);
+    box-shadow: 4px 4px 0 var(--shadow-ink);
 }
 .Daily-link--ghost { background: var(--paper); }
 .Daily-link--ghost:hover, .Daily-link--ghost:focus-visible { background: var(--bg-lightblue); }
 
-.Daily-next { font-size: 0.72rem; font-weight: 900; letter-spacing: 0.06em; color: var(--ink-3); }
-.Daily-clock { font-family: var(--font-code); font-weight: 600; color: var(--ink); }
+.Daily-next { font-size: 0.72rem; font-weight: 900; letter-spacing: 0.06em; color: var(--text-3); }
+.Daily-clock { font-family: var(--font-code); font-weight: 600; color: var(--text); }
 
 /* ------------------------------------------------------------
    Spotlight — a tilted card that keeps changing colour
@@ -357,7 +359,7 @@
 .Spotlight-empty {
     position: absolute; inset: 0;
     display: none; align-items: center; justify-content: center;
-    font-size: 0.8rem; font-weight: 900; color: var(--ink-3);
+    font-size: 0.8rem; font-weight: 900; color: var(--text-3);
 }
 .Spotlight.is-empty .Spotlight-empty { display: flex; }
 
@@ -371,7 +373,7 @@
     justify-content: center;
     font-size: 0.85rem;
     font-weight: 900;
-    color: var(--ink-3);
+    color: var(--text-3);
     animation: spotPulse 1.4s ease-in-out infinite;
 }
 
@@ -379,9 +381,9 @@
 
 .Spotlight-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.75rem; margin-top: 1.25rem; }
 .Spotlight-link { font-family: var(--font-display); font-size: 1.8rem; line-height: 1;
-                  color: var(--ink); text-decoration: none; }
+                  color: var(--text); text-decoration: none; }
 .Spotlight-link:hover { color: var(--accent); }
-.Spotlight-note { font-size: 0.78rem; font-weight: 700; color: var(--ink-3); }
+.Spotlight-note { font-size: 0.78rem; font-weight: 700; color: var(--text-3); }
 
 /* ------------------------------------------------------------
    Collections — chunky cards, each in a backdrop colour
@@ -392,10 +394,10 @@
     font-size: clamp(2rem, 5vw, 3.25rem);
     font-weight: 400;
     line-height: 1;
-    color: var(--ink);
+    color: var(--text);
 }
 
-.Section-lede { margin: 0.5rem 0 1.75rem; font-weight: 600; color: var(--ink-2); }
+.Section-lede { margin: 0.5rem 0 1.75rem; font-weight: 600; color: var(--text-2); }
 
 /* Seven cards: the OG collection is the big one (2 x 2), and the six
    others fill the three columns beside it, so no card sits alone. */
@@ -439,7 +441,7 @@
     font-family: var(--font-display);
     font-size: 1.12rem;
     line-height: 1.15;
-    color: var(--ink);
+    color: var(--text);
     text-decoration: none;
 }
 

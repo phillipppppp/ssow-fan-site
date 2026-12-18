@@ -26,7 +26,7 @@
 .Wa-signform { display: grid; gap: 0.6rem; }
 
 .Wa-label { font-weight: 900; }
-.Wa-hint { font-size: 0.8rem; font-weight: 700; color: var(--ink-3); }
+.Wa-hint { font-size: 0.8rem; font-weight: 700; color: var(--text-3); }
 
 .Wa-input {
     width: 100%;
@@ -35,12 +35,12 @@
     font-family: var(--font-body);
     font-size: 1rem;              /* 16px so phones don't zoom in */
     font-weight: 800;
-    color: var(--ink);
+    color: var(--text);
     background: var(--bg);
     border: var(--line-thin) solid var(--ink);
     border-radius: var(--radius-sm, 12px);
 }
-.Wa-input:focus { outline: none; box-shadow: 0 0 0 4px var(--bg-turquoise); }
+.Wa-input:focus { outline: none; box-shadow: 0 0 0 4px var(--ring); }
 
 .Wa-say { font-weight: 800; color: var(--accent); overflow-wrap: anywhere; }
 .Wa-say:empty { display: none; }
@@ -69,7 +69,7 @@
     font-weight: 900;
     letter-spacing: 0.05em;
     text-transform: uppercase;
-    color: var(--ink);
+    color: var(--text);
     background: var(--paper);
     border: var(--line-thin) solid var(--ink);
     border-radius: 999px;
@@ -82,7 +82,7 @@
 .Wa-find { display: flex; gap: 0.5rem; min-width: 0; }
 .Wa-find .Btn { flex-shrink: 0; }
 
-.Wa-count, .Wa-note { font-weight: 800; color: var(--ink-3); }
+.Wa-count, .Wa-note { font-weight: 800; color: var(--text-3); }
 .Wa-count:empty, .Wa-note:empty { display: none; }
 
 .Wa-more { align-self: center; }
@@ -103,7 +103,7 @@
 }
 .Wa-item.is-done { background: var(--paper-2); }
 .Wa-item.is-approved { background: var(--accent-wash); }
-.Wa-item.is-empty { font-weight: 800; color: var(--ink-3); }
+.Wa-item.is-empty { font-weight: 800; color: var(--text-3); }
 
 .Wa-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .Wa-chip {
@@ -120,9 +120,9 @@
 .Wa-chip.is-off { background: var(--bg-lightgray); }
 .Wa-chip.is-flag { background: var(--bg-coral); }
 
-.Wa-prompt { font-weight: 800; color: var(--ink-2); overflow-wrap: anywhere; }
+.Wa-prompt { font-weight: 800; color: var(--text-2); overflow-wrap: anywhere; }
 .Wa-said { font-family: var(--font-display); font-size: 1.45rem; line-height: 1.15; overflow-wrap: anywhere; white-space: pre-wrap; }
-.Wa-meta { font-size: 0.85rem; font-weight: 800; color: var(--ink-3); }
+.Wa-meta { font-size: 0.85rem; font-weight: 800; color: var(--text-3); }
 .Wa-status { font-weight: 900; color: var(--accent); overflow-wrap: anywhere; }
 .Wa-status:empty { display: none; }
 
@@ -148,16 +148,16 @@
     border-radius: 10px;
     cursor: pointer;
 }
-.Wa-tier:has(input:checked) { box-shadow: 0 0 0 3px var(--ink); }
+.Wa-tier:has(input:checked) { box-shadow: 0 0 0 3px var(--shadow-ink); }
 .Wa-tier.t1 { --tier: var(--bg-lightgray); }
 .Wa-tier.t2 { --tier: var(--bg-orange); }
 .Wa-tier.t3 { --tier: var(--bg-lightblue); }
 .Wa-tier.t4 { --tier: var(--bg-purple); }
-.Wa-tier.t5 { --tier: #6f9fd0; }
+.Wa-tier.t5 { --tier: var(--bg-whaleblue); }
 .Wa-tier.t6 { --tier: var(--gold); }
 
 .Wa-check { display: flex; align-items: center; gap: 0.45rem; font-weight: 800; }
-.Wa-check input, .Wa-tier input { width: 1.1rem; height: 1.1rem; accent-color: var(--ink); flex-shrink: 0; }
+.Wa-check input, .Wa-tier input { width: 1.1rem; height: 1.1rem; accent-color: var(--text); flex-shrink: 0; }
 
 .Wa-confirm { display: grid; gap: 0.5rem; padding: 0.7rem; background: var(--gold-bright); border: var(--line-thin) solid var(--ink); border-radius: 12px; }
 .Wa-sure { font-weight: 900; overflow-wrap: anywhere; }

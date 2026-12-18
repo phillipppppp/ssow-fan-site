@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Lilita+One&family=Nunito:ital,wght@0,400;0,600;0,700;0,800;0,900;1,400&display=swap');
-
 /* ============================================================
    Secret Society of Whales — shared base
 
@@ -20,89 +18,8 @@
    whales) for anything you press.
    ============================================================ */
 
-:root {
-    /* ink — the art's outline black, and its greys */
-    --ink:           #1d1b20;
-    --ink-2:         #3e3a43;
-    --ink-3:         #5d5862;
-    --ink-4:         #75707a;
-
-    /* paper */
-    --bg:            #f7f0e3;
-    --paper:         #fffaf1;
-    --paper-2:       #efe5d3;
-    --surface:       #fffaf1;
-    --surface-2:     #efe5d3;
-    --rule:          #1d1b20;
-    --rule-soft:     rgba(29, 27, 32, 0.14);
-
-    /* the eleven OG backgrounds, sampled from the art itself */
-    --bg-turquoise:  #83c7b3;
-    --bg-lightblue:  #add4db;
-    --bg-green:      #c1dbb6;
-    --bg-blue:       #a1c0d6;
-    --bg-purple:     #ab9abf;
-    --bg-coral:      #e0887a;
-    --bg-orange:     #e28537;
-    --bg-wood:       #ba976a;
-    --bg-army:       #496342;
-    --bg-gray:       #94989c;
-    --bg-lightgray:  #bec4c3;
-
-    /* gold skin, cigar ember */
-    --gold:          #f4b740;
-    --gold-bright:   #ffcd5e;
-    --gold-deep:     #b9790f;
-    --ember:         #d9503a;
-
-    /* accent — text-safe deep turquoise for numbers, links, live
-       things. Fills use the pastel; text uses this. */
-    --accent:        #17695a;
-    --accent-bright: #83c7b3;
-    --accent-line:   rgba(23, 105, 90, 0.45);
-    --accent-glow:   rgba(131, 199, 179, 0.5);
-    --accent-wash:   rgba(131, 199, 179, 0.32);
-
-    /* secondary — marks the featured / selected thing */
-    --amethyst:      #5f4c88;
-    --amethyst-line: rgba(95, 76, 136, 0.45);
-    --amethyst-wash: rgba(171, 154, 191, 0.35);
-
-    /* status */
-    --surf:          #2f6f8f;
-    --warn:          #a8650c;
-    --error:         #b8331f;
-
-    /* aliases kept so components written against the old names
-       keep working without a second rename pass */
-    --abyss:         #1d1b20;
-    --deep:          #efe5d3;
-    --midnight:      #efe5d3;
-    --panel:         #fffaf1;
-    --panel-soft:    #fffaf1;
-    --text:          #1d1b20;
-    --text-soft:     #3e3a43;
-    --text-muted:    #5d5862;
-    --text-faint:    #75707a;
-
-    /* the comic kit */
-    --line:          3px;
-    --line-thin:     2px;
-    --radius:        20px;
-    --radius-sm:     12px;
-    --pop-sm:        2px 2px 0 var(--ink);
-    --pop:           4px 4px 0 var(--ink);
-    --pop-lg:        7px 7px 0 var(--ink);
-
-    --font-display:  'Lilita One', 'Arial Rounded MT Bold', 'Trebuchet MS', sans-serif;
-    --font-body:     'Nunito', 'Segoe UI', system-ui, sans-serif;
-    /* labels used to be monospaced; the comic look wants them chunky.
-       Real code (wallets, hashes) uses --font-code. */
-    --font-mono:     'Nunito', 'Segoe UI', system-ui, sans-serif;
-    --font-code:     'JetBrains Mono', ui-monospace, 'Cascadia Mono', monospace;
-
-    --gutter: clamp(1rem, 5vw, 5rem);
-}
+/* Colours, fonts and the comic kit (outlines, shadows, radii) live in
+   theme.css, which every page loads before this file. */
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -113,13 +30,13 @@ body {
     font-family: var(--font-body);
     font-size: 1rem;
     line-height: 1.6;
-    color: var(--ink);
+    color: var(--text);
     background: var(--bg);
     -webkit-font-smoothing: antialiased;
     font-variant-numeric: tabular-nums;
 }
 
-::selection { background: var(--gold); color: var(--ink); }
+::selection { background: var(--gold); color: var(--text); }
 
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 
@@ -155,7 +72,7 @@ main {
     letter-spacing: 0.05em;
     text-transform: uppercase;
     white-space: nowrap;
-    color: var(--ink);
+    color: var(--text);
     text-decoration: none;
     border: var(--line-thin) solid transparent;
     border-radius: 999px;
@@ -163,7 +80,7 @@ main {
 }
 
 .Nav a:hover,
-.Nav a:focus-visible { background: rgba(255, 250, 241, 0.55); }
+.Nav a:focus-visible { background: var(--paper-glass); }
 
 /* one rule for every page, driven by the markup rather than by a
    per-page href selector */
@@ -188,7 +105,7 @@ main {
     display: block;
     width: 46px;
     height: auto;
-    filter: drop-shadow(2px 2px 0 var(--ink));
+    filter: drop-shadow(2px 2px 0 var(--shadow-ink));
     transition: transform 0.2s ease;
 }
 
@@ -226,8 +143,44 @@ main {
 .Nav .Nav-cta:focus-visible {
     background: var(--gold-bright);
     transform: translate(-1px, -1px);
-    box-shadow: 3px 3px 0 var(--ink);
+    box-shadow: 3px 3px 0 var(--shadow-ink);
 }
+
+/* the 🌙/☀️ dark-mode switch (theme.js makes it work). It shows the
+   moon in light mode and the sun in dark mode, straight from
+   <html data-theme>, so the right one is there from the first frame. */
+.Theme-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 42px;
+    height: 42px;
+    margin-left: 0.5rem;
+    padding: 0;
+    font-size: 1.15rem;
+    line-height: 1;
+    color: var(--text);
+    background: var(--paper);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: 50%;
+    box-shadow: var(--pop-sm);
+    cursor: pointer;
+    transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.15s ease;
+}
+
+.Theme-toggle:hover,
+.Theme-toggle:focus-visible {
+    background: var(--gold-bright);
+    transform: translate(-1px, -1px);
+    box-shadow: 3px 3px 0 var(--shadow-ink);
+}
+
+.Theme-toggle:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--shadow-ink); }
+
+.Theme-toggle-sun { display: none; }
+:root[data-theme="dark"] .Theme-toggle-moon { display: none; }
+:root[data-theme="dark"] .Theme-toggle-sun { display: inline; }
 
 /* ------------------------------------------------------------
    Page intro — every page opens with one
@@ -240,14 +193,14 @@ main {
 
 .Intro h1 {
     /* the stroke-text script reads these for its fill and outline */
-    --title-fill: var(--gold);
-    --title-ink: var(--ink);
+    --title-fill: var(--c-gold);
+    --title-ink: var(--c-ink);
     font-family: var(--font-display);
     font-size: clamp(2.75rem, 10vw, 7rem);
     font-weight: 400;
     line-height: 0.95;
     letter-spacing: 0.005em;
-    color: var(--ink);
+    color: var(--text);
 }
 
 /* The drawn title is sized by its HEIGHT (--title-h), so a short word
@@ -270,7 +223,7 @@ main {
     font-size: clamp(1rem, 1.4vw, 1.15rem);
     font-weight: 600;
     line-height: 1.6;
-    color: var(--ink-2);
+    color: var(--text-2);
 }
 
 .Crumbs {
@@ -284,7 +237,7 @@ main {
 .Crumbs a {
     display: inline-block;
     padding: 0.3rem 0.85rem;
-    color: var(--ink);
+    color: var(--text);
     text-decoration: none;
     background: var(--paper);
     border: var(--line-thin) solid var(--ink);
@@ -309,12 +262,12 @@ main {
     font-weight: 900;
     letter-spacing: 0.05em;
     text-transform: uppercase;
-    color: var(--ink);
+    color: var(--text);
     text-decoration: none;
     background: var(--paper);
     border: var(--line-thin) solid var(--ink);
     border-radius: 999px;
-    box-shadow: 3px 3px 0 var(--ink);
+    box-shadow: 3px 3px 0 var(--shadow-ink);
     cursor: pointer;
     transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.15s ease;
 }
@@ -323,10 +276,10 @@ main {
 .Btn:focus-visible:not(:disabled) {
     background: var(--bg-lightblue);
     transform: translate(-1px, -1px);
-    box-shadow: 4px 4px 0 var(--ink);
+    box-shadow: 4px 4px 0 var(--shadow-ink);
 }
 
-.Btn:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+.Btn:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--shadow-ink); }
 
 .Btn:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
 
@@ -343,7 +296,7 @@ main {
 .Btn--primary:hover:not(:disabled),
 .Btn--primary:focus-visible:not(:disabled) { background: var(--gold-bright); }
 
-.Btn--ghost { width: 100%; color: var(--ink-2); }
+.Btn--ghost { width: 100%; color: var(--text-2); }
 
 /* ------------------------------------------------------------
    Section label — a sticker tag
@@ -361,7 +314,7 @@ main {
     font-weight: 900;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: var(--ink);
+    color: var(--text);
     text-align: left;
     background: var(--paper);
     border: var(--line-thin) solid var(--ink);
@@ -376,7 +329,7 @@ main {
 
 .Footer {
     padding: clamp(3rem, 6vw, 4.5rem) var(--gutter) 2rem;
-    color: var(--ink);
+    color: var(--text);
     background: var(--bg-turquoise);
     border-top: var(--line) solid var(--ink);
 }
@@ -398,7 +351,7 @@ main {
     font-family: var(--font-display);
     font-size: 1.35rem;
     font-weight: 400;
-    color: var(--ink);
+    color: var(--text);
 }
 
 .Footer-col--end .Footer-heading { justify-content: flex-end; }
@@ -411,7 +364,7 @@ main {
     padding: 0.35rem 0.85rem;
     font-size: 0.8rem;
     font-weight: 800;
-    color: var(--ink);
+    color: var(--text);
     text-decoration: none;
     background: var(--paper);
     border: var(--line-thin) solid var(--ink);
@@ -441,10 +394,10 @@ main {
     font-size: clamp(1.4rem, 2.6vw, 2rem);
     font-weight: 400;
     line-height: 1.1;
-    color: var(--ink);
+    color: var(--text);
 }
 
-.Footer-blurb { margin-top: 0.35rem; font-size: 0.85rem; font-weight: 700; color: var(--ink-2); }
+.Footer-blurb { margin-top: 0.35rem; font-size: 0.85rem; font-weight: 700; color: var(--text-2); }
 
 .Footer-socials { display: flex; gap: 0.5rem; justify-content: flex-end; }
 
@@ -454,7 +407,7 @@ main {
     justify-content: center;
     width: 44px;
     height: 44px;
-    color: var(--ink);
+    color: var(--text);
     background: var(--paper);
     border: var(--line-thin) solid var(--ink);
     border-radius: 50%;
@@ -472,7 +425,7 @@ main {
     margin-top: 0.9rem;
     font-size: 0.82rem;
     font-weight: 800;
-    color: var(--ink);
+    color: var(--text);
     text-decoration: underline;
     text-decoration-thickness: 2px;
     text-underline-offset: 3px;
@@ -487,7 +440,7 @@ main {
     font-size: 0.76rem;
     font-weight: 600;
     line-height: 1.7;
-    color: var(--ink-2);
+    color: var(--text-2);
     border-top: var(--line-thin) solid var(--ink);
 }
 
@@ -514,8 +467,8 @@ main {
     border: 0;
     cursor: pointer;
     pointer-events: auto;
-    filter: drop-shadow(0 0 8px rgba(244, 183, 64, 0.55))
-            drop-shadow(3px 3px 0 rgba(29, 27, 32, 0.85));
+    filter: drop-shadow(0 0 8px var(--gold-glow))
+            drop-shadow(3px 3px 0 var(--scrim-4));
     animation: goldenBob 4s ease-in-out infinite;
     transition: transform 0.25s ease;
 }
@@ -574,7 +527,7 @@ main {
     display: grid;
     place-items: center;
     background:
-        radial-gradient(rgba(29, 27, 32, 0.1) 1.2px, transparent 1.8px) 0 0 / 22px 22px,
+        radial-gradient(var(--shade-6) 1.2px, transparent 1.8px) 0 0 / 22px 22px,
         var(--bg-turquoise);
     border-bottom: var(--line) solid var(--ink);
     animation: bootOut 0.75s cubic-bezier(0.7, 0, 0.3, 1) 1.9s forwards;
@@ -590,10 +543,10 @@ html.booted .Boot { display: none; }
     font-family: var(--font-display);
     font-size: clamp(1.6rem, 5vw, 2.6rem);
     line-height: 1.05;
-    color: var(--paper);
+    color: var(--c-paper);
     -webkit-text-stroke: 1.5px var(--ink);
     paint-order: stroke fill;
-    text-shadow: 3px 3px 0 var(--ink);
+    text-shadow: 3px 3px 0 var(--shadow-ink);
     opacity: 0;
     animation: bootIn 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) 0.1s forwards;
 }
@@ -654,6 +607,7 @@ html.booted .Boot { display: none; }
     .Nav-logo img { width: 38px; }
     .Nav-brand { font-size: 1.2rem; }
     .Nav .Nav-cta { font-size: 0.92rem; padding: 0.45rem 0.9rem; }
+    .Theme-toggle { width: 38px; height: 38px; margin-left: 0.35rem; font-size: 1rem; }
     .Golden-whale { width: 46px; }
 }
 

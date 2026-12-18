@@ -8,7 +8,7 @@
 
 main { max-width: 1500px; }
 
-.Intro h1 { --title-fill: var(--bg-wood); }
+.Intro h1 { --title-fill: var(--c-wood); }
 
 /* ------------------------------------------------------------
    Setup card
@@ -26,7 +26,7 @@ main { max-width: 1500px; }
 .Setup[hidden], .Online[hidden] { display: none; }
 
 .Setup h2, .Panel h2 { font-family: var(--font-display); font-size: 2rem; font-weight: 400; line-height: 1.1; }
-.Setup-lede { margin: 0.4rem 0 1.5rem; font-weight: 600; color: var(--ink-2); }
+.Setup-lede { margin: 0.4rem 0 1.5rem; font-weight: 600; color: var(--text-2); }
 
 .Setup-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.1rem 1.25rem; }
 
@@ -40,14 +40,14 @@ main { max-width: 1500px; }
     font-family: var(--font-body);
     font-size: 1rem;
     font-weight: 800;
-    color: var(--ink);
+    color: var(--text);
     background: var(--bg);
     border: var(--line-thin) solid var(--ink);
     border-radius: var(--radius-sm);
 }
 
 .Setup input:focus, .Setup select:focus,
-.Panel input:focus, .Panel select:focus { outline: none; box-shadow: 0 0 0 3px var(--bg-turquoise); }
+.Panel input:focus, .Panel select:focus { outline: none; box-shadow: 0 0 0 3px var(--ring); }
 
 .Speeds { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.6rem; }
 .Speeds legend { width: 100%; }
@@ -64,7 +64,7 @@ main { max-width: 1500px; }
     border-radius: var(--radius-sm);
     transition: background 0.15s ease, transform 0.12s ease;
 }
-.Speeds small { display: block; font-family: var(--font-body); font-size: 0.75rem; font-weight: 700; color: var(--ink-3); }
+.Speeds small { display: block; font-family: var(--font-body); font-size: 0.75rem; font-weight: 700; color: var(--text-3); }
 .Speeds input:checked + span { background: var(--gold); box-shadow: var(--pop-sm); transform: translate(-1px, -1px); }
 .Speeds input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 2px; }
 
@@ -80,7 +80,7 @@ main { max-width: 1500px; }
     padding: 0.6rem 1.3rem;
     font-family: var(--font-display);
     font-size: 1.2rem;
-    color: var(--ink);
+    color: var(--text);
     background: var(--paper);
     border: var(--line-thin) solid var(--ink);
     border-radius: 999px;
@@ -89,7 +89,7 @@ main { max-width: 1500px; }
 }
 
 .Mode:hover, .Mode:focus-visible { background: var(--bg-lightblue); }
-.Mode[aria-selected="true"] { background: var(--gold); box-shadow: 3px 3px 0 var(--ink); transform: translate(-1px, -1px); }
+.Mode[aria-selected="true"] { background: var(--gold); box-shadow: 3px 3px 0 var(--shadow-ink); transform: translate(-1px, -1px); }
 
 /* ------------------------------------------------------------
    Play with friends: you, host, join
@@ -105,10 +105,10 @@ main { max-width: 1500px; }
 
 .Code-input { font-family: var(--font-code) !important; letter-spacing: 0.2em; text-transform: uppercase; }
 
-.Online-status { min-height: 1.3em; font-weight: 800; color: var(--ink-2); }
+.Online-status { min-height: 1.3em; font-weight: 800; color: var(--text-2); }
 .Online-status.is-error { color: var(--error); }
 .Online-status.is-warn { color: var(--warn); }
-.Online-note { font-size: 0.8rem; font-weight: 700; color: var(--ink-3); }
+.Online-note { font-size: 0.8rem; font-weight: 700; color: var(--text-3); }
 
 /* ------------------------------------------------------------
    The room bar: code, link, start
@@ -129,7 +129,7 @@ main { max-width: 1500px; }
 
 .Room[hidden] { display: none; }
 .Room-code { display: grid; }
-.Room-code .Field-label { margin: 0; color: var(--ink-2); }
+.Room-code .Field-label { margin: 0; color: var(--text-2); }
 .Room-code strong { font-family: var(--font-code); font-size: 1.4rem; letter-spacing: 0.15em; line-height: 1.1; }
 .Room-share { display: flex; gap: 0.5rem; flex: 1 1 18rem; min-width: 0; }
 .Room-share input {
@@ -138,7 +138,7 @@ main { max-width: 1500px; }
     padding: 0.5rem 0.75rem;
     font-family: var(--font-code);
     font-size: 0.78rem;
-    color: var(--ink);
+    color: var(--text);
     background: var(--paper);
     border: var(--line-thin) solid var(--ink);
     border-radius: var(--radius-sm);
@@ -178,7 +178,7 @@ main { max-width: 1500px; }
     inset: 4% 3%;
     padding: 1.1rem;
     background:
-        repeating-linear-gradient(100deg, rgba(29, 27, 32, 0.07) 0 3px, transparent 3px 14px),
+        repeating-linear-gradient(100deg, var(--shade-4) 0 3px, transparent 3px 14px),
         var(--bg-wood);
     border: 4px solid var(--ink);
     border-radius: 999px;
@@ -190,11 +190,11 @@ main { max-width: 1500px; }
     width: 100%;
     height: 100%;
     background:
-        radial-gradient(rgba(29, 27, 32, 0.08) 1px, transparent 1.6px) 0 0 / 16px 16px,
-        radial-gradient(ellipse at 50% 42%, #9ad6c4 0%, var(--bg-turquoise) 55%, #6eb19d 100%);
+        radial-gradient(var(--shade-5) 1px, transparent 1.6px) 0 0 / 16px 16px,
+        radial-gradient(ellipse at 50% 42%, var(--c-turquoise-hi) 0%, var(--bg-turquoise) 55%, var(--c-turquoise-lo) 100%);
     border: var(--line) solid var(--ink);
     border-radius: 999px;
-    box-shadow: inset 0 0 0 7px rgba(255, 250, 241, 0.18);
+    box-shadow: inset 0 0 0 7px var(--c-felt-rim);
 }
 
 .Center {
@@ -232,7 +232,7 @@ main { max-width: 1500px; }
 @supports ((mask-image: url("")) or (-webkit-mask-image: url(""))) {
     .Felt::before {
         opacity: 1;
-        background: rgba(23, 105, 90, 0.26);
+        background: var(--c-felt-mark);
         -webkit-mask: url("images/cards/ssow-badge.webp") center / contain no-repeat;
         mask: url("images/cards/ssow-badge.webp") center / contain no-repeat;
     }
@@ -256,7 +256,7 @@ main { max-width: 1500px; }
     font-weight: 900;
     line-height: 1.3;
     text-align: center;
-    color: var(--ink);
+    color: var(--text);
 }
 
 /* ------------------------------------------------------------
@@ -273,11 +273,11 @@ main { max-width: 1500px; }
     overflow: hidden;
     font-family: var(--font-display);
     line-height: 1;
-    color: var(--ink);
-    background: #fffdf8;
+    color: var(--text);
+    background: var(--c-card);
     border: 2px solid var(--ink);
     border-radius: calc(var(--cw) * 0.14);
-    box-shadow: 2px 2px 0 var(--ink);
+    box-shadow: 2px 2px 0 var(--shadow-ink);
     -webkit-user-select: none;
     user-select: none;
 }
@@ -326,7 +326,7 @@ main { max-width: 1500px; }
    the felt shows through */
 .Card.is-slot {
     background: transparent;
-    border: 2px dashed rgba(29, 27, 32, 0.3);
+    border: 2px dashed var(--shade-line);
     box-shadow: none;
 }
 
@@ -405,15 +405,15 @@ main { max-width: 1500px; }
 }
 
 .Seat-name { font-family: var(--font-display); font-size: 0.95rem; line-height: 1.15; white-space: nowrap; }
-.Seat-style { font-size: 0.58rem; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
+.Seat-style { font-size: 0.58rem; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); }
 .Seat-stack { font-family: var(--font-code); font-size: 0.78rem; font-weight: 600; }
 
 .Seat.is-turn .Seat-avatar {
-    box-shadow: 0 0 0 4px var(--gold), 0 0 0 7px var(--ink);
+    box-shadow: 0 0 0 4px var(--gold), 0 0 0 7px var(--shadow-ink);
     animation: turnPulse 1.1s ease-in-out infinite;
 }
 
-@keyframes turnPulse { 50% { box-shadow: 0 0 0 6px var(--gold), 0 0 0 9px var(--ink); } }
+@keyframes turnPulse { 50% { box-shadow: 0 0 0 6px var(--gold), 0 0 0 9px var(--shadow-ink); } }
 
 .Seat.is-folded { opacity: 0.55; }
 .Seat.is-away .Seat-avatar { filter: grayscale(0.85); opacity: 0.6; }
@@ -510,7 +510,7 @@ main { max-width: 1500px; }
     width: 2.6rem;
     height: 2.6rem;
     padding: 0;
-    color: var(--ink);
+    color: var(--text);
     background: var(--paper);
     border: var(--line-thin) solid var(--ink);
     border-radius: 50%;
@@ -657,10 +657,10 @@ html.lounge-full { overflow: hidden; }
     color: var(--gold);
     -webkit-text-stroke: 2px var(--ink);
     paint-order: stroke fill;
-    text-shadow: 3px 3px 0 var(--ink);
+    text-shadow: 3px 3px 0 var(--shadow-ink);
 }
 
-.Over-text { font-weight: 700; color: var(--ink-2); }
+.Over-text { font-weight: 700; color: var(--text-2); }
 .Over-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; margin-top: 0.4rem; }
 .Over-actions .Btn { width: auto; }
 
@@ -679,7 +679,7 @@ html.lounge-full { overflow: hidden; }
     box-shadow: var(--pop);
 }
 
-.Bar-status { font-weight: 900; color: var(--ink-2); }
+.Bar-status { font-weight: 900; color: var(--text-2); }
 
 .Bar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.9rem 1.25rem; }
 .Bar-actions[hidden] { display: none; }
@@ -699,8 +699,8 @@ html.lounge-full { overflow: hidden; }
 .Act--fold  { background: var(--bg-coral); }
 .Act--call  { background: var(--bg-lightblue); }
 .Act--raise { background: var(--gold); }
-.Act--fold:hover:not(:disabled), .Act--fold:focus-visible:not(:disabled)   { background: #e99d91; }
-.Act--call:hover:not(:disabled), .Act--call:focus-visible:not(:disabled)   { background: #c2e0e5; }
+.Act--fold:hover:not(:disabled), .Act--fold:focus-visible:not(:disabled)   { background: var(--bg-coral-hover); }
+.Act--call:hover:not(:disabled), .Act--call:focus-visible:not(:disabled)   { background: var(--bg-lightblue-hover); }
 .Act--raise:hover:not(:disabled), .Act--raise:focus-visible:not(:disabled) { background: var(--gold-bright); }
 
 .Raise { display: grid; gap: 0.45rem; flex: 1 1 15rem; min-width: 0; }
@@ -737,7 +737,7 @@ html.lounge-full { overflow: hidden; }
     font-family: var(--font-body);
     font-size: 0.72rem;
     font-weight: 900;
-    color: var(--ink);
+    color: var(--text);
     background: var(--bg);
     border: var(--line-thin) solid var(--ink);
     border-radius: 999px;
@@ -770,7 +770,7 @@ html.lounge-full { overflow: hidden; }
     border-radius: var(--radius-sm);
 }
 
-.Keys-hint { font-size: 0.75rem; font-weight: 700; color: var(--ink-3); }
+.Keys-hint { font-size: 0.75rem; font-weight: 700; color: var(--text-3); }
 .Keys-hint kbd {
     padding: 0 0.35rem;
     font-family: var(--font-display);
@@ -798,14 +798,14 @@ html.lounge-full { overflow: hidden; }
     font-size: 0.8rem;
     font-weight: 700;
     line-height: 1.4;
-    color: var(--ink-2);
+    color: var(--text-2);
     border-bottom: 1px dashed var(--rule-soft);
 }
 
 .Log li:last-child { border-bottom: 0; }
-.Log .is-hand { font-family: var(--font-display); font-size: 0.95rem; font-weight: 400; color: var(--ink); }
+.Log .is-hand { font-family: var(--font-display); font-size: 0.95rem; font-weight: 400; color: var(--text); }
 .Log .is-street { color: var(--accent); }
-.Log .is-win { color: var(--ink); font-weight: 900; }
+.Log .is-win { color: var(--text); font-weight: 900; }
 
 /* ------------------------------------------------------------
    Smaller screens
@@ -936,28 +936,28 @@ html.lounge-full { overflow: hidden; }
 .Tourney-list li.is-me { background: var(--gold-bright); }
 .Tourney-list img { flex-shrink: 0; width: 1.6rem; height: 1.6rem; object-fit: cover; border: 1.5px solid var(--ink); border-radius: 50%; }
 .Tourney-list .Tn-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.Tourney-list .Tn-chips { font-family: var(--font-code); font-size: 0.72rem; color: var(--ink-2); white-space: nowrap; }
+.Tourney-list .Tn-chips { font-family: var(--font-code); font-size: 0.72rem; color: var(--text-2); white-space: nowrap; }
 
 .Table[data-felt="2"] .Felt {
     background:
-        radial-gradient(rgba(29, 27, 32, 0.08) 1px, transparent 1.6px) 0 0 / 16px 16px,
-        radial-gradient(ellipse at 50% 42%, #c9e6ec 0%, var(--bg-lightblue) 55%, #8dbac4 100%);
+        radial-gradient(var(--shade-5) 1px, transparent 1.6px) 0 0 / 16px 16px,
+        radial-gradient(ellipse at 50% 42%, var(--c-lightblue-hi) 0%, var(--bg-lightblue) 55%, var(--c-lightblue-lo) 100%);
 }
 .Table[data-felt="3"] .Felt {
     background:
-        radial-gradient(rgba(29, 27, 32, 0.08) 1px, transparent 1.6px) 0 0 / 16px 16px,
-        radial-gradient(ellipse at 50% 42%, #c7bbd7 0%, var(--bg-purple) 55%, #8e7ca6 100%);
+        radial-gradient(var(--shade-5) 1px, transparent 1.6px) 0 0 / 16px 16px,
+        radial-gradient(ellipse at 50% 42%, var(--c-purple-hi) 0%, var(--bg-purple) 55%, var(--c-purple-lo) 100%);
 }
 .Table[data-felt="4"] .Felt {
     background:
-        radial-gradient(rgba(29, 27, 32, 0.08) 1px, transparent 1.6px) 0 0 / 16px 16px,
-        radial-gradient(ellipse at 50% 42%, #eeaa9f 0%, var(--bg-coral) 55%, #c56d5f 100%);
+        radial-gradient(var(--shade-5) 1px, transparent 1.6px) 0 0 / 16px 16px,
+        radial-gradient(ellipse at 50% 42%, var(--c-coral-hi) 0%, var(--bg-coral) 55%, var(--c-coral-lo) 100%);
 }
 /* the final table: gold felt */
 .Table[data-felt="final"] .Felt {
     background:
-        radial-gradient(rgba(29, 27, 32, 0.08) 1px, transparent 1.6px) 0 0 / 16px 16px,
-        radial-gradient(ellipse at 50% 42%, #fbe0a0 0%, var(--gold) 55%, #d39621 100%);
+        radial-gradient(var(--shade-5) 1px, transparent 1.6px) 0 0 / 16px 16px,
+        radial-gradient(ellipse at 50% 42%, var(--c-gold-hi) 0%, var(--gold) 55%, var(--c-gold-lo) 100%);
 }
 
 /* ------------------------------------------------------------
@@ -1012,14 +1012,14 @@ html.lounge-full { overflow: hidden; }
 
 .Adv-body { display: grid; gap: 0.8rem; padding: 0 0.9rem 1rem; }
 .Adv-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-.Adv-note { font-size: 0.84rem; font-weight: 700; color: var(--ink-2); }
+.Adv-note { font-size: 0.84rem; font-weight: 700; color: var(--text-2); }
 
 .Chip {
     padding: 0.45rem 0.95rem;
     font-family: var(--font-display);
     font-size: 1rem;
     line-height: 1.1;
-    color: var(--ink);
+    color: var(--text);
     background: var(--paper);
     border: var(--line-thin) solid var(--ink);
     border-radius: 999px;
@@ -1063,8 +1063,8 @@ html.lounge-full { overflow: hidden; }
     border: var(--line-thin) solid var(--ink);
     border-radius: var(--radius-sm);
 }
-.Adv-msgs .is-error { color: var(--error); background: #f6d6cf; }
-.Adv-msgs .is-warn { color: var(--warn); background: #fbecc9; }
+.Adv-msgs .is-error { color: var(--error); background: var(--error-tint); }
+.Adv-msgs .is-warn { color: var(--warn); background: var(--warn-tint); }
 
 .Field.is-muted { opacity: 0.45; }
 .Setup-error { margin-top: 0.8rem; font-weight: 800; color: var(--error); }
@@ -1095,7 +1095,7 @@ html.lounge-full { overflow: hidden; }
     letter-spacing: 0.05em;
     text-align: left;
     text-transform: uppercase;
-    color: var(--ink-3);
+    color: var(--text-3);
     background: var(--paper);
     border-bottom: var(--line-thin) solid var(--ink);
 }
@@ -1109,7 +1109,7 @@ html.lounge-full { overflow: hidden; }
 }
 .Levels-table td:first-child { font-family: var(--font-display); font-size: 0.95rem; }
 .Levels-table .is-break td { font-family: var(--font-body); font-weight: 900; background: var(--bg-lightblue); }
-.Levels-table .is-target td { background: #fdf1d4; }
+.Levels-table .is-target td { background: var(--gold-tint-2); }
 .Levels-table .is-tool { width: 2.2rem; }
 .Levels-tag {
     margin-left: 0.4rem;
@@ -1134,7 +1134,7 @@ html.lounge-full { overflow: hidden; }
     height: 1.7rem;
     font-weight: 900;
     line-height: 1;
-    color: var(--ink);
+    color: var(--text);
     background: var(--bg-coral);
     border: var(--line-thin) solid var(--ink);
     border-radius: 50%;
@@ -1160,7 +1160,7 @@ html.lounge-full { overflow: hidden; }
     padding: 0.4rem 0.7rem;
     font-weight: 800;
     color: var(--warn);
-    background: #fbecc9;
+    background: var(--warn-tint);
     border: var(--line-thin) solid var(--ink);
     border-radius: var(--radius-sm);
 }
@@ -1219,7 +1219,7 @@ html.lounge-full { overflow: hidden; }
     border-radius: var(--radius-sm);
 }
 .Clock-cell[hidden] { display: none; }
-.Clock-label { font-size: 0.64rem; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
+.Clock-label { font-size: 0.64rem; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); }
 .Clock-value {
     overflow: hidden;
     font-family: var(--font-display);

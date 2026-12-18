@@ -12,7 +12,7 @@ main { max-width: 1100px; }
    Intro
    ------------------------------------------------------------ */
 
-.Intro h1 { --title-fill: var(--bg-orange); }
+.Intro h1 { --title-fill: var(--c-orange); }
 
 .Intro > p {
     max-width: 42rem;
@@ -20,7 +20,7 @@ main { max-width: 1100px; }
     font-size: clamp(1rem, 1.35vw, 1.1rem);
     font-weight: 600;
     line-height: 1.75;
-    color: var(--ink-2);
+    color: var(--text-2);
 }
 
 /* year jump links */
@@ -35,12 +35,12 @@ main { max-width: 1100px; }
     padding: 0.4rem 1.2rem;
     font-family: var(--font-display);
     font-size: 1.15rem;
-    color: var(--ink);
+    color: var(--text);
     text-decoration: none;
     background: var(--paper);
     border: var(--line-thin) solid var(--ink);
     border-radius: 999px;
-    box-shadow: 3px 3px 0 var(--ink);
+    box-shadow: 3px 3px 0 var(--shadow-ink);
     transition: background 0.15s ease, transform 0.12s ease;
 }
 
@@ -71,7 +71,7 @@ main { max-width: 1100px; }
     bottom: 0;
     left: calc(clamp(1.75rem, 4vw, 3.5rem) / 2 - 2px);
     width: 4px;
-    background: var(--ink);
+    background: var(--rail);
     border-radius: 2px;
 }
 
@@ -82,10 +82,10 @@ main { max-width: 1100px; }
     font-size: clamp(3.5rem, 11vw, 6.5rem);
     font-weight: 400;
     line-height: 0.95;
-    color: var(--paper);
+    color: var(--c-paper);
     -webkit-text-stroke: 3px var(--ink);
     paint-order: stroke fill;
-    text-shadow: 6px 6px 0 var(--ink);
+    text-shadow: 6px 6px 0 var(--shadow-ink);
 }
 
 .Year > h2::after { content: none; }
@@ -124,7 +124,7 @@ main { max-width: 1100px; }
     font-size: clamp(1.4rem, 2.8vw, 2rem);
     font-weight: 400;
     line-height: 1.15;
-    color: var(--ink);
+    color: var(--text);
 }
 
 .Chapter > h3 time {
@@ -136,7 +136,7 @@ main { max-width: 1100px; }
     font-weight: 900;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: var(--ink);
+    color: var(--text);
     background: var(--bg-lightblue);
     border: var(--line-thin) solid var(--ink);
     border-radius: 999px;
@@ -157,7 +157,7 @@ main { max-width: 1100px; }
     font-weight: 900;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: var(--ink);
+    color: var(--text);
     background: var(--bg-green);
     border: var(--line-thin) solid var(--ink);
     border-radius: 999px;
@@ -167,14 +167,14 @@ main { max-width: 1100px; }
 .Topic:nth-of-type(4n + 3) > h4 { background: var(--bg-purple); }
 .Topic:nth-of-type(4n + 4) > h4 { background: var(--bg-turquoise); }
 
-.Topic p { margin-bottom: 0.8rem; color: var(--ink-2); line-height: 1.75; }
+.Topic p { margin-bottom: 0.8rem; color: var(--text-2); line-height: 1.75; }
 
 .Topic ul { margin-top: 0.4rem; padding-left: 1.4rem; list-style: none; }
 
 .Topic li {
     position: relative;
     margin-bottom: 0.45rem;
-    color: var(--ink-2);
+    color: var(--text-2);
     line-height: 1.7;
 }
 
@@ -185,14 +185,14 @@ main { max-width: 1100px; }
     top: 0.62em;
     width: 7px;
     height: 7px;
-    background: var(--ink);
+    background: var(--text);
     border-radius: 50%;
 }
 
-.Topic strong { font-weight: 800; color: var(--ink); }
+.Topic strong { font-weight: 800; color: var(--text); }
 
 .Topic a {
-    color: var(--ink);
+    color: var(--text);
     font-weight: 800;
     text-decoration: underline;
     text-decoration-color: var(--accent);
@@ -216,7 +216,7 @@ main { max-width: 1100px; }
     height: 80px;
     font-size: 0.8rem;
     font-weight: 800;
-    color: var(--ink-3);
+    color: var(--text-3);
     background: var(--paper-2);
     border: var(--line-thin) dashed var(--rule-soft);
     border-radius: var(--radius-sm);
@@ -248,7 +248,7 @@ main { max-width: 1100px; }
     font-weight: 700;
     font-style: normal;
     line-height: 1.7;
-    color: var(--ink);
+    color: var(--text);
     background: var(--bg-lightblue);
     border: var(--line-thin) solid var(--ink);
     border-radius: var(--radius-sm);
@@ -268,7 +268,7 @@ main { max-width: 1100px; }
     font-size: 0.76rem;
     font-weight: 600;
     line-height: 1.8;
-    color: var(--ink-3);
+    color: var(--text-3);
 }
 
 /* ------------------------------------------------------------
@@ -291,10 +291,10 @@ main { max-width: 1100px; }
     font-size: clamp(2rem, 5vw, 3.25rem);
     font-weight: 400;
     line-height: 1;
-    color: var(--ink);
+    color: var(--text);
 }
 
-.Today p { max-width: 40rem; font-weight: 600; color: var(--ink); }
+.Today p { max-width: 40rem; font-weight: 600; color: var(--text); }
 
 .Today a {
     display: inline-block;
@@ -303,12 +303,12 @@ main { max-width: 1100px; }
     font-family: var(--font-display);
     font-size: 1.1rem;
     letter-spacing: 0.02em;
-    color: var(--ink);
+    color: var(--text);
     text-decoration: none;
     background: var(--gold);
     border: var(--line-thin) solid var(--ink);
     border-radius: 999px;
-    box-shadow: 3px 3px 0 var(--ink);
+    box-shadow: 3px 3px 0 var(--shadow-ink);
     transition: transform 0.12s ease, background 0.15s ease;
 }
 

@@ -9,7 +9,7 @@
 
 main { max-width: 1240px; }
 
-.Intro h1 { --title-fill: var(--bg-blue); }
+.Intro h1 { --title-fill: var(--c-blue); }
 .Or-intro { padding-bottom: clamp(1.25rem, 2.5vw, 2rem); }
 
 .Sr-only {
@@ -36,7 +36,7 @@ main { max-width: 1240px; }
 
 .Or-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1rem; }
 .Or-head h2 { font-family: var(--font-display); font-size: 2rem; font-weight: 400; line-height: 1.1; }
-.Or-count { margin-left: 0.35rem; font-family: var(--font-body); font-size: 0.9rem; font-weight: 900; color: var(--ink-3); vertical-align: middle; }
+.Or-count { margin-left: 0.35rem; font-family: var(--font-body); font-size: 0.9rem; font-weight: 900; color: var(--text-3); vertical-align: middle; }
 .Or-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .Or-tools .Btn { padding: 0.55rem 0.95rem; font-size: 0.72rem; }
 
@@ -59,13 +59,13 @@ main { max-width: 1240px; }
     font-size: 0.95rem;
     font-weight: 700;
     line-height: 1.45;
-    color: var(--ink);
+    color: var(--text);
     background: var(--paper);
     border: var(--line-thin) solid var(--ink);
     border-radius: 10px;
     resize: vertical;
 }
-.Or-paste textarea:focus { outline: none; box-shadow: 0 0 0 3px var(--bg-turquoise); }
+.Or-paste textarea:focus { outline: none; box-shadow: 0 0 0 3px var(--ring); }
 .Or-pastebtns { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.6rem; }
 .Or-pastebtns .Btn { width: auto; }
 
@@ -95,7 +95,7 @@ main { max-width: 1240px; }
     font-family: var(--font-display);
     font-size: 1rem;
     text-align: center;
-    color: var(--ink-3);
+    color: var(--text-3);
 }
 
 .Racer-pic {
@@ -115,14 +115,14 @@ main { max-width: 1240px; }
     font-family: var(--font-body);
     font-size: 0.95rem;
     font-weight: 800;
-    color: var(--ink);
+    color: var(--text);
     background: var(--paper);
     border: var(--line-thin) solid var(--ink);
     border-radius: 10px;
 }
-.Racer input:focus { outline: none; box-shadow: 0 0 0 3px var(--bg-turquoise); }
+.Racer input:focus { outline: none; box-shadow: 0 0 0 3px var(--ring); }
 .Racer .Racer-id { font-family: var(--font-code); font-size: 0.85rem; font-weight: 600; }
-.Racer .Racer-id.is-bad { background: #fbe3dc; }
+.Racer .Racer-id.is-bad { background: var(--error-tint-3); }
 
 .Racer-del {
     width: 2rem;
@@ -131,7 +131,7 @@ main { max-width: 1240px; }
     font-size: 1.1rem;
     font-weight: 900;
     line-height: 1;
-    color: var(--ink);
+    color: var(--text);
     background: var(--paper);
     border: var(--line-thin) solid var(--ink);
     border-radius: 50%;
@@ -139,7 +139,7 @@ main { max-width: 1240px; }
 }
 .Racer-del:hover, .Racer-del:focus-visible { background: var(--bg-coral); }
 
-.Or-empty { margin-top: 1rem; font-weight: 700; color: var(--ink-3); }
+.Or-empty { margin-top: 1rem; font-weight: 700; color: var(--text-3); }
 .Or-empty[hidden] { display: none; }
 
 .Or-options {
@@ -171,7 +171,7 @@ main { max-width: 1240px; }
     border: var(--line-thin) solid var(--ink);
     border-radius: 10px;
 }
-.Or-fp { font-family: var(--font-code); font-size: 0.78rem; color: var(--ink-3); }
+.Or-fp { font-family: var(--font-code); font-size: 0.78rem; color: var(--text-3); }
 .Or-small { padding: 0.45rem 0.8rem; font-size: 0.68rem; }
 
 .Or-replay input {
@@ -181,12 +181,12 @@ main { max-width: 1240px; }
     font-family: var(--font-code);
     font-size: 0.95rem;
     text-transform: uppercase;
-    color: var(--ink);
+    color: var(--text);
     background: var(--bg);
     border: var(--line-thin) solid var(--ink);
     border-radius: var(--radius-sm);
 }
-.Or-replay input:focus { outline: none; box-shadow: 0 0 0 3px var(--bg-turquoise); }
+.Or-replay input:focus { outline: none; box-shadow: 0 0 0 3px var(--ring); }
 .Or-replay .Btn { width: auto; }
 
 .Or-go { margin-top: 1.25rem; font-size: 1.35rem; padding: 0.85rem; }
@@ -222,7 +222,7 @@ main { max-width: 1240px; }
 .Or-clock strong { font-family: var(--font-code); font-weight: 600; font-size: clamp(1rem, 3.2vw, 1.5rem); }
 .Or-hudcode strong { font-family: var(--font-code); font-weight: 600; font-size: clamp(0.95rem, 3vw, 1.4rem); letter-spacing: 0.08em; }
 .Or-leader { flex: 1 1 0; }
-.Score-label { font-size: 0.62rem; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+.Score-label { font-size: 0.62rem; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); }
 .Or-hudbtns { display: flex; align-items: center; gap: 0.4rem; margin-left: auto; }
 
 .Or-icon {
@@ -233,7 +233,7 @@ main { max-width: 1240px; }
     padding: 0;
     font-size: 1.15rem;
     line-height: 1;
-    color: var(--ink);
+    color: var(--text);
     background: var(--paper);
     border: var(--line-thin) solid var(--ink);
     border-radius: 50%;
@@ -246,7 +246,7 @@ main { max-width: 1240px; }
 .Or-pool {
     position: relative;
     overflow: hidden;
-    background: #2f6f8f;
+    background: var(--c-surf);
     border: var(--line) solid var(--ink);
     border-radius: var(--radius);
     box-shadow: var(--pop-lg);
@@ -279,7 +279,7 @@ html.or-lock, html.or-lock body { overflow: hidden; }
     display: grid;
     place-items: center;
     padding: clamp(0.5rem, 2vw, 1.25rem);
-    background: rgba(29, 27, 32, 0.35);
+    background: var(--scrim);
     overflow-y: auto;
 }
 .Or-results[hidden] { display: none; }
@@ -298,8 +298,8 @@ html.or-lock, html.or-lock body { overflow: hidden; }
 @keyframes or-pop { from { transform: scale(0.85) rotate(-2deg); opacity: 0; } }
 
 .Or-title { font-family: var(--font-display); font-size: clamp(1.8rem, 5vw, 2.4rem); font-weight: 400; line-height: 1; text-align: center; }
-.Or-meta { margin-top: 0.35rem; font-size: 0.8rem; font-weight: 800; text-align: center; color: var(--ink-3); }
-.Or-meta code { font-family: var(--font-code); color: var(--ink); }
+.Or-meta { margin-top: 0.35rem; font-size: 0.8rem; font-weight: 800; text-align: center; color: var(--text-3); }
+.Or-meta code { font-family: var(--font-code); color: var(--text); }
 
 .Podium {
     display: grid;
@@ -320,9 +320,9 @@ html.or-lock, html.or-lock body { overflow: hidden; }
     box-shadow: var(--pop-sm);
 }
 .Podium-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.Podium .is-1 .Podium-pic { width: clamp(4.5rem, 17vw, 7rem); height: clamp(4.5rem, 17vw, 7rem); box-shadow: 0 0 0 4px var(--gold), 4px 4px 0 4px var(--ink); }
+.Podium .is-1 .Podium-pic { width: clamp(4.5rem, 17vw, 7rem); height: clamp(4.5rem, 17vw, 7rem); box-shadow: 0 0 0 4px var(--gold), 4px 4px 0 4px var(--shadow-ink); }
 .Podium-name { max-width: 100%; font-size: clamp(0.8rem, 3.2vw, 1rem); font-weight: 900; line-height: 1.2; overflow-wrap: anywhere; }
-.Podium-time { font-family: var(--font-code); font-size: 0.78rem; color: var(--ink-2); }
+.Podium-time { font-family: var(--font-code); font-size: 0.78rem; color: var(--text-2); }
 .Podium-step {
     display: grid;
     place-items: center;
@@ -336,7 +336,7 @@ html.or-lock, html.or-lock body { overflow: hidden; }
 .Podium .is-2 .Podium-step { height: 3rem; background: var(--bg-lightgray); }
 .Podium .is-3 .Podium-step { height: 2.2rem; background: var(--bg-wood); }
 
-.Or-sub { margin-top: 0.75rem; font-size: 0.72rem; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+.Or-sub { margin-top: 0.75rem; font-size: 0.72rem; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); }
 .Or-order {
     max-height: 12rem;
     overflow-y: auto;
@@ -349,7 +349,7 @@ html.or-lock, html.or-lock body { overflow: hidden; }
     border-radius: var(--radius-sm);
 }
 .Or-order li { padding: 0.1rem 0; }
-.Or-order li span { float: right; font-family: var(--font-code); font-size: 0.78rem; color: var(--ink-3); }
+.Or-order li span { float: right; font-family: var(--font-code); font-size: 0.78rem; color: var(--text-3); }
 
 .Or-actions { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 0.5rem; margin-top: 1rem; }
 .Or-actions .Btn { width: 100%; padding-left: 0.5rem; padding-right: 0.5rem; }
@@ -359,7 +359,7 @@ html.or-lock, html.or-lock body { overflow: hidden; }
    ------------------------------------------------------------ */
 
 .Or-fair { margin-top: clamp(2rem, 5vw, 3.5rem); max-width: 52rem; }
-.Or-fair ul { display: grid; gap: 0.5rem; padding-left: 1.2rem; font-weight: 600; color: var(--ink-2); }
+.Or-fair ul { display: grid; gap: 0.5rem; padding-left: 1.2rem; font-weight: 600; color: var(--text-2); }
 
 @media (max-width: 760px) {
     .Or-options { grid-template-columns: 1fr; }

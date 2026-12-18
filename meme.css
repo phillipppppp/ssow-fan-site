@@ -3,7 +3,7 @@
    Only what this page has that the ID page doesn't.
    ============================================================ */
 
-.Intro h1 { --title-fill: var(--bg-coral); }
+.Intro h1 { --title-fill: var(--c-coral); }
 
 /* ------------------------------------------------------------
    Generated captions
@@ -23,7 +23,7 @@
 
 .Caption:hover { background: var(--paper-2); }
 
-.Caption-text { flex: 1; font-size: 0.88rem; font-weight: 700; line-height: 1.45; color: var(--ink); }
+.Caption-text { flex: 1; font-size: 0.88rem; font-weight: 700; line-height: 1.45; color: var(--text); }
 
 .Caption-actions { display: flex; flex-shrink: 0; gap: 0.35rem; }
 
@@ -34,7 +34,7 @@
     font-weight: 900;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: var(--ink);
+    color: var(--text);
     background: var(--paper);
     border: var(--line-thin) solid var(--ink);
     border-radius: 999px;

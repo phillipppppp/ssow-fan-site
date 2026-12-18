@@ -47,7 +47,7 @@
     font-family: var(--font-display);
     font-size: 1.35rem;
     font-weight: 400;
-    color: var(--ink);
+    color: var(--text);
 }
 
 .Step {
@@ -60,7 +60,7 @@
     font-family: var(--font-display);
     font-size: 1rem;
     font-weight: 400;
-    color: var(--ink);
+    color: var(--text);
     background: var(--gold);
     border: var(--line-thin) solid var(--ink);
     border-radius: 50%;
@@ -77,10 +77,10 @@
     font-weight: 900;
     letter-spacing: 0.07em;
     text-transform: uppercase;
-    color: var(--ink-3);
+    color: var(--text-3);
 }
 
-.Hint { font-size: 0.7rem; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--ink-4); }
+.Hint { font-size: 0.7rem; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--text-4); }
 
 .Field--inline { display: grid; grid-template-columns: 1fr auto; gap: 0.6rem; align-items: end; }
 .Field--inline label { grid-column: 1 / -1; margin-bottom: 0; }
@@ -88,7 +88,7 @@
 .Field--split { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 
 .Field--check { display: flex; align-items: center; gap: 0.6rem; }
-.Field--check label { margin: 0; font-size: 0.85rem; letter-spacing: 0; text-transform: none; font-weight: 800; color: var(--ink-2); }
+.Field--check label { margin: 0; font-size: 0.85rem; letter-spacing: 0; text-transform: none; font-weight: 800; color: var(--text-2); }
 
 input[type="text"],
 input[type="number"],
@@ -98,7 +98,7 @@ select {
     font-family: var(--font-body);
     font-size: 0.95rem;
     font-weight: 700;
-    color: var(--ink);
+    color: var(--text);
     background: var(--bg);
     border: var(--line-thin) solid var(--ink);
     border-radius: var(--radius-sm);
@@ -116,10 +116,10 @@ input[type="number"]:focus,
 select:focus {
     outline: none;
     background: var(--paper);
-    box-shadow: 0 0 0 3px var(--bg-turquoise), 3px 3px 0 3px var(--ink);
+    box-shadow: 0 0 0 3px var(--ring), 3px 3px 0 3px var(--shadow-ink);
 }
 
-input::placeholder { color: var(--ink-4); font-weight: 600; }
+input::placeholder { color: var(--text-4); font-weight: 600; }
 
 input[type="range"] {
     width: 100%;
@@ -158,7 +158,7 @@ input[type="color"] {
 input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
 input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 7px; }
 
-input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--ink); cursor: pointer; }
+input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--text); cursor: pointer; }
 
 output {
     display: inline-block;
@@ -167,7 +167,7 @@ output {
     font-family: var(--font-code);
     font-weight: 600;
     letter-spacing: 0;
-    color: var(--ink);
+    color: var(--text);
     background: var(--bg-turquoise);
     border-radius: 6px;
 }
@@ -181,7 +181,7 @@ output {
     margin-top: 0.7rem;
     font-size: 0.8rem;
     font-weight: 800;
-    color: var(--ink-3);
+    color: var(--text-3);
 }
 
 .Field-status.is-ok    { color: var(--accent); }
@@ -198,7 +198,7 @@ output {
     position: relative;
     overflow: hidden;
     background:
-        repeating-conic-gradient(rgba(29, 27, 32, 0.05) 0% 25%, transparent 0% 50%) 0 0 / 28px 28px,
+        repeating-conic-gradient(var(--shade-2) 0% 25%, transparent 0% 50%) 0 0 / 28px 28px,
         var(--paper-2);
     border: var(--line) solid var(--ink);
     border-radius: var(--radius);
@@ -217,7 +217,7 @@ output {
     text-align: center;
     font-family: var(--font-display);
     font-size: clamp(1.1rem, 2.4vw, 1.6rem);
-    color: var(--ink-3);
+    color: var(--text-3);
     pointer-events: none;
 }
 
@@ -228,12 +228,12 @@ output {
     font-size: 0.85rem;
     font-weight: 600;
     line-height: 1.6;
-    color: var(--ink-3);
+    color: var(--text-3);
 }
 
 .Stage-note.is-warning {
     padding: 0.8rem 1rem;
-    color: var(--ink);
+    color: var(--text);
     background: var(--gold-bright);
     border: var(--line-thin) solid var(--ink);
     border-radius: var(--radius-sm);
@@ -243,7 +243,7 @@ output {
     padding: 0.1rem 0.35rem;
     font-family: var(--font-code);
     font-size: 0.9em;
-    color: var(--ink);
+    color: var(--text);
     background: var(--paper-2);
     border-radius: 5px;
 }

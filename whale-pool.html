@@ -7,6 +7,22 @@
     <meta name="description" content="8-ball, 9-ball and 10-ball on a comic pool table: against the bot whales, a friend on the same screen, or online with a link — 1v1 or a tournament for up to 32. A Secret Society of Whales minigame.">
     <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png">
     <link rel="apple-touch-icon" sizes="180x180" href="images/favicon-180.png">
+    <script>
+        /* Dark or light, decided before anything is drawn so the page never
+           flashes the wrong colours: the visitor's own pick, else the device
+           setting. theme.js makes the 🌙/☀️ button work; colours live in theme.css. */
+        (function (d) {
+            var t = null;
+            try { t = localStorage.getItem('ssow-theme'); } catch (e) {}
+            if (t !== 'dark' && t !== 'light') {
+                t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+            }
+            d.setAttribute('data-theme', t);
+            d.style.colorScheme = t;   /* so even the blank before the styles load is the right colour */
+        })(document.documentElement);
+    </script>
+    <script defer src="theme.js"></script>
+    <link rel="stylesheet" href="theme.css">
     <link rel="stylesheet" href="base.css">
     <link rel="stylesheet" href="arcade.css">
     <link rel="stylesheet" href="whale-pool.css">
@@ -45,6 +61,7 @@
             <a href="minigames.html" aria-current="page">Minigames</a>
         </div>
         <a class="Nav-cta" href="game.html">Play Whale Road</a>
+        <button type="button" class="Theme-toggle" aria-label="Switch between dark and light mode" title="Dark or light mode"><span class="Theme-toggle-moon" aria-hidden="true">🌙</span><span class="Theme-toggle-sun" aria-hidden="true">☀️</span></button>
     </nav>
 
 </header>

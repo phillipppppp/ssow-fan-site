@@ -5,7 +5,7 @@
 
 main { max-width: 1240px; }
 
-.Intro h1 { --title-fill: var(--bg-turquoise); }
+.Intro h1 { --title-fill: var(--c-turquoise); }
 
 /* ------------------------------------------------------------
    The grid
@@ -74,10 +74,10 @@ a.Game-card:focus-visible .Game-art img { transform: scale(1.05); }
     font-size: 1.5rem;
     font-weight: 400;
     line-height: 1.1;
-    color: var(--ink);
+    color: var(--text);
 }
 
-.Game-by { font-size: 0.75rem; font-weight: 800; color: var(--ink-3); white-space: nowrap; }
+.Game-by { font-size: 0.75rem; font-weight: 800; color: var(--text-3); white-space: nowrap; }
 
 .Game-top {
     display: block;
@@ -96,11 +96,11 @@ a.Game-card:focus-visible .Game-art img { transform: scale(1.05); }
     font-family: var(--font-display);
     font-size: 1.05rem;
     letter-spacing: 0.03em;
-    color: var(--ink);
+    color: var(--text);
     background: var(--gold);
     border: var(--line-thin) solid var(--ink);
     border-radius: 999px;
-    box-shadow: 3px 3px 0 var(--ink);
+    box-shadow: 3px 3px 0 var(--shadow-ink);
 }
 
 a.Game-card:hover .Game-play { background: var(--gold-bright); }
@@ -112,7 +112,7 @@ a.Game-card:hover .Game-play { background: var(--gold-bright); }
     display: grid;
     place-items: center;
     background:
-        repeating-conic-gradient(rgba(29, 27, 32, 0.06) 0% 25%, transparent 0% 50%) 0 0 / 28px 28px,
+        repeating-conic-gradient(var(--shade-3) 0% 25%, transparent 0% 50%) 0 0 / 28px 28px,
         var(--paper-2);
     border-bottom-style: dashed;
 }
@@ -121,13 +121,13 @@ a.Game-card:hover .Game-play { background: var(--gold-bright); }
     font-family: var(--font-display);
     font-size: clamp(5rem, 14vw, 8rem);
     line-height: 1;
-    color: var(--bg-purple);
+    color: var(--c-purple);
     -webkit-text-stroke: 3px var(--ink);
     paint-order: stroke fill;
-    text-shadow: 5px 5px 0 var(--ink);
+    text-shadow: 5px 5px 0 var(--shadow-ink);
 }
 
-.Game-card--soon .Game-title { color: var(--ink-3); }
+.Game-card--soon .Game-title { color: var(--text-3); }
 .Game-card--soon .Game-meta { padding-bottom: 1rem; }
 
 @media (max-width: 600px) {

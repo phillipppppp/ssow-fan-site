@@ -44,7 +44,7 @@ main { max-width: 1240px; }
     margin-top: 0.4rem;
     font-family: var(--font-display);
     font-size: 1.2rem;
-    color: var(--ink);
+    color: var(--text);
 }
 
 .Picker-label:first-child { margin-top: 0; }
@@ -57,7 +57,7 @@ main { max-width: 1240px; }
     height: 1.75rem;
     font-family: var(--font-display);
     font-size: 0.95rem;
-    color: var(--ink);
+    color: var(--text);
     background: var(--gold);
     border: var(--line-thin) solid var(--ink);
     border-radius: 50%;
@@ -70,7 +70,7 @@ main { max-width: 1240px; }
     aspect-ratio: 1;
     max-width: 100%;
     background:
-        repeating-conic-gradient(rgba(29, 27, 32, 0.06) 0% 25%, transparent 0% 50%) 0 0 / 24px 24px,
+        repeating-conic-gradient(var(--shade-3) 0% 25%, transparent 0% 50%) 0 0 / 24px 24px,
         var(--bg-lightblue);
     border: var(--line) solid var(--ink);
     border-radius: var(--radius-sm);
@@ -89,7 +89,7 @@ main { max-width: 1240px; }
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    color: var(--ink);
+    color: var(--text);
 }
 
 .Picker-traits {
@@ -97,7 +97,7 @@ main { max-width: 1240px; }
     font-size: 0.82rem;
     font-weight: 600;
     line-height: 1.5;
-    color: var(--ink-3);
+    color: var(--text-3);
 }
 
 .Picker-row {
@@ -115,7 +115,7 @@ main { max-width: 1240px; }
     font-family: var(--font-code);
     font-size: 0.82rem;
     font-weight: 600;
-    color: var(--ink);
+    color: var(--text);
     background: var(--bg);
     border: var(--line-thin) solid var(--ink);
     border-radius: var(--radius-sm);
@@ -124,16 +124,16 @@ main { max-width: 1240px; }
 .Picker-row input:focus {
     outline: none;
     background: var(--paper);
-    box-shadow: 0 0 0 3px var(--bg-turquoise);
+    box-shadow: 0 0 0 3px var(--ring);
 }
-.Picker-row input::placeholder { color: var(--ink-4); }
+.Picker-row input::placeholder { color: var(--text-4); }
 .Picker-row input:disabled { opacity: 0.55; }
 
 .Picker-status {
     min-height: 1.2em;
     font-size: 0.78rem;
     font-weight: 800;
-    color: var(--ink-3);
+    color: var(--text-3);
 }
 
 .Picker-status.is-error { color: var(--error); }
@@ -159,7 +159,7 @@ main { max-width: 1240px; }
     font-family: var(--font-code);
     font-size: 0.74rem;
     font-weight: 600;
-    color: var(--ink);
+    color: var(--text);
     background: var(--bg);
     border: var(--line-thin) solid var(--ink);
     border-radius: 999px;
@@ -198,7 +198,7 @@ main { max-width: 1240px; }
     font-weight: 900;
     letter-spacing: 0.07em;
     text-transform: uppercase;
-    color: var(--ink-2);
+    color: var(--text-2);
 }
 
 .Records dd {
@@ -206,7 +206,7 @@ main { max-width: 1240px; }
     font-family: var(--font-display);
     font-size: 1.6rem;
     line-height: 1.05;
-    color: var(--ink);
+    color: var(--text);
 }
 
 /* ------------------------------------------------------------
@@ -233,7 +233,7 @@ kbd {
     padding: 0 0.35rem;
     font-family: var(--font-display);
     font-size: 0.95rem;
-    color: var(--ink);
+    color: var(--text);
     background: var(--paper);
     border: var(--line-thin) solid var(--ink);
     border-bottom-width: 5px;
@@ -241,7 +241,7 @@ kbd {
 }
 
 .Keys-note,
-.Overlay-text { font-size: 0.82rem; font-weight: 600; color: var(--ink-3); }
+.Overlay-text { font-size: 0.82rem; font-weight: 600; color: var(--text-3); }
 
 .Keys-note kbd,
 .Overlay-text kbd {
@@ -269,7 +269,7 @@ kbd {
     max-width: 936px;
     aspect-ratio: 624 / 480;
     overflow: hidden;
-    background: #1d1b20;
+    background: var(--c-ink);
     border: var(--line) solid var(--ink);
     border-radius: var(--radius);
     box-shadow: var(--pop-lg);
@@ -301,20 +301,20 @@ kbd {
     font-family: var(--font-display);
     font-size: clamp(2rem, 4.5vw, 3.4rem);
     line-height: 1;
-    color: #fffaf1;
-    -webkit-text-stroke: 2px #1d1b20;
+    color: var(--c-paper);
+    -webkit-text-stroke: 2px var(--ink);
     paint-order: stroke fill;
-    text-shadow: 3px 3px 0 #1d1b20;
+    text-shadow: 3px 3px 0 var(--shadow-ink);
 }
 
 .Hud-coins {
     font-family: var(--font-display);
     font-size: 1.05rem;
     letter-spacing: 0.02em;
-    color: #ffcd5e;
-    -webkit-text-stroke: 1px #1d1b20;
+    color: var(--c-gold-bright);
+    -webkit-text-stroke: 1px var(--ink);
     paint-order: stroke fill;
-    text-shadow: 2px 2px 0 #1d1b20;
+    text-shadow: 2px 2px 0 var(--shadow-ink);
 }
 
 /* Start / paused / game over */
@@ -328,7 +328,7 @@ kbd {
     gap: 0.6rem;
     padding: 1.5rem;
     text-align: center;
-    background: rgba(29, 27, 32, 0.62);
+    background: var(--scrim-3);
 }
 
 .Overlay[hidden] { display: none; }
@@ -339,9 +339,9 @@ kbd {
     font-weight: 900;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: #1d1b20;
-    background: #83c7b3;
-    border: 2px solid #1d1b20;
+    color: var(--text);
+    background: var(--c-turquoise);
+    border: 2px solid var(--ink);
     border-radius: 999px;
     transform: rotate(-2deg);
 }
@@ -350,14 +350,14 @@ kbd {
     font-family: var(--font-display);
     font-size: clamp(2.2rem, 5vw, 3.8rem);
     line-height: 0.95;
-    color: #f4b740;
-    -webkit-text-stroke: 2px #1d1b20;
+    color: var(--c-gold);
+    -webkit-text-stroke: 2px var(--ink);
     paint-order: stroke fill;
-    text-shadow: 4px 4px 0 #1d1b20;
+    text-shadow: 4px 4px 0 var(--shadow-ink);
 }
 
-.Overlay-text { max-width: 26rem; color: #fffaf1; }
-.Overlay-text kbd { color: #1d1b20; }
+.Overlay-text { max-width: 26rem; color: var(--c-paper); }
+.Overlay-text kbd { color: var(--text); }
 
 .Overlay .Btn { width: auto; min-width: 9rem; margin-top: 0.5rem; }
 
@@ -381,7 +381,7 @@ kbd {
     font-weight: 800;
     letter-spacing: 0;
     text-transform: none;
-    color: var(--ink-4);
+    color: var(--text-4);
 }
 
 .Picker-row input[type="text"] { font-size: 0.8rem; }
@@ -408,14 +408,14 @@ kbd {
 
 .Shop-icon { grid-area: icon; font-size: 1.3rem; line-height: 1; }
 .Shop-text { grid-area: text; display: grid; gap: 0.1rem; }
-.Shop-text strong { font-family: var(--font-display); font-size: 1rem; font-weight: 400; color: var(--ink); }
-.Shop-text small { font-size: 0.72rem; font-weight: 600; line-height: 1.35; color: var(--ink-3); }
+.Shop-text strong { font-family: var(--font-display); font-size: 1rem; font-weight: 400; color: var(--text); }
+.Shop-text small { font-size: 0.72rem; font-weight: 600; line-height: 1.35; color: var(--text-3); }
 .Shop-owned {
     grid-area: owned;
     padding: 0 0.45rem;
     font-family: var(--font-display);
     font-size: 0.9rem;
-    color: var(--ink);
+    color: var(--text);
     background: var(--bg-turquoise);
     border: var(--line-thin) solid var(--ink);
     border-radius: 999px;
@@ -436,11 +436,11 @@ kbd {
     gap: 0.3rem;
     font-size: 0.72rem;
     font-weight: 800;
-    color: var(--ink-2);
+    color: var(--text-2);
     cursor: pointer;
 }
 
-.Shop-bring input { width: 16px; height: 16px; accent-color: var(--ink); }
+.Shop-bring input { width: 16px; height: 16px; accent-color: var(--text); }
 .Shop-bring:has(input:disabled) { opacity: 0.4; cursor: not-allowed; }
 
 /* ------------------------------------------------------------
@@ -452,8 +452,8 @@ kbd {
 .Hud-powers {
     min-height: 1.2em;
     font-size: 0.95rem;
-    color: #fff;
-    text-shadow: 2px 2px 0 #1d1b20;
+    color: var(--c-white);
+    text-shadow: 2px 2px 0 var(--shadow-ink);
 }
 
 .Zone-banner {
@@ -464,12 +464,12 @@ kbd {
     padding: 0.4rem 1.3rem;
     font-family: var(--font-display);
     font-size: clamp(1.5rem, 3.8vw, 2.6rem);
-    color: #1d1b20;
+    color: var(--text);
     white-space: nowrap;
-    background: #f4b740;
-    border: 3px solid #1d1b20;
+    background: var(--c-gold);
+    border: 3px solid var(--ink);
     border-radius: 999px;
-    box-shadow: 4px 4px 0 #1d1b20;
+    box-shadow: 4px 4px 0 var(--shadow-ink);
     pointer-events: none;
     animation: bannerIn 0.4s cubic-bezier(0.3, 1.5, 0.5, 1);
 }
@@ -504,7 +504,7 @@ kbd {
     font-size: clamp(1.9rem, 4.5vw, 2.8rem);
     font-weight: 400;
     line-height: 1;
-    color: var(--ink);
+    color: var(--text);
 }
 
 .Live {
@@ -515,7 +515,7 @@ kbd {
     font-weight: 900;
     letter-spacing: 0.07em;
     text-transform: uppercase;
-    color: var(--ink-3);
+    color: var(--text-3);
     background: var(--bg);
     border: var(--line-thin) solid var(--ink);
     border-radius: 999px;
@@ -527,16 +527,16 @@ kbd {
     width: 0.55rem;
     height: 0.55rem;
     margin-right: 0.4rem;
-    background: var(--ink-4);
+    background: var(--text-4);
     border-radius: 50%;
 }
 
-.Live.is-live { color: var(--ink); background: var(--bg-green); }
-.Live.is-live::before { background: #2e9e5b; animation: livePulse 1.6s ease-in-out infinite; }
+.Live.is-live { color: var(--text); background: var(--bg-green); }
+.Live.is-live::before { background: var(--success); animation: livePulse 1.6s ease-in-out infinite; }
 
 @keyframes livePulse { 50% { opacity: 0.25; } }
 
-.Leaders-note { margin: 0.5rem 0 1.25rem; font-size: 0.85rem; font-weight: 600; color: var(--ink-3); }
+.Leaders-note { margin: 0.5rem 0 1.25rem; font-size: 0.85rem; font-weight: 600; color: var(--text-3); }
 
 .Leaders {
     display: grid;
@@ -552,32 +552,32 @@ kbd {
     padding: 0.6rem 1rem;
     font-size: 0.85rem;
     font-weight: 700;
-    color: var(--ink-2);
+    color: var(--text-2);
     background: var(--bg);
     border: var(--line-thin) solid var(--ink);
     border-radius: var(--radius-sm);
 }
 
 .Leader span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.Leader-rank { font-family: var(--font-display); font-size: 1.15rem; color: var(--ink-3); }
-.Leader-name { font-weight: 900; color: var(--ink); }
+.Leader-rank { font-family: var(--font-display); font-size: 1.15rem; color: var(--text-3); }
+.Leader-name { font-weight: 900; color: var(--text); }
 .Leader-wallet { font-family: var(--font-code); font-size: 0.76rem; font-weight: 400; }
-.Leader-score { text-align: right; font-family: var(--font-display); font-size: 1.35rem; color: var(--ink); }
+.Leader-score { text-align: right; font-family: var(--font-display); font-size: 1.35rem; color: var(--text); }
 
 /* the podium */
 .Leader:nth-child(1) { background: var(--gold); box-shadow: var(--pop-sm); }
 .Leader:nth-child(2) { background: var(--bg-lightgray); }
 .Leader:nth-child(3) { background: var(--bg-wood); }
-.Leader:nth-child(-n + 3) .Leader-rank { color: var(--ink); }
+.Leader:nth-child(-n + 3) .Leader-rank { color: var(--text); }
 
-.Leader.is-me { box-shadow: 0 0 0 3px var(--bg-turquoise), 3px 3px 0 3px var(--ink); }
+.Leader.is-me { box-shadow: 0 0 0 3px var(--ring), 3px 3px 0 3px var(--shadow-ink); }
 .Leader.is-me .Leader-name::after { content: ' \00b7 you'; color: var(--accent); font-weight: 800; }
 
 .Leaders-empty {
     padding: 1rem;
     font-size: 0.9rem;
     font-weight: 700;
-    color: var(--ink-3);
+    color: var(--text-3);
     background: var(--bg);
     border: var(--line-thin) dashed var(--rule-soft);
     border-radius: var(--radius-sm);
@@ -605,7 +605,7 @@ kbd {
 #gameCanvas { touch-action: none; -webkit-user-select: none; user-select: none; }
 .Overlay, .Dash-button { touch-action: manipulation; }
 
-.Touch-note { display: none; font-size: 0.82rem; font-weight: 600; color: var(--ink-3); }
+.Touch-note { display: none; font-size: 0.82rem; font-weight: 600; color: var(--text-3); }
 
 .Dash-button {
     position: absolute;
@@ -615,15 +615,15 @@ kbd {
     height: 3.6rem;
     font-size: 1.6rem;
     line-height: 1;
-    color: #1d1b20;
-    background: #f4b740;
-    border: 3px solid #1d1b20;
+    color: var(--text);
+    background: var(--c-gold);
+    border: 3px solid var(--ink);
     border-radius: 50%;
-    box-shadow: 3px 3px 0 #1d1b20;
+    box-shadow: 3px 3px 0 var(--shadow-ink);
     cursor: pointer;
 }
 
-.Dash-button:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #1d1b20; }
+.Dash-button:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--shadow-ink); }
 
 .Dash-button[hidden] { display: none; }
 
@@ -658,7 +658,7 @@ kbd {
     /* nearly full bleed: the board takes the screen's width, keeping
        just a sliver of page each side so its comic frame still shows */
     .Board { margin-inline: calc(-1 * var(--gutter) + 6px); }
-    .Board-frame { border-radius: 14px; box-shadow: 4px 4px 0 var(--ink); }
+    .Board-frame { border-radius: 14px; box-shadow: 4px 4px 0 var(--shadow-ink); }
     .Picker { padding: 1.1rem; }
 }
 

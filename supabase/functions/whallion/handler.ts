@@ -181,6 +181,7 @@ export function createHandler(db: Any, deps: {
     const adminTotal = deps.adminTotal ?? ADMIN_TOTAL;
     let size: { day: string; at: number; value: Any } | null = null;
     let recent: { at: number; value: Any[] } | null = null;
+    const texts = new Map<string, { at: number; text: string }>();
 
     const CORS = {
         'Access-Control-Allow-Origin': '*',
@@ -250,7 +251,12 @@ export function createHandler(db: Any, deps: {
 
     /* ---------- days, players, dives ---------- */
 
+    /* the day's number (made by wh_new_day the first time it's asked for); read without
+       its rarity table, which is 25-75 KB */
     async function theDay(day: string) {
+        const { data, error } = await db.from('wh_days').select('day, number').eq('day', day).maybeSingle();
+        if (error) throw new Fail(500, 'something went wrong');
+        if (data) return { day: dayStr(data.day), number: Number(data.number) };
         const row = first(await rpc('wh_new_day', { p_day: day }));
         if (!row) throw new Fail(503, 'no Daily Dive today');
         return { day: dayStr(row.day), number: Number(row.number) };
@@ -309,20 +315,35 @@ export function createHandler(db: Any, deps: {
         return null;
     }
 
-    async function own(b: Any, player: string) {
-        if (typeof b.dive !== 'string' || !UUID.test(b.dive)) throw new Fail(404, 'no such dive');
-        const { data, error } = await db.from('wh_dives').select('*').eq('id', b.dive).eq('player_id', player).maybeSingle();
+    /* a dive (wh_dives), run (wh_runs) or round (wh_duel_rounds) of this player's, by the
+       id in b[field]; anything else is "no such ..." */
+    async function ownRow(b: Any, player: string, table: string, field: string, what: string) {
+        if (typeof b[field] !== 'string' || !UUID.test(b[field])) throw new Fail(404, 'no such ' + what);
+        const { data, error } = await db.from(table).select('*').eq('id', b[field]).eq('player_id', player).maybeSingle();
         if (error) throw new Fail(500, 'something went wrong');
-        if (!data) throw new Fail(404, 'no such dive');
+        if (!data) throw new Fail(404, 'no such ' + what);
         return shape(data);
     }
+    const own = (b: Any, player: string) => ownRow(b, player, 'wh_dives', 'dive', 'dive');
+    const ownRun = (b: Any, player: string) => ownRow(b, player, 'wh_runs', 'run', 'run');
+    const ownRound = (b: Any, player: string) => ownRow(b, player, 'wh_duel_rounds', 'round', 'round');
 
-    async function ownRun(b: Any, player: string) {
-        if (typeof b.run !== 'string' || !UUID.test(b.run)) throw new Fail(404, 'no such run');
-        const { data, error } = await db.from('wh_runs').select('*').eq('id', b.run).eq('player_id', player).maybeSingle();
-        if (error) throw new Fail(500, 'something went wrong');
-        if (!data) throw new Fail(404, 'no such run');
-        return shape(data);
+    /* the player and their dive, run or round, read at the same time (one wait instead of
+       two), then checked to belong together; the same answers as needPlayer + own */
+    async function playerAnd(b: Any, table: string, field: string, what: string) {
+        const kh = await keyHash(b.key);
+        if (typeof b[field] !== 'string' || !UUID.test(b[field])) { await needPlayer(b); throw new Fail(404, 'no such ' + what); }
+        const [p, res] = await Promise.all([findPlayer(kh), db.from(table).select('*').eq('id', b[field]).maybeSingle()]);
+        if (!p) throw new Fail(404, 'no such dive');
+        if (res.error) throw new Fail(500, 'something went wrong');
+        if (!res.data || String(res.data.player_id) !== p.id) throw new Fail(404, 'no such ' + what);
+        return { p, row: shape(res.data) as Dive };
+    }
+
+    /* the row already read, then a fresh read for a retry (answerFresh) */
+    function readOnce(row: Dive, again: () => Promise<Dive>) {
+        let used = false;
+        return async () => { if (used) return await again(); used = true; return row; };
     }
 
     /* the player's unfinished run, if any (it's always their latest) */
@@ -356,9 +377,14 @@ export function createHandler(db: Any, deps: {
         }));
     }
 
+    /* a prompt's text, kept by this copy of the function for 10 minutes (texts change only
+       when the bank is uploaded) */
     async function promptText(id: string) {
+        const t = now(), hit = texts.get(id);
+        if (hit && t >= hit.at && t - hit.at < SIZE_MS) return hit.text;
         const { data, error } = await db.from('wh_prompts').select('text').eq('id', id).maybeSingle();
         if (error || !data) throw new Fail(500, 'something went wrong');
+        texts.set(id, { at: t, text: String(data.text) });
         return String(data.text);
     }
 
@@ -499,12 +525,14 @@ export function createHandler(db: Any, deps: {
     }
 
     async function resultOf(dive: Dive, number?: number) {
-        const place = scalar(await rpc('wh_place', { p_day: dive.day, p_player: dive.player }), 'wh_place');
+        const [placed, n, answers, pearls] = await Promise.all([
+            rpc('wh_place', { p_day: dive.day, p_player: dive.player }), number ?? numberOf(dive.day), answersOf(dive), pearlsFor(dive)
+        ]);
+        const place = scalar(placed, 'wh_place');
         return {
-            number: number ?? await numberOf(dive.day), day: dive.day, depth: dive.depth,
+            number: n, day: dive.day, depth: dive.depth,
             place: place === null || place === undefined || (Array.isArray(place) && !place.length) ? null : Number(place),
-            answers: await answersOf(dive),
-            pearls: await pearlsFor(dive)
+            answers, pearls
         };
     }
 
@@ -512,10 +540,11 @@ export function createHandler(db: Any, deps: {
         return { run: run.id, pack: run.pack, depth: run.depth, left: run.flagged === 'left', answers: await answersOf(run), pearls: await pearlsFor(run) };
     }
 
-    /* what Unlimited can play today, in all and per pack (worked out every 10 minutes) */
+    /* what Unlimited can play today, in all and per pack: stored with the day (wh_day_size),
+       and kept here for 10 minutes */
     async function poolSize(day: string, t: number) {
         if (size && size.day === day && t - size.at < SIZE_MS) return size.value;
-        let v = scalar(await rpc('wh_pool_size', { p_day: day }), 'wh_pool_size');
+        let v = scalar(await rpc('wh_day_size', { p_day: day }), 'wh_day_size');
         if (typeof v === 'string') v = JSON.parse(v);
         const num = (x: Any) => ({ prompts: Number(x.prompts), answers: Number(x.answers) });
         const packs: Any = {};
@@ -560,33 +589,42 @@ export function createHandler(db: Any, deps: {
     async function today(b: Any) {
         const kh = await keyHash(b.key);
         const t = now(), day = dayOf(t);
-        const d = await theDay(day);
-        const p = await findPlayer(kh);
+        // the day and who this is, at the same time; then the bank size (it leaves out today's Daily
+        // prompts, so only once the day is made) with the player's own things
+        const [d, p, recentList] = await Promise.all([theDay(day), findPlayer(kh), recentDuels(t)]);
+        const sized = poolSize(day, t);
         let played = null, active = null;
         const unlimited: Any = { answered: 0, paid: 0, perDay: RUNS_PAID, active: null };
         const duels: Any = { list: [], paid: 0, perDay: DUELS_PAID };
         if (p) {
-            const mine = await diveOn(p.id, day);
-            if (mine && mine.finished) played = await resultOf(mine, d.number);
-            const live = await current(p.id, t);
-            if (live && !live.finished) active = live.day === day ? d.number : await numberOf(live.day);
+            const [mine, before, claims, run, listed] = await Promise.all([
+                diveOn(p.id, day), diveOn(p.id, dayOf(t - DAY)),
+                db.from('wh_claims').select('pearls, source').eq('player_id', p.id).eq('day', day),
+                openRun(p.id),
+                rpc('wh_duel_list', { p_player: p.id, p_now: iso(t), p_limit: DUEL_LIST }),
+                sized
+            ]);
+            if (claims.error) throw new Fail(500, 'something went wrong');
+            // today's dive, or yesterday's if it's still being played across midnight (as current())
+            const live = mine ?? (before && !before.finished && t - before.touched < RESUME_MS ? before : null);
+            [played, active] = await Promise.all([
+                mine && mine.finished ? resultOf(mine, d.number) : null,
+                live && !live.finished ? (live.day === day ? d.number : numberOf(live.day)) : null
+            ]);
             unlimited.answered = p.answered;
-            const { data, error } = await db.from('wh_claims').select('pearls').eq('player_id', p.id).eq('day', day).eq('source', 'unlimited');
-            if (error) throw new Fail(500, 'something went wrong');
-            unlimited.paid = (data ?? []).filter((c: Any) => Number(c.pearls) > 0).length;
-            const run = await openRun(p.id);
+            const paid = (source: string) => (claims.data ?? []).filter((c: Any) => c.source === source && Number(c.pearls) > 0).length;
+            unlimited.paid = paid('unlimited');
             if (run) unlimited.active = { run: run.id, pack: run.pack };
-            const dc = await db.from('wh_claims').select('pearls').eq('player_id', p.id).eq('day', day).eq('source', 'duel');
-            if (dc.error) throw new Fail(500, 'something went wrong');
-            duels.paid = (dc.data ?? []).filter((c: Any) => Number(c.pearls) > 0).length;
-            let l = scalar(await rpc('wh_duel_list', { p_player: p.id, p_now: iso(t), p_limit: DUEL_LIST }), 'wh_duel_list');
+            duels.paid = paid('duel');
+            let l = scalar(listed, 'wh_duel_list');
             if (typeof l === 'string') l = JSON.parse(l);
             duels.list = (l ?? []).map((x: Any) => duelItem(x, t));
         }
-        duels.recent = await recentDuels(t);
+        duels.recent = recentList;
+        const size = await sized;
         return {
             number: d.number, day, resetsAt: Date.parse(day) + DAY, now: t, played, active, name: p ? p.name : null,
-            size: await poolSize(day, t), unlimited, duels
+            size, unlimited, duels
         };
     }
 
@@ -616,8 +654,8 @@ export function createHandler(db: Any, deps: {
     }
 
     async function answer(b: Any) {
-        const p = await needPlayer(b);
-        return await answerFresh(() => own(b, p.id), b);
+        const { p, row } = await playerAnd(b, 'wh_dives', 'dive', 'dive');
+        return await answerFresh(readOnce(row, () => own(b, p.id)), b);
     }
 
     /* an answer whose save lost a race (another save of the same dive came first: the
@@ -687,8 +725,8 @@ export function createHandler(db: Any, deps: {
     }
 
     async function next(b: Any) {
-        const p = await needPlayer(b);
-        return await nextIn(await own(b, p.id), b);
+        const { row } = await playerAnd(b, 'wh_dives', 'dive', 'dive');
+        return await nextIn(row, b);
     }
 
     async function nextIn(dive: Dive, b: Any) {
@@ -700,8 +738,7 @@ export function createHandler(db: Any, deps: {
     }
 
     async function result(b: Any) {
-        const p = await needPlayer(b);
-        const dive = await own(b, p.id);
+        const { row: dive } = await playerAnd(b, 'wh_dives', 'dive', 'dive');
         if (!dive.finished) throw new Fail(409, 'This dive isn’t finished yet.');
         return await resultOf(dive);
     }
@@ -736,18 +773,17 @@ export function createHandler(db: Any, deps: {
     }
 
     async function runAnswer(b: Any) {
-        const p = await needPlayer(b);
-        return await answerFresh(() => ownRun(b, p.id), b);
+        const { p, row } = await playerAnd(b, 'wh_runs', 'run', 'run');
+        return await answerFresh(readOnce(row, () => ownRun(b, p.id)), b);
     }
 
     async function runNext(b: Any) {
-        const p = await needPlayer(b);
-        return await nextIn(await ownRun(b, p.id), b);
+        const { row } = await playerAnd(b, 'wh_runs', 'run', 'run');
+        return await nextIn(row, b);
     }
 
     async function runResult(b: Any) {
-        const p = await needPlayer(b);
-        const r = await ownRun(b, p.id);
+        const { row: r } = await playerAnd(b, 'wh_runs', 'run', 'run');
         if (!r.finished) throw new Fail(409, 'This dive isn’t finished yet.');
         return await runResultOf(r);
     }
@@ -836,14 +872,6 @@ export function createHandler(db: Any, deps: {
         const { data, error } = await db.from('wh_duel_rounds').select('*').eq('duel_id', id);
         if (error) throw new Fail(500, 'something went wrong');
         return (data ?? []).map(shape);
-    }
-
-    async function ownRound(b: Any, player: string) {
-        if (typeof b.round !== 'string' || !UUID.test(b.round)) throw new Fail(404, 'no such round');
-        const { data, error } = await db.from('wh_duel_rounds').select('*').eq('id', b.round).eq('player_id', player).maybeSingle();
-        if (error) throw new Fail(500, 'something went wrong');
-        if (!data) throw new Fail(404, 'no such round');
-        return shape(data);
     }
 
     /* a player's name and picture as someone else sees them: a hidden name is "A whale" */
@@ -1143,17 +1171,17 @@ export function createHandler(db: Any, deps: {
     }
 
     async function duelAnswer(b: Any) {
-        const p = await needPlayer(b);
+        const { p, row } = await playerAnd(b, 'wh_duel_rounds', 'round', 'round');
+        const read = readOnce(row, () => ownRound(b, p.id));
         return await answerFresh(async () => {
-            const r = await ownRound(b, p.id);
+            const r = await read();
             await stillOn(r);
             return r;
         }, b);
     }
 
     async function duelNext(b: Any) {
-        const p = await needPlayer(b);
-        const r = await ownRound(b, p.id);
+        const { row: r } = await playerAnd(b, 'wh_duel_rounds', 'round', 'round');
         if (!r.finished) await stillOn(r);
         return await nextIn(r, b);
     }

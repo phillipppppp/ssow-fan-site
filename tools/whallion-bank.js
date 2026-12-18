@@ -486,6 +486,12 @@ function toSql(prompts) {
         if (marks.length) out.push('insert into public.wh_marks (prompt_id, kind, word) values ' + marks.join(', ') + ' on conflict do nothing;');
         out.push('');
     });
+    // the size line follows the upload (milestone E stores it per day; a database from before it has no column)
+    out.push('do $$ begin');
+    out.push('    if exists (select 1 from information_schema.columns where table_schema = \'public\' and table_name = \'wh_days\' and column_name = \'size\') then');
+    out.push('        update public.wh_days set size = null where size is not null;');
+    out.push('    end if;');
+    out.push('end $$;');
     out.push('commit;');
     return out.join('\n') + '\n';
 }

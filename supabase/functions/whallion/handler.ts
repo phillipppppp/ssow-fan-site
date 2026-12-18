@@ -9,6 +9,7 @@
 //   result  { dive }: your finished dive, with a rarer answer per prompt
 //   name    { name, avatar? }: your board name (once you've finished a dive or
 //           run) and, optionally, your whale: { kind: 'og', id } or { kind: 'alt', v }
+//           (the name you already have, say from a 1v1, takes a whale without a dive)
 //   board   { day? }: that day's top 20 and your place, with each picture
 //
 // Unlimited Dive (version 2): as many runs of 7 as you like, from a pack
@@ -816,9 +817,11 @@ export function createHandler(db: Any, deps: {
     async function name(b: Any) {
         const kh = await keyHash(b.key);
         const p = await findPlayer(kh);
-        if (!p || !(await hasFinished(p.id))) throw new Fail(409, 'Finish a dive first, then pick a name.');
-        const avatar = b.avatar !== undefined && b.avatar !== null ? cleanAvatar(b.avatar) : null;
         const c = checkName(b.name);
+        // only a new name needs a finished dive: a player named by a 1v1 can still save a whale under it
+        const same = !!p && !c.error && p.name !== null && p.name === c.name;
+        if (!p || (!same && !(await hasFinished(p.id)))) throw new Fail(409, 'Finish a dive first, then pick a name.');
+        const avatar = b.avatar !== undefined && b.avatar !== null ? cleanAvatar(b.avatar) : null;
         if (c.error) throw new Fail(400, c.error);
         await setName(kh, c.name as string);
         if (!avatar) return { name: c.name };

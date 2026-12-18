@@ -502,7 +502,7 @@
             else if (r.kind !== 'blank') sound('wrong');
             if (r.kind === 'spell') say('Check your spelling?', 'hint', 'Fix it and dive again, or send it as it is.');
             else if (r.kind === 'which') say('Which one?', 'hint', 'Be a bit more exact.');
-            else if (r.kind === 'blank') { nudge(); return; }
+            else if (r.kind === 'blank') { say('', ''); nudge(); return; }   // no "checking…" left behind
             else if (r.kind === 'letter') {
                 say('That doesn’t start with ' + (r.letter || 'that letter') + ', try another!', 'hint', '');
                 input.value = '';
@@ -790,20 +790,32 @@
         }
     }
 
-    /* a new whale or pfp follows you onto the board (once you have a name) */
+    /* your whale or pfp, saved under your name (once you have one); a failure shows in the
+       whale panel itself, on home or on the board */
+    async function saveWhale() {
+        if (!myName || !Av) return;
+        const status = $('whaleStatus');
+        try {
+            await source.name(myName, Av.payload());
+            status.textContent = '';
+            if (state === 'results' && mode === 'daily') loadBoard();
+        } catch (e) {
+            status.textContent = e.offline ? 'Can’t reach the sea right now. Try again.' : e.message;
+        }
+    }
+    /* a new whale or pfp follows you onto the board */
     let avatarTimer = 0;
     document.addEventListener('lounge:avatar', function () {
         if (!myName || !Av) return;
         clearTimeout(avatarTimer);
-        avatarTimer = setTimeout(async function () {
-            try {
-                await source.name(myName, Av.payload());
-                if (state === 'results' && mode === 'daily') loadBoard();
-            } catch (e) {
-                $('nameStatus').textContent = e.offline ? 'Can’t reach the sea right now. Try again.' : e.message;
-            }
-        }, 500);
+        avatarTimer = setTimeout(saveWhale, 500);
     });
+    /* a 1v1 just gave you your name: the whale you picked before goes with it */
+    function named(you) {
+        const fresh = !myName && you && you.name;
+        if (you) myName = you.name;
+        if (fresh) saveWhale();
+    }
 
     /* ---------- 1v1: best of 3 against a friend ---------- */
     const DUEL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -932,7 +944,7 @@
         catch (err) { msg.textContent = err.offline ? OFFLINE : err.message; return; }
         finally { btn.disabled = false; }
         if (state !== 'home') return;
-        if (v.you) myName = v.you.name;
+        named(v.you);
         showDuel(v);
     }
 
@@ -1236,7 +1248,7 @@
             return;
         } finally { btn.disabled = false; }
         if (token !== duelToken) return;
-        if (v.you) myName = v.you.name;
+        named(v.you);
         showDuel(v);
     }
 

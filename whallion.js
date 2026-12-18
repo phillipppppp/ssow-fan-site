@@ -14,6 +14,7 @@
     const MISS = '\u{1FAE7}';
     const URL = 'https://ssow-fan-site.vercel.app/whallion.html';
     const PAUSE = 1500;                 // how long an outcome stays up
+    const REGION = 'ap-northeast-1';    // the function runs here, next to the database (Tokyo)
     const PACKS = { mixed: 'Mixed', general: 'General', ocean: 'Ocean & Sea Life', crypto: 'Crypto & Web3', ssow: 'SSoW' };
     const PACK_STORE = 'ssow-whallion-pack';
     /* board pictures: one of our pfps, or an OG whale from OpenSea's image hosts */
@@ -53,7 +54,7 @@
         const cfg = window.WHALE_ROAD_CONFIG || {};
         const local = /[?&]backend=local(&|$)/.test(location.search);
         const api = local ? 'http://localhost:8790'
-            : cfg.supabaseUrl ? cfg.supabaseUrl.replace(/\/+$/, '') + '/functions/v1/whallion' : '';
+            : cfg.supabaseUrl ? cfg.supabaseUrl.replace(/\/+$/, '') + '/functions/v1/whallion?forceFunctionRegion=' + REGION : '';
         const STORE = 'ssow-whallion-key';
         let key = null;
 
@@ -82,7 +83,8 @@
             try {
                 res = await fetch(api, {
                     method: 'POST',
-                    headers: { 'content-type': 'application/json' },
+                    // plain text: browsers send it without a pre-check (the function reads JSON whatever the type)
+                    headers: { 'content-type': 'text/plain;charset=UTF-8' },
                     body: JSON.stringify(Object.assign({ key: playerKey() }, body)),
                     signal: ctl.signal
                 });

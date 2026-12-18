@@ -185,7 +185,9 @@ export function createHandler(db: Any, deps: {
     const CORS = {
         'Access-Control-Allow-Origin': '*',
         'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-        'Access-Control-Allow-Methods': 'POST, OPTIONS'
+        'Access-Control-Allow-Methods': 'POST, OPTIONS',
+        // the page sends plain text, so browsers skip the pre-check; any that's still made is remembered
+        'Access-Control-Max-Age': '7200'
     };
 
     class Fail extends Error {

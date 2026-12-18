@@ -28,7 +28,7 @@
     const cfg = window.WHALE_ROAD_CONFIG || {};
     const local = /[?&]backend=local(&|$)/.test(location.search);
     const api = local ? 'http://localhost:8790'
-        : cfg.supabaseUrl ? cfg.supabaseUrl.replace(/\/+$/, '') + '/functions/v1/whallion' : '';
+        : cfg.supabaseUrl ? cfg.supabaseUrl.replace(/\/+$/, '') + '/functions/v1/whallion?forceFunctionRegion=ap-northeast-1' : '';   // next to the database (Tokyo)
 
     let session = readSession();        // { pass, expires } for this tab
     let tab = 'review';
@@ -63,7 +63,7 @@
         try {
             res = await fetch(api, {
                 method: 'POST',
-                headers: { 'content-type': 'application/json' },
+                headers: { 'content-type': 'text/plain;charset=UTF-8' },   // no pre-check; the function reads JSON whatever the type
                 body: JSON.stringify(body),
                 cache: 'no-store',
                 credentials: 'omit',

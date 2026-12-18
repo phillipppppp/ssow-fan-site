@@ -118,6 +118,9 @@
     line-height: 1.05;
 }
 
+/* a theme day's line under the dive number ("Today: Ocean Day 🌊") */
+.Wh-theme { margin-top: -0.2rem; font-family: var(--font-display); font-size: 1.25rem; line-height: 1.1; color: var(--text); }
+
 .Wh-rules { display: grid; gap: 0.45rem; margin: 0.25rem 0 0.5rem; list-style: none; font-weight: 700; color: var(--text-2); }
 .Wh-rules li { position: relative; padding-left: 1.6rem; }
 .Wh-rules li::before {
@@ -240,6 +243,11 @@
 .Wh-say.is-miss { background: var(--bg-lightgray); border-color: var(--ink); }
 .Wh-say.is-tier { border-color: var(--ink); box-shadow: var(--pop-sm); }
 .Wh-say.is-pop { animation: whPop 0.35s cubic-bezier(.3, 1.6, .5, 1); }
+/* an answer being checked: the typed answer at once, "· checking…" only if the reply is slow */
+.Wh-say.is-check { display: block; color: var(--text-2); }
+.Wh-say-said { color: var(--text); }
+.Wh-say-dots { font-family: var(--font-body); font-size: 0.9rem; font-weight: 800; opacity: 0; animation: whCheckIn 0.2s 0.15s forwards; }
+.Wh-send.is-busy { opacity: 0.7; cursor: progress; }
 
 /* the six depths */
 .t1 { --tier: var(--bg-lightgray); }
@@ -430,11 +438,26 @@
 /* "Use my whale" on the name screen */
 .Wh-you { padding: 0.55rem 0.75rem; background: var(--paper); border: var(--line-thin) solid var(--ink); border-radius: var(--radius-sm); }
 .Wh-you .Field { margin-top: 0.9rem; }
-.Wh-you-sum { display: flex; align-items: center; gap: 0.7rem; font-weight: 800; cursor: pointer; list-style: none; }
+.Wh-you-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.7rem; font-weight: 800; cursor: pointer; list-style: none; }
 .Wh-you-sum::-webkit-details-marker { display: none; }
-.Wh-you-sum::after { content: '▾'; margin-left: auto; font-size: 0.9rem; transition: transform 0.15s ease; }
+.Wh-you-sum::after { content: '▾'; font-size: 0.9rem; transition: transform 0.15s ease; }
 .Wh-you[open] .Wh-you-sum::after { transform: rotate(180deg); }
-.Wh-you-text { min-width: 0; overflow-wrap: anywhere; }
+/* the label keeps room for a few words a line; on a narrow screen the "Use my whale" pill goes under it */
+.Wh-you-text { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
+/* "Use my whale": on the home screen under the Daily, and on the board after a Daily (one panel) */
+.Wh-you-go {
+    flex-shrink: 0;
+    margin-left: auto;
+    padding: 0.15rem 0.6rem;
+    font-size: 0.85rem;
+    white-space: nowrap;
+    background: var(--bg-turquoise);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: 999px;
+}
+.Wh-you-sum:hover .Wh-you-go, .Wh-you-sum:focus-visible .Wh-you-go { box-shadow: var(--pop-sm); }
+.Wh-whale-slot:empty { display: none; }
+#homeWhale { margin: 0.9rem 0 0.4rem; }
 .Wh-you-pic, .Wh-brow-pic {
     flex-shrink: 0;
     overflow: hidden;
@@ -602,4 +625,6 @@
 }
 
 @keyframes whPop { from { transform: scale(0.85); } to { transform: none; } }
+@keyframes whCheckIn { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .Wh-say-dots { animation-duration: 0.01s; } }
 @keyframes whNudge { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }

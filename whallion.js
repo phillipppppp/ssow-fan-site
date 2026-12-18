@@ -14,7 +14,11 @@
     const MISS = '\u{1FAE7}';
     const URL = 'https://ssow-fan-site.vercel.app/whallion.html';
     const PAUSE = 1500;                 // how long an outcome stays up
+    const REGION = 'ap-northeast-1';    // the function runs here, next to the database (Tokyo)
     const PACKS = { mixed: 'Mixed', general: 'General', ocean: 'Ocean & Sea Life', crypto: 'Crypto & Web3', ssow: 'SSoW' };
+    /* theme days (the server picks them by the weekday): the line under the dive number */
+    const THEME_LINES = { ocean: 'Today: Ocean Day \u{1F30A}', crypto: 'Today: Crypto & Web3 Day \u{1FA99}', ssow: 'Today: SSoW Day \u{1F40B}',
+        philippines: 'Today: Philippines Day \u{1F1F5}\u{1F1ED}' };
     const PACK_STORE = 'ssow-whallion-pack';
     /* board pictures: one of our pfps, or an OG whale from OpenSea's image hosts */
     const PFP_SAFE = /^images\/pfp\/whale-([0-5])\.svg$/;
@@ -53,7 +57,7 @@
         const cfg = window.WHALE_ROAD_CONFIG || {};
         const local = /[?&]backend=local(&|$)/.test(location.search);
         const api = local ? 'http://localhost:8790'
-            : cfg.supabaseUrl ? cfg.supabaseUrl.replace(/\/+$/, '') + '/functions/v1/whallion' : '';
+            : cfg.supabaseUrl ? cfg.supabaseUrl.replace(/\/+$/, '') + '/functions/v1/whallion?forceFunctionRegion=' + REGION : '';
         const STORE = 'ssow-whallion-key';
         let key = null;
 
@@ -73,6 +77,9 @@
         /* an answer sent again after a lost reply says so: the server then answers a
            near miss with "Check your spelling?" again instead of taking it as final */
         function withResend(body, again) { if (again) body.resend = true; return body; }
+        /* hold: a final answer's reply (or a next) brings the next prompt, whose clock starts
+           when the result pause ends, so it shows without another wait */
+        function withHold(body, hold) { if (hold) body.hold = true; return body; }
 
         async function call(body) {
             if (!api) throw new Error('The game server isn’t set up yet.');
@@ -82,7 +89,8 @@
             try {
                 res = await fetch(api, {
                     method: 'POST',
-                    headers: { 'content-type': 'application/json' },
+                    // plain text: browsers send it without a pre-check (the function reads JSON whatever the type)
+                    headers: { 'content-type': 'text/plain;charset=UTF-8' },
                     body: JSON.stringify(Object.assign({ key: playerKey() }, body)),
                     signal: ctl.signal
                 });
@@ -97,6 +105,7 @@
             if (!res.ok || !data) {
                 const err = new Error((data && data.error) || 'Something went wrong.');
                 err.status = res.status;
+                err.data = data;
                 throw err;
             }
             return data;
@@ -105,12 +114,12 @@
         return {
             today: function () { return call({ action: 'today' }); },
             start: function () { return call({ action: 'start' }); },
-            answer: function (d, text, s, again) { return call(withResend({ action: 'answer', dive: d, text: text, step: s }, again)); },
-            next: function (d, s) { return call({ action: 'next', dive: d, step: s }); },
+            answer: function (d, text, s, again) { return call(withResend({ action: 'answer', dive: d, text: text, step: s, hold: true }, again)); },
+            next: function (d, s, hold) { return call(withHold({ action: 'next', dive: d, step: s }, hold)); },
             result: function (d) { return call({ action: 'result', dive: d }); },
             run: function (p) { return call({ action: 'run', pack: p }); },
-            runAnswer: function (r, text, s, again) { return call(withResend({ action: 'run_answer', run: r, text: text, step: s }, again)); },
-            runNext: function (r, s) { return call({ action: 'run_next', run: r, step: s }); },
+            runAnswer: function (r, text, s, again) { return call(withResend({ action: 'run_answer', run: r, text: text, step: s, hold: true }, again)); },
+            runNext: function (r, s, hold) { return call(withHold({ action: 'run_next', run: r, step: s }, hold)); },
             runResult: function (r) { return call({ action: 'run_result', run: r }); },
             /* the whale ({ kind, id } or { kind, v }) goes along; the wallet never does */
             name: function (n, avatar) { return call(avatar ? { action: 'name', name: n, avatar: avatar } : { action: 'name', name: n }); },
@@ -120,8 +129,8 @@
             duel: function (id) { return call({ action: 'duel', duel: id }); },
             duelJoin: function (id, n) { return call(n ? { action: 'duel_join', duel: id, name: n } : { action: 'duel_join', duel: id }); },
             duelPlay: function (id) { return call({ action: 'duel_play', duel: id }); },
-            duelAnswer: function (r, text, s, again) { return call(withResend({ action: 'duel_answer', round: r, text: text, step: s }, again)); },
-            duelNext: function (r, s) { return call({ action: 'duel_next', round: r, step: s }); }
+            duelAnswer: function (r, text, s, again) { return call(withResend({ action: 'duel_answer', round: r, text: text, step: s, hold: true }, again)); },
+            duelNext: function (r, s, hold) { return call(withHold({ action: 'duel_next', round: r, step: s }, hold)); }
         };
     }
 
@@ -233,6 +242,10 @@
         myName = day.name || null;
         // a dive still going from before midnight keeps its own number
         $('diveNo').textContent = '#' + (day.active || day.number);
+        // a theme day: its line, but not while a dive from before midnight is still going (that's yesterday's)
+        const theme = (!day.active || day.active === day.number) && THEME_LINES[day.theme] || '';
+        $('theme').textContent = theme;
+        $('theme').hidden = !theme;
         const played = day.played;
         $('fresh').hidden = !!played;
         $('played').hidden = !played;
@@ -247,6 +260,9 @@
             shownDepth = 0;
             $('depth').textContent = '0 m';
         }
+        // "Use my whale": the one panel, closed, under the Daily
+        $('homeWhale').appendChild($('whaleBox'));
+        $('whaleBox').open = false;
         $('unlSay').textContent = '';
         unlimitedHome();
         duelsHome();
@@ -278,6 +294,28 @@
         if (!still && kind) { void el.offsetWidth; el.classList.add('is-pop'); }
     }
 
+    /* while an answer is checked: the typed answer straight away, " · checking…" fading in
+       only if the reply is slow (the CSS waits 150 ms, so a fast reply never flickers), the
+       box read-only and Dive busy, so nothing is sent twice. on = false undoes it. */
+    function checking(text, on) {
+        input.readOnly = !!on;
+        const send = $('send');
+        send.classList.toggle('is-busy', !!on);
+        send.setAttribute('aria-busy', on ? 'true' : 'false');
+        if (!on) return;
+        const el = $('say');
+        el.className = 'Wh-say is-check';
+        el.textContent = '';
+        const said = document.createElement('span');
+        said.className = 'Wh-say-said';
+        said.textContent = '\u201c' + text.trim() + '\u201d';
+        const dots = document.createElement('span');
+        dots.className = 'Wh-say-dots';
+        dots.textContent = ' \u00b7 checking\u2026';
+        el.appendChild(said);
+        el.appendChild(dots);
+    }
+
     /* the hidden line screen readers read out */
     function srSay(text) { $('srLine').textContent = text; }
 
@@ -287,8 +325,17 @@
         return pre + 'Prompt ' + n + ' of ' + (total || 7);
     }
 
+    let openTimer = 0;
     function prompt(p) {
+        clearTimeout(openTimer);
         if ($('dive').hidden) show('dive');
+        // a prompt held during the result pause (or met again after a reload) shows when it opens
+        const early = (typeof p.opensAt === 'number' ? p.opensAt : 0) - now();
+        if (early > 30) {
+            state = 'outcome';
+            openTimer = setTimeout(function () { prompt(p); }, early);
+            return;
+        }
         dive = p.dive || p.run || p.round || dive;
         if (p.pack) runPack = p.pack;
         if (p.n) roundNo = p.n;
@@ -296,6 +343,7 @@
         endsAt = p.endsAt;
         state = 'dive';
         busy = false;
+        checking('', false);
         $('step').textContent = stepLabel(p.step + 1, p.total);
         $('prompt').textContent = p.prompt.text;
         ticked = 0;
@@ -313,6 +361,7 @@
         $('step').textContent = stepLabel(1, 7);
         $('prompt').textContent = '';
         input.value = '';
+        checking('', false);
         say('', '');
         show('dive');
         input.focus({ preventScroll: true });
@@ -386,7 +435,8 @@
         lost = null;
         sound('wrong');
         say('Time’s up!', 'miss', '0 m');
-        setTimeout(advance, PAUSE);
+        // the next prompt is asked for now and shows when the pause ends (its clock starts then)
+        advance(true, Date.now());
     }
 
     const MISSES = {
@@ -403,6 +453,7 @@
         const text = input.value;
         if (!text.trim()) { nudge(); return; }
         busy = true;
+        checking(text, true);
         const at = step;
         let r;
         for (let i = 0; ; i++) {
@@ -413,8 +464,14 @@
                     : mode === 'round' ? source.duelAnswer(dive, text, at, again) : source.answer(dive, text, at, again)));
                 break;
             } catch (err) {
+                // not open yet by the server's clock (a prompt held during the pause): wait, then send again
+                if (err.status === 425 && i < 3 && state === 'dive' && step === at) {
+                    await wait(Math.min(2000, Math.max(50, Number(err.data && err.data.opensIn) || 300)));
+                    continue;
+                }
                 if (err.status === 409) {
                     busy = false;
+                    checking('', false);
                     lost = null;
                     // the server has moved on from this prompt (another tab, or it's over)
                     state = 'outcome';
@@ -429,6 +486,7 @@
                     continue;
                 }
                 busy = false;
+                checking('', false);
                 // nothing was counted: keep the prompt and the text, and let them send it again
                 say('Connection problem, try again', 'hint', 'Nothing was counted. Press Dive to send it again.');
                 input.focus({ preventScroll: true });
@@ -437,13 +495,14 @@
         }
         busy = false;
         lost = null;
+        checking('', false);
         if (!r.final) {
             // not a right answer: the same prompt stays open until a right answer or the clock
             if (r.kind === 'spell' || r.kind === 'which') sound('near');
             else if (r.kind !== 'blank') sound('wrong');
             if (r.kind === 'spell') say('Check your spelling?', 'hint', 'Fix it and dive again, or send it as it is.');
             else if (r.kind === 'which') say('Which one?', 'hint', 'Be a bit more exact.');
-            else if (r.kind === 'blank') { nudge(); return; }
+            else if (r.kind === 'blank') { say('', ''); nudge(); return; }   // no "checking…" left behind
             else if (r.kind === 'letter') {
                 say('That doesn’t start with ' + (r.letter || 'that letter') + ', try another!', 'hint', '');
                 input.value = '';
@@ -457,6 +516,7 @@
             return;
         }
         state = 'outcome';
+        const shown = Date.now();
         input.value = '';
         sound(r.kind === 'answer' ? 'right' : 'wrong', r.kind === 'answer' ? r.tier : undefined);
         if (r.kind === 'answer') {
@@ -469,7 +529,9 @@
             const m = MISSES[r.kind] || MISSES.unlisted;
             say(m[0], 'miss', r.kind === 'unlisted' && r.logged ? 'Sent for review. 0 m for now.' : m[1]);
         }
-        setTimeout(advance, PAUSE);
+        // the reply brought what comes next (an older server doesn't: ask after the pause, as before)
+        if (r.next) after(r.next, shown);
+        else setTimeout(advance, PAUSE);
     }
 
     function nudge() {
@@ -479,12 +541,14 @@
         input.focus({ preventScroll: true });
     }
 
-    async function advance() {
+    /* the next prompt (or the end). With hold (after "Time's up") it's asked for straight
+       away and shown when the pause that began at shownAt is over. */
+    async function advance(hold, shownAt) {
         let n;
         for (let i = 0; ; i++) {
             try {
-                n = sync(await (mode === 'run' ? source.runNext(dive, step)
-                    : mode === 'round' ? source.duelNext(dive, step) : source.next(dive, step)));
+                n = sync(await (mode === 'run' ? source.runNext(dive, step, hold)
+                    : mode === 'round' ? source.duelNext(dive, step, hold) : source.next(dive, step, hold)));
                 break;
             } catch (e) {
                 // a 1v1 that ended (or ran out of time) mid-round: back to its screen, saying why
@@ -495,6 +559,13 @@
                 await wait(1500);
             }
         }
+        return after(n, hold ? shownAt : 0);
+    }
+
+    /* what comes after a result or "Time's up", once the pause that began at shownAt is over
+       (a held prompt also waits in prompt() until it opens) */
+    async function after(n, shownAt) {
+        await wait(Math.max(0, (shownAt || 0) + PAUSE - Date.now()));
         if (n.done) {
             sound('finish');
             return mode === 'round' ? openDuel(roundDuel) : results();
@@ -548,7 +619,8 @@
             boardDay = res.day || null;
             $('nameForm').hidden = !!myName;
             $('nameStatus').textContent = '';
-            // no name yet: the whale picker sits open next to the name box
+            // the whale panel moves onto the board; with no name yet it sits open next to the name box
+            $('boardWhale').appendChild($('whaleBox'));
             $('whaleBox').open = !myName;
             loadBoard();
         }
@@ -718,20 +790,32 @@
         }
     }
 
-    /* a new whale or pfp follows you onto the board (once you have a name) */
+    /* your whale or pfp, saved under your name (once you have one); a failure shows in the
+       whale panel itself, on home or on the board */
+    async function saveWhale() {
+        if (!myName || !Av) return;
+        const status = $('whaleStatus');
+        try {
+            await source.name(myName, Av.payload());
+            status.textContent = '';
+            if (state === 'results' && mode === 'daily') loadBoard();
+        } catch (e) {
+            status.textContent = e.offline ? 'Can’t reach the sea right now. Try again.' : e.message;
+        }
+    }
+    /* a new whale or pfp follows you onto the board */
     let avatarTimer = 0;
     document.addEventListener('lounge:avatar', function () {
         if (!myName || !Av) return;
         clearTimeout(avatarTimer);
-        avatarTimer = setTimeout(async function () {
-            try {
-                await source.name(myName, Av.payload());
-                if (state === 'results' && mode === 'daily') loadBoard();
-            } catch (e) {
-                $('nameStatus').textContent = e.offline ? 'Can’t reach the sea right now. Try again.' : e.message;
-            }
-        }, 500);
+        avatarTimer = setTimeout(saveWhale, 500);
     });
+    /* a 1v1 just gave you your name: the whale you picked before goes with it */
+    function named(you) {
+        const fresh = !myName && you && you.name;
+        if (you) myName = you.name;
+        if (fresh) saveWhale();
+    }
 
     /* ---------- 1v1: best of 3 against a friend ---------- */
     const DUEL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -860,7 +944,7 @@
         catch (err) { msg.textContent = err.offline ? OFFLINE : err.message; return; }
         finally { btn.disabled = false; }
         if (state !== 'home') return;
-        if (v.you) myName = v.you.name;
+        named(v.you);
         showDuel(v);
     }
 
@@ -1164,7 +1248,7 @@
             return;
         } finally { btn.disabled = false; }
         if (token !== duelToken) return;
-        if (v.you) myName = v.you.name;
+        named(v.you);
         showDuel(v);
     }
 

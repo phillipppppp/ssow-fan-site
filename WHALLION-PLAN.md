@@ -930,7 +930,8 @@ Daily and Unlimited are the same. The phone's slower processor was emulated reli
 - **The home screen** says "Today: Ocean Day 🌊" under the dive number on a theme day, and nothing on a mixed day. My call: no change to the share text.
 - **What a theme day holds** (my calls, so newcomers still score and the small themes last):
   - Ocean Day: all 7 prompts from Ocean & Sea Life (the pack is big enough).
-  - Crypto & Web3, SSoW and Philippines Days: 4 prompts from the theme and 3 General.
+  - Crypto & Web3 and Philippines Days: 4 prompts from the theme and 3 General.
+  - SSoW Day (the owner's change, 2026-12-18): the SSoW pack's mix, 3 SSoW prompts and 4 Ocean prompts, and only SSoW lists with 30+ answers. Today 2 lists have that ("any SSoW trait" 149 answers, "outfit" 46; "hat" has 29), so a Friday is 2 SSoW + 5 Ocean, the same 2 lists every week, until a third list reaches 30 (approved answers count). With no SSoW list of 30+ answers, Friday is a mixed day.
   - The theme's prompts prefer different kinds (Crypto and SSoW prompts are all one kind each, so those repeat); the General ones are 3 more different kinds, as now. Still at most one "starting with" prompt a day, and only Daily-sized letter prompts (30+ answers), so Crypto's and SSoW's small letter prompts never come.
   - Unused theme prompts first. When a theme has none left, the ones used longest ago come back (as the Daily does when its pool runs out), the server logs a warning, and the admin page's pool line shows what each theme has left.
   - A theme with no prompts at all (a fresh test database) makes a normal mixed day, with no theme line.
@@ -939,13 +940,13 @@ Daily and Unlimited are the same. The phone's slower processor was emulated reli
 
   | Theme | Unused lists now | Fresh theme days | First repeat |
   |---|---|---|---|
-  | Ocean (Mondays) | 53 Ocean lists (+49 letter prompts, at most one a day) | 5 Mondays (12-21 to 01-18) | Monday 2027-01-25 (mixed days' Ocean prompt from 01-26 to 01-30) |
+  | Ocean (Mondays) | 53 Ocean lists (+49 letter prompts, at most one a day) | 4 Mondays (12-21 to 01-11) | Monday 2027-01-18 (mixed days' Ocean prompt from 01-12 to 01-23; Fridays use 5 Ocean prompts too) |
   | Crypto & Web3 (Wednesdays) | 10 | 2 Wednesdays (12-23, 12-30) | Wednesday 2027-01-06 |
-  | SSoW (Fridays) | 8 | 2 Fridays (12-25, 01-01) | Friday 2027-01-08 |
+  | SSoW (Fridays) | 2 with 30+ answers (of 8) | 1 Friday (12-25) | Friday 2027-01-01: the same 2 lists every Friday |
   | Philippines (Sundays) | 14 lists (+17 letter prompts, at most one a day) | 3 Sundays (12-20, 12-27, 01-03) | Sunday 2027-01-10 |
-  | General (the rest) | 297 lists | used more slowly than now (27 a week instead of about 40) | about 2027-03-11 (now about 2027-02-10) |
+  | General (the rest) | 297 lists | used more slowly than now (24 a week instead of about 40) | about 2027-03-18 (now about 2027-02-10) |
 
-  A repeat takes the theme's lists used longest ago, so a repeated theme day is still that theme, with lists last seen 2–5 weeks earlier. The bank tool's pool check plays theme weeks out too (`check --pool`: 44 days from a Saturday, with every list counted as unused).
+  A repeat takes the theme's lists used longest ago, so a repeated theme day is still that theme, with lists last seen 2–5 weeks earlier. The bank tool's pool check plays theme weeks out too (`check --pool`: 30 days from a Saturday, with every list counted as unused; Ocean runs out first). The admin page's estimate after the first day: 24 days. Before the SSoW change these were 5 fresh Mondays (repeat 01-25), 2 SSoW Fridays (repeat 01-08), General to about 03-11, and 44 days.
 
   To keep themes fresh for longer, the bank needs more Crypto, SSoW and Philippines lists (SSoW only from the real trait data).
 
@@ -998,7 +999,7 @@ Daily and Unlimited are the same. The phone's slower processor was emulated reli
 
 ### Task E6: theme days
 
-- [ ] **Tests first.** `db-e-test.ts`: a Monday is 7 Ocean prompts of different kinds while it can, theme `ocean`; a Wednesday 4 Crypto + 3 General of 3 different kinds, theme `crypto`; a Friday 4 SSoW + 3 General; a Sunday 4 Philippines + 3 General of kinds the 4 don't have; Tuesday, Thursday and Saturday as before (6 General + 1 Ocean, 7 kinds, no theme) and never a Philippines prompt; at most one letter prompt every day, and never a letter prompt under 30 answers; unused theme prompts first, then the longest-ago used with a warning; a theme with no prompts makes a mixed day with no theme; the old picker tests still pass (`db-letters`, `db-d`). `bank-test.js`: `theme: philippines` is accepted and inherited by letter variations, an unknown theme is refused, the upload sets `wh_prompts.theme` and clears it when the line is removed. `server-e-test.ts`: today carries `theme` (null on a mixed day); `admin_pool` adds what each theme has left. `ui-e.js`: the home line for each theme, none on a mixed day, as text. `ui-d.js`: the admin pool line with the themes.
+- [ ] **Tests first.** `db-e-test.ts`: a Monday is 7 Ocean prompts of different kinds while it can, theme `ocean`; a Wednesday 4 Crypto + 3 General of 3 different kinds, theme `crypto`; a Friday 3 SSoW lists with 30+ answers + 4 Ocean (2 SSoW + 5 Ocean when only 2 have 30+, a mixed day when none has); a Sunday 4 Philippines + 3 General of kinds the 4 don't have; Tuesday, Thursday and Saturday as before (6 General + 1 Ocean, 7 kinds, no theme) and never a Philippines prompt; at most one letter prompt every day, and never a letter prompt under 30 answers; unused theme prompts first, then the longest-ago used with a warning; a theme with no prompts makes a mixed day with no theme; the old picker tests still pass (`db-letters`, `db-d`). `bank-test.js`: `theme: philippines` is accepted and inherited by letter variations, an unknown theme is refused, the upload sets `wh_prompts.theme` and clears it when the line is removed. `server-e-test.ts`: today carries `theme` (null on a mixed day); `admin_pool` adds what each theme has left. `ui-e.js`: the home line for each theme, none on a mixed day, as text. `ui-d.js`: the admin pool line with the themes.
 - [ ] Implement: the migration (`wh_prompts.theme`, `wh_days.theme`, `wh_new_day` and `wh_pool_left` replaced), `tools/whallion-bank.js`, `handler.ts` (`today`, `admin_pool`), `whallion.html` / `whallion.js` / `whallion.css` (the home line), `whallion-admin.js` (the pool line). Add `theme: philippines` to the 15 Philippines lists in the private bank and zip the bank into Downloads.
 - [ ] Play the real picker out on the bank with the live used dates (`whallion/sim-themes.ts`), and replace the estimate in the table above with the dates it gives.
 - [ ] Commit.

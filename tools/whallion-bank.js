@@ -80,6 +80,7 @@ const DAILY_PACKS = ['general', 'ocean'];
    (1 Monday .. 7 Sunday, the UTC day), as wh_new_day has them */
 const THEMES = ['philippines'];
 const WEEK = { 1: 'ocean', 3: 'crypto', 5: 'ssow', 7: 'philippines' };
+const SSOW_MIN = 30;   // SSoW Day takes only SSoW lists with this many answers (the owner's floor)
 const DAY_NAMES = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const DAILY_MIN_ANSWERS = 40;
 /* a letter prompt is a slice of a checked list. A Daily one needs 30+ answers so it's never
@@ -356,20 +357,22 @@ function closePairs(p) {
 }
 
 /* a prompt of the theme (as wh_new_day takes them): Ocean Day the Daily's Ocean prompts,
-   Philippines Day the Daily prompts kept for it, Crypto and SSoW Days their packs' master
-   lists and Daily-sized letter prompts */
+   Philippines Day the Daily prompts kept for it, Crypto Day its pack's master lists and
+   Daily-sized letter prompts, SSoW Day its pack's master lists with 30+ answers */
 function inTheme(p, t) {
     if (p.use === 'source') return false;
     if (t === 'philippines') return p.theme === 'philippines' && p.use === 'daily';
     if (t === 'ocean') return p.pack === 'ocean' && p.use === 'daily' && !p.theme;
+    if (t === 'ssow') return p.pack === 'ssow' && !p.theme && !p.letter && p.answers.length >= SSOW_MIN;
     return p.pack === t && !p.theme && (p.use === 'daily' || !p.letter);
 }
 
 /* plays wh_new_day's picker on unused prompts (ties by id, not at random), day by day from
    the given weekday (1 Monday .. 7 Sunday, the UTC day; tomorrow's by default): how many
    days get only unused General and Ocean prompts. Monday (Ocean Day) takes 7 Ocean prompts;
-   Wednesday, Friday and Sunday take 4 of their theme's (Crypto & Web3, SSoW, Philippines)
-   and 3 General, or are mixed days if the bank has none of the theme; the other days take
+   Friday (SSoW Day) up to 3 SSoW lists with 30+ answers and Ocean prompts to 7; Wednesday
+   and Sunday take 4 of their theme's (Crypto & Web3, Philippines) and 3 General; a theme
+   day is a mixed day if the bank has none of the theme; the other days take
    1 Ocean and 6 General, 7 different kinds. The theme's own prompts aren't counted here (a
    theme that runs out reuses its oldest), and the Philippines prompts are kept for Sundays,
    never in this pool. At most one letter prompt a day: the database lets one in on about
@@ -380,6 +383,7 @@ function simulate(prompts, start) {
         .sort(function (a, b) { return a.id < b.id ? -1 : a.id > b.id ? 1 : 0; });
     const has = {};
     Object.keys(WEEK).forEach(function (d) { has[WEEK[d]] = prompts.some(function (p) { return inTheme(p, WEEK[d]); }); });
+    const ssowN = Math.min(3, prompts.filter(function (p) { return inTheme(p, 'ssow'); }).length);
     let dow = start || ((new Date().getUTCDay() || 7) % 7) + 1;
     let days = 0, letterDays = 0, maxLetters = 0;
     const log = [];
@@ -392,10 +396,12 @@ function simulate(prompts, start) {
         const theme = has[WEEK[dow]] ? WEEK[dow] : null;
         const chosen = [], kinds = [];
         const take = function (p) { chosen.push(p); kinds.push(p.kind); if (p.letter) letterOk = false; };
-        if (theme === 'ocean') {
-            // 7 Ocean prompts: kinds the day doesn't have first, a master list before a letter
-            // prompt, from the kind with the most unused prompts; never a list and its own letter prompt
-            for (let i = 0; i < 7; i++) {
+        if (theme === 'ocean' || theme === 'ssow') {
+            // Ocean prompts (7, or on SSoW Day the rest after its SSoW lists): kinds the day doesn't
+            // have first, a master list before a letter prompt, from the kind with the most unused
+            // prompts; never a list and its own letter prompt
+            const want = theme === 'ocean' ? 7 : 7 - ssowN;
+            for (let i = 0; i < want; i++) {
                 const c = free.filter(function (p) {
                     return p.pack === 'ocean' && ok(p) && chosen.indexOf(p) < 0 && !chosen.some(function (x) { return x.list === p.list; });
                 }).sort(function (a, b) {
@@ -404,7 +410,7 @@ function simulate(prompts, start) {
                 if (!c.length) break;
                 take(c[0]);
             }
-            if (chosen.length < 7) break;
+            if (chosen.length < want) break;
         } else {
             if (!theme) {
                 const ocean = free.filter(function (p) { return p.pack === 'ocean' && !p.letter; }).sort(function (a, b) { return all[b.kind] - all[a.kind]; })[0] ||
@@ -447,13 +453,14 @@ function checkPool(prompts) {
     const kinds = {};
     daily.forEach(function (p) { kinds[p.kind] = (kinds[p.kind] || 0) + 1; });
     const errs = [], warns = [];
-    const week = ' (theme weeks from ' + DAY_NAMES[sim.start] + ': Monday 7 Ocean; Wednesday, Friday and Sunday 3 General with the theme; other days 1 Ocean + 6 General Knowledge)';
+    const week = ' (theme weeks from ' + DAY_NAMES[sim.start] + ': Monday 7 Ocean; Friday Ocean after its SSoW lists; Wednesday and Sunday 3 General with the theme; other days 1 Ocean + 6 General Knowledge)';
+    const big = prompts.filter(function (p) { return inTheme(p, 'ssow'); }).length;
     if (sim.days < POOL.min) errs.push('the Daily pool lasts ' + sim.days + ' days' + week + '; it needs at least ' + POOL.min + ' days');
     else if (sim.days < POOL.target) warns.push('the Daily pool is short of the ' + POOL.target + '-day target (' + sim.days + ' days): add more master lists');
     const kept = THEMES.map(function (t) { return t + ' ' + prompts.filter(function (p) { return p.theme === t && !p.letter && p.use !== 'source'; }).length; }).join(', ');
     const summary = 'Daily pool: ' + daily.length + ' prompts (' + (sim.daily - sim.ocean) + ' General Knowledge, ' + sim.ocean + ' Ocean), lasts ' + sim.days +
         ' days from ' + DAY_NAMES[sim.start] + '; kinds ' + Object.keys(kinds).sort().map(function (k) { return k + ' ' + kinds[k]; }).join(', ') +
-        '; kept for theme days: ' + kept + ' lists';
+        '; kept for theme days: ' + kept + ' lists; SSoW Day: ' + big + (big === 1 ? ' list' : ' lists') + ' with ' + SSOW_MIN + '+ answers';
     return { errs: errs, warns: warns, summary: summary, days: sim.days };
 }
 

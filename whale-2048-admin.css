@@ -1,0 +1,64 @@
+/* ============================================================
+   Whale 2048 contests admin (whale-2048-admin.html). The look comes
+   from whallion-admin.css; this adds the contest form, a score's
+   whale, and the replay board.
+   ============================================================ */
+
+.Wa .Btn { width: auto; }
+.Wa-tab, .Wa .Btn { min-height: 2.75rem; }
+.Wa-tab[aria-pressed="true"] { color: var(--c-ink); }
+
+/* ---------- the contest form ---------- */
+
+.Co-form { display: grid; gap: 0.9rem; padding-bottom: 1.25rem; border-bottom: var(--line-thin) dashed var(--ink-4); }
+.Co-field { display: grid; gap: 0.35rem; align-content: start; justify-items: start; min-width: 0; }
+.Co-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem; }
+.Co-line { max-width: 12rem; }
+.Wa-input:disabled { opacity: 0.6; }
+select.Wa-input { max-width: 26rem; }
+
+.Co-name { font-family: var(--font-display); font-size: 1.35rem; line-height: 1.15; overflow-wrap: anywhere; }
+.Co-times { display: grid; gap: 0.1rem; font-size: 0.88rem; font-weight: 800; color: var(--text-2); }
+.Wa-chip.is-running { background: var(--gold); color: var(--c-ink); }
+
+/* ---------- a score ---------- */
+
+.En-top { display: flex; align-items: center; gap: 0.7rem; min-width: 0; }
+.En-pic { flex-shrink: 0; width: 3rem; height: 3rem; object-fit: cover; background: var(--seat-bg, var(--paper)); border: 2px solid var(--ink); border-radius: 50%; }
+.En-who { flex: 1; min-width: 0; }
+.En-score { flex-shrink: 0; font-family: var(--font-display); font-size: 1.35rem; }
+
+/* ---------- the replay ---------- */
+
+#rpTitle { min-width: 0; font-size: clamp(1.3rem, 4vw, 1.9rem); overflow-wrap: anywhere; }
+#rpTitle:focus { outline: none; }                 /* only focused so the page reads on from here */
+.Rp-main { display: grid; grid-template-columns: minmax(0, 22rem) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.Rp-board {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2.5%;
+    aspect-ratio: 1;
+    padding: 3%;
+    background: var(--c-turquoise);
+    border: var(--line) solid var(--ink);
+    border-radius: 18px;
+}
+.Rp-cell { position: relative; min-width: 0; background: rgba(29, 27, 32, 0.12); border-radius: 12px; }
+.Rp-cell.is-full { background: var(--tile); border: 2px solid var(--c-ink); color: var(--c-ink); }
+.Rp-cell.is-new { box-shadow: 0 0 0 3px var(--gold); }
+.Rp-art { position: absolute; inset: 14% 8% 4%; width: 84%; height: 82%; }
+.Rp-n {
+    position: absolute; left: 4%; top: 4%;
+    padding: 0 0.35rem;
+    font-size: 0.72rem; font-weight: 900; line-height: 1.35;
+    color: var(--c-ink); background: var(--c-paper);
+    border: 1.5px solid var(--c-ink); border-radius: 999px;
+}
+.Rp-side { display: grid; gap: 0.7rem; min-width: 0; }
+.Rp-side input[type="range"] { width: 100%; accent-color: var(--accent); }
+.Rp-score { font-weight: 900; }
+.Rp-score strong { font-family: var(--font-display); font-size: 1.6rem; font-weight: 400; }
+
+@media (max-width: 640px) {
+    .Co-two, .Rp-main { grid-template-columns: minmax(0, 1fr); }
+}

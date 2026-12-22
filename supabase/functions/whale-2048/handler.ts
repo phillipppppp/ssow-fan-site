@@ -9,6 +9,7 @@
 //   board    the all-time top 20, plus where you stand
 //   contest  the contest that's on (or just over, or next), its top
 //            10, and where you stand
+//   admin_*  the contest admin page: see admin.ts
 //
 // The browser never reports a score. It plays the tiles this
 // function hands out and sends the moves; this function replays them
@@ -34,6 +35,7 @@
 // ============================================================
 
 import '../_shared/whale-2048-sim.js';
+import { createAdmin } from './admin.ts';
 import { deckTiles, newDeckKey } from './deck.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -51,6 +53,7 @@ const MAX_GAME_MS = 24 * 3600000;     // and after a day whatever happens
 const PACE_PER_S = 20;                // no hand makes more moves a second than this
 const CLOCK_SLACK_MS = 10000;         // how far the page's times may run past ours
 const MAX_BODY = 1000000;             // the longest game there can be fits in this
+const MAX_ADMIN_BODY = 8192;
 
 /* Avatars, exactly as at the Cigar Lounge: an OG whale (by number) or
    one of our pfps. The browser says which; the picture is looked up
@@ -60,7 +63,10 @@ const ALT_PFPS = 6;
 const IMAGE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const IMAGE_HOSTS = /^https:\/\/([a-z0-9-]+\.)*(seadn\.io|opensea\.io|openseauserdata\.com)\//;
 
-export function createHandler(db: Any, deps: { now?: () => number; opensea?: (path: string) => Promise<Any> } = {}) {
+export function createHandler(db: Any, deps: {
+    now?: () => number; opensea?: (path: string) => Promise<Any>;
+    contestPassword?: () => string | undefined; serverKey?: () => string | undefined;
+} = {}) {
     const now = deps.now ?? (() => Date.now());
     const opensea = deps.opensea ?? openseaGet;
 
@@ -342,6 +348,12 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
 
     const ACTIONS: Record<string, (b: Any) => Promise<unknown>> = { start, save, claim, board, contest };
 
+    const admin = createAdmin({
+        db, now, Fail, value: (data: Any, fn: string) => scalar(data, fn),
+        password: deps.contestPassword ?? (() => Deno.env.get('W2048_CONTEST_PASSWORD')),
+        serverKey: deps.serverKey ?? (() => Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'))
+    });
+
     /* the request, or null when it's too big (stops reading as soon as it is) */
     async function readBody(req: Request): Promise<string | null> {
         if (Number(req.headers.get('content-length')) > MAX_BODY) return null;
@@ -361,18 +373,22 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
     return async function handle(req: Request): Promise<Response> {
         if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
         if (req.method !== 'POST') return reply(405, { error: 'POST only' });
-        let body: Any;
+        let body: Any, size = 0;
         try {
             const text = await readBody(req);
             if (text === null) return reply(413, { error: 'too big' });
+            size = text.length;
             body = JSON.parse(text);
         } catch {
             return reply(400, { error: 'bad request' });
         }
-        const fn = body && typeof body === 'object' && Object.hasOwn(ACTIONS, body.action) ? ACTIONS[body.action] : null;
-        if (!fn) return reply(400, { error: 'unknown action' });
+        const action = body && typeof body === 'object' && typeof body.action === 'string' ? body.action : '';
+        const isAdmin = action.startsWith('admin_');
+        if (isAdmin && size > MAX_ADMIN_BODY) return reply(413, { error: 'too big' });
+        if (!isAdmin && !Object.hasOwn(ACTIONS, action)) return reply(400, { error: 'unknown action' });
         try {
-            return reply(200, await fn(body));
+            const answer = isAdmin ? await admin(body, req) : await ACTIONS[action](body);
+            return answer === undefined ? reply(400, { error: 'unknown action' }) : reply(200, answer);
         } catch (e) {
             if (e instanceof Fail) return reply(e.status, { error: e.message, ...(e.extra ?? {}) });
             console.error(e);

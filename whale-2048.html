@@ -101,7 +101,7 @@
                             <div class="Board-tiles" id="tiles"></div>
                         </div>
                     </div>
-                    <p class="Board-wait" id="wait" hidden>Stirring up the sea&hellip;</p>
+                    <p class="Board-wait" id="wait" role="status" hidden>Stirring up the sea&hellip;</p>
                     <div class="Board-over" id="overlay" hidden>
                         <div class="Over-card" role="dialog" aria-modal="false" aria-labelledby="overTitle">
                             <div class="Over-art" id="overArt"></div>
@@ -130,10 +130,32 @@
         <div class="W2-side">
             <section class="Panel Lb" aria-labelledby="lbTitle">
                 <h2 id="lbTitle">Leaderboard</h2>
-                <ol class="Lb-list" id="lbList"></ol>
-                <p class="Lb-empty" id="lbEmpty" hidden></p>
-                <p class="Lb-you" id="lbYou" hidden></p>
-                <p class="Lb-note">Every score is replayed move by move on the server before it goes up.</p>
+                <div class="Lb-tabs" id="lbTabs" role="tablist" aria-labelledby="lbTitle" hidden>
+                    <button type="button" class="Lb-tab" id="tabContest" role="tab" aria-controls="lbContest" aria-selected="false" tabindex="-1">Contest</button>
+                    <button type="button" class="Lb-tab" id="tabAll" role="tab" aria-controls="lbAll" aria-selected="true">All-time</button>
+                </div>
+
+                <div class="Contest" id="lbContest" role="tabpanel" aria-labelledby="tabContest" hidden>
+                    <h3 class="Contest-name" id="cName"></h3>
+                    <p class="Contest-state" id="cState" role="timer"></p>
+                    <dl class="Contest-times" id="cTimes">
+                        <div><dt>Your time</dt><dd id="cLocal"></dd></div>
+                        <div><dt>UTC</dt><dd id="cUtc"></dd></div>
+                    </dl>
+                    <ol class="Lb-list" id="cList"></ol>
+                    <p class="Lb-empty" id="cEmpty" hidden></p>
+                    <p class="Lb-you" id="cYou" hidden></p>
+                    <p class="Lb-you" id="cHeld" hidden></p>
+                    <p class="Lb-you" id="cNext" hidden></p>
+                    <p class="Lb-note">Your best game counts, if it starts after the contest does. What you score after the end doesn&rsquo;t. Very high scores get a quick check before they go up.</p>
+                </div>
+
+                <div id="lbAll">
+                    <ol class="Lb-list" id="lbList"></ol>
+                    <p class="Lb-empty" id="lbEmpty" hidden></p>
+                    <p class="Lb-you" id="lbYou" hidden></p>
+                    <p class="Lb-note">Every score is replayed move by move on the server before it goes up.</p>
+                </div>
             </section>
 
             <section class="Panel You" id="you" aria-labelledby="youTitle">

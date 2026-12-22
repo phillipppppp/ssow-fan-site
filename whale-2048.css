@@ -349,6 +349,7 @@ main { max-width: 1240px; }
     animation: bob 1.2s ease-in-out infinite;
 }
 .Board-wait[hidden] { display: none; }
+.Board.is-waiting .Board-tiles { opacity: 0.75; }
 @keyframes bob { 50% { transform: translate(-50%, calc(-50% - 5px)); } }
 
 .Board-over {
@@ -467,6 +468,31 @@ main { max-width: 1240px; }
 .You .You-head h2 { font-size: 1.6rem; }
 .You-preview { width: 4.6rem; height: 4.6rem; }
 .Name-form { margin-top: 1.1rem; }
+
+/* the contest, and the tabs between it and the all-time board */
+.Lb-tabs { display: flex; gap: 0.4rem; margin-top: 0.8rem; }
+.Lb-tabs[hidden] { display: none; }
+.Lb-tab {
+    flex: 1;
+    min-height: 2.75rem;
+    padding: 0.4rem 0.8rem;
+    font-family: var(--font-body);
+    font-size: 0.95rem;
+    font-weight: 900;
+    color: var(--text-2);
+    background: var(--bg);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: 999px;
+    cursor: pointer;
+}
+.Lb-tab[aria-selected="true"] { color: var(--c-ink); background: var(--gold); box-shadow: var(--pop-sm); }
+.Lb-tab:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }
+
+.Contest-name { margin-top: 1rem; font-family: var(--font-display); font-size: 1.3rem; font-weight: 400; line-height: 1.15; overflow-wrap: anywhere; }
+.Contest-state { margin-top: 0.25rem; font-family: var(--font-code); font-size: 1.05rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.Contest-times { display: grid; gap: 0.15rem; margin-top: 0.45rem; font-size: 0.82rem; font-weight: 700; color: var(--text-2); }
+.Contest-times div { display: grid; grid-template-columns: 4.6rem minmax(0, 1fr); gap: 0.4rem; }
+.Contest-times dt { font-weight: 900; }
 
 /* the leaderboard */
 .Lb-list { display: grid; gap: 0.3rem; margin-top: 0.8rem; list-style: none; }

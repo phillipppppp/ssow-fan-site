@@ -171,7 +171,7 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
             throw new Fail(500, 'could not start a game');
         }
         const row = first(data);
-        return { runId: row.run_id, version: Sim.VERSION, from: 0, tiles: deckTiles(deckKey, 0, WINDOW) };
+        return { runId: row.run_id, version: Sim.VERSION, from: 0, tiles: deckTiles(deckKey, 0, WINDOW), now: iso(now()) };
     }
 
     /* how long each move took, one number a move: a save without them isn't taken */

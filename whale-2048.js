@@ -7,11 +7,13 @@
    with the Cigar Lounge). This file is the board, the input, the
    animations, and talking to the whale-2048 function.
 
-   Scores can't be typed in, only played: every game starts from a
-   seed the server picked, the page keeps the list of moves, and the
-   server replays them to get the score (see the function's notes).
-   If the server can't be reached the game still plays, offline; it
-   just can't go on the board.
+   Scores can't be typed in, only played: the server hands out the
+   new tiles, 32 at a time, the page keeps the list of moves and how
+   long each took, and the server replays them to get the score (see
+   the function's notes). The page asks for more tiles well before it
+   runs out; if they don't come in time, the board waits for them.
+   If the server can't be reached at the start, the game still plays,
+   offline, with tiles made here; it just can't go on the board.
 
    Kept in this browser: the game in progress (so a reload carries
    on), your best score, your sound setting, and a random player key
@@ -30,9 +32,10 @@
     const params = new URLSearchParams(window.location.search);
     const CONFIG = window.WHALE_ROAD_CONFIG || {};
     const BACKEND = params.get('backend');
-    const API = BACKEND === 'local' ? 'http://localhost:8789'
+    /* the function runs next to the database (Tokyo): several short trips there beat one from afar */
+    const API = BACKEND === 'local' ? 'http://localhost:' + (/^\d{4,5}$/.test(params.get('port') || '') ? params.get('port') : '8789')
         : BACKEND === 'none' ? ''
-        : (CONFIG.supabaseUrl ? CONFIG.supabaseUrl + '/functions/v1/whale-2048' : '');
+        : (CONFIG.supabaseUrl ? CONFIG.supabaseUrl + '/functions/v1/whale-2048?forceFunctionRegion=ap-northeast-1' : '');
     /* tests only: lets a test lay out a board. Such games are never sent anywhere. */
     const SANDBOX = params.has('sandbox');
 
@@ -40,6 +43,10 @@
     const REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const SLIDE_MS = REDUCED ? 0 : 110;            /* keep in step with --slide in whale-2048.css */
     const MAX_GAP_MS = 600000;
+    const LOW = 16;                                /* ask for more tiles when this few are left */
+    const RETRY_S = [1, 2, 4, 8, 15];
+    const MIN = 60000;
+    const IDLE_MS = 30 * MIN;                      /* the server ends a game after this long without a save */
     const PFP_SAFE = /^images\/pfp\/whale-[0-5]\.svg$/;
     const IMAGE_SAFE = /^https:\/\/([a-z0-9-]+\.)*(seadn\.io|opensea\.io|openseauserdata\.com)\//;
 
@@ -49,6 +56,9 @@
         overlay: $('overlay'), overArt: $('overArt'), overTitle: $('overTitle'), overText: $('overText'), overNet: $('overNet'),
         keepGoing: $('keepGoing'), overNew: $('overNew'), overName: $('overName'),
         net: $('net'), lbList: $('lbList'), lbEmpty: $('lbEmpty'), lbYou: $('lbYou'),
+        lbTabs: $('lbTabs'), tabContest: $('tabContest'), tabAll: $('tabAll'), lbContest: $('lbContest'), lbAll: $('lbAll'),
+        cName: $('cName'), cState: $('cState'), cLocal: $('cLocal'), cUtc: $('cUtc'), cList: $('cList'), cEmpty: $('cEmpty'),
+        cYou: $('cYou'), cHeld: $('cHeld'), cNext: $('cNext'),
         nameForm: $('nameForm'), name: $('w2Name'), nameSave: $('nameSave'), nameStatus: $('nameStatus'),
         ladder: $('ladder'), announce: $('announce'), cells: document.querySelector('.Board-cells')
     };
@@ -71,7 +81,6 @@
         window.crypto.getRandomValues(a);
         return Array.from(a, function (b) { return b.toString(16).padStart(2, '0'); }).join('');
     }
-    function randomSeed() { const a = new Uint32Array(1); window.crypto.getRandomValues(a); return a[0]; }
 
     /* the key that owns your name on the board; only its hash leaves the server */
     function playerKey() {
@@ -88,7 +97,7 @@
         try {
             const res = await fetch(API, {
                 method: 'POST',
-                headers: { 'content-type': 'application/json' },
+                headers: { 'content-type': 'text/plain;charset=UTF-8' },     /* spares the browser a second request each time */
                 body: JSON.stringify(body),
                 signal: ctl.signal,
                 keepalive: !!opts.keepalive
@@ -97,6 +106,7 @@
             if (!res.ok) {
                 const err = new Error(data.error || 'something went wrong');
                 err.status = res.status;
+                err.data = data;
                 throw err;
             }
             return data;
@@ -106,9 +116,12 @@
     }
 
     function netSay(text, kind) {
+        const cls = 'W2-net' + (kind ? ' is-' + kind : '');
+        if (els.net.textContent === (text || '') && els.net.className === cls) return;     /* don't read it out again */
         els.net.textContent = text || '';
-        els.net.className = 'W2-net' + (kind ? ' is-' + kind : '');
+        els.net.className = cls;
     }
+    const CANT_REACH = 'Can’t reach the server — your game is kept, and carries on when you’re back.';
 
     /* ---------- the board ---------- */
 
@@ -273,9 +286,13 @@
 
     /* ---------- the game ---------- */
 
-    /* game = { seed, runId, online, moves, gaps, st, lastAt, keepGoing, wonShown, savedLen, closed } */
+    /* game = { runId, online, deck, moves, gaps, st, lastAt, keepGoing, wonShown, savedLen, heardAt, startedAt, closed }
+       deck: every tile so far, plus the ones to come that the server has sent.
+       lastAt: performance.now() of the last move (a changed clock can't bend it).
+       heardAt: Date.now() of the server's last answer; startedAt: the server's time at the start. */
     let game = null;
     let busy = false;
+    let restTimer = 0;
     let me = null;                  /* who the server says you are: { name, avatar, best, rank } */
 
     let persistTimer = 0;
@@ -284,21 +301,44 @@
         persistTimer = 0;
         if (!game || game.sandbox) return;
         write(STORE.game, {
-            seed: game.seed, runId: game.runId, online: game.online, moves: game.moves, gaps: game.gaps,
-            keepGoing: game.keepGoing, wonShown: game.wonShown, savedLen: game.savedLen, closed: game.closed
+            runId: game.runId, online: game.online, deck: game.deck, moves: game.moves, gaps: game.gaps,
+            keepGoing: game.keepGoing, wonShown: game.wonShown, savedLen: game.savedLen,
+            heardAt: game.heardAt, startedAt: game.startedAt, closed: game.closed
         });
     }
     function persistSoon() { if (!persistTimer) persistTimer = setTimeout(persist, 400); }
 
     function overlayOpen() { return !els.overlay.hidden; }
 
+    /* tile i of a game; an offline game makes its own as it goes */
+    function drawFrom(g) {
+        return function (i) {
+            if (!g.online) while (g.deck.length <= i) g.deck.push(randomHex(8));
+            return g.deck[i];
+        };
+    }
+    function tilesLeft(g) { return g.online ? g.deck.length - g.st.k : Infinity; }
+
+    /* the board stops for a moment: no tiles left, or checking whether the game is still on */
+    function hold(text) {
+        els.wait.textContent = text || 'Stirring up the sea…';
+        els.wait.hidden = !text;
+        els.board.classList.toggle('is-waiting', !!text);
+    }
+    const NEXT_TILES = 'Getting the next tiles…';
+
     function go(dir) {
-        if (!game || busy || overlayOpen()) return;
-        const res = Sim.move(game.st, dir);
+        if (!game || busy || overlayOpen() || !els.wait.hidden) return;
+        const g = game;
+        if (g.why) { showStopped(g); return; }
+        /* away for (almost) half an hour: ask first, so no move is made on a game that has ended */
+        if (g.online && !g.closed && Date.now() - g.heardAt > IDLE_MS - MIN) { checkIn(g); return; }
+        const res = Sim.move(g.st, dir, drawFrom(g));
+        if (res.wait) { hold(NEXT_TILES); refill(g); return; }
         if (!res.moved) { play('bump'); nudge(dir); return; }
 
-        const now = Date.now();
-        game.gaps.push(Math.max(0, Math.min(MAX_GAP_MS, now - game.lastAt)));
+        const now = performance.now();
+        game.gaps.push(Math.max(0, Math.min(MAX_GAP_MS, Math.round(now - game.lastAt))));
         game.lastAt = now;
         game.moves += dir;
         const prevTop = game.st.top;
@@ -319,47 +359,57 @@
         showLadder();
         persistSoon();
 
-        /* a new creature from the Dolphin up is worth saving straight away */
-        if (fresh && game.st.top >= 7) save(game, false, true);
+        const alive = Sim.canMove(game.st.b);
+        /* a new creature from the Dolphin up is worth saving straight away; so is a slow game,
+           or its ticket runs out. Otherwise a save goes when more tiles are needed, or a
+           minute after your last move. */
+        if ((fresh && game.st.top >= 7) || Date.now() - game.heardAt > 5 * MIN) save(game, false);
+        if (alive && tilesLeft(game) <= LOW) refill(game);
+        if (alive && tilesLeft(game) <= 0) hold(NEXT_TILES);
+        clearTimeout(restTimer);
+        restTimer = setTimeout(function () { if (g === game) save(g, false); }, MIN);
 
         if (game.st.top >= Sim.WIN && !game.keepGoing && !game.wonShown) {
             game.wonShown = true;
             persist();
             setTimeout(showWin, SLIDE_MS + 450);
-        } else if (!Sim.canMove(game.st.b)) {
-            const g = game;
+        } else if (!alive) {
             setTimeout(function () { if (g === game) gameOver(); }, SLIDE_MS + 500);
         }
     }
 
-    function begin(seed, ticket) {
+    function begin(ticket) {
         game = {
-            seed: seed, runId: ticket ? ticket.runId : null, online: !!ticket,
-            moves: '', gaps: [], st: Sim.start(seed), lastAt: Date.now(),
-            keepGoing: false, wonShown: false, savedLen: 0, closed: false
+            runId: ticket ? ticket.runId : null, online: !!ticket, deck: ticket ? ticket.tiles.slice() : [],
+            moves: '', gaps: [], lastAt: performance.now(),
+            keepGoing: false, wonShown: false, savedLen: 0, heardAt: Date.now(), startedAt: ticket ? Date.parse(ticket.now) || null : null, closed: false
         };
+        game.st = Sim.startDeck(drawFrom(game));
         hideOverlay();
         drawStatic();
         showScore(0);
         showLadder();
         persist();
+        drawContestYou();
     }
 
-    async function newGame() {
+    /* note: something to say once the new game is there (a click passes an event instead) */
+    async function newGame(note) {
         if (busy) return;
+        clearTimeout(restTimer);
         const old = game;
-        if (old && old.online && !old.closed && old.moves.length) save(old, true, true);   /* bank it */
+        if (old && old.online && !old.closed && old.moves.length && !old.finishing) finish(old);   /* bank it */
         busy = true;
         game = null;
         hideOverlay();
         els.tiles.textContent = '';
         tiles = new Array(16).fill(null);
-        els.wait.hidden = false;
+        hold('Stirring up the sea…');
         let ticket = null;
         if (API && !SANDBOX) {
             try {
                 ticket = await api({ action: 'start', key: playerKey() }, { timeout: 7000 });
-                if (ticket.version !== Sim.VERSION) {
+                if (ticket.version !== Sim.VERSION || !Array.isArray(ticket.tiles) || ticket.tiles.length < 2) {
                     ticket = null;
                     netSay('Whale 2048 was just updated — reload the page to play for the leaderboard.', 'warn');
                 }
@@ -368,45 +418,162 @@
                     : 'Can’t reach the leaderboard right now, so this game is offline: it plays the same, but won’t go on the board.', 'warn');
             }
         }
-        if (ticket) netSay('');
+        if (ticket) netSay(typeof note === 'string' ? note : '', 'ok');
         else if (!API) netSay('The leaderboard isn’t set up on this copy of the site, so games stay in this browser.', 'warn');
-        els.wait.hidden = true;
+        hold('');
         busy = false;
-        begin(ticket ? Number(ticket.seed) : randomSeed(), ticket);
+        begin(ticket);
     }
 
-    /* Send the moves so far. One save at a time per game, in order. */
-    function save(g, final, quiet) {
+    /* Ask for more tiles (a save's answer brings the next 32), again and again until they're here. */
+    async function refill(g) {
+        if (g.asking || !g.online || g.closed) return;
+        g.asking = true;
+        let misses = 0;
+        while (g === game && !g.closed && tilesLeft(g) <= LOW) {
+            const had = g.deck.length;
+            await save(g, false, true);
+            if (g !== game || g.closed || busy) break;
+            if (g.deck.length > had) { misses = 0; continue; }
+            misses++;
+            if (tilesLeft(g) <= 0 || misses > 2) netSay(CANT_REACH, 'warn');
+            await retryIn(misses);
+        }
+        g.asking = false;
+    }
+
+    /* whichever save brought them: play on, even if that's not many yet */
+    function tilesCame(g) {
+        if (busy || els.wait.hidden || els.wait.textContent !== NEXT_TILES || tilesLeft(g) <= 0) return;
+        if (els.net.textContent === CANT_REACH) netSay('');
+        hold('');
+        g.lastAt = performance.now();
+    }
+
+    /* wait before trying again: 1, 2, 4, 8, then every 15 seconds, or until the connection is back */
+    let waiting = [];
+    function retryIn(misses) {
+        return new Promise(function (ok) {
+            waiting.push(ok);
+            setTimeout(ok, RETRY_S[Math.min(misses, RETRY_S.length) - 1] * 1000);
+        });
+    }
+    window.addEventListener('online', function () {
+        const all = waiting;
+        waiting = [];
+        all.forEach(function (ok) { ok(); });
+    });
+
+    /* The last save of a game: again and again until the server has answered, also when you've
+       moved on to a new one. missed: called after each try that got no answer. */
+    async function finish(g, missed) {
+        for (let misses = 1; g.online && !g.closed; misses++) {
+            await save(g, true);
+            if (g.closed) break;
+            if (missed) missed();
+            await retryIn(misses);
+        }
+        return g.why ? null : g.last || null;
+    }
+
+    /* back after a while: is this game still on? The board waits for the answer. */
+    async function checkIn(g) {
+        hold('Checking your game…');
+        for (let misses = 1; g === game && !g.closed; misses++) {
+            if (await save(g, false, true)) break;
+            if (g !== game || g.closed) break;
+            netSay(CANT_REACH, 'warn');
+            await retryIn(misses);
+        }
+        if (g !== game || busy) return;
+        if (els.net.textContent === CANT_REACH) netSay('');
+        hold('');
+        g.lastAt = performance.now();
+    }
+
+    /* the server won't take this game any further: say why, and offer a new one */
+    function stopped(g, e) {
+        g.closed = true;
+        if (g !== game) return;
+        persist();
+        hold('');
+        if (e.status === 410) {
+            const kept = Number(e.data && e.data.score) || 0;
+            g.why = 'A game ends after 30 minutes without a move, or after a day.' + (kept ? ' Its last saved score (' + fmt(kept) + ') was kept.' : '');
+        } else if (/same game|already over/.test(e.message)) {
+            g.why = 'It was carried on in another tab or window, so it can’t go on here. The score there counts.';
+        } else {
+            g.why = 'The server said: ' + e.message;
+        }
+        g.whyTitle = e.status === 410 ? 'This game timed out' : 'This game can’t go on';
+        /* the card for a full board stays; the one for the King Whale goes, with its Keep going */
+        if (overlayOpen() && els.keepGoing.hidden) { els.overNet.textContent = g.why; return; }
+        showStopped(g);
+        refreshBoard();
+        refreshContest();
+    }
+    function showStopped(g) {
+        overlay('over', Math.max(1, g.st.top), g.whyTitle, g.why);
+        announce(g.whyTitle + '. ' + g.why);
+    }
+
+    /* Send the moves so far. One save at a time per game, in order. ask: even when nothing is new. */
+    function save(g, final, ask) {
         if (!g || !g.online || !g.runId || g.closed || g.sandbox) return Promise.resolve(null);
         g.queue = (g.queue || Promise.resolve()).then(async function () {
             if (g.closed) return null;
-            if (g.moves.length === g.savedLen && !final) return null;
+            if (g.moves.length === g.savedLen && !final && !ask) return null;
             const len = g.moves.length;
             const body = { action: 'save', key: playerKey(), runId: g.runId, moves: g.moves, gaps: g.gaps.slice(0, len), final: !!final, clientScore: g.st.score };
             const small = JSON.stringify(body).length < 60000;
             try {
-                const r = await api(body, { timeout: 12000, keepalive: quiet && small });
+                const r = await api(body, { timeout: 12000, keepalive: small });
                 g.savedLen = Math.max(g.savedLen, len);
+                g.heardAt = Date.now();
+                (r.tiles || []).forEach(function (t, i) { if (r.from + i <= g.deck.length) g.deck[r.from + i] = t; });
                 if (final || r.over) g.closed = true;
-                if (g === game) persist();
-                if (!r.stale) saved(r, g);
+                if (g === game) { persist(); tilesCame(g); }
+                if (!r.stale) { g.last = r; saved(r, g); }
                 return r;
             } catch (e) {
-                if (e.status === 409 && /already over/.test(e.message)) { g.closed = true; if (g === game) persist(); }
-                if (!quiet) netSay('Couldn’t save your score just now (' + e.message + '). It’s kept here; it’ll try again.', 'warn');
-                return null;
+                if (e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429) stopped(g, e);
+                return null;                        /* no answer: whoever asked tries again */
             }
         });
         return g.queue;
     }
 
-    function saved(r) {
+    let savedMark = '';
+    function saved(r, g) {
         if (r.named === false && r.score > 0 && !r.flagged) {
             netSay('Saved. Pick a name below and it goes on the board.', 'ok');
         } else if (r.flagged) {
-            netSay('This game didn’t go on the board: it looked automated.', 'warn');
+            netSay(r.contest ? 'Someone will check this game before it goes on the contest board: it looked automated.'
+                : 'This game didn’t go on the board: it looked automated.', 'warn');
         }
+        const was = g.counted;
+        g.counted = r.contest;
+        /* the boards, when a game is done or your place moved; during a game at most every half minute */
+        const mark = JSON.stringify([r.best, r.rank, r.contest]);
+        const news = r.contest && (!was || was.status !== r.contest.status);      /* you just joined in, or a check is needed */
+        if (g.closed || news) boardsNow();
+        else if (mark !== savedMark) boardsSoon();
+        savedMark = mark;
+        drawContestYou();
+    }
+
+    let boardsAt = -Infinity;
+    let boardsTimer = 0;
+    function boardsNow() {
+        clearTimeout(boardsTimer);
+        boardsTimer = 0;
+        boardsAt = performance.now();
         refreshBoard();
+        refreshContest();
+    }
+    function boardsSoon() {
+        if (boardsTimer) return;
+        boardsTimer = setTimeout(boardsNow, Math.max(0, boardsAt + 30000 - performance.now()));
     }
 
     /* ---------- overlays ---------- */
@@ -430,7 +597,7 @@
     }
 
     function showWin() {
-        if (!game) return;
+        if (!game || game.why) return;
         overlay('won', Sim.WIN, 'You reached King Whale!',
             '2,048 — the top of the food chain. Keep going to chase the Golden King, or start fresh.');
         play('win');
@@ -449,16 +616,19 @@
             return;
         }
         els.overNet.textContent = 'Checking your game…';
-        const r = g.closed ? null : await save(g, true, false);
+        g.finishing = true;
+        const r = await finish(g, function () {
+            if (g === game) els.overNet.textContent = 'Couldn’t reach the leaderboard. Your game is kept here, and it’ll keep trying.';
+        });
         if (g !== game) return;
-        if (!r) {
-            els.overNet.textContent = g.closed ? '' : 'Couldn’t reach the leaderboard. Your game is kept here.';
-            return;
-        }
-        if (r.flagged) els.overNet.textContent = 'This one didn’t go on the board: it looked automated.';
+        if (!r) { els.overNet.textContent = g.why || ''; return; }
+        if (r.flagged && r.contest) els.overNet.textContent = 'Checked!';
+        else if (r.flagged) els.overNet.textContent = 'This one didn’t go on the board: it looked automated.';
         else if (!r.named) { els.overNet.textContent = 'Checked! Pick a name to put it on the board.'; els.overName.hidden = false; }
         else if (r.best === r.score) els.overNet.textContent = 'Checked! You’re #' + r.rank + ' on the board.';
         else els.overNet.textContent = 'Checked! Your best (' + fmt(r.best) + ') is #' + r.rank + ' on the board.';
+        if (r.contest && r.contest.status === 'held') els.overNet.textContent += ' Contest: waiting for a quick check.';
+        else if (r.contest && r.contest.rank) els.overNet.textContent += ' Contest: you’re #' + r.contest.rank + '.';
     }
 
     els.keepGoing.addEventListener('click', function () {
@@ -551,11 +721,9 @@
         els.lbEmpty.hidden = false;
     }
 
-    function drawBoard(d) {
-        const rows = (d && d.rows) || [];
-        els.lbList.textContent = '';
-        els.lbEmpty.hidden = rows.length > 0;
-        if (!rows.length) els.lbEmpty.textContent = 'No scores yet — be the first.';
+    /* the rows of either board */
+    function drawRows(list, rows) {
+        list.textContent = '';
         rows.forEach(function (r, i) {
             const li = document.createElement('li');
             li.className = 'Lb-row' + (r.you ? ' is-you' : '') + (i < 3 ? ' is-medal-' + (i + 1) : '');
@@ -583,8 +751,15 @@
             score.className = 'Lb-score';
             score.textContent = fmt(r.score);
             [rank, pic, name, topWrap, score].forEach(function (x) { li.appendChild(x); });
-            els.lbList.appendChild(li);
+            list.appendChild(li);
         });
+    }
+
+    function drawBoard(d) {
+        const rows = (d && d.rows) || [];
+        drawRows(els.lbList, rows);
+        els.lbEmpty.hidden = rows.length > 0;
+        if (!rows.length) els.lbEmpty.textContent = 'No scores yet — be the first.';
 
         me = d && d.you ? d.you : me;
         let line = '';
@@ -611,6 +786,147 @@
         }
     }
 
+    /* ---------- the contest ---------- */
+
+    let contest = null;              /* the server's last answer: { now, contest, next, rows, held, you } */
+    let clock = null;                /* { server, at }: the server's time when that answer came */
+    let tabPicked = false;           /* once you pick a tab, it stays */
+    let contestBusy = false;
+    let contestAt = -Infinity;
+    let turned = '';                 /* the start or end we already asked about */
+    let nextTurned = '';             /* and the next contest, once it started */
+
+    /* the server's time now, whatever this device's clock says; null until we've heard */
+    function serverNow() { return clock ? clock.server + performance.now() - clock.at : null; }
+
+    function stateNow(c) {
+        const t = serverNow();
+        return t < Date.parse(c.startsAt) ? 'upcoming' : t < Date.parse(c.endsAt) ? 'running' : 'ended';
+    }
+
+    /* "2d 3h 4m 12s"; roughly: "2d 3h" */
+    function lasts(ms, roughly) {
+        const s = Math.max(0, Math.ceil(ms / 1000));
+        const d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60;
+        if (roughly && s >= 3600) return d ? d + 'd ' + h + 'h' : h + 'h ' + m + 'm';
+        return (d ? d + 'd ' : '') + (d || h ? h + 'h ' : '') + (d || h || m ? m + 'm ' : '') + s % 60 + 's';
+    }
+
+    /* "Mon 4 Jan, 20:00", in a time zone (this device's when left out) */
+    function when(t, zone) {
+        const p = {};
+        new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: zone })
+            .formatToParts(new Date(t)).forEach(function (x) { p[x.type] = x.value; });
+        return p.weekday + ' ' + p.day + ' ' + p.month + ', ' + p.hour + ':' + p.minute;
+    }
+
+    function pickTab(which, focus) {
+        const c = which === 'contest';
+        els.tabContest.setAttribute('aria-selected', c ? 'true' : 'false');
+        els.tabAll.setAttribute('aria-selected', c ? 'false' : 'true');
+        els.tabContest.tabIndex = c ? 0 : -1;
+        els.tabAll.tabIndex = c ? -1 : 0;
+        els.lbContest.hidden = !c;
+        els.lbAll.hidden = c;
+        if (focus) (c ? els.tabContest : els.tabAll).focus();
+    }
+    function onContestTab() { return !els.lbContest.hidden && document.visibilityState === 'visible'; }
+
+    [['contest', els.tabContest], ['all', els.tabAll]].forEach(function (t) {
+        t[1].addEventListener('click', function () { tabPicked = true; pickTab(t[0]); });
+    });
+    els.lbTabs.addEventListener('keydown', function (e) {
+        const to = { ArrowLeft: 'contest', ArrowUp: 'contest', Home: 'contest', ArrowRight: 'all', ArrowDown: 'all', End: 'all' }[e.key];
+        if (!to) return;
+        e.preventDefault();                /* and so the board doesn't slide */
+        tabPicked = true;
+        pickTab(to, true);
+    });
+
+    function drawContest() {
+        const c = contest && contest.contest;
+        els.lbTabs.hidden = !c;
+        if (!c) { pickTab('all'); return; }
+        if (!tabPicked) pickTab('contest');
+        els.cName.textContent = c.name;
+        const span = function (zone) { return when(c.startsAt, zone) + ' – ' + when(c.endsAt, zone); };
+        els.cLocal.textContent = span();
+        els.cUtc.textContent = span('UTC');
+        drawRows(els.cList, contest.rows || []);
+        tick();
+        drawContestYou();
+    }
+
+    /* what depends on the time: every second */
+    function tick() {
+        const c = contest && contest.contest;
+        if (!c || !clock) return;
+        const t = serverNow(), state = stateNow(c), a = Date.parse(c.startsAt), b = Date.parse(c.endsAt);
+        const line = state === 'upcoming' ? 'Starts in ' + lasts(a - t) : state === 'running' ? 'Ends in ' + lasts(b - t) : 'Contest ended';
+        if (els.cState.textContent !== line) els.cState.textContent = line;
+        els.cState.className = 'Contest-state is-' + state;
+
+        const n = Number(contest.held) || 0;
+        const held = n && state !== 'upcoming' ? n + (n === 1 ? ' score is ' : ' scores are ') + (state === 'ended' ? 'still ' : '') + 'being checked.' : '';
+        els.cHeld.textContent = held;
+        els.cHeld.hidden = !held;
+        const x = contest.next;
+        els.cNext.textContent = x && state !== 'upcoming' ? 'Next: ' + x.name + ' starts in ' + lasts(Date.parse(x.startsAt) - t, true) + '.' : '';
+        els.cNext.hidden = !els.cNext.textContent;
+        els.cEmpty.hidden = (contest.rows || []).length > 0;
+        els.cEmpty.textContent = state === 'upcoming' ? 'The board opens when it starts.' : state === 'running' ? 'No scores yet — be the first.' : 'Nobody made the board this time.';
+
+        /* what you've played counts only once it's saved: send it just before the end */
+        if (state === 'running' && game && (b - t < 15000 && b - t > 13500 || b - t < 3000 && b - t > 1500)) save(game, false);
+
+        /* it just started or ended: ask for the new board, a moment later and not all at once */
+        const turn = c.id + state;
+        if (turned && turned !== turn && turned.indexOf(c.id) === 0) {
+            setTimeout(refreshContest, 800 + Math.random() * 1500);
+            drawContestYou();
+        }
+        turned = turn;
+        /* the next one has started: ask for it, and again every 15 seconds if nothing answers */
+        if (x && state === 'ended' && t >= Date.parse(x.startsAt) && (nextTurned !== x.id || performance.now() - contestAt > 15000)) {
+            nextTurned = x.id;
+            contestAt = performance.now();
+            setTimeout(refreshContest, 800 + Math.random() * 1500);
+        }
+        if (state === 'running' && onContestTab() && performance.now() - contestAt > MIN) refreshContest();
+    }
+    setInterval(function () { if (document.visibilityState === 'visible' || (game && contest)) tick(); }, 1000);
+
+    function drawContestYou() {
+        const c = contest && contest.contest;
+        if (!c || !clock) return;
+        const you = contest.you, state = stateNow(c);
+        const lines = [];
+        const late = game && game.online && !game.closed && ((game.startedAt && game.startedAt < Date.parse(c.startsAt)) || (game.moves.length && game.counted === null));
+        if (you && you.held) lines.push('Your ' + fmt(you.held) + ' is waiting for a quick check.');
+        if (you && !you.named) lines.push(state === 'ended' ? '' : 'Pick a name below to get on the contest board.');
+        else if (you && you.rank && !(contest.rows || []).some(function (r) { return r.you; })) lines.push('You: #' + you.rank + ' with ' + fmt(you.score) + '.');
+        if (state === 'running' && late) lines.push('The game you’re in started before the contest, so it doesn’t count. Press New game to join in.');
+        else if (state === 'running' && !you) lines.push('Play a game to join in.');
+        els.cYou.textContent = lines.filter(Boolean).join(' ');
+        els.cYou.hidden = !els.cYou.textContent;
+    }
+
+    async function refreshContest() {
+        if (!API || contestBusy) return;
+        contestBusy = true;
+        contestAt = performance.now();
+        try {
+            const d = await api({ action: 'contest', key: playerKey() });
+            clock = { server: Date.parse(d.now), at: performance.now() };
+            contest = d;
+            drawContest();
+        } catch (e) {
+            /* the last answer stays up; the all-time board says when nothing answers */
+        } finally {
+            contestBusy = false;
+        }
+    }
+
     /* ---------- your name ---------- */
 
     function nameSay(text, kind) {
@@ -633,9 +949,10 @@
             if (!quiet) {
                 nameSay(r.best ? 'Saved! You’re #' + r.rank + ' with ' + fmt(r.best) + '.' : 'Saved! Your scores will go on the board as “' + r.name + '”.', 'ok');
             }
-            refreshBoard();
+            boardsNow();
         } catch (e) {
-            nameSay(e.message, 'error');
+            const until = e.data && Date.parse(e.data.until);
+            nameSay(until ? 'You can change your name after the contest ends (' + when(until) + ', your time).' : e.message, 'error');
         } finally {
             els.nameSave.disabled = false;
         }
@@ -657,35 +974,80 @@
     /* ---------- leaving and coming back ---------- */
 
     document.addEventListener('visibilitychange', function () {
-        if (document.visibilityState !== 'hidden' || !game) return;
+        if (document.visibilityState !== 'hidden') {
+            refreshContest();
+            if (game && els.wait.hidden && !busy) comeBack(game);
+            return;
+        }
+        if (!game) return;
         persist();
-        save(game, false, true);
+        save(game, false);
     });
     window.addEventListener('pagehide', persist);
 
+    /* long enough away that the game may have ended: find out before another move is made */
+    function comeBack(g) {
+        if (g.online && !g.closed && Sim.canMove(g.st.b) && Date.now() - g.heardAt > IDLE_MS - MIN) checkIn(g);
+    }
+
+    /* A game from before the decks (it has a seed). It can't go on with this version of the page,
+       so send what there is, once more if need be, and start a new one. */
+    async function lastSave(s) {
+        busy = true;
+        hold('Saving your last game…');
+        let note = 'Whale 2048 was updated, so here’s a new game.';
+        const gaps = Array.isArray(s.gaps) && s.gaps.length === s.moves.length ? s.gaps : new Array(s.moves.length).fill(0);
+        for (let n = 0; n < 3 && API && s.online && s.runId && !s.closed && s.moves; n++) {
+            try {
+                await api({ action: 'save', key: playerKey(), runId: s.runId, moves: s.moves, gaps: gaps, final: true }, { timeout: 12000 });
+                note = 'Your game from before the update was saved. Here’s a new one.';
+                break;
+            } catch (e) {
+                if (e.status === 410 && e.data && e.data.score) note = 'Your game from before the update timed out, but its score (' + fmt(e.data.score) + ') was kept. Here’s a new one.';
+                if (e.status && e.status < 500) break;
+                await new Promise(function (ok) { setTimeout(ok, 1000 * (n + 1)); });
+            }
+        }
+        busy = false;
+        await newGame(note);
+        boardsNow();
+    }
+
     function restore() {
         const s = read(STORE.game, null);
-        if (!s || typeof s.moves !== 'string' || !Number.isFinite(Number(s.seed))) return false;
+        if (!s || typeof s.moves !== 'string') return false;
+        if (!Array.isArray(s.deck)) {
+            if (!Number.isFinite(Number(s.seed))) return false;
+            lastSave(s);
+            return true;
+        }
+        if (!Array.isArray(s.gaps) || s.gaps.length !== s.moves.length) return false;
         let r;
-        try { r = Sim.replay(Number(s.seed), s.moves); } catch (e) { return false; }
+        try { r = Sim.replayDeck(function (i) { return s.deck[i]; }, s.moves); } catch (e) { return false; }
         if (r.noops) return false;
         game = {
-            seed: Number(s.seed), runId: s.runId || null, online: !!(s.online && s.runId && API),
-            moves: s.moves, st: r.state, lastAt: Date.now(),
-            gaps: Array.isArray(s.gaps) && s.gaps.length === s.moves.length ? s.gaps : new Array(s.moves.length).fill(0),
-            keepGoing: !!s.keepGoing, wonShown: !!s.wonShown, savedLen: Number(s.savedLen) || 0, closed: !!s.closed
+            runId: s.runId || null, online: !!(s.online && s.runId && API), deck: s.deck,
+            moves: s.moves, gaps: s.gaps, st: r.state, lastAt: performance.now(),
+            keepGoing: !!s.keepGoing, wonShown: !!s.wonShown, savedLen: Number(s.savedLen) || 0,
+            heardAt: Number(s.heardAt) || 0, startedAt: Number(s.startedAt) || null, closed: !!s.closed
         };
         drawStatic();
         showScore(0);
         showLadder();
+        if (game.online && game.closed) {
+            newGame();                                  /* it's done, had timed out, or went on elsewhere */
+            return true;
+        }
         if (r.over) {
-            if (game.closed || !game.online) { newGame(); return true; }
+            if (!game.online) { newGame(); return true; }
             gameOver();
         } else if (game.st.top >= Sim.WIN && !game.keepGoing) {
             game.wonShown = true;
             showWin();
-        } else if (game.online && !game.closed && game.moves.length > game.savedLen) {
-            save(game, false, true);
+        } else if (game.online) {
+            comeBack(game);
+            if (game.moves.length > game.savedLen) save(game, false);
+            if (tilesLeft(game) <= LOW) refill(game);
         }
         if (game && !game.online && API) netSay('This game started offline, so it won’t go on the board. Press New game to play for the leaderboard.', 'warn');
         return true;
@@ -699,9 +1061,9 @@
             load: function (board, score) {
                 settle();
                 game = {
-                    seed: 1, runId: null, online: false, sandbox: true, moves: '', gaps: [], lastAt: Date.now(),
-                    st: { b: board.slice(), score: score || 0, top: Math.max.apply(null, board), r: 12345, n: 0 },
-                    keepGoing: false, wonShown: false, savedLen: 0, closed: true
+                    runId: null, online: false, sandbox: true, deck: [], moves: '', gaps: [], lastAt: performance.now(),
+                    st: { b: board.slice(), score: score || 0, top: Math.max.apply(null, board), k: 0, n: 0 },
+                    keepGoing: false, wonShown: false, savedLen: 0, heardAt: Date.now(), startedAt: null, closed: true
                 };
                 hideOverlay();
                 drawStatic();
@@ -722,5 +1084,5 @@
     const savedName = read(STORE.name, '') || (lounge && lounge.name) || '';
     if (typeof savedName === 'string') els.name.value = savedName.slice(0, 16);
     if (!restore()) newGame();
-    refreshBoard();
+    boardsNow();
 })();

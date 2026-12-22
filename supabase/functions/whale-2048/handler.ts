@@ -2,16 +2,28 @@
 // whale-2048 handler — the server half of Whale 2048.
 //
 // One endpoint, POST { action, ... }:
-//   start  a new game: a ticket with a fresh seed
-//   save   the game's moves so far; replayed here to get the score
-//   claim  pick your name and avatar for the leaderboard
-//   board  the top 20, plus where you stand
+//   start    a new game: a ticket with the first 32 tiles
+//   save     the game's moves so far; replayed here to get the score,
+//            and answered with the next 32 tiles
+//   claim    pick your name and avatar for the leaderboard
+//   board    the all-time top 20, plus where you stand
+//   contest  the contest that's on (or just over, or next), its top
+//            10, and where you stand
+//   admin_*  the contest admin page: see admin.ts
 //
-// The browser never reports a score. It plays from the seed this
-// function picked and sends the moves; this function replays them
+// The browser never reports a score. It plays the tiles this
+// function hands out and sends the moves; this function replays them
 // with the same whale-2048-sim.js the page plays and records only
-// what the replay says. Games that look played by a program are
-// kept but left off the board.
+// what the replay says.
+//
+// The tiles come from a secret kept for each game (deck.ts). The page
+// gets the next 32 at a time, and only for moves it has already sent,
+// so nobody can look further ahead or take back what they've played.
+// A save must say how long each move took. A ticket runs out after 30
+// minutes without a save, or a day; the game then ends at its last
+// saved score. Games that look played by a program are kept but left
+// off the all-time board; on a contest board they, and very high
+// scores, wait until someone has looked at them.
 //
 // Players are identified by a random key their browser keeps; only
 // its SHA-256 reaches the database. No wallet address ever comes
@@ -23,6 +35,8 @@
 // ============================================================
 
 import '../_shared/whale-2048-sim.js';
+import { createAdmin } from './admin.ts';
+import { deckTiles, newDeckKey } from './deck.ts';
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -31,7 +45,15 @@ const Sim = (globalThis as any).Whale2048;
 
 const HOURLY_GAME_CAP = 60;
 const BOARD_SIZE = 20;
+const CONTEST_SIZE = 10;
 const MAX_GAP_MS = 600000;            // gaps are clipped to ten minutes by the page
+const WINDOW = 32;                    // tiles the page may hold past the last saved move
+const IDLE_MS = 30 * 60000;           // a ticket runs out after this long without a save
+const MAX_GAME_MS = 24 * 3600000;     // and after a day whatever happens
+const PACE_PER_S = 20;                // no hand makes more moves a second than this
+const CLOCK_SLACK_MS = 10000;         // how far the page's times may run past ours
+const MAX_BODY = 1000000;             // the longest game there can be fits in this
+const MAX_ADMIN_BODY = 8192;
 
 /* Avatars, exactly as at the Cigar Lounge: an OG whale (by number) or
    one of our pfps. The browser says which; the picture is looked up
@@ -41,21 +63,27 @@ const ALT_PFPS = 6;
 const IMAGE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const IMAGE_HOSTS = /^https:\/\/([a-z0-9-]+\.)*(seadn\.io|opensea\.io|openseauserdata\.com)\//;
 
-export function createHandler(db: Any, deps: { now?: () => number; opensea?: (path: string) => Promise<Any> } = {}) {
+export function createHandler(db: Any, deps: {
+    now?: () => number; opensea?: (path: string) => Promise<Any>;
+    contestPassword?: () => string | undefined; serverKey?: () => string | undefined;
+} = {}) {
     const now = deps.now ?? (() => Date.now());
     const opensea = deps.opensea ?? openseaGet;
 
     const CORS = {
         'Access-Control-Allow-Origin': '*',
         'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-        'Access-Control-Allow-Methods': 'POST, OPTIONS'
+        'Access-Control-Allow-Methods': 'POST, OPTIONS',
+        'Access-Control-Max-Age': '86400'
     };
 
     class Fail extends Error {
         status: number;
-        constructor(status: number, message: string) {
+        extra?: Record<string, unknown>;
+        constructor(status: number, message: string, extra?: Record<string, unknown>) {
             super(message);
             this.status = status;
+            this.extra = extra;
         }
     }
 
@@ -76,6 +104,15 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
     function first(data: Any) {
         return Array.isArray(data) ? (data[0] ?? null) : data;
     }
+
+    /* a database function that gives one value: the local stand-in wraps it in a row */
+    function scalar(data: Any, fn: string) {
+        if (Array.isArray(data) && data.length === 1 && data[0] && typeof data[0] === 'object' && fn in data[0]) return data[0][fn];
+        return data;
+    }
+
+    const asJson = (v: Any) => (typeof v === 'string' ? JSON.parse(v) : v);
+    const iso = (t: number) => new Date(t).toISOString();
 
     function num(v: unknown) {
         return v === null || v === undefined ? null : Number(v);
@@ -131,74 +168,135 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
 
     async function start(b: Any) {
         const kh = await keyHash(b.key);
-        const seed = crypto.getRandomValues(new Uint32Array(1))[0];
-        const { data, error } = await db.rpc('w2_start', {
-            p_key_hash: kh, p_seed: seed, p_version: Sim.VERSION, p_hourly_cap: HOURLY_GAME_CAP
+        const deckKey = newDeckKey();
+        const { data, error } = await db.rpc('w2_start_v2', {
+            p_key_hash: kh, p_deck_key: deckKey, p_version: Sim.VERSION, p_hourly_cap: HOURLY_GAME_CAP, p_now: iso(now())
         });
         if (error) {
             if (/too many/.test(error.message)) throw new Fail(429, 'that’s a lot of games this hour — take a breather');
             throw new Fail(500, 'could not start a game');
         }
         const row = first(data);
-        return { runId: row.run_id, seed, version: Sim.VERSION };
+        return { runId: row.run_id, version: Sim.VERSION, from: 0, tiles: deckTiles(deckKey, 0, WINDOW), now: iso(now()) };
+    }
+
+    /* how long each move took, one number a move: a save without them isn't taken */
+    function timing(raw: unknown, count: number): number[] {
+        if (!Array.isArray(raw) || raw.length !== count || !raw.every((g) => typeof g === 'number' && Number.isFinite(g))) {
+            throw new Fail(400, 'This game’s timing is missing — reload the page.');
+        }
+        return raw.map((g: number) => Math.max(0, Math.min(MAX_GAP_MS, Math.round(g))));
+    }
+
+    /* what gives a program away, on top of Sim.judge.
+       clock: the page's times add up to more than really went by.
+       pace: a budget of 32 moves (all a page can make without hearing from us) that
+       fills up again at 20 a second; a slow save followed by a quick one never empties it. */
+    function judge(run: Any, count: number, gaps: number[], t: number) {
+        const started = new Date(run.started_at).getTime();
+        const reasons: string[] = Sim.judge(count, gaps, t - started);
+        const before = asJson(run.tells) ?? {};
+        let pace: number | undefined;
+        if (run.deck_key) {
+            if (gaps.reduce((a, g) => a + g, 0) > t - started + CLOCK_SLACK_MS) reasons.push('clock');
+            // Sim.judge leaves out gaps of 0. This page never sends them, so here they count as too fast.
+            if (count >= 150 && gaps.filter((g) => g < 45).length > count / 2) reasons.push('burst');
+            const since = Math.max(0, t - new Date(run.touched_at).getTime());
+            const left = typeof before.pace === 'number' ? before.pace : WINDOW;
+            pace = Math.min(WINDOW, left + since / 1000 * PACE_PER_S) - (count - run.moves.length);
+            if (pace < 0) reasons.push('pace');
+            pace = Math.round(Math.max(0, pace) * 100) / 100;
+        }
+        // once flagged, a game stays flagged
+        const old: string[] = Array.isArray(before.reasons) ? before.reasons : [];
+        return { reasons: [...new Set([...old, ...reasons])], pace };
     }
 
     async function save(b: Any) {
         const kh = await keyHash(b.key);
         const moves = b.moves;
         if (typeof moves !== 'string' || !/^[UDLR]*$/.test(moves) || moves.length > Sim.MAX_MOVES) throw new Fail(400, 'bad move log');
-        let gaps: number[] = [];
-        if (Array.isArray(b.gaps) && b.gaps.length === moves.length) {
-            gaps = b.gaps.map((g: unknown) => Math.max(0, Math.min(MAX_GAP_MS, Math.round(Number(g)) || 0)));
-        }
+        const gaps = timing(b.gaps, moves.length);
         const final = b.final === true;
+        const t = now();
 
         const player = await me(kh);
         if (!player) throw new Fail(404, 'that game ticket isn’t valid');
         const { data: run } = await db.from('w2_runs')
-            .select('id, player_id, seed, version, started_at, finished_at, moves, score, top')
+            .select('id, player_id, seed, version, deck_key, started_at, touched_at, saved_at, finished_at, moves, score, top, suspect, tells')
             .eq('id', String(b.runId ?? ''))
             .maybeSingle();
         if (!run || run.player_id !== player.player_id) throw new Fail(404, 'that game ticket isn’t valid');
-        if (run.finished_at) throw new Fail(409, 'that game is already over');
-        if (Number(run.version) !== Sim.VERSION) throw new Fail(409, 'the game was updated — reload the page');
+        const timedOut = () => new Fail(410, 'This game timed out. Its last saved score was kept.', { expired: true, score: run.score });
+        // where you stand, for a save that changes nothing
+        const standing = { score: run.score, top: run.top, best: num(player.best), rank: num(player.rank), named: !!player.name, flagged: !!run.suspect, contest: null };
+        if (run.finished_at) {
+            if ((asJson(run.tells) ?? {}).expired) throw timedOut();
+            // the last save again (its answer got lost): the same answer
+            if (moves === run.moves) return { ...standing, over: true, from: 2 + moves.length, tiles: [] };
+            throw new Fail(409, 'that game is already over');
+        }
+        // a game from before the decks (VERSION 1) plays on from its seed until it times out
+        const deck = Number(run.version) === Sim.VERSION && run.deck_key;
+        if (!deck && Number(run.version) !== 1) throw new Fail(409, 'the game was updated — reload the page');
+
+        const last = new Date(run.touched_at ?? run.saved_at ?? run.started_at).getTime();
+        if (t - last > IDLE_MS || t - new Date(run.started_at).getTime() > MAX_GAME_MS) {
+            const { error } = await db.rpc('w2_close', { p_run: run.id, p_player: player.player_id });
+            if (error) throw new Fail(500, 'could not close that game');
+            throw timedOut();
+        }
+
+        // tiles used so far (two to start, one a move), and the ones the page may have next
+        const used = 2 + moves.length;
+        const tiles = deck ? deckTiles(run.deck_key, 0, used + WINDOW) : null;
+        const next = tiles ? { from: used, tiles: tiles.slice(used) } : {};
 
         // an older save arriving late: keep what we have
         if (moves.length < run.moves.length) {
-            const s = await me(kh);
-            return { score: run.score, top: run.top, best: num(s.best), rank: num(s.rank), named: !!s.name, flagged: false, stale: true };
+            if (!run.moves.startsWith(moves)) throw new Fail(409, 'that isn’t the same game');
+            return { ...standing, ...next, stale: true };
         }
         if (!moves.startsWith(run.moves)) throw new Fail(409, 'that isn’t the same game');
 
         let result: Any;
         try {
-            result = Sim.replay(Number(run.seed), moves);
+            result = tiles ? Sim.replayDeck((i: number) => tiles[i], moves) : Sim.replay(Number(run.seed), moves);
         } catch {
             throw new Fail(400, 'bad move log');
         }
         if (result.noops) throw new Fail(400, 'bad move log');
 
-        const elapsed = now() - new Date(run.started_at).getTime();
-        const reasons: string[] = Sim.judge(result.count, gaps, elapsed);
-        const suspect = reasons.length > 0;
-
-        const { data, error } = await db.rpc('w2_save', {
+        const { reasons, pace } = judge(run, result.count, gaps, t);
+        const over = result.over;
+        const { data, error } = await db.rpc('w2_save_v2', {
             p_run: run.id, p_player: player.player_id, p_moves: moves, p_score: result.score, p_top: result.top,
-            p_final: final || result.over, p_suspect: suspect,
-            p_tells: { reasons, elapsedMs: elapsed, moves: result.count, claimed: typeof b.clientScore === 'number' ? b.clientScore : null }
+            p_final: final || over, p_suspect: reasons.length > 0,
+            p_tells: {
+                reasons, pace, elapsedMs: t - new Date(run.started_at).getTime(), moves: result.count,
+                claimed: typeof b.clientScore === 'number' ? b.clientScore : null
+            },
+            p_gaps: gaps.join(','), p_now: iso(t)
         });
-        if (error) throw new Fail(409, 'that game was already saved as over');
+        if (error) {
+            if (/not the same game/.test(error.message)) throw new Fail(409, 'that isn’t the same game');
+            if (/already over/.test(error.message)) throw new Fail(409, 'that game is already over');
+            console.error('w2_save_v2', error.message);
+            throw new Fail(500, 'could not save that game');
+        }
         const row = first(data);
 
         // reasons stay here: no point teaching a bot what gave it away
         return {
             score: result.score,
             top: result.top,
-            over: result.over,
+            over,
             best: num(row && row.best),
             rank: num(row && row.rank),
             named: !!(row && row.named),
-            flagged: suspect
+            flagged: reasons.length > 0,
+            contest: asJson(row && row.contest) ?? null,
+            ...(over || final ? { ...next, ...(tiles ? { tiles: [] } : {}) } : next)
         };
     }
 
@@ -208,8 +306,10 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
         if (checked.error) throw new Fail(400, checked.error);
         const avatar = cleanAvatar(b.avatar);
         const image = await avatarImage(avatar);
-        const { data, error } = await db.rpc('w2_claim', { p_key_hash: kh, p_name: checked.name, p_avatar: avatar, p_image: image });
+        const { data, error } = await db.rpc('w2_claim_v2', { p_key_hash: kh, p_name: checked.name, p_avatar: avatar, p_image: image, p_now: iso(now()) });
         if (error) {
+            const locked = /name locked until (\S+)/.exec(error.message ?? '');
+            if (locked) throw new Fail(409, 'You can change your name after the contest ends.', { until: locked[1] });
             if (error.code === '23505') throw new Fail(409, 'That name is taken — try another.');
             throw new Fail(500, 'could not save your name');
         }
@@ -241,23 +341,58 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
         return { rows, you };
     }
 
-    const ACTIONS: Record<string, (b: Any) => Promise<unknown>> = { start, save, claim, board };
+    async function contest(b: Any) {
+        const kh = b.key ? await keyHash(b.key) : null;
+        const { data, error } = await db.rpc('w2_contest_view', { p_key_hash: kh, p_size: CONTEST_SIZE, p_now: iso(now()) });
+        if (error) throw new Fail(500, 'could not load the contest');
+        return asJson(scalar(data, 'w2_contest_view'));
+    }
+
+    const ACTIONS: Record<string, (b: Any) => Promise<unknown>> = { start, save, claim, board, contest };
+
+    const admin = createAdmin({
+        db, now, Fail, value: (data: Any, fn: string) => scalar(data, fn),
+        password: deps.contestPassword ?? (() => Deno.env.get('W2048_CONTEST_PASSWORD')),
+        serverKey: deps.serverKey ?? (() => Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'))
+    });
+
+    /* the request, or null when it's too big (stops reading as soon as it is) */
+    async function readBody(req: Request): Promise<string | null> {
+        if (Number(req.headers.get('content-length')) > MAX_BODY) return null;
+        if (!req.body) return '';
+        const reader = req.body.getReader();
+        const words = new TextDecoder();
+        let text = '', n = 0;
+        for (;;) {
+            const { done, value } = await reader.read();
+            if (done) return text + words.decode();
+            n += value.byteLength;
+            if (n > MAX_BODY) { await reader.cancel().catch(() => {}); return null; }
+            text += words.decode(value, { stream: true });
+        }
+    }
 
     return async function handle(req: Request): Promise<Response> {
         if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
         if (req.method !== 'POST') return reply(405, { error: 'POST only' });
-        let body: Any;
+        let body: Any, size = 0;
         try {
-            body = await req.json();
+            const text = await readBody(req);
+            if (text === null) return reply(413, { error: 'too big' });
+            size = text.length;
+            body = JSON.parse(text);
         } catch {
             return reply(400, { error: 'bad request' });
         }
-        const fn = ACTIONS[body && body.action];
-        if (!fn) return reply(400, { error: 'unknown action' });
+        const action = body && typeof body === 'object' && typeof body.action === 'string' ? body.action : '';
+        const isAdmin = action.startsWith('admin_');
+        if (isAdmin && size > MAX_ADMIN_BODY) return reply(413, { error: 'too big' });
+        if (!isAdmin && !Object.hasOwn(ACTIONS, action)) return reply(400, { error: 'unknown action' });
         try {
-            return reply(200, await fn(body));
+            const answer = isAdmin ? await admin(body, req) : await ACTIONS[action](body);
+            return answer === undefined ? reply(400, { error: 'unknown action' }) : reply(200, answer);
         } catch (e) {
-            if (e instanceof Fail) return reply(e.status, { error: e.message });
+            if (e instanceof Fail) return reply(e.status, { error: e.message, ...(e.extra ?? {}) });
             console.error(e);
             return reply(500, { error: 'something went wrong' });
         }

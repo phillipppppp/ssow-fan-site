@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- private: linked from nowhere, and search engines are told not to list it -->
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="no-referrer">
+    <title>Whale 2048 contests | Secret Society of Whales</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png">
+    <script>
+        /* Dark or light, decided before anything is drawn so the page never
+           flashes the wrong colours: the visitor's own pick, else the device
+           setting. theme.js makes the 🌙/☀️ button work; colours live in theme.css. */
+        (function (d) {
+            var t = null;
+            try { t = localStorage.getItem('ssow-theme'); } catch (e) {}
+            if (t !== 'dark' && t !== 'light') {
+                t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+            }
+            d.setAttribute('data-theme', t);
+            d.style.colorScheme = t;   /* so even the blank before the styles load is the right colour */
+        })(document.documentElement);
+    </script>
+    <script defer src="theme.js"></script>
+    <link rel="stylesheet" href="theme.css">
+    <link rel="stylesheet" href="base.css">
+    <link rel="stylesheet" href="whallion-admin.css">
+    <link rel="stylesheet" href="whale-2048-admin.css">
+</head>
+<body>
+
+<header>
+    <nav class="Nav" aria-label="Main">
+        <a class="Nav-logo" href="index.html" aria-label="Secret Society of Whales — home">
+            <img src="images/OG_logo-nav.webp" alt="" width="46" height="39">
+            <span class="Nav-brand" aria-hidden="true">SSoW</span>
+        </a>
+        <div class="Nav-links">
+            <a href="index.html">Home</a>
+            <a href="history.html">Whalestory</a>
+            <a href="meme.html">Meme</a>
+            <a href="idcard.html">ID Generator</a>
+            <a href="minigames.html">Minigames</a>
+        </div>
+        <a class="Nav-cta" href="game.html">Play Whale Road</a>
+        <button type="button" class="Theme-toggle" aria-label="Switch between dark and light mode" title="Dark or light mode"><span class="Theme-toggle-moon" aria-hidden="true">🌙</span><span class="Theme-toggle-sun" aria-hidden="true">☀️</span></button>
+    </nav>
+</header>
+
+<main>
+    <div class="Wa">
+        <section class="Intro Wa-intro">
+            <p class="Crumbs"><a href="whale-2048.html">&larr; Whale 2048</a></p>
+            <h1 data-stroke-text>2048 contests</h1>
+        </section>
+
+        <!-- signing in: the password is sent once and never kept; the page keeps a 2-hour pass for this tab -->
+        <section class="Wa-card Wa-signin" id="signin" aria-labelledby="signTitle">
+            <h2 class="Wa-title" id="signTitle">Sign in</h2>
+            <form class="Wa-signform" id="signForm" novalidate>
+                <label class="Wa-label" for="pw">Password</label>
+                <input class="Wa-input" type="password" id="pw" autocomplete="current-password" spellcheck="false" autocapitalize="off">
+                <button type="submit" class="Btn Btn--primary" id="signBtn">Sign in</button>
+            </form>
+            <p class="Wa-say" id="signSay" role="status" aria-live="polite"></p>
+        </section>
+
+        <div class="Wa-admin" id="admin" hidden>
+            <div class="Wa-bar">
+                <div class="Wa-tabs" role="group" aria-label="Show">
+                    <button type="button" class="Wa-tab" id="tabContests" aria-pressed="true" aria-controls="contests">Contests</button>
+                    <button type="button" class="Wa-tab" id="tabReview" aria-pressed="false" aria-controls="review">To review</button>
+                    <button type="button" class="Wa-tab" id="tabShown" aria-pressed="false" aria-controls="shown">On the board</button>
+                    <button type="button" class="Wa-tab" id="tabDecided" aria-pressed="false" aria-controls="decided">Decided</button>
+                </div>
+                <button type="button" class="Btn Wa-out" id="signOut">Sign out</button>
+            </div>
+            <p class="Wa-say" id="say" role="status" aria-live="polite"></p>
+
+            <!-- a game, played back from its moves -->
+            <section class="Wa-card Rp" id="replay" role="region" aria-labelledby="rpTitle" hidden>
+                <div class="Wa-bar">
+                    <h2 class="Wa-title" id="rpTitle" tabindex="-1"></h2>
+                    <button type="button" class="Btn" id="rpClose">Close</button>
+                </div>
+                <div class="Rp-main">
+                    <div class="Rp-board" id="rpBoard" role="img" aria-label="The board at this move"></div>
+                    <div class="Rp-side">
+                        <p class="Rp-score">Score <strong id="rpScore">0</strong></p>
+                        <p class="Wa-meta" id="rpWhere"></p>
+                        <label class="Wa-label" for="rpSlide">Go to a move</label>
+                        <input type="range" id="rpSlide" min="0" value="0">
+                        <div class="Wa-actions">
+                            <button type="button" class="Btn" id="rpPrev">Back</button>
+                            <button type="button" class="Btn Btn--primary" id="rpPlay">Play</button>
+                            <button type="button" class="Btn" id="rpNext">Next</button>
+                        </div>
+                        <div class="Wa-tabs" role="group" aria-label="Speed" id="rpSpeed"></div>
+                        <p class="Wa-note" id="rpNote"></p>
+                    </div>
+                </div>
+            </section>
+
+            <section class="Wa-card" id="contests" aria-label="Contests">
+                <form class="Co-form" id="contestForm" novalidate>
+                    <h2 class="Wa-title" id="formTitle">New contest</h2>
+                    <label class="Co-field"><span class="Wa-label">Name</span>
+                        <input class="Wa-input" type="text" id="cName" maxlength="60" autocomplete="off"></label>
+                    <div class="Co-two">
+                        <div class="Co-field">
+                            <label class="Wa-label" for="cStart">Starts <span class="Wa-hint">your time</span></label>
+                            <input class="Wa-input" type="datetime-local" id="cStart" aria-describedby="cStartUtc">
+                            <p class="Wa-hint" id="cStartUtc"></p>
+                            <button type="button" class="Btn Co-now" id="cNow">Start now</button>
+                        </div>
+                        <div class="Co-field">
+                            <label class="Wa-label" for="cEnd">Ends <span class="Wa-hint">your time</span></label>
+                            <input class="Wa-input" type="datetime-local" id="cEnd" aria-describedby="cEndUtc">
+                            <p class="Wa-hint" id="cEndUtc"></p>
+                        </div>
+                    </div>
+                    <label class="Co-field"><span class="Wa-label">Review line</span>
+                        <span class="Wa-hint">Scores from here up wait for you before they show on the contest board.</span>
+                        <input class="Wa-input Co-line" type="number" id="cLine" min="1" step="1" inputmode="numeric"></label>
+                    <div class="Wa-form-actions">
+                        <button type="submit" class="Btn Btn--primary" id="cSave">Create contest</button>
+                        <button type="button" class="Btn" id="cStop" hidden>Stop editing</button>
+                    </div>
+                    <p class="Wa-say" id="cSay" role="status" aria-live="polite"></p>
+                </form>
+                <ol class="Wa-list" id="contestList"></ol>
+            </section>
+
+            <section class="Wa-card" id="review" aria-label="To review" hidden>
+                <p class="Wa-note">These wait for you and aren&rsquo;t on the contest board. The all-time board isn&rsquo;t changed by anything here.</p>
+                <p class="Wa-count" id="reviewCount" role="status" aria-live="polite"></p>
+                <ol class="Wa-list" id="reviewList"></ol>
+                <button type="button" class="Btn Wa-more" id="reviewMore" hidden>Show more</button>
+            </section>
+
+            <section class="Wa-card" id="shown" aria-label="On the board" hidden>
+                <label class="Co-field"><span class="Wa-label">Contest</span>
+                    <select class="Wa-input" id="shownContest"></select></label>
+                <p class="Wa-count" id="shownCount" role="status" aria-live="polite"></p>
+                <ol class="Wa-list" id="shownList"></ol>
+                <button type="button" class="Btn Wa-more" id="shownMore" hidden>Show more</button>
+            </section>
+
+            <section class="Wa-card" id="decided" aria-label="Decided" hidden>
+                <p class="Wa-count" id="decidedCount" role="status" aria-live="polite"></p>
+                <ol class="Wa-list" id="decidedList"></ol>
+                <button type="button" class="Btn Wa-more" id="decidedMore" hidden>Show more</button>
+            </section>
+        </div>
+    </div>
+</main>
+
+<footer class="Footer" data-footer></footer>
+
+<script defer src="strokeText.js"></script>
+<script defer src="game-config.js"></script>
+<script defer src="whale-2048-sim.js"></script>
+<script defer src="whale-2048-art.js"></script>
+<script defer src="whale-2048-admin.js"></script>
+<script defer src="footer.js"></script>
+</body>
+</html>

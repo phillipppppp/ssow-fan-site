@@ -97,7 +97,7 @@ I couldn't find the written security review anywhere in the repo or in past sess
 
 - **Server calls:** about one per 16 moves, so a 600-move game makes about 40 calls instead of about 6 today.
 - **What that means:** at 100 games a day, that's about 120K calls a month, out of the 500K included. Today there are 4 named players on the board.
-- **The real numbers** get measured in Task 0, from a read-only count. I couldn't run it today because the Supabase CLI isn't linked in these folders.
+- **The real numbers** (Task 0, read-only, the 30 days to 2026-12-22): 13 tickets, 3 games actually played, 391 moves, 12 players. Far below any limit.
 
 ## Release (your usual rules)
 
@@ -363,7 +363,7 @@ Tests in `scratchpad/w2048c/admin-test.ts` and `admin-ui.js`.
 | Step | State |
 |---|---|
 | Plan | approved 2026-12-22 |
-| 0 Measure | — |
+| 0 Measure | done 2026-12-22: 13 tickets, 3 played games, 391 moves in 30 days; 32 tiles stays |
 | 1 Engine v2 | — |
 | 2 Database | — |
 | 3 Function | — |

@@ -2,13 +2,13 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans (or superpowers:subagent-driven-development) to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status (2026-12-22): PLAN ONLY, waiting for the owner's OK.** Nothing is built, nothing is deployed.
+**Status (2026-12-22): APPROVED by the owner, being built.** One change to the plan: a separate contests-only password (see "The owner's decisions"). Nothing is deployed.
 Branch `w2048-contests` (from main a166728), worktree `C:\Users\pjhin\OneDrive\Desktop\Vibe-Athon-2048`.
 It goes live only after the owner says **"publish it"**. This file is never published (the build ships only top-level html/js/css, data/ and images/).
 
 **Goal:** weekly Whale 2048 contests that Doc can run without code, on a game that no longer hands out its future tiles.
 
-**Architecture:** the whale-2048 function stops sending the seed. It keeps a secret for each game and hands out tiles 32 at a time. Each refill sends the moves so far, which the server replays and saves with a timestamp. New tables hold the contests and each game's contest entry. A new admin page creates contests and reviews held scores. It signs in through Whallion's existing password sign-in, and the whale-2048 function checks the same pass.
+**Architecture:** the whale-2048 function stops sending the seed. It keeps a secret for each game and hands out tiles 32 at a time. Each refill sends the moves so far, which the server replays and saves with a timestamp. New tables hold the contests and each game's contest entry. A new admin page creates contests and reviews held scores. It has its own password, sign-in limit and pass, all inside the whale-2048 function, so it gives no access to the Whallion admin page.
 
 **Tech stack:** static pages (no build step besides `tools/build.js`), Supabase project Whale-road (Postgres + Deno edge function `whale-2048`), the shared engine `whale-2048-sim.js`. Tests: Deno + PGlite (`tools/dev-backend.ts`), Node + puppeteer-core.
 
@@ -43,7 +43,7 @@ I couldn't find the written security review anywhere in the repo or in past sess
 ## What you and Doc will see: `whale-2048-admin.html`
 
 - **Where:** a page of its own, not linked from the site, and set to `noindex`.
-- **Sign-in:** the Whallion admin password, through Whallion's existing sign-in. That allows 5 tries an hour per network, 30 an hour in all, and a pass lasts 2 hours. Signing in on either admin page in a browser tab signs you in on both.
+- **Sign-in:** its own password, the secret **`W2048_CONTEST_PASSWORD`** (16 or more characters, set by the owner in Supabase). It works like Whallion's: 5 tries an hour per network, 30 an hour in all, and a pass lasts 2 hours. It opens only this page: a contest pass is refused by the Whallion admin page, and a Whallion pass is refused here. Until the secret is set, the page says it isn't set up.
 - **Contests tab:**
   - **Create:** a name; a start and an end, typed in your own time, with the UTC time shown live underneath; and a review line (default 20,000).
   - **Same time next week:** copies a contest 7 days later.
@@ -84,14 +84,14 @@ I couldn't find the written security review anywhere in the repo or in past sess
 - **Players:** the name rules, picking a whale (paste a wallet, no signing), and the cap of 60 games an hour.
 - **Everything else:** no other game's database objects change, which the before/after fingerprint proves. No Whallion file and no Whallion function changes.
 
-## Your calls (my picks in bold)
+## The owner's decisions (2026-12-22)
 
-1. **Doc's access.** **The same password.** Doc can then also use the Whallion admin page. The alternative is a contests-only password: a new secret W2048_ADMIN_PASSWORD with its own sign-in limit, about half a day more work.
-2. **Idle timeout.** **30 minutes** without a save closes a game at its saved score. The alternative is 2 hours.
-3. **Review line default.** **20,000 points**, and you can change it for each contest.
-4. **Tiles ahead.** **32.** Fewer means a script sees less, but it costs more server calls and the board may pause more on slow phones.
-5. **Releases.** **One release** for everything (anti-cheat + contests), after your test. The alternative is the anti-cheat alone first.
-6. **How it's built.** **I build it in this session; then a separate reviewer agent checks the whole branch** before your test, as for Whallion's admin page.
+1. **Doc's access: a separate contests-only password**, `W2048_CONTEST_PASSWORD`. Doc gets no Whallion admin access. The owner sets the secret; I never see it.
+2. **Idle timeout:** 30 minutes without a save closes a game at its saved score.
+3. **Review line default:** 20,000 points, changeable for each contest.
+4. **Tiles ahead:** 32.
+5. **Releases:** one release for everything, after the owner's local test.
+6. **How it's built:** I build it in this session; then a separate reviewer agent checks the whole branch before the owner's test.
 
 ## Usage on the free plan
 
@@ -112,8 +112,8 @@ I couldn't find the written security review anywhere in the repo or in past sess
 
    Tabs left open on the old page keep saving their game under the old rules until it times out. Those games never count in a contest.
 6. **Live checks** with Zz test players and a Zz test contest, plus the anon probe: the public key must be refused on every w2_* table and function. Afterwards, delete only Zz test data.
-   - I never try a wrong admin password on live. My one try was used for Whallion.
-   - You sign in and create the first real contest.
+   - **Before the release** the owner sets the secret `W2048_CONTEST_PASSWORD` (16+ characters).
+   - I never type an admin password on live. The owner signs in and creates the first real contest.
 
 ---
 
@@ -125,7 +125,7 @@ I couldn't find the written security review anywhere in the repo or in past sess
 - **Times:** stored as `timestamptz` (UTC). Shown in the viewer's local time, with UTC beside it. Countdowns run on server time (`now` in every contest reply).
 - **Copy:** plain words in the site's voice: "Ends in", "Contest ended", "waiting for a quick check", "Getting the next tiles…".
 - **CSS:** page text uses `--text` / `--text-2` / `--text-3` and every colour comes from a theme.css role, so dark mode works. Check light and dark.
-- **The admin password:** never logged, never seen by me. The secret is WHALLION_ADMIN_PASSWORD; the pass key is SUPABASE_SERVICE_ROLE_KEY.
+- **The contest password:** never logged, never sent back, never seen by me. The secret is `W2048_CONTEST_PASSWORD`; the pass is keyed from it and SUPABASE_SERVICE_ROLE_KEY. WHALLION_ADMIN_PASSWORD is never read by whale-2048.
 - **Tests:**
   - test players are named `Zz…`;
   - local test ports are 8797 (backend) and 5201 (static). Both pages accept `?backend=local&port=8797`; without `port`, local means 8789;
@@ -222,13 +222,14 @@ I couldn't find the written security review anywhere in the repo or in past sess
   - `w2_admin_decide(p_contest, p_run, p_status)`;
   - `w2_admin_disqualify(p_contest, p_player)`;
   - `w2_admin_run(p_run) -> jsonb`. Its output goes to the function only.
+- **`w2_admin_fails`** (`hour`, `net`, `count`; rows older than a day are cleared), with `w2_admin_attempt(p_net text, p_hour timestamptz, p_per_net int, p_total int) -> boolean` and `w2_admin_refund(p_net text, p_hour timestamptz)`: the same counting as Whallion's sign-in limit, in its own table.
 
 - [ ] Write the failing tests:
   - `anon-refused`: every new table and function;
   - `old-rows-untouched`: apply the old migrations, add rows, apply the new one, compare;
   - `overlap-refused`, `start-locked-after-start`, `length-bounds`, `cancel-hides`;
   - one test per entry status rule, named after it: `entry-ok`, `entry-held-suspect`, `entry-held-line`, `entry-approved-grew`, `entry-rejected-sticky`, `entry-before-start`, `entry-after-end`, `entry-v1-ignored`;
-  - `name-lock`;
+  - `name-lock`, `admin-attempts-counted`;
   - `view-states` (none, upcoming, running, ended, ended plus next);
   - `view-one-row-per-player`, `view-ties-earlier-first`, `view-hides-unnamed-and-held`, `view-you-held`.
 - [ ] Run `npx deno@2 test -A scratchpad/w2048c/db-test.ts`. It should FAIL.
@@ -305,13 +306,14 @@ I couldn't find the written security review anywhere in the repo or in past sess
 **Files:**
 - create `supabase/functions/whale-2048/admin.ts`, `whale-2048-admin.html`, `whale-2048-admin.js` and `whale-2048-admin.css`;
 - modify `handler.ts` (route the `admin_*` actions);
-- modify `tools/dev-2048.ts`. Under `/whallion` it mounts the whallion handler, with test values from the env vars `W2_DEV_ADMIN_PASSWORD` / `W2_DEV_ADMIN_KEY`.
+- modify `tools/dev-2048.ts`: it takes `W2048_CONTEST_PASSWORD` from the terminal, or prints a random test password when there is none.
 
 Tests in `scratchpad/w2048c/admin-test.ts` and `admin-ui.js`.
 
 **Interfaces:**
-- **`verifyPass(pass: unknown, password: string, serverKey: string, nowMs: number): Promise<boolean>`** is the exact construction in `supabase/functions/whallion/handler.ts` (`passSig`: `'whallion admin pass|' + password`, then `'pass|' + exp`). The same bounds apply: `exp > now` and `exp <= now + 2 h + 60 s`.
-- **Admin actions:** every one needs `pass`. Replies: 503 when the secret is under 16 characters; 401 `'Please sign in again.'`; and a body over 8 KB is refused.
+- **The pass** is built as in `supabase/functions/whallion/handler.ts` (`passSig`), with its own label: `'whale-2048 contest pass|' + password`, then `'pass|' + exp`. The bounds: `exp > now` and `exp <= now + 2 h + 60 s`.
+- **`admin_login {password}`** counts the try first (`w2_admin_attempt`; the network is an HMAC of the address, never the address itself), compares in constant time, gives a right try back, and replies `{ pass, expires }`. 401 `'Wrong password.'`, 429 `'Too many tries. Wait for the next hour.'`
+- **Admin actions:** every other one needs `pass`. Replies: 503 when the secret is under 16 characters; 401 `'Please sign in again.'`; and a body over 8 KB is refused.
   - `admin_contests`;
   - `admin_contest_put {id?, name, startsAt, endsAt, reviewAt}`;
   - `admin_contest_end {id}`;
@@ -321,15 +323,16 @@ Tests in `scratchpad/w2048c/admin-test.ts` and `admin-ui.js`.
   - `admin_disqualify {contest, player}`;
   - `admin_replay {run}` returns `{ version, moves, gaps, tiles }` (the used tiles, for VERSION 2) or `{ seed }` (for VERSION 1).
 - **The page:**
-  - **Sign-in:** `admin_login` goes to the whallion function. Locally that's `http://localhost:<port>/whallion`.
-  - **The pass** is kept in sessionStorage `'ssow-whallion-admin'`, in the same `{pass, expires}` shape as whallion-admin.js (lines 43–52).
+  - **Sign-in:** `admin_login` on the whale-2048 function itself.
+  - **The pass** is kept in sessionStorage `'ssow-2048-contest-admin'`, as `{pass, expires}`. The password is never kept.
   - **Tabs:** Contests, To review and Decided.
   - **Dates:** `datetime-local` inputs, with a live "= Mon 22 Dec 12:00 UTC" line under each.
   - **Replay viewer:** uses `Sim.replayDeck` or `Sim.replay` with the icons from `whale-2048-art.js`, at 1×, 4× and 16×, or step by step.
   - **Also:** `noindex, nofollow`; it styles with whallion-admin.css plus a small whale-2048-admin.css.
 
 - [ ] Write the failing tests:
-  - `whallion-pass-accepted` (a pass made by the whallion `createHandler` with the same test password and key);
+  - `login-right-and-wrong`, `login-limit` (5 per network, 30 in all, a right try given back);
+  - `whallion-pass-refused` (a pass from the whallion handler with the same password and server key), and the other way round;
   - `tampered-or-expired-pass-refused`;
   - `every-admin-action-needs-pass`, `503-when-unset`;
   - `overlap-message`, `decide-and-undo`, `disqualify`;
@@ -359,7 +362,7 @@ Tests in `scratchpad/w2048c/admin-test.ts` and `admin-ui.js`.
 
 | Step | State |
 |---|---|
-| Plan | written 2026-12-22, waiting for the owner's OK |
+| Plan | approved 2026-12-22 |
 | 0 Measure | — |
 | 1 Engine v2 | — |
 | 2 Database | — |
@@ -372,3 +375,4 @@ Tests in `scratchpad/w2048c/admin-test.ts` and `admin-ui.js`.
 ## Session log
 
 - 2026-12-22: plan written. Live board: 4 named players, #1 = 5,044 (512 tile). The old Whale 2048 test scripts are gone (the scratchpad was cleaned), so new suites are written in Tasks 1–5.
+- 2026-12-22: approved, with one change: a separate contests-only password, `W2048_CONTEST_PASSWORD`, so Doc gets no Whallion admin access. Everything else as picked.

@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans (or superpowers:subagent-driven-development) to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status (2026-12-22): BUILT and reviewed; waiting for the owner's local test, then "publish it".** One change to the plan: a separate contests-only password (see "The owner's decisions"). Nothing is deployed.
+**Status: RELEASED 2026-12-22, 02:52–03:01 UTC.** The contest admin page stays locked until the `W2048_CONTEST_PASSWORD` secret is on the Whale-road project. One change to the plan: a separate contests-only password (see "The owner's decisions").
 Branch `w2048-contests` (from main a166728), worktree `C:\Users\pjhin\OneDrive\Desktop\Vibe-Athon-2048`.
 It goes live only after the owner says **"publish it"**. This file is never published (the build ships only top-level html/js/css, data/ and images/).
 
@@ -369,8 +369,8 @@ Tests in `scratchpad/w2048c/admin-test.ts` and `admin-ui.js`.
 | 3 Function | done (8a75471) |
 | 4 Game page | done (0518ece, 0167c95) |
 | 5 Admin page | done (f7605e2) |
-| 6 Review + owner test | reviewed and fixed (152dc80); the owner's local test is next |
-| 7 Release | — |
+| 6 Review + owner test | reviewed and fixed (152dc80); the owner tested it locally |
+| 7 Release | done 2026-12-22 (merge c582ad5, function v6) |
 
 ## Session log
 
@@ -378,6 +378,9 @@ Tests in `scratchpad/w2048c/admin-test.ts` and `admin-ui.js`.
 - 2026-12-22: approved, with one change: a separate contests-only password, `W2048_CONTEST_PASSWORD`, so Doc gets no Whallion admin access. Everything else as picked.
 - 2026-12-22: built, Tasks 1–5. A separate reviewer agent read the whole branch: 0 critical, 7 important, 8 minor. The 7 and one minor were fixed test-first (152dc80). Suites (in `originals/w2048-tests/`, run `all.sh`): sim 13, db 233, server 71, admin 138, ui 34, contest-ui 27, admin-ui 27, stuck-ui 14, all passing; the four browser suites pass on the built `_site` too.
 - Before the release: check read-only which schema citext lives in on live (either works now), and that the owner has set `W2048_CONTEST_PASSWORD`.
+- 2026-12-22, released on the owner's "publish it". Backup and rehearsal first (18 of 18 on a copy of the live data). The migration changed none of the 41 old rows, none of the 5 old functions and none of the 504 objects outside Whale 2048; the public key opens none of the 7 tables and 22 functions. Live checks in a real browser: 9 of 9, then the Zz contest and players were deleted. One game nobody had played (0 moves, 21 November) was cleared by the game's own 30-day rule, as before the release.
+- The secret `W2048_CONTEST_PASSWORD` was not on Whale-road at the release, so the admin page answers "isn't set up yet" to everyone. It works as soon as the secret is saved there; no redeploy. The admin page's signed-in part is therefore tested locally only.
+- Way back: `originals/w2048/backups/2026-12-22-before-contests/` (rollback-functions.sql), the function from a166728, and a revert of c582ad5.
 
 ### Decisions made while building
 

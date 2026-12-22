@@ -428,36 +428,41 @@
     async function refill(g) {
         if (g.asking || !g.online || g.closed) return;
         g.asking = true;
-        for (let n = 0; g === game && !g.closed && tilesLeft(g) <= LOW; n++) {
-            if (n) {
-                if (tilesLeft(g) <= 0 || n > 2) netSay(CANT_REACH, 'warn');
-                await new Promise(function (ok) {
-                    g.retryNow = ok;
-                    setTimeout(ok, RETRY_S[Math.min(n, RETRY_S.length) - 1] * 1000);
-                });
-                if (g !== game || g.closed) break;
-            }
+        let misses = 0;
+        while (g === game && !g.closed && tilesLeft(g) <= LOW) {
+            const had = g.deck.length;
             await save(g, false, true, true);
+            if (g !== game || g.closed || busy) break;
+            if (g.deck.length > had) {               /* they came: play on, even if that's not many yet */
+                misses = 0;
+                if (els.net.textContent === CANT_REACH) netSay('');
+                if (els.wait.textContent === NEXT_TILES) { hold(''); g.lastAt = performance.now(); }
+                continue;
+            }
+            misses++;
+            if (tilesLeft(g) <= 0 || misses > 2) netSay(CANT_REACH, 'warn');
+            await retryIn(g, misses);
         }
         g.asking = false;
-        if (g === game && !g.closed && !busy) {
-            if (els.net.textContent === CANT_REACH) netSay('');
-            if (!els.wait.hidden) { hold(''); g.lastAt = performance.now(); }
-        }
+    }
+
+    /* wait before trying again: 1, 2, 4, 8, then every 15 seconds, or until the connection is back */
+    function retryIn(g, misses) {
+        return new Promise(function (ok) {
+            g.retryNow = ok;
+            setTimeout(ok, RETRY_S[Math.min(misses, RETRY_S.length) - 1] * 1000);
+        });
     }
     window.addEventListener('online', function () { if (game && game.retryNow) game.retryNow(); });
 
     /* back after a while: is this game still on? The board waits for the answer. */
     async function checkIn(g) {
         hold('Checking your game…');
-        for (let n = 0; g === game && !g.closed; n++) {
+        for (let misses = 1; g === game && !g.closed; misses++) {
             if (await save(g, false, true, true)) break;
             if (g !== game || g.closed) break;
             netSay(CANT_REACH, 'warn');
-            await new Promise(function (ok) {
-                g.retryNow = ok;
-                setTimeout(ok, RETRY_S[Math.min(n, RETRY_S.length - 1)] * 1000);
-            });
+            await retryIn(g, misses);
         }
         if (g !== game || busy) return;
         if (els.net.textContent === CANT_REACH) netSay('');

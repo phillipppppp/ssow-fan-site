@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans (or superpowers:subagent-driven-development) to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status (2026-12-22): APPROVED by the owner, being built.** One change to the plan: a separate contests-only password (see "The owner's decisions"). Nothing is deployed.
+**Status (2026-12-22): BUILT and reviewed; waiting for the owner's local test, then "publish it".** One change to the plan: a separate contests-only password (see "The owner's decisions"). Nothing is deployed.
 Branch `w2048-contests` (from main a166728), worktree `C:\Users\pjhin\OneDrive\Desktop\Vibe-Athon-2048`.
 It goes live only after the owner says **"publish it"**. This file is never published (the build ships only top-level html/js/css, data/ and images/).
 
@@ -364,15 +364,59 @@ Tests in `scratchpad/w2048c/admin-test.ts` and `admin-ui.js`.
 |---|---|
 | Plan | approved 2026-12-22 |
 | 0 Measure | done 2026-12-22: 13 tickets, 3 played games, 391 moves in 30 days; 32 tiles stays |
-| 1 Engine v2 | — |
-| 2 Database | — |
-| 3 Function | — |
-| 4 Game page | — |
-| 5 Admin page | — |
-| 6 Review + owner test | — |
+| 1 Engine v2 | done (6d875cd) |
+| 2 Database | done (44d4db0) |
+| 3 Function | done (8a75471) |
+| 4 Game page | done (0518ece, 0167c95) |
+| 5 Admin page | done (f7605e2) |
+| 6 Review + owner test | reviewed and fixed (152dc80); the owner's local test is next |
 | 7 Release | — |
 
 ## Session log
 
 - 2026-12-22: plan written. Live board: 4 named players, #1 = 5,044 (512 tile). The old Whale 2048 test scripts are gone (the scratchpad was cleaned), so new suites are written in Tasks 1–5.
 - 2026-12-22: approved, with one change: a separate contests-only password, `W2048_CONTEST_PASSWORD`, so Doc gets no Whallion admin access. Everything else as picked.
+- 2026-12-22: built, Tasks 1–5. A separate reviewer agent read the whole branch: 0 critical, 7 important, 8 minor. The 7 and one minor were fixed test-first (152dc80). Suites (in `originals/w2048-tests/`, run `all.sh`): sim 13, db 233, server 71, admin 138, ui 34, contest-ui 27, admin-ui 27, stuck-ui 14, all passing; the four browser suites pass on the built `_site` too.
+- Before the release: check read-only which schema citext lives in on live (either works now), and that the owner has set `W2048_CONTEST_PASSWORD`.
+
+### Decisions made while building
+
+- T2 w2_*_v2 -> T3: every new SQL function takes p_now from the edge function instead of using now() — one clock for tickets, contests and tests — cost if wrong: the function's clock (NTP) decides a contest's end, not the database's.
+- T2 w2_runs.shown / p_shown: dropped — tiles handed out are always used+32, so it can be worked out — cost: none.
+- T2 -> T5 admin_replay returns gaps but nothing stores them: the entry keeps the move times (w2_entries.gaps), only for games in a contest — cost: ~2 KB a contest game.
+- T3 pace check: a budget of 32 moves that refills at 20 a second (instead of moves/time between two saves) — a slow request followed by a fast one would have flagged honest phones — cost: a script can burst 32 moves once.
+- T2 disqualify: a w2_outs row keeps the player out of the rest of that contest too, and can be undone — otherwise their next game would show up again.
+- T5 tabs: a 4th tab "On the board" (shown scores) so a second account under the review line can be taken off — the plan's honest limit relies on it.
+- T2 view.you: held is the held score (or null) and named is added — the page's copy needs both.
+- tests are written straight into originals/w2048-tests/ (main folder, git-ignored, durable) instead of the scratchpad + a copy — nothing to lose when Windows cleans the temp folder.
+- Task 2: an entry keeps moves_n (its move count) and last_at (its last save), so a game that went on after the contest is reviewed and replayed as it stood at the end — cost: two small columns.
+- Task 2: approving sends the score the reviewer saw; if the game grew since, it's refused ("reload the list") — otherwise an unseen score could be approved.
+- Task 2: changing the review line re-sorts what's already there (lower: shown scores at/over it are held; higher: scores held only for the line are shown) — the line would otherwise mean two things in one contest.
+- Task 2: the 1 hour–31 days limit is checked when creating/editing, not as a table rule, so "End now" works in the first hour. A new contest can't start in the past (5 minutes' grace, for "now").
+- Task 3: the clock and pace checks apply to VERSION 2 games only; a VERSION 1 game still open at the release keeps the old checks (plus required timing and expiry) — the old page times moves with a clock that can jump.
+- Task 3: re-sending the last save of a finished game answers like the first time instead of "already over" — a lost reply would otherwise look like a failed save, and there are more saves now.
+- Task 4: the page also saves a minute after your last move, and at 15 s and 3 s before a contest ends — otherwise up to 15 moves could miss the end or a time-out; cost: a few more calls.
+- Task 4: a new game's answer carries the server's time (now), so "this game started before the contest" doesn't depend on the device's clock.
+- Task 4: the boards reload at once when a game ends, you join a contest or a check is needed; during a game at most every 30 s (the plan said after every save; saves are now every ~16 moves) — cost: a rank can be 30 s old.
+- Task 4: the live address asks for the Tokyo region (forceFunctionRegion), next to the database — cost: if that region is down the game goes offline until it's back.
+- Task 4: a game opened in two tabs: the tab that falls behind stops with a message, since the server only hands tiles to one line of play.
+- Task 5: no replay of VERSION 1 games (they never enter a contest), so admin_replay takes the contest too and always uses tiles.
+- Task 5: a disqualify button also has "Let them back in"; both ask or can be undone.
+- Task 5: "Cancel contest" is offered only before the end; an ended contest leaves the page by itself after 7 days.
+- Final: 32 tiles of lookahead, two browsers = two players, believable forged timing, starting many games for a good opening — the plan's honest limits; review and "On the board" are for these — cost: a careful cheat under the review line needs a human eye.
+- Final: anyone can use up the 30 sign-in tries an hour — same design as Whallion's; sign-ins already made keep working — cost: Doc may have to wait for the next hour.
+- Final: a player with no name at the end stays off that contest's final board — the page asks for a name after every save — cost: someone who ignores it misses out.
+- Final: browsers may keep the old page for ~10 minutes after release — it plays on, saves, and says to reload — cost: none lasting.
+- Final: the next contest is also announced while one runs, and the admin page says where a new contest shows — the smallest fix for Important 6.
+- Final: the last save also keeps being retried after you press New game — otherwise pressing it in a tunnel would lose those points — cost: closing the page before it lands still loses the unsent moves.
+- Final: over half the moves under 45 ms (zeros included) flags a game of 150+ moves — shorter games aren't judged on rhythm, as before — cost: a short scripted game can still get by, with a small score.
+
+### Small things left for later
+
+- scores of a cancelled contest still show in To review, though its count leaves them out
+- with over 50 waiting scores, "Show more" after deciding some skips a few until the list is reloaded
+- "Start now" within a minute of "End now" can be refused as an overlap
+- two rare same-moment cases in the database: a whale change during a save can fail and be retried; a disqualification at the very moment of a new game's first save can miss that game
+- rejected, disqualified, then let back in: the row says "Waiting for you" until reloaded, but it stays rejected
+- the "your game is kept" message doesn't mention the 30-minute limit
+- an unused variable in whale-2048-admin.js

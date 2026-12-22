@@ -269,7 +269,7 @@
         $('cSave').disabled = true;
         $('cSay').textContent = 'Saving…';
         try {
-            await admin('admin_contest_put', {
+            const r = await admin('admin_contest_put', {
                 id: was ? was.id : undefined, name: $('cName').value,
                 /* a time that wasn't touched goes back exactly as it was */
                 startsAt: was && (was.state === 'running' || toBox(Date.parse(was.startsAt)) === $('cStart').value) ? was.startsAt : new Date(a).toISOString(),
@@ -277,14 +277,26 @@
                 reviewAt: Number($('cLine').value)
             });
             fillForm(null);
-            $('cSay').textContent = was ? 'Saved.' : 'Created. It’s on the Whale 2048 page now.';
+            $('cSay').textContent = was ? 'Saved.' : 'Created.';
             await loadContests();
+            if (!was) $('cSay').textContent = created(r.id);
         } catch (err) {
             $('cSay').textContent = err.message;
         } finally {
             $('cSave').disabled = false;
         }
     });
+
+    /* where players see a new contest: the page shows one at a time, and names the next */
+    function created(id) {
+        const open = contests.filter(function (c) { return c.state === 'running' || c.state === 'upcoming'; })
+            .sort(function (a, b) { return Date.parse(a.startsAt) - Date.parse(b.startsAt); });
+        const at = open.findIndex(function (c) { return c.id === id; });
+        if (at < 0) return 'Created.';
+        if (at === 0) return 'Created. It’s on the Whale 2048 page now.';
+        if (at === 1 && open[0].state === 'running') return 'Created. The Whale 2048 page says it’s next, and shows it when the one before it ends.';
+        return 'Created. The Whale 2048 page shows it when the ones before it are over.';
+    }
 
     async function loadContests() {
         const my = ++tokens.contests;

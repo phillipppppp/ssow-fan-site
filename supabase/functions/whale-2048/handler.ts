@@ -199,6 +199,8 @@ export function createHandler(db: Any, deps: {
         let pace: number | undefined;
         if (run.deck_key) {
             if (gaps.reduce((a, g) => a + g, 0) > t - started + CLOCK_SLACK_MS) reasons.push('clock');
+            // Sim.judge leaves out gaps of 0. This page never sends them, so here they count as too fast.
+            if (count >= 150 && gaps.filter((g) => g < 45).length > count / 2) reasons.push('burst');
             const since = Math.max(0, t - new Date(run.touched_at).getTime());
             const left = typeof before.pace === 'number' ? before.pace : WINDOW;
             pace = Math.min(WINDOW, left + since / 1000 * PACE_PER_S) - (count - run.moves.length);

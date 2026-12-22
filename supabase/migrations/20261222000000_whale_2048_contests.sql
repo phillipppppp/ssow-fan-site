@@ -239,7 +239,8 @@ begin
     insert into w2_players (key_hash) values (p_key_hash) on conflict (key_hash) do nothing;
     select * into pl from w2_players where key_hash = p_key_hash for update;
     select * into c from w2_running(p_now);
-    if c.id is not null and pl.name is not null and pl.name <> p_name::citext
+    -- (not ::citext: that type may live in a schema this function doesn't search)
+    if c.id is not null and pl.name is not null and lower(pl.name::text) <> lower(p_name)
        and exists (select 1 from w2_entries e where e.contest_id = c.id and e.player_id = pl.id and e.status <> 'rejected') then
         raise exception 'name locked until %', to_char(c.ends_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
     end if;

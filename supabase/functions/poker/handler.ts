@@ -44,6 +44,10 @@
 // pk_public_tables, so a move goes only to that table's browsers. A page
 // that sends split: 1 (and watch: <table no>) gets answers in that shape.
 //
+// Every hand is shuffled with the system's secure random generator, one
+// fresh draw per step (PokerEngine.secureDeck): there is no seed to find,
+// save or send. Never pass startHand a seeded generator here.
+//
 // The deck and every hole card live only in pk_tables, which no
 // browser can read. Everything a browser may see is projected into
 // pk_public (and pushed over Realtime) by publicView() below, from
@@ -128,12 +132,6 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
     }
 
     /* ---------- small helpers ---------- */
-
-    function randomU32(): number {
-        const a = new Uint32Array(1);
-        crypto.getRandomValues(a);
-        return a[0];
-    }
 
     function newKey(): string {
         const b = new Uint8Array(24);
@@ -548,7 +546,7 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
                 } else {
                     t.levelIndex = Math.floor(elapsedOf(st) / (SPEED_MIN[st.settings.speed] * 60000));
                 }
-                E.startHand(t, E.rng32(randomU32()));
+                E.startHand(t);                              // a secure shuffle, no seed
                 changed = true;
                 if (t.finished) { st.status = 'finished'; st.finishedAt = now(); break; }
                 afterMove(st);
@@ -1114,7 +1112,7 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
         if (who.length < 2) throw new Fail(409, 'wait for at least one more player');
         /* the draw: shuffle, then deal players round the tables so sizes differ by one at most */
         for (let k = who.length - 1; k > 0; k--) {
-            const j = randomU32() % (k + 1);
+            const j = E.secureBelow(k + 1);
             const t = who[k]; who[k] = who[j]; who[j] = t;
         }
         /* advanced: the structure is worked out now, for everyone signed up, and locked */
@@ -1403,6 +1401,7 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
             const e = st.entrants[ei];
             t.seats[s] = { id: 'e' + ei, name: e.name, stack: e.carry, out: false };
             e.seat = s;
+            e.satAfter = t.hand ? t.hand.no : 0;             // that hand's cards were someone else's (see tMe)
             e.carry = 0;
             e.moving = false;
             changed = true;
@@ -1477,7 +1476,7 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
                     t.levelIndex = Math.floor(elapsedOf(st) / levelMsOf(st));
                 }
                 t.finished = false;
-                E.startHand(t, E.rng32(randomU32()));
+                E.startHand(t);                              // a secure shuffle, no seed
                 changed = true;
                 tAfterMove(st, T);
                 continue;
@@ -1556,6 +1555,8 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
         const e = st.entrants[i];
         const T = e.table >= 0 && !e.moving && !e.place ? st.tables[e.table] : null;
         const h = T && T.engine.hand;
+        /* just moved here, no hand dealt since: the last hand's cards at this seat belong to whoever sat here before */
+        const mine = !!h && e.seat >= 0 && h.dealt[e.seat] && h.no > (e.satAfter || 0);
         return {
             entrant: i,
             host: st.host === i,
@@ -1564,7 +1565,7 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
             moving: !!e.moving,
             place: e.place || 0,
             hand: h ? h.no : 0,
-            cards: h && e.seat >= 0 && h.dealt[e.seat] ? h.holes[e.seat] : null
+            cards: mine ? h.holes[e.seat] : null
         };
     }
 

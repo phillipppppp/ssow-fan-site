@@ -34,7 +34,9 @@
     function cardName(c) { return RANKS[rankOf(c)] + SUITS[suitOf(c)]; }
     function parseCard(s) { return RANKS.indexOf(s[0]) * 4 + SUITS.indexOf(s[1]); }
 
-    /* mulberry32 — the same tiny seeded RNG Whale Road uses */
+    /* mulberry32 — the same tiny seeded RNG Whale Road uses. Only for solo
+       practice and tests: 32 bits of seed can be searched, so a few known
+       cards give away the whole deck. Real tables use secureDeck(). */
     function rng32(seed) {
         let a = seed >>> 0;
         return function () {
@@ -50,6 +52,29 @@
         for (let i = 0; i < 52; i++) d.push(i);
         for (let i = 51; i > 0; i--) {
             const j = Math.floor(rand() * (i + 1));
+            const t = d[i]; d[i] = d[j]; d[j] = t;
+        }
+        return d;
+    }
+
+    /* a whole number 0..n-1 from the system's secure generator, every one
+       exactly as likely: the few values past the last full multiple of n
+       are thrown away and drawn again (a plain % n would favour low ones) */
+    const draw = new Uint32Array(1);
+    function secureBelow(n) {
+        const limit = 4294967296 - (4294967296 % n);
+        do root.crypto.getRandomValues(draw); while (draw[0] >= limit);
+        return draw[0] % n;
+    }
+
+    /* the dealer's shuffle: a fresh secure draw for every step and no seed,
+       so all 52! orders are equally likely and no card tells you another.
+       Without a secure generator it throws rather than deal a weak deck. */
+    function secureDeck() {
+        const d = [];
+        for (let i = 0; i < 52; i++) d.push(i);
+        for (let i = 51; i > 0; i--) {
+            const j = secureBelow(i + 1);
             const t = d[i]; d[i] = d[j]; d[j] = t;
         }
         return d;
@@ -218,6 +243,7 @@
         return a;
     }
 
+    /* rand is only for practice and tests; left out, the deck is secure */
     function startHand(t, rand) {
         const players = [];
         for (let s = 0; s < t.seats.length; s++) if (alive(t, s)) players.push(s);
@@ -235,7 +261,7 @@
         const no = function () { return new Array(n).fill(false); };
         const h = t.hand = {
             no: t.handNo,
-            deck: shuffledDeck(rand),
+            deck: rand ? shuffledDeck(rand) : secureDeck(),
             board: [],
             holes: new Array(n).fill(null),
             dealt: no(), folded: no(), allIn: no(), acted: no(),
@@ -543,6 +569,8 @@
         CATEGORY: CATEGORY,
         rng32: rng32,
         shuffledDeck: shuffledDeck,
+        secureBelow: secureBelow,
+        secureDeck: secureDeck,
         rankOf: rankOf,
         suitOf: suitOf,
         cardName: cardName,

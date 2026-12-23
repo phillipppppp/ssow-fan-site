@@ -11,6 +11,7 @@ Branch: `poker-60` (from `main` at 8f26e6d). **Released 2026-12-17** on the owne
 | 2 | The page: 9-seat table (desktop and phone), lobby, watching, standings | **Done 2026-12-17** (see Session 2 log). Not released: Realtime is checked live in step 3. |
 | 3 | 60-bot load tests (local, then the live preview test if the owner agrees) | **Done 2026-12-17** (see Session 3 log; commits b286a96, e5aacfa). A 60-player live run finished with 0 errors. Cleaned up: `poker-preview` and the test data are deleted. The migration stays live (adds only; `pk_public_tables` is empty) |
 | 4 | Release, on "publish it" | **Done 2026-12-17** (see Session 4 log). Chip updates kept at 30 s (owner's choice). Merge 4f0c825 on `main`; `poker` v10; Vercel live at 08:37 UTC; live checks passed; test data cleaned up |
+| 5 | Secure shuffle (security review H1) | **Released 2026-12-23** (see Secure shuffle log). Merge 116747d on `main`; `poker` v14; live checks passed; test data cleaned up |
 
 ## 1. How many players one tournament link holds now, and why
 
@@ -365,6 +366,37 @@ The owner said "Keep chip updates at 30 seconds. Publish it." The release starte
   - The fingerprint of the 471 objects shows no differences against both this morning and just before the release.
   - Functions: the other games' functions are unchanged.
   - No test processes are left.
+
+## Secure shuffle log (2026-12-23, fix and release)
+
+**The problem (security review H1):** the dealer shuffled every hand from one 32-bit seed. A player could try all 4.3 billion seeds against their own two cards and the board. On the old dealer, 9 to 20 seeds fitted after the flop, and usually only the right one after the turn, which gave every player's cards.
+
+- **The fix** (dd5a3b1, branch `poker-secure-shuffle`):
+  - `PokerEngine.secureDeck()` takes a fresh draw from the system's secure generator for each of the 51 steps, with no seed. Uneven leftovers are redrawn, so all orders are equally likely. Without a secure generator it stops instead of dealing.
+  - `startHand(t)` uses it. A second argument (a seeded generator) is only for solo practice and tests: never pass one in the dealer.
+  - The tournament seating draw uses the same fair draw.
+  - **A second leak:** a tournament player moved to a new seat could be sent (`me`) the previous player's cards from the hand that had just ended. `satAfter` stops that.
+  - No migration, and saved games keep the same shape.
+- **Tests before release:**
+
+  | Test | Result |
+  |---|---|
+  | The seed attack, old dealer / new dealer | cards found in 6 of 6 hands / 0 of 6 |
+  | `fair.js` (fairness, a million decks) | 9/9 |
+  | `leak.ts` (every answer and public row) | 12/12 |
+  | `release.ts` (games running at the switch, old and new mixed, going back) | 17/17 |
+  | `engine-test.js`, `dealer-test.ts`, `-2`, `-3` | 6/6, 49/49, 13/13, 22/22 |
+  | `ui-poker.js` (4 and 60 players in the page) | 36/36 |
+  | `normal-ui.js` (normal table and solo practice in the page) | 6/6 |
+  | `load60.js` (60 bots, local) | places 1–60, no server errors |
+
+- **Release:** no games were running.
+  - **Dealer:** `poker` v14 (ezbr `831617f6…`) at 15:09 UTC, `verify_jwt` still false. The downloaded live code matches the commit.
+  - **Page:** `main` merged (`--no-ff`, 116747d) and live at 15:10 UTC.
+- **Live check:** one 3-player table (7MWNZP), one seat played with the real page's buttons, finished with places 1–3 and no errors. The seed attack on its first hand found nothing.
+- **Cleanup:** 7MWNZP deleted. The 2 old real rows from 2026-12-05 were restored from `originals/poker-backups/2026-12-23-before-shuffle/`. All `pk_*` rows are identical to before.
+- **Other games:** 588 database objects, all 28 data tables and the 5 other functions are unchanged.
+- **Test tools:** `originals/poker-tests/secure-shuffle/`. `originals/poker-tests/fast.js` runs the read-only live checks in one query, with a time limit (one at a time they can hang).
 
 ## How a new chat continues
 

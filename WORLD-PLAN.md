@@ -2,33 +2,38 @@
 
 A cosy 2D pixel harbour town at `/world/`, where SSoW holders walk around as their own Pixel Whale.
 
-**Status: APPROVED on 2026-12-24. Session 1, the 12-whale walking test, is ready for the owner to look at. No map work before the owner's OK.**
+**Status: APPROVED on 2026-12-24. The walk is finished: the owner approved the legs and the four hard whales (dress, cape, trident, writing), and all 10,000 whales are checked. Session 2 does not start before the owner says so.**
 
 - **Branch:** `whale-world`, started from the live version of `main` (e4ec76a), in its own folder `Vibe-Athon-world`.
 - **Not published, not pushed.** Every pushed branch gets a Vercel preview, so the branch stays on this computer until the owner agrees to a push. It goes live only after "publish it".
 - **Off limits:** the live database, the game pages, and the owner's other folders. A Whale 2048 contest runs until about 1 January 2027.
-- **Next step:** the owner looks at the walking whales and confirms the decorations. Then session 2, the look test.
+- **Next step:** the owner looks at the 12 whales and #5172 with the finished walk, then sends a list of traits to animate. Session 2, the look test, comes after that.
 
 ## What was asked
 
 1. **Phase 1, solo only:** walk with the keyboard or a phone joystick, with a camera that follows. One small, polished map: town square, beach, street of apartments. Buildings that open Whallion, Poker, Whale 2048 and Whale Pool. Day and night by real time, and snow in December (this winter until 31 January). Pick your whale by number, no wallet. Smooth on phones. Works with the site's menu and dark mode.
-2. **Whales:** use the official Pixel Whale pictures (IPFS, by number), animated the way the Whale Fetcher bot does it. The bot itself is never changed. Right is the walk, left is the walk flipped, up and down use the side view for now.
+2. **Whales:** use the official Pixel Whale pictures (IPFS, by number). They breathe like in the Whale Fetcher bot and walk like the owner's reference GIF of whale #5172. The bot itself is never changed. Right is the walk, left is the walk flipped, up and down use the side view for now.
 3. **First, a test:** 12 very different whales walking, and a count of how many of the 10,000 might look wrong.
 4. **Whale drawing stays separate,** so sir Champ's sprite sheets can replace it later.
-5. **Never commit** sir Champ's files or a bulk copy of the collection. The repo is public.
+5. **Never commit** sir Champ's files, the reference GIF or a bulk copy of the collection. The repo is public.
 6. **Phases 2 to 4:** plan only.
 
 ## The whales
 
-### How the bot makes the walk
+### How the whales walk
 
-The bot shrinks each picture to its real size (100 x 100 art pixels) and removes the background from the edges inward. Every Pixel Whale stands in the same pose, so it can cut each one into the same parts: head, body, two arms, two legs, and whatever is in the hand.
+Every Pixel Whale stands in the same pose on a picture of 100 x 100 art pixels. So one set of measurements fits all 10,000: where the head, arms, legs and clothes are, and where each item is held.
 
-- **Walk:** 6 frames, 0.1 s each. The legs step, the body dips 1 pixel twice, the arms swing with the held item, and the far leg is darker on two frames. Gaps left by moved parts are filled from the colours around them.
-- **Idle:** 4 frames, 0.15 s each. A breathing wave: head, then body, then hands.
-- **Traits decide the hard parts:** Outfit says where the legs start (hips, or below a coat or dress, or in front of the King of the Sea's cape). Fin says what is held (Trident, Staff, bags, comic) or worn on the arm.
+The first version used the Whale Fetcher bot's walk, which slides cut-out legs. The owner did not approve it, because the legs looked cut, and sent a GIF of #5172 as the reference. The walk is now redrawn after that GIF.
 
-This method is now in JavaScript (`world/whale-walk.js`), so each visitor's browser builds the frames once, in about a hundredth of a second. The ground line and shadow of the bot's GIFs are left out. 23 GIFs from the bot are compared with it pixel by pixel: the steps are the same, except where we differ on purpose.
+- **Walk:** 6 steps, 0.1 s each. Every step has its own drawing of the legs and arms: the knees bend, the feet take turns, the arms swing, the body goes down 1 or 2 pixels and the head nods.
+- **One drawing for all whales:** `whale-poses.js` says for every spot of a step which spot of the standing whale to copy. So all whales take the same steps, each in its own skin and clothes. An outline spot always copies an outline spot, which keeps the dark line closed.
+- **Clothes:** dresses, robes and coats hang over the legs in one piece. The short cape lies over the arms, the long one hangs behind the legs.
+- **Held items** go along with the hand, in front of the body and behind the fingers. The second money bag hangs from the other hand, behind the body.
+- **Idle:** 4 frames, 0.15 s each. The bot's breathing wave: head, then body, then hands.
+- **Traits decide the hard parts:** Outfit says what hangs over the legs, Fin says what is held or worn on the arm.
+
+All of it is JavaScript (`world/whale-walk.js`), so each visitor's browser builds the frames once, in about a hundredth of a second. The breathing is compared pixel by pixel with 23 GIFs from the bot.
 
 ### What the bot never had to handle
 
@@ -48,11 +53,30 @@ Also different from the bot: no holes or shadow marks behind the arms, the secon
 
 ### How many of the 10,000 might look wrong
 
-Measured in session 1:
+Checked on 2026-12-24 with the finished walk: all 10,000 whales, on all six steps, by program, and about 200 random ones by eye.
 
-- **If I had copied the bot's method unchanged:** 2,266 (23%) would show something clearly wrong, and about 1,800 more a tiny flicker.
-- **Now:** no whale that I know of. I looked at 300 whales picked at random, on the two hardest steps, and found nothing wrong. So at most about 100 of the 10,000 (1%) can still have something, and it should be small.
-- **What was checked:** all 47 outfits and all 8 hand items, enlarged, on all six steps; every hat, eyes, mouth and skin at least once; and 619 different whales by program: standing they equal the official picture (only laser beams differ, on purpose), no background is left, and no pixel floats loose.
+- **Holes in arms or legs: none. Loose pieces: none.** Walking left is always the mirror image, except for writing, which still reads right.
+- **1,818 groups of outfit, item and step, and each group has exactly one shape.** So one whale per group shows how all the others look. All 47 outfits were looked at enlarged, on every step.
+- **Found and fixed, biggest group first** (in brackets: how many whales wear it):
+  1. The dark line stopped short at the armpit: Sailor, Astronaut and Basketball (651).
+  2. The far shoulder lost its dark edge: Pilot and Bowler (364).
+  3. The backpack was cut off where the arm had covered it: Student (251).
+  4. A gap between the hand and the comic: Punks Comic (53).
+- **For comparison:** with the bot's method copied unchanged, 2,266 whales (23%) would show something clearly wrong.
+
+Left as they are, because nobody would notice them at normal size:
+
+| What | Whales |
+|---|---|
+| Two white sparks on the legs are missing while walking | Lightning skin (167) |
+| Where a staff or a trident covers the pattern of long clothes, the pattern behind it is a guess | 11: Actress, Caveman and Sun Dress, for example #475 |
+| A thin row of the second money bag shows below the hem on step 4 | 8: #1091, #1417, #1853, #5065, #7430, #8424, #8732, #9996 |
+| One pixel of the far shoulder has no dark edge under the pipe on steps 1 and 2 | 15: Pilot or Bowler with a pipe, for example #1102 |
+| 1 to 4 pixels at the edge of the apron, under the second money bag | 2: #2208, #3081 |
+| Three corner pixels of the cape behind the comic are dark red instead of bright red | 1: #6494 |
+| One pixel under the rim of the fish bowl on step 2 | 1: #3061 |
+| A single pixel of a pattern sticks out on one step | 8: #1145, #1306, #1886, #4210, #6302, #7358, #9134, #9430 |
+| The shading along the inner side of the far arm is a little jagged on steps 4 and 5 | all |
 
 ### The 12 test whales
 
@@ -71,7 +95,7 @@ Measured in session 1:
 | #3022 | Fish Bowl with a gold hoop inside it, no clothes |
 | #5969 | Plain whale with a gold hoop: no hat, no clothes |
 
-You will see each one standing, walking right and walking left, next to its original picture.
+#5172, the whale of the reference GIF, comes with them. The local page `originals/whale-test/final-check.html` shows all 13 walking right and left, and every step 6 times as big next to the same step of the GIF.
 
 ### Loading a whale
 
@@ -114,10 +138,10 @@ About 96 x 64 tiles of 32 pixels (3072 x 2048). That is roughly 2 to 3 screens e
 - **Game buildings:** walk into a door and a small card asks, for example, "Cigar Lounge: play poker?" with **Go in** and **Stay**. Go in opens the normal game page. When you come back, you stand outside that same door. The game pages are not changed.
 - **Apartments:** good-looking from outside, with lit windows at night. The doors say "Opening later" (Phase 3).
 - **Little life:** waves, smoke, gulls, a turning lighthouse lamp, footprints in sand and snow.
-- **Props:** only decorations the owner drew, and only from the owner's own files. Nothing that came from Pixels or Reforge. The list is below and waits for the owner's confirmation.
+- **Props:** only decorations the owner drew, and only from the owner's own files. Nothing that came from Pixels or Reforge. The owner confirmed numbers 1 to 8 of the list below.
 - **The rest** (ground, houses, trees, water) is original pixel art made for this map.
 
-### The owner's own decorations (to confirm)
+### The owner's own decorations (1 to 8 confirmed)
 
 The numbers are the same as on the test page.
 
@@ -154,15 +178,16 @@ The normal site menu sits on top and the town fills the rest of the screen. Dark
 |---|---|
 | `index.html`, `world.css` | The page: menu, town, cards, whale picker |
 | `whale-art.js` | Whale number to finished frames. The only file that knows where whales come from |
-| `whale-walk.js` | The bot's method: one picture in, walking and standing frames out |
-| `whale-parts.js` | Where the body parts are. Positions only, no pictures |
+| `whale-walk.js` | One picture in, walking and standing frames out |
+| `whale-poses.js` | The six steps of the walk, made by `tools/world-poses.js`. Positions only, no pictures |
+| `whale-parts.js` | Where the body parts, clothes and items are, made by `tools/world-parts.js`. Positions only, no pictures |
 | `map.js` | The map: ground, buildings, walls, doors |
 | `draw.js` | Drawing: camera, draw order, light, snow |
 | `input.js` | Keyboard and joystick |
 | `game.js` | Walking, doors, saving your place |
 | `art/` | Our own props and tiles only |
 
-The tests are `tools/test-world-whales.js` and `tools/test-world-art.js`. The official pictures they need are fetched by `tools/world-pictures.js` and stay in `originals/whale-test/`, which git ignores. The test page `walk-test.html` is in that folder too and never leaves this computer.
+The tests are `tools/test-world-whales.js` and `tools/test-world-art.js`. The official pictures they need are fetched by `tools/world-pictures.js` and stay in `originals/whale-test/`, which git ignores. The local pages are in that folder too and never leave this computer: `final-check.html` (the finished walk) and `walk-test.html` (steer any whale). So is the check of all 10,000, in `check-all/`.
 
 - **Outside this folder:** one line in `tools/build.js` so `world/` ships with the site. Links from the Minigames page and home page are added only at release.
 - **Subfolder links:** the page must work at `/world`, `/world/` and on GitHub Pages, where the site sits in a subfolder. All three get tested.
@@ -185,7 +210,8 @@ The tests are `tools/test-world-whales.js` and `tools/test-world-art.js`. The of
 
 | Session | What gets done | You check |
 |---|---|---|
-| 1 (built) | The 12 whales: idle, right and left, plus the measured count for all 10,000 | **Do the whales look right? The map waits for your OK** |
+| 1 (done) | The whales: idle, right and left, redrawn after the reference GIF, and all 10,000 checked | **Do the 12 whales and #5172 look right?** |
+| Extra | Animate some traits: the owner sends the list | To be planned when the list is here |
 | 2 | Look test: one corner of the square with one building, by day, at night and in snow. A whale you can already walk around | **Is this the style you want?** |
 | 3 | The whole map: square, harbour, beach, apartments, walls and doors | Walk around it |
 | 4 | Buildings open the games, whale picker, day and night, snow, menu, dark mode | Try it all |
@@ -239,8 +265,11 @@ An Apple or Google Wallet card with your whale on it that opens the world.
 1. **Snow:** yes, until 31 January this winter.
 2. **Whale Cove decorations:** only the ones the owner made. Nothing that came from Pixels or Reforge. The list above comes first, for confirmation.
 3. **Sir Champ:** agreed, the server only sends finished whales. The owner will ask him.
-4. **Session 1:** also fix the halo and hoop background and the flipped "24". The 12 whales must include a halo, a hoop, a cape, a trident, a dress and a very big hat. Stop after the test and show it.
+4. **The walk:** like the reference GIF. The GIF is only a reference, never published and never in the repo. Walking left is the same walk flipped, up and down use the side view.
+5. **Decorations 1 to 8** are okay.
+6. **Session 1:** also fix the halo and hoop background and the flipped "24". The 12 whales must include a halo, a hoop, a cape, a trident, a dress and a very big hat. Stop after the test and show it.
 
 ## Log
 
 - **2026-12-24, session 1:** the walk in JavaScript (`whale-walk.js`, `whale-parts.js`), the loader with the guest whale (`whale-art.js`), 163 tests, the test page with the 12 whales and a field where you steer any whale, the count for all 10,000, and the numbered decorations. Nothing pushed, nothing published, the database and the bot not touched.
+- **2026-12-24, the walk redrawn:** the owner did not approve the first walk (the legs looked cut) and sent a reference GIF. Six new drawings of the legs and arms, first for bare legs and trousers (approved), then for the four hard whales: dress, cape, trident, writing (approved). After that the last details: the second money bag's hand, golden and icy arms, trouser bands, the pipe. The old tests now describe the new walk: 306 for the walk, 23 for the loader. Checked all 10,000 whales, fixed the four groups listed above. The pictures for that check were only in a temporary folder of this computer. Nothing pushed, nothing published, the database and the bot not touched.

@@ -2,12 +2,12 @@
 
 A cosy 2D pixel harbour town at `/world/`, where SSoW holders walk around as their own Pixel Whale.
 
-**Status: APPROVED on 2026-12-24. The walk is finished and approved, for all 10,000 whales. Now some traits get looping animations. Session 2 does not start before the owner says so.**
+**Status: APPROVED on 2026-12-24. The walk is finished and approved, for all 10,000 whales. Eight traits now move by themselves and wait for the owner's look. Session 2 does not start before the owner says so.**
 
 - **Branch:** `whale-world`, started from the live version of `main` (e4ec76a), in its own folder `Vibe-Athon-world`.
 - **Not published.** The branch is on GitHub as a backup since 2026-12-24, when the owner asked for it. Vercel makes a preview site of every pushed branch, so `vercel.json` switches that off for this one. It goes live only after "publish it".
 - **Off limits:** the live database, the game pages, and the owner's other folders. A Whale 2048 contest runs until about 1 January 2027.
-- **Next step:** looping animations for the traits on the owner's list: pipe, cigar, unshaved cigar, flame hat, halo, hologram hat, laser eyes and green laser eyes. Session 2, the look test, comes after that.
+- **Next step:** the owner looks at the eight traits that move, and picks more from the list below, or none. Session 2, the look test, comes after that.
 
 ## What was asked
 
@@ -77,6 +77,54 @@ Left as they are, because nobody would notice them at normal size:
 | One pixel under the rim of the fish bowl on step 2 | 1: #3061 |
 | A single pixel of a pattern sticks out on one step | 8: #1145, #1306, #1886, #4210, #6302, #7358, #9134, #9430 |
 | The shading along the inner side of the far arm is a little jagged on steps 4 and 5 | all |
+
+### Traits that move
+
+Built on 2026-12-24 after the owner's list. The local page `originals/whale-test/effects-check.html` shows each one on two real whales, standing and walking, both ways.
+
+| Trait | Whales | What moves | When the device asks for less motion |
+|---|---|---|---|
+| Pipe | 287 | The tobacco glows brighter and dimmer, puffs of smoke drift up and fade | Glows slowly, no smoke |
+| Cigar | 276 | The same at the tip | The same |
+| Unshaved Cigar | 239 | The same at the tip | The same |
+| Flames | 89 | Three tongues of fire take turns, like in the reference GIF, and a few sparks fly up | The shape stays, only the colours move slowly |
+| Halo | 129 | Floats 2 pixels up and down while a shine goes round it | The shine goes round, no floating |
+| Hologram Hat | 87 | Two short glitches (sideways jumps, colour split, flicker), calm in between | Gets a little weaker and stronger, slowly |
+| Laser | 55 | Normal eyes, flash, longer, almost full, full with sparks, quickly back in. Then 0.95 s of rest | The whole beam stays, as on the official picture |
+| Green Lasers | 34 | The same, slanting up as on the official picture | The same |
+
+Together 1,160 whales. 35 of them have more than one of these traits, and #8766 has three.
+
+- **One clock, not the steps.** Every effect follows the time of the page, so nothing restarts when a whale starts, stops or turns. The whale's number sets its own time, so whales do not move in sync.
+- **Clean loops.** All of it fits in 3.6 s, and so do the walk and the breathing (6 times 0.6 s). After 3.6 s the whole whale is exactly back at the start. The official picture is one moment of every loop.
+- **For the Discord bot later:** `tools/world-moment.js` gives a whale at any moment as pixels, without a browser. One GIF is the 72 moments of 50 ms, and moments that look the same become one longer frame.
+- **Same pixel size, own colours, no blur.** Only smoke, glow and the hologram are see-through.
+- **No fast flashing:** nothing gets bright and dark more than three times a second.
+- **What a beam or a hat hides** is not on the official picture. Other whales show it: `whale-behind.js` says where the same whale has that colour. Between two shots a laser whale has the most common eyes of the collection (Unamused).
+- **Small pictures on top of the walk.** Whole whales for every moment would be 720 pictures each. Now it is 10 whole ones and a few small ones.
+
+Checked by program on all 1,160 whales: everything stays inside the frame, left is the mirror image, no fast flashing, few enough colours for a GIF, and the official picture comes by on every step. The 115,649 spots that a beam or a hat uncovers were compared with the rest of the collection. After that all 10,000 walks were checked again.
+
+- **Found and fixed:** a thin dotted line in the colour of the old background beside the green beams, on all 34 whales with green lasers. The approved walk had it too.
+- **Speed:** 40 whales with effects on a phone-sized screen, with the computer slowed down 4 times: 2.3 ms for one picture, so far more than 60 a second. Slowed down 6 times: 94 a second. Without a graphics chip: about 31. A real phone comes in session 5.
+- **Preparing a whale** takes 16 ms, and 47 ms when slowed down 4 times. Only once per whale.
+
+Left as they are, because nobody would notice them at normal size:
+
+| What | Whales |
+|---|---|
+| Less motion only: where the green beam fades out, the hat or flame behind it shows a little more than in the approved still version | #5121, #7727, #8766 |
+| Less motion only: 2 to 5 spots on the edge of the head are a little less green | #5121, #6773, #7727, #8766 |
+| Behind the beam, one row at the foot of the flame has the flame's colour | #5121 |
+| A few spots in the fish bowl are one shade off (1 of 255) | #6759 |
+
+### Other traits that would look good (not built)
+
+With all of these, 4,384 whales would have something that moves.
+
+- **Start with these:** Spinner 151 (the propeller spins), Fish Bowl 31 (the goldfish swims), Lightning skin 169 (lightning runs over the body), Trippy skin 108 (the colours flow), Mega Bot skin 92 (the lights blink), Cyborg eyes 95 (the red eye pulses), Third Eye 406 (blinks and glows), Sad eyes 383 (tears run down).
+- **Small, but nice:** Bunny Ears 229, Winged Helmet 277, Jesters Hat 342, Headphones 210, King of the Sea 35 (the long cape waves), Astronaut 141, Fish in the mouth 86, Sleepy eyes 519.
+- **A shine or a sparkle:** Jewels 162, Diamond Hands 103, Trident 90, Staff 67, Gold skin 49, Ice skin 86, Rainbow Grill 94, Gold Grill 63, Ice Grill 74, Ego Death 60, Crown of Neptune 61, Gold Laurel Wreath 72.
 
 ### The 12 test whales
 
@@ -181,13 +229,15 @@ The normal site menu sits on top and the town fills the rest of the screen. Dark
 | `whale-walk.js` | One picture in, walking and standing frames out |
 | `whale-poses.js` | The six steps of the walk, made by `tools/world-poses.js`. Positions only, no pictures |
 | `whale-parts.js` | Where the body parts, clothes and items are, made by `tools/world-parts.js`. Positions only, no pictures |
+| `whale-effects.js` | What moves by itself on a whale: smoke, fire, halo, hologram, lasers |
+| `whale-behind.js` | What a beam or a moving hat hides, made by `tools/world-behind.js`. Positions only, no pictures |
 | `map.js` | The map: ground, buildings, walls, doors |
 | `draw.js` | Drawing: camera, draw order, light, snow |
 | `input.js` | Keyboard and joystick |
 | `game.js` | Walking, doors, saving your place |
 | `art/` | Our own props and tiles only |
 
-The tests are `tools/test-world-whales.js` and `tools/test-world-art.js`. The official pictures they need are fetched by `tools/world-pictures.js` and stay in `originals/whale-test/`, which git ignores. The local pages are in that folder too and never leave this computer: `final-check.html` (the finished walk) and `walk-test.html` (steer any whale). So is the check of all 10,000, in `check-all/`.
+The tests are `tools/test-world-whales.js`, `tools/test-world-effects.js` and `tools/test-world-art.js`. The official pictures they need are fetched by `tools/world-pictures.js` and stay in `originals/whale-test/`, which git ignores. The local pages are in that folder too and never leave this computer: `effects-check.html` (traits that move), `final-check.html` (the finished walk) and `walk-test.html` (steer any whale). So are the checks of all 10,000 walks and all 1,160 whales with moving traits, in `check-all/`.
 
 - **Outside this folder:** one line in `tools/build.js` so `world/` ships with the site. Links from the Minigames page and home page are added only at release.
 - **Subfolder links:** the page must work at `/world`, `/world/` and on GitHub Pages, where the site sits in a subfolder. All three get tested.
@@ -198,7 +248,8 @@ The tests are `tools/test-world-whales.js` and `tools/test-world-art.js`. The of
 - 60 frames a second on a mid-range phone, tested first with the computer slowed down 4 times, then on a real phone.
 - Under 1 MB for the first load, not counting your whale.
 - Only the visible part of the map is drawn. Everything pauses when the tab is hidden.
-- With "reduce motion" on, there is less snow and no camera glide.
+- With "reduce motion" on, there is less snow, no camera glide, and calmer traits (done).
+- Every whale starts its breathing at a different moment, so a crowd does not breathe in sync. The game has to do this; the traits already do.
 
 ### Safety checks before every commit
 
@@ -211,7 +262,7 @@ The tests are `tools/test-world-whales.js` and `tools/test-world-art.js`. The of
 | Session | What gets done | You check |
 |---|---|---|
 | 1 (done) | The whales: idle, right and left, redrawn after the reference GIF, and all 10,000 checked | **Do the 12 whales and #5172 look right?** |
-| Extra | Animate some traits: the owner sends the list | To be planned when the list is here |
+| Extra (done) | Eight traits move: smoke, fire, halo, hologram and lasers | **Do they look right?** |
 | 2 | Look test: one corner of the square with one building, by day, at night and in snow. A whale you can already walk around | **Is this the style you want?** |
 | 3 | The whole map: square, harbour, beach, apartments, walls and doors | Walk around it |
 | 4 | Buildings open the games, whale picker, day and night, snow, menu, dark mode | Try it all |
@@ -229,6 +280,7 @@ See who is online, chat bubbles, emotes.
 - **The owner's own small server can do it.** Checked 2026-12-24, reading only: almost idle, with enough free memory. Other programs run there too, so the world gets a memory limit and cannot push them out.
 - **What that server still needs:** a web address with a security certificate (browsers require this from an https site), one open port, automatic restart, and an alert if it stops.
 - **Size:** start with 40 whales per copy of the town. When one is full, a second opens. A full town for one hour sends roughly 0.5 GB, so check the server's data allowance before big events.
+- **Many new whales at once:** preparing 40 takes 0.1 s, or 0.2 s when slowed down 4 times. A background worker can do it, so the town does not stutter when it fills up.
 - **Whale pictures:** our own cache, because the free IPFS servers block busy visitors. The same service can later send the finished whales made from sir Champ's sheets.
 - **Chat safety, all of it before chat opens:** word filter on the server, a limit on message speed, no links, mute, block, report with the last few messages attached, and a page where moderators can remove someone. Somebody has to read the reports, so choose the moderators first.
 - **Estimate:** 6 sessions, maybe 7.
@@ -268,8 +320,13 @@ An Apple or Google Wallet card with your whale on it that opens the world.
 4. **The walk:** like the reference GIF. The GIF is only a reference, never published and never in the repo. Walking left is the same walk flipped, up and down use the side view.
 5. **Decorations 1 to 8** are okay.
 6. **Session 1:** also fix the halo and hoop background and the flipped "24". The 12 whales must include a halo, a hoop, a cape, a trident, a dress and a very big hat. Stop after the test and show it.
+7. **The 12 whales and #5172** look right. The tiny leftovers can stay.
+8. **Backup:** the branch goes to GitHub, without merging or publishing.
+9. **Traits that move:** they play while standing and walking, on their own timing, never in sync, in the whale's own colours and without blur. No fast full flashing, and calmer when the device asks for less motion. Clean loops for the Discord bot. The two laser GIFs only show the movement; their art is not copied.
 
 ## Log
 
 - **2026-12-24, session 1:** the walk in JavaScript (`whale-walk.js`, `whale-parts.js`), the loader with the guest whale (`whale-art.js`), 163 tests, the test page with the 12 whales and a field where you steer any whale, the count for all 10,000, and the numbered decorations. Nothing pushed, nothing published, the database and the bot not touched.
 - **2026-12-24, the walk redrawn:** the owner did not approve the first walk (the legs looked cut) and sent a reference GIF. Six new drawings of the legs and arms, first for bare legs and trousers (approved), then for the four hard whales: dress, cape, trident, writing (approved). After that the last details: the second money bag's hand, golden and icy arms, trouser bands, the pipe. The old tests now describe the new walk: 306 for the walk, 23 for the loader. Checked all 10,000 whales, fixed the four groups listed above. The pictures for that check were only in a temporary folder of this computer. Nothing pushed, nothing published, the database and the bot not touched.
+- **2026-12-24, the backup:** checked that no official pictures, GIFs or private files are included, then pushed the branch. One line in `vercel.json` stops the preview site. Not merged, not published.
+- **2026-12-24, traits that move:** the eight traits from the owner's list, 189 tests for them, and a check of all 1,160 whales. The dotted line beside the green beams is gone. Only on this computer so far: not pushed, not published, the database and the bot not touched.

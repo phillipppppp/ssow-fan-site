@@ -2,9 +2,9 @@
 window.FLOOR_DATA = {
   "collection": "Secret Society of Whales",
   "slug": "secretsocietyofwhales",
-  "capturedAt": "2026-12-23T12:21:36.237Z",
-  "currentFloorEth": 0.01668,
-  "totalVolumeEth": 1568.06,
+  "capturedAt": "2026-12-24T12:30:58.352Z",
+  "currentFloorEth": 0.0165,
+  "totalVolumeEth": 1567.92,
   "owners": 4027,
   "note": "series = lowest completed sale per day (floor proxy); currentFloorEth is the live listing floor",
   "series": [

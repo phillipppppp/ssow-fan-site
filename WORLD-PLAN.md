@@ -1,0 +1,237 @@
+# Whale World: the plan
+
+A cosy 2D pixel harbour town at `/world/`, where SSoW holders walk around as their own Pixel Whale.
+
+**Status: APPROVED on 2026-12-24. Session 1, the 12-whale walking test, is under way. No map work before the owner has seen it.**
+
+- **Branch:** `whale-world`, started from the live version of `main` (e4ec76a), in its own folder `Vibe-Athon-world`.
+- **Not published, not pushed.** Every pushed branch gets a Vercel preview, so the branch stays on this computer until the owner agrees to a push. It goes live only after "publish it".
+- **Off limits:** the live database, the game pages, and the owner's other folders. A Whale 2048 contest runs until about 1 January 2027.
+- **Next step:** finish session 1, then stop and show the whales.
+
+## What was asked
+
+1. **Phase 1, solo only:** walk with the keyboard or a phone joystick, with a camera that follows. One small, polished map: town square, beach, street of apartments. Buildings that open Whallion, Poker, Whale 2048 and Whale Pool. Day and night by real time, and snow in December (this winter until 31 January). Pick your whale by number, no wallet. Smooth on phones. Works with the site's menu and dark mode.
+2. **Whales:** use the official Pixel Whale pictures (IPFS, by number), animated the way the Whale Fetcher bot does it. The bot itself is never changed. Right is the walk, left is the walk flipped, up and down use the side view for now.
+3. **First, a test:** 12 very different whales walking, and a count of how many of the 10,000 might look wrong.
+4. **Whale drawing stays separate,** so sir Champ's sprite sheets can replace it later.
+5. **Never commit** sir Champ's files or a bulk copy of the collection. The repo is public.
+6. **Phases 2 to 4:** plan only.
+
+## The whales
+
+### How the bot makes the walk
+
+The bot shrinks each picture to its real size (100 x 100 art pixels) and removes the background from the edges inward. Every Pixel Whale stands in the same pose, so it can cut each one into the same parts: head, body, two arms, two legs, and whatever is in the hand.
+
+- **Walk:** 6 frames, 0.1 s each. The legs step, the body dips 1 pixel twice, the arms swing with the held item, and the far leg is darker on two frames. Gaps left by moved parts are filled from the colours around them.
+- **Idle:** 4 frames, 0.15 s each. A breathing wave: head, then body, then hands.
+- **Traits decide the hard parts:** Outfit says where the legs start (hips, or below a coat or dress, or in front of the King of the Sea's cape). Fin says what is held (Trident, Staff, bags, comic) or worn on the arm.
+
+I will rewrite this method in JavaScript, so each visitor's browser builds the frames once. The ground line and shadow of the bot's GIFs are left out.
+
+### What the bot never had to handle
+
+I checked 61 real pictures: one for every outfit, plus the 12 test whales. The counts below come from the traits of all 10,000.
+
+| Problem | Whales | Fix |
+|---|---|---|
+| Background colour trapped inside a halo, a hoop or the crown. The bot keeps the background, so it never shows there; on a map it would be a coloured blob. | 1,188 | The trapped spots sit in the same place for each trait: clear them by trait. |
+| "24" on the Basketball shirt reads backwards when walking left | 128 | Turn just the number back before flipping |
+| "$" on money bags is mirrored too (hard to notice) | 297 | Same fix |
+| Fish Bowl hangs below the line where the bot cuts the head, and the glass is tinted by the background | 31 | Cut lower for this hat; make the glass see-through |
+| The eye holes of the Ski Mask and the glow of the Green Lasers are tinted by the background as well | 192 | Same as the glass |
+| King of the Sea's cape | 35 | The bot's method; check by eye |
+| Trident and Staff are about 88 pixels wide, twice the whale | 157 | The bot's method; only the feet bump into things, so they never get stuck in a door |
+| Light blue whales on the light blue background have exactly the same colour | some | Only clear from the edges inward, never "every pixel of that colour" |
+
+Other big hats (wizard, pimp, bunny ears, flames) move with the head as one piece and looked safe in the pictures.
+
+### How many of the 10,000 might look wrong
+
+**First estimate, before the test:**
+
+- **If I copied the bot's method unchanged:** about **1,400** (14%) would show a visible fault, mostly the halo and hoop blobs.
+- **With the fixes above:** about **300** (3%) are worth checking by eye: 118 with see-through hats and 192 with a cape or long item (a few have both). I expect most of them to look right.
+
+Session 1 replaces this with a measured number. Each trait is drawn the same way on every whale, so testing every outfit, hat and hand item, plus the risky combinations, covers the collection without downloading all of it.
+
+### The 12 test whales
+
+| Whale | Why |
+|---|---|
+| #6494 | Cape, Fish Bowl and comic, all in one: the hardest whale |
+| #1145 | Cape, halo, Lightning skin |
+| #8694 | Trident and Wizard Hat, light blue on light blue |
+| #475 | Staff, long dress, Hologram Hat, light blue on light blue |
+| #3015 | "24" shirt, "$" bag, halo, cigar |
+| #4901 | Crown of Neptune, Diamond Hands, Ice skin |
+| #8002 | Astronaut, Bunny Ears, Diamond Hands |
+| #742 | Trippy skin, doctor's coat, Heart Eyes |
+| #2152 | Trident, Pimp Hat, robe, fish in the mouth |
+| #2227 | Flames, pipe, Lightning skin |
+| #3022 | Fish Bowl with a gold hoop inside it, no clothes |
+| #5969 | Plain whale with a gold hoop: no hat, no clothes |
+
+You will see each one standing, walking right and walking left, next to its original picture.
+
+### Loading a whale
+
+- The browser asks IPFS for the whale's details, then its picture. In testing this took about 1.6 s, and 8.8 s at worst. Your whale is then saved in your browser, so the next visit is instant.
+- While it loads, or if IPFS is down, you walk as a simple guest whale that then changes into yours.
+- The free IPFS servers refused requests after about 34 quick ones. That is fine for one player, but Phase 2 needs our own cache.
+- Numbers run from 0 to 9999. No wallet, so anyone can type any number. The name tag shows only the number.
+
+### Swapping in sir Champ's sheets later
+
+One file, `world/whale-art.js`, turns a whale number into a finished set of frames: idle and walk for right, left, up and down, plus where the feet are. The game only ever asks for "whale 1234, walking left, frame 3". Champ's version answers the same question from his layers, stacked by trait, and nothing else changes.
+
+**Agreed with the owner (2026-12-24):** his sheets sit in private storage, and our server sends only the finished whale that was asked for, never the separate layers. The reason: anything a website shows, visitors can download, and keeping his files out of the repo does not change that. The owner will ask him. Until he agrees, his files belong in a folder outside both the repo and OneDrive, because OneDrive uploads what is in it.
+
+## The map
+
+About 96 x 64 tiles of 32 pixels (3072 x 2048). That is roughly 2 to 3 screens each way on a desktop, and about 20 seconds to cross. Whales are shown at their real pixel size, about 85 pixels tall, and everything else is drawn to match.
+
+```
+  ^^^^^^^^^^^^^^^^^  pine hills (edge of the world)  ^^^^^^^^^^^^^^^^^
+  [Apt 1]   [Apt 2]   [Apt 3]   [Apt 4]   [Apt 5]     APARTMENT STREET
+  ====== lamps ==== mailboxes ==== benches ==== trees ===============
+                              |  |
+  [ CIGAR LOUNGE ]        TOWN SQUARE           [ WHALE ARCADE ]
+      Poker             fountain, statue            Whale 2048
+                        benches, notice board
+  [ POOL HALL ]              |  |
+      Whale Pool        (you arrive here)
+  ================= harbour promenade, welcome gate ================
+   HARBOUR                                    BEACH
+   fishing boats, crates,                     palms, towels,
+   lighthouse                                 sandcastle, picnic
+   |pier|--[ DIVE SHOP ]                      . . . . . . . . . .
+   |    |     Whallion                       . . . . . . . . . . .
+  ~~~~~~~~~~~~~~~~~~~~~~~~~~~ sea ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+```
+
+- **Game buildings:** walk into a door and a small card asks, for example, "Cigar Lounge: play poker?" with **Go in** and **Stay**. Go in opens the normal game page. When you come back, you stand outside that same door. The game pages are not changed.
+- **Apartments:** good-looking from outside, with lit windows at night. The doors say "Opening later" (Phase 3).
+- **Little life:** waves, smoke, gulls, a turning lighthouse lamp, footprints in sand and snow.
+- **Props:** only decorations the owner drew, and only from the owner's own files. Nothing that came from Pixels or Reforge. The list is below and waits for the owner's confirmation.
+- **The rest** (ground, houses, trees, water) is original pixel art made for this map.
+
+### The owner's own decorations (to confirm)
+
+| | Decoration | Where in the town |
+|---|---|---|
+| Own original file found, fits the town | Whale Teacup, "Whable" table, Whale couch, whale-tail chair, two strings of Christmas lights, "Whale peeking" box, small whale logo | Square, promenade, beach, winter lights |
+| Own original file found, suggest leaving out: they show other members, or another project's character or brand | Champ, Doc, Kyoya, Kyren and Meta toys, the two gold Coop statues, Valentines Whale, Moki picture frame, Whale Stacked | - |
+| Only a copy that came back from Pixels on this computer, so not used | Whale Gate, Whaling Frenzy arcade, Photobooth, Whale Motto, Hologram, Stoned Statue, standee booth and the other listed pieces. The Whale Cup file is only half finished | The town gets newly drawn ones instead, unless the owner has the original files |
+
+### Day, night and snow
+
+- The clock of the visitor's own device decides: dawn 5 to 7, day 7 to 17, dusk 17 to 19, then night with lit lamps and windows.
+- Snow in December, and this winter until 31 January 2027: falling snow, white roofs and white ground. The sea stays open.
+- For testing, a preview link can force any hour or date.
+
+### Menu and dark mode
+
+The normal site menu sits on top and the town fills the rest of the screen. Dark mode changes the menu, cards and buttons. The town itself follows the clock, not the dark mode button, just as the game boards elsewhere on the site stay the same in both modes. A plain list of links to the four games sits below the town, for keyboards and screen readers.
+
+## How it is built
+
+### Approaches considered
+
+| Approach | For | Against |
+|---|---|---|
+| **A. Our own small canvas engine (chosen)** | Tiny download, same style as the other games on the site, full control of pixel sharpness | We write the camera and collisions ourselves (small for one map) |
+| B. Phaser, a ready-made game engine | Camera, map loading and collisions included | A large download for one small map, and a new library to maintain |
+| C. three.js, as in Whale Royale | Already used there | Made for 3D; pixel art gains nothing and phones work harder |
+
+### Files (all in `world/`)
+
+| File | Job |
+|---|---|
+| `index.html`, `world.css` | The page: menu, town, cards, whale picker |
+| `whale-art.js` | Whale number to finished frames. The only file that knows where whales come from |
+| `whale-walk.js` | The bot's method: one picture in, walking and standing frames out |
+| `whale-parts.js` | Where the body parts are. Positions only, no pictures |
+| `map.js` | The map: ground, buildings, walls, doors |
+| `draw.js` | Drawing: camera, draw order, light, snow |
+| `input.js` | Keyboard and joystick |
+| `game.js` | Walking, doors, saving your place |
+| `art/` | Our own props and tiles only |
+
+- **Outside this folder:** one line in `tools/build.js` so `world/` ships with the site. Links from the Minigames page and home page are added only at release.
+- **Subfolder links:** the page must work at `/world`, `/world/` and on GitHub Pages, where the site sits in a subfolder. All three get tested.
+- **Saved in the browser only:** whale number, whale frames, position, sound on or off.
+
+### Smooth on phones: the targets
+
+- 60 frames a second on a mid-range phone, tested first with the computer slowed down 4 times, then on a real phone.
+- Under 1 MB for the first load, not counting your whale.
+- Only the visible part of the map is drawn. Everything pauses when the tab is hidden.
+- With "reduce motion" on, there is less snow and no camera glide.
+
+### Safety checks before every commit
+
+- No whale picture is added to the repo. The test whales stay in a temporary folder.
+- A check lists every new image and stops if one is not on the list of our own art.
+- No game page, database file or server function has changed.
+
+## Phase 1: 5 sessions, maybe 6
+
+| Session | What gets done | You check |
+|---|---|---|
+| 1 | The 12 whales: idle, right and left, plus the measured count for all 10,000 | **Do the whales look right? The map waits for your OK** |
+| 2 | Look test: one corner of the square with one building, by day, at night and in snow. A whale you can already walk around | **Is this the style you want?** |
+| 3 | The whole map: square, harbour, beach, apartments, walls and doors | Walk around it |
+| 4 | Buildings open the games, whale picker, day and night, snow, menu, dark mode | Try it all |
+| 5 | Phone speed, sounds, full tests on desktop and phone, release rehearsal | **Test on your phone, then "publish it"** |
+
+The sixth session is for your changes to the look. Your phone can open the test version over your home Wi-Fi, so nothing has to be published for that.
+
+## Later phases (plan only)
+
+### Phase 2: together
+
+See who is online, chat bubbles, emotes.
+
+- **Server:** a small always-on program (Node with WebSockets). The free Supabase plan is not suited to many whales moving at once. It can still keep names, blocks and reports.
+- **The owner's own small server can do it.** Checked 2026-12-24, reading only: almost idle, with enough free memory. Other programs run there too, so the world gets a memory limit and cannot push them out.
+- **What that server still needs:** a web address with a security certificate (browsers require this from an https site), one open port, automatic restart, and an alert if it stops.
+- **Size:** start with 40 whales per copy of the town. When one is full, a second opens. A full town for one hour sends roughly 0.5 GB, so check the server's data allowance before big events.
+- **Whale pictures:** our own cache, because the free IPFS servers block busy visitors. The same service can later send the finished whales made from sir Champ's sheets.
+- **Chat safety, all of it before chat opens:** word filter on the server, a limit on message speed, no links, mute, block, report with the last few messages attached, and a page where moderators can remove someone. Somebody has to read the reports, so choose the moderators first.
+- **Estimate:** 6 sessions, maybe 7.
+
+| Session | What gets done |
+|---|---|
+| 1 | The world program on the server: web address, certificate, memory limit, restart, alert |
+| 2 | Seeing each other: smooth movement, name tags, full towns, reconnecting |
+| 3 | The whale picture service and its cache. **From here, people can walk around together, without chat** |
+| 4 | Chat bubbles and emotes, word filter, speed limit, no links |
+| 5 | Mute, block, report, and the moderator page |
+| 6 | Test with 40 pretend whales, security check, phones, release |
+
+The seventh is for what the test with real people brings up.
+
+### Phase 3: holders
+
+Holder-only entry, your own apartment to decorate, events.
+
+- Typing a number proves nothing, so this needs real proof: a free wallet signature, or a Discord login with the holder role. The site has avoided signing so far, so that is the owner's decision.
+- Apartments need a database for the furniture. The Whale Cove decorations are a ready first set.
+- Events start simple: an announced time, a decorated square, a notice board.
+
+### Phase 4: wallet card
+
+An Apple or Google Wallet card with your whale on it that opens the world.
+
+- **Apple** needs a paid developer account (99 US dollars a year when last checked) and a signing certificate kept on the server. The link sits on the back of the card.
+- **Google** needs an issuer account that Google approves.
+- It makes the most sense after Phase 3, when the card can stand for a proven holder.
+
+## Decisions (owner, 2026-12-24)
+
+1. **Snow:** yes, until 31 January this winter.
+2. **Whale Cove decorations:** only the ones the owner made. Nothing that came from Pixels or Reforge. The list above comes first, for confirmation.
+3. **Sir Champ:** agreed, the server only sends finished whales. The owner will ask him.
+4. **Session 1:** also fix the halo and hoop background and the flipped "24". The 12 whales must include a halo, a hoop, a cape, a trident, a dress and a very big hat. Stop after the test and show it.

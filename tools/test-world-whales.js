@@ -9,13 +9,16 @@
    computer is skipped, and says so.
 
      reference  the walk is the owner's walk: legs, arms and bounce, step by step
+     clothes a dress, a robe or a coat hangs over the legs in one piece
+     cape    the cape hangs over the arms, and ends at the ground
+     held    what a whale holds goes through its fist and swings along, whole
+     writing what stands on clothes and bags can be read on every step, both ways
      bot     the same steps as the Whale Fetcher bot, except beside the arms
      holes   the ground shows through a halo, a hoop and a crown
      still   a standing whale looks exactly like its official picture
      arms    clean arms while walking
      legs    a lifted leg stays behind the clothes, hems stay in place
      colours no step shows a colour that is not in the picture
-     cape    the cape stays whole behind the arms and the legs
      head    what hangs from the head moves with it, in one piece
      glass   the ground shows through glass and glow, laser beams fade out
      left    walking left is the mirror image, but writing still reads right
@@ -29,6 +32,8 @@ const fs = require('fs');
 const path = require('path');
 const P = require('./world-pictures.js');
 const Walk = require('../world/whale-walk.js');
+const Parts = require('../world/whale-parts.js');
+const Poses = require('./world-poses.js');
 
 const groups = {};
 let passed = 0, failed = 0, skipped = 0;
@@ -42,10 +47,53 @@ function test(name, needs, run) {
 
 function hex(c) { return '#' + c.toString(16).padStart(6, '0'); }
 
-/* one pixel of a finished frame: null when see-through, else 0xRRGGBB */
+/* Spots are always given as on the official picture, x and y from 0 to 99. A finished
+   frame has some room around that, so there can be more below 0 and above 99; the feet
+   say where the picture is in the frame. On a frame that looks left, spot x of the
+   picture is at 99 - x. */
+function index(set, x, y) {
+    const X = x + set.feet.x - 49, Y = y + set.feet.y - 100;
+    return X < 0 || Y < 0 || X >= set.w || Y >= set.h ? -1 : (Y * set.w + X) * 4;
+}
+
+/* one spot of a finished frame: null when see-through, else 0xRRGGBB */
 function pixel(set, frame, x, y) {
-    const i = (y * set.w + x) * 4;
-    return frame[i + 3] === 0 ? null : (frame[i] << 16) | (frame[i + 1] << 8) | frame[i + 2];
+    const i = index(set, x, y);
+    return i < 0 || frame[i + 3] === 0 ? null : (frame[i] << 16) | (frame[i + 1] << 8) | frame[i + 2];
+}
+
+/* all spots of a frame */
+function eachSpot(set, run) {
+    for (let y = 100 - set.feet.y; y < 100 - set.feet.y + set.h; y++) for (let x = 49 - set.feet.x; x < 49 - set.feet.x + set.w; x++) run(x, y);
+}
+
+/* rows like "66:25-35,40" (row 66, columns 25 to 35 and 40): run(x, y) for every spot */
+function eachIn(rows, run) {
+    rows.split(';').forEach(function (row) {
+        const parts = row.split(':');
+        parts[1].split(',').forEach(function (part) {
+            const ends = part.split('-').map(Number);
+            for (let x = ends[0]; x <= ends[ends.length - 1]; x++) run(x, Number(parts[0]));
+        });
+    });
+}
+
+/* the six steps as they are drawn in tools/world-poses.js. DROP: how far the body is
+   below its standing height; HAND: how far the near hand is from its standing place on
+   the body; limb(n, name, x, y): is spot x, y of step n part of this arm or leg? */
+const DROP = [1, 2, 1, 1, 2, 1];
+const HAND = Poses.STEPS.map(function (step) { return step.hand; });
+const LIMBS = Poses.STEPS.map(function (step) {
+    const out = {};
+    ['nearLeg', 'farLeg', 'nearArm', 'farArm'].forEach(function (name) { out[name] = Poses.drawing(step[name]); });
+    return out;
+});
+function limb(n, name, x, y) { return LIMBS[n][name].has(x, /Arm/.test(name) ? y - DROP[n] : y); }
+
+/* every step of a whale that walks to the right: run(at, n), at(x, y) is a colour or null */
+function eachStep(id, run) {
+    const w = P.whale(id), set = Walk.frames(w.art, w.traits);
+    set.walk.right.forEach(function (frame, n) { run(function (x, y) { return pixel(set, frame, x, y); }, n, w, frame, set); });
 }
 
 /* ---------- reference: the owner's walk, step by step ----------
@@ -56,12 +104,11 @@ groups.reference = function () {
     const file = path.join(P.DIR, 'walk-reference.gif');
     if (!fs.existsSync(file)) { skipped++; console.log('skip  reference (no ' + file + ')'); return; }
     const gif = P.readGif(fs.readFileSync(file));
-    const DROP = [1, 2, 1, 1, 2, 1];                                /* how far the body is below its standing height */
     const each = function (run) {
         const w = P.whale(5172), set = Walk.frames(w.art, w.traits);
         assert.strictEqual(gif.frames.length, set.walk.right.length);
         gif.frames.forEach(function (frame, n) {
-            run(function (x, y) { return pixel(set, set.walk.right[n], x + 4, y + 4); },
+            run(function (x, y) { return pixel(set, set.walk.right[n], x, y); },
                 function (x, y) { const c = frame.rgb[y * gif.w + x]; return c < 0 ? null : c; }, n, w.art);
         });
     };
@@ -118,6 +165,164 @@ groups.reference = function () {
     });
 };
 
+/* ---------- clothes: a dress, a robe or a coat hangs over the legs ----------
+   Each outfit is the same drawing on every whale, so the cloth can be told by its
+   colours. Rows from 82 on are below the hands. */
+const CLOTH = {
+    'Actress': [0xbf0000, 0xff2245, 0xff8f8f, 0xe70025], 'Sun Dress': [0x915816, 0xebb70a, 0xff8f8f, 0xff2245],
+    'Tech CEO': [0xa9720c, 0xeea011, 0xebb70a, 0xd38e0f], 'Philosopher': [0x585651, 0xefefef],
+    'Caveman': [0x49252f, 0x793d4e, 0xb15c51, 0xa05248, 0x62323f], 'Crusader': [0x62507e, 0xc3cbdb, 0xa096d1],
+    'Play Boy': [0x990000, 0xff2245, 0xe70025, 0xbf0000, 0xa50000], 'Doctor': [0x3b4963, 0xfcfcfc, 0xc3cbdb, 0x453c3c],
+    'Barista': [0x4ab907, 0x0a5d45, 0x053f3e, 0x3c9d16]
+};
+groups.clothes = function () {
+    /* the last number is the last row of the hem */
+    [[475, 'dress', 90], [6613, 'dress', 90], [125, 'sun dress', 87], [1859, 'sun dress', 87], [1707, 'toga', 87], [3351, 'robe', 87], [1379, 'fur', 85],
+        [1439, 'tabard', 87], [2152, 'robe', 87], [2044, 'robe', 87], [742, 'coat', 88], [3021, 'coat', 88], [458, 'apron', 89]].forEach(function (one) {
+        const id = one[0], hem = one[2];
+        const cloth = function (w) { const own = CLOTH[w.traits.Outfit]; return function (c) { return own.includes(c); }; };
+        test('#' + id + ' (' + one[1] + ') the cloth keeps its pattern on every step', [id], function () {
+            const still = standing(id);
+            eachStep(id, function (at, n, w) {
+                const is = cloth(w);
+                for (let y = 82; y <= hem; y++) {
+                    for (let x = 34; x <= 66; x++) {
+                        /* its outline moves out where a leg pushes it, so the outline itself may become cloth */
+                        if (!is(still(x, y)) || !is(still(x - 1, y)) || !is(still(x + 1, y))) continue;
+                        assert.strictEqual(hex(at(x, y + DROP[n]) || 0), hex(still(x, y)), 'step ' + (n + 1) + ' at ' + x + ',' + (y + DROP[n]));
+                    }
+                }
+            });
+        });
+        test('#' + id + ' (' + one[1] + ') no leg shows beside the cloth, and the ground not through it', [id], function () {
+            const still = standing(id);
+            const row = function (at, y) {
+                const xs = [];
+                for (let x = 25; x <= 75; x++) if (at(x, y) !== null) xs.push(x);
+                return xs;
+            };
+            eachStep(id, function (at, n, w) {
+                const is = cloth(w);
+                for (let y = 82; y <= hem; y++) {
+                    const was = row(still, y), now = row(at, y + DROP[n]), where = 'step ' + (n + 1) + ' row ' + (y + DROP[n]) + ': ';
+                    if (is(still(was[0], y))) assert.ok(is(at(now[0], y + DROP[n])), where + hex(at(now[0], y + DROP[n])) + ' left of the cloth, at ' + now[0]);
+                    if (is(still(was[was.length - 1], y))) assert.ok(is(at(now[now.length - 1], y + DROP[n])), where + hex(at(now[now.length - 1], y + DROP[n])) + ' right of the cloth, at ' + now[now.length - 1]);
+                    const whole = was.every(function (x) { return is(still(x, y)); }) && was[was.length - 1] - was[0] === was.length - 1;
+                    if (whole) assert.strictEqual(now[now.length - 1] - now[0], now.length - 1, where + 'the ground shows through the cloth');
+                }
+            });
+        });
+        test('#' + id + ' (' + one[1] + ') its sides are smooth: no dent, and no corner that sticks out', [id], function () {
+            const still = standing(id);
+            eachStep(id, function (at, n, w) {
+                const is = cloth(w);
+                [1, -1].forEach(function (way) {
+                    /* the side of the cloth, row by row, as far as it goes around the leg */
+                    const side = [];
+                    for (let y = 82; y <= hem; y++) {
+                        const ends = [still, at].map(function (get, k) {
+                            let x = way > 0 ? 25 : 75;
+                            while (get(x, y + k * DROP[n]) === null) x += way;
+                            return x;
+                        });
+                        if (!is(still(ends[0], y))) break;
+                        side.push(ends[1] * way);
+                    }
+                    side.forEach(function (x, k) {
+                        for (let a = 0; a < k; a++) {
+                            for (let b = k + 1; b < side.length; b++) {
+                                const line = side[a] + (side[b] - side[a]) * (k - a) / (b - a);
+                                assert.ok(x <= line + 1.01, 'step ' + (n + 1) + ', row ' + (82 + k + DROP[n]) + ' on the ' + (way > 0 ? 'left' : 'right') + ': ' + (x - line).toFixed(1) + ' inside a straight side');
+                            }
+                        }
+                    });
+                });
+            });
+        });
+        test('#' + id + ' (' + one[1] + ') below the hem the feet take the same steps as on every whale', [id], function () {
+            eachStep(id, function (at, n) {
+                for (let y = hem + DROP[n] + 1; y <= 99; y++) {
+                    for (let x = 25; x <= 75; x++) {
+                        assert.strictEqual(at(x, y) !== null, limb(n, 'nearLeg', x, y) || limb(n, 'farLeg', x, y), 'step ' + (n + 1) + ' at ' + x + ',' + y);
+                    }
+                }
+            });
+        });
+    });
+};
+
+/* ---------- held: what a whale holds goes through its fist ---------- */
+groups.held = function () {
+    [[8694, 'Trident'], [2152, 'Trident, robe'], [475, 'Staff, dress'], [2661, 'Staff']].forEach(function (one) {
+        const id = one[0];
+        test('#' + id + ' (' + one[1] + ') holds all of it on every step, up to the tip', [id], function () {
+            eachStep(id, function (at, n, w) {
+                eachIn(Parts.items[w.traits.Fin].shape, function (x, y) {
+                    const X = x + HAND[n][0], Y = y + HAND[n][1] + DROP[n];
+                    if (limb(n, 'nearArm', X, Y)) return;                 /* behind the fingers */
+                    assert.strictEqual(hex(at(X, Y) || 0), hex(w.art[y * 100 + x]), 'step ' + (n + 1) + ' at ' + X + ',' + Y);
+                });
+            });
+        });
+        test('#' + id + ' (' + one[1] + ') the shaft goes through the fist: behind the fingers, without a gap', [id], function () {
+            eachStep(id, function (at, n, w) {
+                const shaft = [], Y = 73 + HAND[n][1] + DROP[n];              /* it is on row 73, hidden from column 26 to 33 */
+                for (let x = 8; x <= 95; x++) if (x < 26 || x > 33) shaft.push(w.art[7300 + x]);
+                let fingers = 0;
+                for (let x = 8; x <= 95; x++) {
+                    const X = x + HAND[n][0], c = at(X, Y), hand = limb(n, 'nearArm', X, Y);
+                    assert.ok(c !== null, 'step ' + (n + 1) + ': a gap at ' + X + ',' + Y);
+                    if (!hand) assert.ok(shaft.includes(c), 'step ' + (n + 1) + ': ' + hex(c) + ' instead of the shaft at ' + X + ',' + Y);
+                    if (hand && !shaft.includes(c)) fingers++;
+                }
+                assert.ok(fingers >= 7, 'step ' + (n + 1) + ': the shaft lies on top of the hand, only ' + fingers + ' spots of the hand are in front of it');
+            });
+        });
+    });
+    /* the small jewel at the fingertips */
+    [[7752, 'Jewels', [0x00fff0, 0xbf0000, 0x4ab907]], [1, 'Jewels', [0x00fff0, 0xbf0000, 0x4ab907]], [8002, 'Diamond Hands', [0x00b9ff, 0x008df0, 0x99ffee]]].forEach(function (one) {
+        test('#' + one[0] + ' (' + one[1] + ') the jewel stays at the fingertips on every step', [one[0]], function () {
+            eachStep(one[0], function (at, n) {
+                /* outside the arm, but touching it */
+                const spots = [];
+                for (let y = 66; y <= 84; y++) for (let x = 20; x <= 52; x++) if (one[2].includes(at(x, y)) && !limb(n, 'nearArm', x, y)) spots.push([x, y]);
+                assert.ok(spots.length >= 5 && spots.length <= 14, 'step ' + (n + 1) + ': ' + spots.length + ' spots of it');
+                assert.ok(spots.some(function (p) { return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(function (d) { return limb(n, 'nearArm', p[0] + d[0], p[1] + d[1]); }); }), 'step ' + (n + 1) + ': it floats beside the hand');
+            });
+        });
+    });
+};
+
+/* ---------- writing: it can be read on every step, both ways ---------- */
+groups.writing = function () {
+    const ink = function (rows, dark) { return { rows: rows, ink: dark }; };
+    const TEXT = {
+        '24': Object.assign(ink(['.####.....###.', '######...####.', '##..##...####.', '....##..##.##.', '..####..##.##.', '.####..#######', '###....#######', '######.....##.', '######.....##.'], 0xfcfcfc), { x: 47, y: 57 }),
+        'ROCK': Object.assign(ink(['########.#', '###.##.##.', '#.######.#'], 0xc3cbdb), { x: 50, y: 56 }),
+        '$': Object.assign(ink(['..#.#..', '.######', '#.#.#..', '#.#.#..', '.#####.', '..#.#.#', '..#.#.#', '######.', '..#.#..'], 0x0a5d45), { x: 21, y: 76, held: true })
+    };
+    [[3015, '24'], [7752, '24'], [6996, 'ROCK'], [7010, 'ROCK'], [3015, '$'], [3395, '$'], [40, '$']].forEach(function (one) {
+        test('#' + one[0] + ' the ' + one[1] + ' can be read on every step, walking right and left', [one[0]], function () {
+            const w = P.whale(one[0]), set = Walk.frames(w.art, w.traits), text = TEXT[one[1]];
+            const inFront = {};                                               /* the end of the bag that sticks out of the fist */
+            if (!text.held && Parts.items[w.traits.Fin] && w.traits.Fin === 'Bag Holder') eachIn(Parts.items[w.traits.Fin].shape, function (x, y) { inFront[x + ',' + y] = true; });
+            DROP.forEach(function (drop, n) {
+                const dx = text.held ? HAND[n][0] : 0, dy = drop + (text.held ? HAND[n][1] : 0);
+                const covered = function (x, y) {
+                    return text.held ? limb(n, 'nearArm', x, y) : !!inFront[(x - HAND[n][0]) + ',' + (y - HAND[n][1] - drop)];
+                };
+                text.rows.forEach(function (row, j) {
+                    row.split('').forEach(function (c, i) {
+                        const y = text.y + dy + j, right = text.x + dx + i, left = 99 - (text.x + dx + row.length - 1) + i;
+                        if (!covered(right, y)) assert.strictEqual(pixel(set, set.walk.right[n], right, y) === text.ink, c === '#', 'right, step ' + (n + 1) + ' at ' + right + ',' + y);
+                        if (!covered(99 - left, y)) assert.strictEqual(pixel(set, set.walk.left[n], left, y) === text.ink, c === '#', 'left, step ' + (n + 1) + ' at ' + left + ',' + y);
+                    });
+                });
+            });
+        });
+    });
+};
+
 /* ---------- bot: the same steps as the Whale Fetcher bot ----------
    Its GIFs show the whale on its own background, at 5 screen pixels
    per art pixel, with 4 empty columns and rows around it and a ground
@@ -164,14 +369,14 @@ groups.bot = function () {
             let wrong = 0, first = '';
             gif.frames.forEach(function (frame, n) {
                 let beside = 0;
-                for (let y = 0; y < 105; y++) {
-                    for (let x = 0; x < 108; x++) {
-                        const theirs = frame.rgb[(y * 5 + 2) * gif.w + x * 5 + 2];
+                for (let y = -4; y < 101; y++) {
+                    for (let x = -4; x < 104; x++) {
+                        const theirs = frame.rgb[((y + 4) * 5 + 2) * gif.w + (x + 4) * 5 + 2];
                         const ours = pixel(set, mine[n], x, y);
-                        if (ours === null ? y >= 103 || theirs === bg : ours === theirs) continue;
+                        if (ours === null ? y >= 99 || theirs === bg : ours === theirs) continue;
                         if (worn && action === 'walk' && DULL[n] && ours !== null && dulled(ours, DULL[n]) === theirs) continue;
-                        if (drawnOurWay(w.traits, x - 4, y - 4) || (besideArms(x - 4, y - 4) && ++beside <= MOST)) continue;
-                        if (!wrong++) first = 'first: frame ' + (n + 1) + ' at ' + (x - 4) + ',' + (y - 4) + ' bot ' + hex(theirs) + ' ours ' + (ours === null ? 'empty' : hex(ours));
+                        if (drawnOurWay(w.traits, x, y) || (besideArms(x, y) && ++beside <= MOST)) continue;
+                        if (!wrong++) first = 'first: frame ' + (n + 1) + ' at ' + x + ',' + y + ' bot ' + hex(theirs) + ' ours ' + (ours === null ? 'empty' : hex(ours));
                     }
                 }
             });
@@ -180,11 +385,10 @@ groups.bot = function () {
     });
 };
 
-/* the standing whale: the first idle frame, where nothing has moved yet.
-   Spots are given as on the official picture (x, y from 0 to 99). */
+/* the standing whale: the first idle frame, where nothing has moved yet */
 function standing(id) {
     const w = P.whale(id), set = Walk.frames(w.art, w.traits);
-    return function (x, y) { return pixel(set, set.idle.right[0], x + 4, y + 4); };
+    return function (x, y) { return pixel(set, set.idle.right[0], x, y); };
 }
 
 /* ---------- holes: the ground shows through ----------
@@ -230,9 +434,7 @@ groups.holes = function () {
             ['idle', 'walk'].forEach(function (action) {
                 set[action].right.forEach(function (frame, n) {
                     let left = 0, first = '';
-                    for (let y = 0; y < set.h; y++) {
-                        for (let x = 0; x < set.w; x++) if (pixel(set, frame, x, y) === w.art[0] && !left++) first = (x - 4) + ',' + (y - 4);
-                    }
+                    eachSpot(set, function (x, y) { if (pixel(set, frame, x, y) === w.art[0] && !left++) first = x + ',' + y; });
                     assert.strictEqual(left, 0, action + ' frame ' + (n + 1) + ': ' + left + ' background pixels, first at ' + first);
                 });
             });
@@ -247,7 +449,7 @@ function unlike(w, set, frame, ground) {
     const spots = [];
     for (let y = 0; y < 100; y++) {
         for (let x = 0; x < 100; x++) {
-            const i = ((y + 4) * set.w + x + 4) * 4, a = frame[i + 3] / 255, c = w.art[y * 100 + x];
+            const i = index(set, x, y), a = frame[i + 3] / 255, c = w.art[y * 100 + x];
             const off = [16, 8, 0].some(function (s, k) {
                 return Math.abs(frame[i + k] * a + (ground >> s & 255) * (1 - a) - (c >> s & 255)) > 2;
             });
@@ -268,12 +470,11 @@ groups.still = function () {
     });
 };
 
-/* ---------- arms: clean arms while walking ----------
-   Spots on a walk frame, given as on the official picture. */
+/* ---------- arms: clean arms while walking ---------- */
 groups.arms = function () {
     const walking = function (id, step) {
         const w = P.whale(id), set = Walk.frames(w.art, w.traits);
-        return function (x, y) { return pixel(set, set.walk.right[step - 1], x + 4, y + 4); };
+        return function (x, y) { return pixel(set, set.walk.right[step - 1], x, y); };
     };
     test('#854 the ground shows between body and far arm when it swings forward', [854], function () {
         const at = walking(854, 2);                   /* the body is 1 down, the hand 5 forward and 3 up */
@@ -324,7 +525,7 @@ groups.arms = function () {
                 const down = n === 1 || n === 4 ? 1 : 0;                   /* the body dips on steps 2 and 5 */
                 for (let y = 48; y < 56; y++) {
                     for (let x = 22; x < 36; x++) {
-                        assert.strictEqual(pixel(set, frame, x + 4, y + 4 + down), pixel(set, set.idle.right[0], x + 4, y + 4), 'step ' + (n + 1) + ' at ' + x + ',' + (y + down));
+                        assert.strictEqual(pixel(set, frame, x, y + down), pixel(set, set.idle.right[0], x, y), 'step ' + (n + 1) + ' at ' + x + ',' + (y + down));
                     }
                 }
             });
@@ -382,7 +583,7 @@ groups.legs = function () {
                 for (let y = one[3]; y <= 85; y++) {
                     for (let x = 38; x <= 62; x++) {
                         if (still(x, y) === null) continue;                /* between the legs */
-                        assert.strictEqual(hex(pixel(set, frame, x + 4, y + 4 + down) || 0), hex(still(x, y)), 'step ' + (n + 1) + ' at ' + x + ',' + (y + down));
+                        assert.strictEqual(hex(pixel(set, frame, x, y + down) || 0), hex(still(x, y)), 'step ' + (n + 1) + ' at ' + x + ',' + (y + down));
                     }
                 }
             });
@@ -400,7 +601,7 @@ groups.legs = function () {
             set.walk.right.forEach(function (frame, n) {
                 const down = n === 1 || n === 4 ? 1 : 0;                   /* the body dips on steps 2 and 5 */
                 for (let y = 82; y < one[2]; y++) {
-                    assert.strictEqual(edges(function (x) { return pixel(set, frame, x + 4, y + 4 + down); }), edges(function (x) { return still(x, y); }), 'step ' + (n + 1) + ' row ' + (y + down));
+                    assert.strictEqual(edges(function (x) { return pixel(set, frame, x, y + down); }), edges(function (x) { return still(x, y); }), 'step ' + (n + 1) + ' row ' + (y + down));
                 }
             });
         });
@@ -418,9 +619,9 @@ groups.colours = function () {
             set.walk.right.forEach(function (frame, n) {
                 const strange = new Set();
                 for (let y = 0; y < 75; y++) {                  /* above the legs: the far one is darker on purpose */
-                    for (let x = 0; x < set.w; x++) {
-                        const c = pixel(set, frame, x, y + 4);
-                        if (c !== null && frame[((y + 4) * set.w + x) * 4 + 3] === 255 && !known.has(c)) strange.add(hex(c));
+                    for (let x = -4; x < 104; x++) {
+                        const c = pixel(set, frame, x, y);
+                        if (c !== null && frame[index(set, x, y) + 3] === 255 && !known.has(c)) strange.add(hex(c));
                     }
                 }
                 assert.strictEqual(strange.size, 0, 'step ' + (n + 1) + ' has ' + strange.size + ' colours that are not in the picture: ' + [...strange].slice(0, 6).join(' '));
@@ -436,8 +637,50 @@ groups.cape = function () {
     const INSIDE = 0xa50000, EDGE = 0xcb1f37;
     const walking = function (id, step) {
         const w = P.whale(id), set = Walk.frames(w.art, w.traits);
-        return function (x, y) { return pixel(set, set.walk.right[step - 1], x + 4, y + 4); };
+        return function (x, y) { return pixel(set, set.walk.right[step - 1], x, y); };
     };
+    /* the short cape over the shoulders with its white and dark trim, from row 54 down: a fish bowl hides what is above */
+    const SHORT = '54:27-52,55-68;55:27-68;56:27-52,55-68;57:27-51,55-68;58:26-49,56-69;59:26-46,58-69;60:26-44,63-69;61:25-43,64-70;62:25-42,65-70;' +
+        '63:25-42,66-70;64:25-41,67-70;65:25-40,68-70;66:24-35,69-70;67:24-30,69-70;68:24-28,70;69:26-27';
+    [[1145, 'Lightning skin'], [6494, 'comic, Fish Bowl'], [4126, 'Light Blue skin'], [5112, 'Light Blue skin']].forEach(function (one) {
+        const id = one[0];
+        test('#' + id + ' (' + one[1] + ') the short cape hangs over the arms, whole on every step', [id], function () {
+            eachStep(id, function (at, n, w) {
+                eachIn(SHORT, function (x, y) { assert.strictEqual(hex(at(x, y + DROP[n]) || 0), hex(w.art[y * 100 + x]), 'step ' + (n + 1) + ' at ' + x + ',' + (y + DROP[n])); });
+            });
+        });
+        test('#' + id + ' (' + one[1] + ') the arms take nothing of the cape along', [id], function () {
+            const cape = {}, FUR = [0xff2245, 0xd50964, 0x424556];
+            eachIn(SHORT, function (x, y) { cape[x + ',' + y] = true; });
+            eachStep(id, function (at, n, w) {
+                for (let y = 56; y <= 82; y++) {
+                    for (let x = 18; x <= 78; x++) {
+                        const shirt = x >= 37 && x <= 62, comic = w.traits.Fin === 'Punks Comic' && x <= 50 && y >= 64;
+                        if (shirt || comic || cape[x + ',' + (y - DROP[n])]) continue;
+                        assert.ok(!FUR.includes(at(x, y)), 'step ' + (n + 1) + ' at ' + x + ',' + y + ' ' + hex(at(x, y) || 0));
+                    }
+                }
+            });
+        });
+        test('#' + id + ' (' + one[1] + ') no arm shows beside the short cape', [id], function () {
+            const cape = {};
+            eachIn(SHORT, function (x, y) { cape[x + ',' + y] = true; });
+            eachStep(id, function (at, n) {
+                for (let y = 57; y <= 68; y++) {
+                    let left = 10, right = 90;
+                    while (at(left, y + DROP[n]) === null) left++;
+                    while (at(right, y + DROP[n]) === null) right--;
+                    [left, right].forEach(function (x) { assert.ok(cape[x + ',' + y], 'step ' + (n + 1) + ' at ' + x + ',' + (y + DROP[n]) + ' ' + hex(at(x, y + DROP[n]))); });
+                }
+            });
+        });
+        test('#' + id + ' (' + one[1] + ') the long cape reaches the ground and never below it', [id], function () {
+            eachStep(id, function (at, n, w, frame, set) {
+                eachSpot(set, function (x, y) { if (y > 99) assert.strictEqual(at(x, y), null, 'step ' + (n + 1) + ' at ' + x + ',' + y); });
+                for (let x = 34; x <= 64; x++) assert.ok(at(x, 99) !== null, 'step ' + (n + 1) + ': the ground shows at ' + x + ',99');
+            });
+        });
+    });
     test('#1145 the cape shows behind the far arm when it swings forward', [1145], function () {
         const at = walking(1145, 2);                  /* the body and the cape are 1 down */
         assert.strictEqual(at(63, 74), INSIDE);
@@ -468,7 +711,7 @@ groups.cape = function () {
 groups.head = function () {
     const moved = function (id, action, step) {
         const w = P.whale(id), set = Walk.frames(w.art, w.traits);
-        return function (x, y) { return pixel(set, set[action].right[step - 1], x + 4, y + 4); };
+        return function (x, y) { return pixel(set, set[action].right[step - 1], x, y); };
     };
     test('#2227 the whole pipe moves with the head', [2227], function () {
         const idle = moved(2227, 'idle', 2), walk = moved(2227, 'walk', 2);
@@ -498,7 +741,7 @@ groups.head = function () {
    backgrounds. */
 groups.glass = function () {
     const seen = function (id, x, y) {
-        const w = P.whale(id), set = Walk.frames(w.art, w.traits), f = set.idle.right[0], i = ((y + 4) * set.w + x + 4) * 4;
+        const w = P.whale(id), set = Walk.frames(w.art, w.traits), f = set.idle.right[0], i = index(set, x, y);
         return [f[i], f[i + 1], f[i + 2], f[i + 3]];
     };
     [
@@ -534,7 +777,7 @@ groups.glass = function () {
         ['idle', 'walk'].forEach(function (action) {
             set[action].right.forEach(function (f, n) {
                 for (let y = 44; y < 60; y++) {
-                    for (let x = 36; x < 60; x++) assert.strictEqual(f[((y + 4) * set.w + x + 4) * 4 + 3], 255, action + ' ' + (n + 1) + ' at ' + x + ',' + y);
+                    for (let x = 36; x < 60; x++) assert.strictEqual(f[index(set, x, y) + 3], 255, action + ' ' + (n + 1) + ' at ' + x + ',' + y);
                 }
             });
         });
@@ -590,45 +833,45 @@ groups.left = function () {
     };
     test('#7752 the 24 reads right in both directions, standing and walking', [7752], function () {
         const w = P.whale(7752), set = Walk.frames(w.art, w.traits);
-        /* on the picture it starts at column 47, row 57; mirrored, its box starts at 107 - (47 + 4 + 13) = 43 */
-        assert.deepStrictEqual(read(set, set.idle.right[0], 51, 61, TWENTY_FOUR, 0xfcfcfc), TWENTY_FOUR);
-        assert.deepStrictEqual(read(set, set.idle.left[0], 43, 61, TWENTY_FOUR, 0xfcfcfc), TWENTY_FOUR);
-        assert.deepStrictEqual(read(set, set.walk.left[0], 43, 61, TWENTY_FOUR, 0xfcfcfc), TWENTY_FOUR);
-        assert.deepStrictEqual(read(set, set.walk.left[1], 43, 62, TWENTY_FOUR, 0xfcfcfc), TWENTY_FOUR);     /* the body is 1 down */
+        /* on the picture it starts at column 47, row 57; mirrored, its box starts at 99 - (47 + 13) = 39 */
+        assert.deepStrictEqual(read(set, set.idle.right[0], 47, 57, TWENTY_FOUR, 0xfcfcfc), TWENTY_FOUR);
+        assert.deepStrictEqual(read(set, set.idle.left[0], 39, 57, TWENTY_FOUR, 0xfcfcfc), TWENTY_FOUR);
+        assert.deepStrictEqual(read(set, set.walk.left[0], 39, 57, TWENTY_FOUR, 0xfcfcfc), TWENTY_FOUR);
+        assert.deepStrictEqual(read(set, set.walk.left[1], 39, 58, TWENTY_FOUR, 0xfcfcfc), TWENTY_FOUR);     /* the body is 1 down */
     });
     [6996, 7010].forEach(function (id) {
         test('#' + id + ' the word ROCK reads right in both directions, standing and walking', [id], function () {
             const w = P.whale(id), set = Walk.frames(w.art, w.traits);
-            /* on the picture it starts at column 50, row 56; mirrored, its box starts at 107 - (50 + 4 + 9) = 44 */
-            assert.deepStrictEqual(read(set, set.idle.right[0], 54, 60, ROCK, 0xc3cbdb), ROCK);
-            assert.deepStrictEqual(read(set, set.idle.left[0], 44, 60, ROCK, 0xc3cbdb), ROCK);
-            assert.deepStrictEqual(read(set, set.walk.left[1], 44, 61, ROCK, 0xc3cbdb), ROCK);     /* the body is 1 down */
+            /* on the picture it starts at column 50, row 56; mirrored, its box starts at 99 - (50 + 9) = 40 */
+            assert.deepStrictEqual(read(set, set.idle.right[0], 50, 56, ROCK, 0xc3cbdb), ROCK);
+            assert.deepStrictEqual(read(set, set.idle.left[0], 40, 56, ROCK, 0xc3cbdb), ROCK);
+            assert.deepStrictEqual(read(set, set.walk.left[1], 40, 57, ROCK, 0xc3cbdb), ROCK);     /* the body is 1 down */
         });
     });
     test('#784 the bunny hood stays on top of the word ROCK', [784], function () {
         const w = P.whale(784), set = Walk.frames(w.art, w.traits);
-        /* the tip of the hood covers three spots of the first row; on the left they are columns 48 to 50 */
-        assert.deepStrictEqual(read(set, set.idle.right[0], 54, 60, ROCK, 0xc3cbdb), ['###...##.#', ROCK[1], ROCK[2]]);
-        assert.deepStrictEqual(read(set, set.idle.left[0], 44, 60, ROCK, 0xc3cbdb), ['####...#.#', ROCK[1], ROCK[2]]);
-        [48, 49, 50].forEach(function (x) { assert.strictEqual(pixel(set, set.idle.left[0], x, 60), 0xfcfcfc, 'column ' + x); });
+        /* the tip of the hood covers three spots of the first row; on the left they are columns 44 to 46 */
+        assert.deepStrictEqual(read(set, set.idle.right[0], 50, 56, ROCK, 0xc3cbdb), ['###...##.#', ROCK[1], ROCK[2]]);
+        assert.deepStrictEqual(read(set, set.idle.left[0], 40, 56, ROCK, 0xc3cbdb), ['####...#.#', ROCK[1], ROCK[2]]);
+        [44, 45, 46].forEach(function (x) { assert.strictEqual(pixel(set, set.idle.left[0], x, 56), 0xfcfcfc, 'column ' + x); });
     });
     [3395, 5024, 6441].forEach(function (id) {
         test('#' + id + ' (Money Bags) the $ on the second bag reads right too', [id], function () {
             const w = P.whale(id), set = Walk.frames(w.art, w.traits);
             /* 37 columns after the first one; on step 2 the hand is 5 forward and 3 up. The hand covers its last column. */
             const most = DOLLAR.map(function (row) { return row.slice(0, 6); });
-            assert.deepStrictEqual(read(set, set.walk.right[1], 58 + 4 + 5, 77, most, 0x0a5d45), most);
-            assert.deepStrictEqual(read(set, set.walk.left[1], 107 - (58 + 4 + 5 + 6), 77, DOLLAR, 0x0a5d45), DOLLAR);
+            assert.deepStrictEqual(read(set, set.walk.right[1], 58 + 5, 73, most, 0x0a5d45), most);
+            assert.deepStrictEqual(read(set, set.walk.left[1], 99 - (58 + 5 + 6), 73, DOLLAR, 0x0a5d45), DOLLAR);
         });
     });
     [[3015, 'Bag Holder'], [3395, 'Money Bags']].forEach(function (one) {
         test('#' + one[0] + ' (' + one[1] + ') the $ reads right in both directions', [one[0]], function () {
             const w = P.whale(one[0]), set = Walk.frames(w.art, w.traits);
-            /* on the picture it starts at column 21, row 76; mirrored, its box starts at 107 - (21 + 4 + 6) = 76 */
-            assert.deepStrictEqual(read(set, set.idle.right[0], 25, 80, DOLLAR, 0x0a5d45), DOLLAR);
-            assert.deepStrictEqual(read(set, set.idle.left[0], 76, 80, DOLLAR, 0x0a5d45), DOLLAR);
+            /* on the picture it starts at column 21, row 76; mirrored, its box starts at 99 - (21 + 6) = 72 */
+            assert.deepStrictEqual(read(set, set.idle.right[0], 21, 76, DOLLAR, 0x0a5d45), DOLLAR);
+            assert.deepStrictEqual(read(set, set.idle.left[0], 72, 76, DOLLAR, 0x0a5d45), DOLLAR);
             /* walk frame 3: the hand is 1 forward (to the left now) and 2 down */
-            assert.deepStrictEqual(read(set, set.walk.left[2], 75, 82, DOLLAR, 0x0a5d45), DOLLAR);
+            assert.deepStrictEqual(read(set, set.walk.left[2], 71, 78, DOLLAR, 0x0a5d45), DOLLAR);
         });
     });
     [[8694, 'Trident, Wizard Hat'], [6494, 'cape, Fish Bowl, comic'], [5969, 'plain']].forEach(function (one) {
@@ -679,7 +922,7 @@ function parts(set, frame, empty) {
                 }
             }
         }
-        if (!empty || !open) out.push(part.map(function (p) { return [p % set.w - 4, Math.floor(p / set.w) - 4]; }));
+        if (!empty || !open) out.push(part.map(function (p) { return [p % set.w + 49 - set.feet.x, Math.floor(p / set.w) + 100 - set.feet.y]; }));
     }
     return out;
 }
@@ -693,6 +936,19 @@ function eachFrame(set, run) {
 }
 
 groups.whole = function () {
+    [[5172, 'the reference'], [475, 'dress, Staff'], [1145, 'cape'], [6494, 'cape, comic'], [8694, 'Trident'], [2152, 'robe, Trident'], [3015, 'shorts, Bag Holder'],
+        [7752, 'Jewels'], [4901, 'trousers, Diamond Hands'], [742, 'coat'], [3022, 'bare legs'], [5969, 'bare legs']].forEach(function (one) {
+        test('#' + one[0] + ' (' + one[1] + ') has no hole in an arm or a leg on any step', [one[0]], function () {
+            eachStep(one[0], function (at, n, w) {
+                const top = w.traits.Outfit === 'King of the Sea' ? 69 + DROP[n] : 50;      /* a short cape hides the arms above that; it has its own tests */
+                for (let y = top; y <= 99; y++) {
+                    for (let x = 20; x <= 76; x++) {
+                        if (['nearLeg', 'farLeg', 'nearArm', 'farArm'].some(function (name) { return limb(n, name, x, y); })) assert.ok(at(x, y) !== null, 'step ' + (n + 1) + ' at ' + x + ',' + y);
+                    }
+                }
+            });
+        });
+    });
     [[2227, 'Lightning skin'], [3022, 'Lightning skin, Fish Bowl'], [3609, 'Lightning skin, suit'], [854, 'halo and hoop'], [8694, 'Trident']].forEach(function (one) {
         test('#' + one[0] + ' (' + one[1] + ') leaves no loose pixel behind', [one[0]], function () {
             const w = P.whale(one[0]), set = Walk.frames(w.art, w.traits);
@@ -710,7 +966,7 @@ groups.whole = function () {
                 const frame = set[at[0]].right[at[1]];
                 /* the slanted line from the shoulder to the armpit */
                 [[31, 56], [32, 57], [33, 58], [34, 59], [34, 60]].forEach(function (p) {
-                    assert.notStrictEqual(pixel(set, frame, p[0] + 4, p[1] + 4 + at[3]), null, at[0] + ' ' + (at[1] + 1) + ' at ' + p);
+                    assert.notStrictEqual(pixel(set, frame, p[0], p[1] + at[3]), null, at[0] + ' ' + (at[1] + 1) + ' at ' + p);
                 });
             });
         });

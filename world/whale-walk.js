@@ -3,20 +3,24 @@
 
    Takes the official picture (100 x 100 art pixels) and the
    whale's traits, cuts it into the parts that move (head, body,
-   arms, legs, whatever it holds) and draws the frames:
+   arms, legs, clothes, whatever it holds) and draws the frames:
 
-     walk  6 frames, 0.1 s each: real steps, the far leg darker on
-           two frames, the body dipping one pixel twice, both
-           hands swinging with anything they hold
+     walk  6 frames, 0.1 s each: the knees bend, the feet take
+           turns, the arms swing with anything they hold, and the
+           body goes down a little with every step
      idle  4 frames, 0.15 s each: a breathing wave, head first,
            then the body, then the hands
 
-   The method and the measurements come from the Whale Fetcher bot
-   (its animate.py). Different here: the ground shows through halos,
-   hoops and glass, the arms and the cape leave no holes or patches
-   behind, golden and ice arms keep their colours, and writing on
-   clothes still reads right when a whale walks left.
-   tools/test-world-whales.js checks all of it.
+   The walk is redrawn, not slid: whale-poses.js says for every spot
+   of a bent leg or arm which spot of the standing whale to copy. So
+   all whales take the same steps, each in its own skin and clothes.
+   Dresses, coats and the short cape hang over the legs and arms, and
+   a trident goes through the fist.
+
+   The breathing and many of the measurements come from the Whale
+   Fetcher bot (its animate.py). The ground shows through halos,
+   hoops and glass, and writing on clothes still reads right when a
+   whale walks left. tools/test-world-whales.js checks all of it.
 
    Works in the browser (window.WhaleWalk) and in Node.
    ============================================================ */
@@ -28,72 +32,62 @@
     'use strict';
 
     const N = 100;                       /* the picture is N x N art pixels */
-    const PAD = 4;                       /* empty columns and rows around it, for swinging arms and items */
-    const W = N + 2 * PAD;               /* a finished frame */
-    const H = N + PAD + 1;               /* one row below: a cape dips under the feet */
+    const PAD_X = 6, PAD_Y = 4;          /* empty columns on both sides, for a swinging trident, and rows above */
+    const W = N + 2 * PAD_X, H = N + PAD_Y;      /* a finished frame: the feet stand on its last row */
     const SOLID = 0xff000000;
 
     /* ---------- where things are, in art pixels ---------- */
 
     const NECK = 46;                     /* rows above this are the head and the hat */
     const FEET_TOP = 90;                 /* breathing leaves the feet alone from here down */
-    const SHOES = 94;                    /* shoes move the full step; the leg above slants toward them */
-    const UNDERLAP = 3;                  /* leg rows hidden behind the body, so no gap can open there */
     const FEET_X = 49;                   /* the column between the two shoes */
     const ARM_TOP = 66;                  /* the arms move from here down ... */
     const UPPER_ARM_TOP = 56;            /* ... and lean from here, so they bend instead of breaking */
-    const HAND = 73;                     /* from here down an arm moves the full amount */
     const TORSO_LEFT = 35, TORSO_RIGHT = 64;   /* the body behind the arms; further out is empty */
     const ARMPIT = 64, NEAR_SIDE = 37, SIDE = 62;   /* from the armpits down the body ends at these columns, so
                                             the ground shows when an arm swings away from it */
     const SEAM = 2;                      /* a hand that moves down pulls the sleeve this many rows along */
-    const FAR_LEG_SHADE = 0.72;
 
     /* Money Bags: the second bag hangs behind the body, and the picture shows only a
        slice of it, in these columns. The rest comes from the first bag, which ends at
        BAG_RIGHT: the second one is the same, SECOND_BAG columns further. */
     const SLICE_LEFT = 61, SLICE_RIGHT = 68, BAG_RIGHT = 30, SECOND_BAG = 37;
 
-    /* Where the legs start to move, for the outfits that cover them and for shorts
-       with a hem: a row, or 'cape' (the legs step in front of it). Everything else
-       moves from the hips. */
-    const LEGS = {
-        'Actress': 91, 'Astronaut': 86, 'Barista': 90, 'Caveman': 86, 'Construction Worker': 86, 'Crusader': 87,
-        'Doctor': 89, 'Philosopher': 88, 'Play Boy': 88, 'Sun Dress': 88, 'Tech CEO': 88, 'King of the Sea': 'cape'
-    };
-    const HIPS = 84;
-
     /* King of the Sea: the long cape is the same on every whale. Its left and
-       right edge from row 66 down, also where the hands and legs hide it. */
-    const CAPE_TOP = 66;
-    const CAPE_LEFT = [24, 24, 24, 24, 24, 24, 24, 25, 25, 25, 26, 26, 27, 27, 28, 28, 29,
+       right edge from row 57 down, also where the arms and legs hide it; the first
+       nine rows are behind the short cape and only show when an arm swings away. */
+    const CAPED = 'King of the Sea', CAPE_TOP = 57;
+    const CAPE_LEFT = [28, 28, 28, 28, 27, 27, 27, 26, 26, 24, 24, 24, 24, 24, 24, 24, 25, 25, 25, 26, 26, 27, 27, 28, 28, 29,
         29, 29, 29, 30, 30, 31, 31, 31, 31, 31, 31, 31, 32, 32, 32, 32, 33];
-    const CAPE_RIGHT = [69, 69, 69, 69, 69, 69, 69, 68, 68, 68, 67, 67, 67, 66, 66, 66, 66,
+    const CAPE_RIGHT = [66, 67, 67, 67, 68, 68, 68, 69, 69, 69, 69, 69, 69, 69, 69, 69, 68, 68, 68, 67, 67, 67, 66, 66, 66, 66,
         66, 66, 66, 66, 66, 66, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65];
     const CAPE_INSIDE = opaque(0xa50000), CAPE_EDGE = opaque(0xcb1f37);
-
-    /* the legs, row by row from 81: near leg from, to, far leg from, to
-       (rows 88 and 99 are one wider for the sparks of the Lightning skin) */
-    const LEG_ROWS = [
-        [38, 48, 51, 62], [38, 48, 51, 62], [38, 48, 51, 62], [38, 48, 51, 62], [38, 48, 52, 62],
-        [37, 47, 52, 62], [37, 47, 53, 61], [37, 47, 53, 61], [37, 46, 52, 60], [37, 46, 52, 60],
-        [37, 46, 52, 60], [37, 46, 52, 60], [37, 46, 52, 60], [36, 45, 52, 61], [35, 45, 53, 62],
-        [35, 46, 53, 63], [34, 47, 52, 64], [34, 47, 52, 64], [34, 47, 52, 65]
-    ];
-    const LEG_FIRST = 81;
+    const SHORT_CAPE_ENDS = 69;          /* below its lower corners the hands come out */
 
     /* ---------- the moves ---------- */
 
     /* walk: every step is its own drawing (whale-poses.js). For each spot of the legs
        and arms it says which spot of the standing whale to copy, so knees and elbows
-       bend and every whale keeps its own clothes. The rest goes down with the body. */
-    const STEPS = Poses.map(function (pose) {
-        return { drop: pose.drop, nod: pose.nod, hand: pose.hand, legs: places(pose.legs), nearArm: places(pose.nearArm), farArm: places(pose.farArm) };
+       bend and every whale keeps its own clothes. The rest goes down with the body.
+       reach: how far the legs come to the left and to the right, row by row. */
+    const STEPS = Poses.steps.map(function (pose) {
+        const legs = places(pose.legs);
+        return {
+            drop: pose.drop, nod: pose.nod, hand: pose.hand, tip: pose.tip, legs: legs, nearArm: places(pose.nearArm), farArm: places(pose.farArm),
+            reach: ends(legs.filter(function (at, k) { return k % 2 === 0; }))
+        };
     });
     const HIP = 74;                      /* the legs are drawn from this row down, */
     const NEAR_ARM = 57;                 /* the near arm from this one, */
     const FAR_ARM = 50, FAR_SIDE = 61;   /* and the far one from this row and column, */
     const FAR_ARMPIT = 70;               /* behind the body from here down */
+
+    /* the arms and legs of the standing whale: their outline and the rest */
+    const LIMBS = Object.keys(Poses.standing).map(function (name) {
+        return { edge: spots(Poses.standing[name].edge), inside: spots(Poses.standing[name].inside) };
+    });
+    const NEAR_HAND = shape(Poses.standing.nearArm.edge + ';' + Poses.standing.nearArm.inside);
+    const LEGS = ends(spots(Poses.standing.nearLeg.edge).concat(spots(Poses.standing.farLeg.edge)));
 
     /* idle: head, body and hands, in pixels down */
     const IDLE = [[0, 0, 0], [-1, 0, 0], [-1, -1, 0], [0, 0, -1]];
@@ -109,6 +103,16 @@
             }
         });
         return list;
+    }
+
+    /* the first and last column of a list of spots, row by row */
+    function ends(list) {
+        const left = new Array(N).fill(N), right = new Array(N).fill(-1);
+        list.forEach(function (i) {
+            const x = i % N, y = (i / N) | 0;
+            left[y] = Math.min(left[y], x); right[y] = Math.max(right[y], x);
+        });
+        return { left: left, right: right };
     }
 
     /* ---------- shapes and layers ----------
@@ -143,6 +147,14 @@
     Object.keys(Parts.items).forEach(function (name) {
         ITEMS[name] = { held: Parts.items[name].kind === 'held', shape: shape(Parts.items[name].shape) };
     });
+
+    /* Clothes that hang over the legs (a dress, a robe, a coat), or over the arms (the
+       short cape): the shape of the cloth, by outfit. */
+    const CLOTHES = {};
+    Object.keys(Parts.clothes).forEach(function (name) { CLOTHES[name] = shape(Parts.clothes[name]); });
+
+    const SHORT_CAPE = ends(spots(Parts.clothes[CAPED]));
+    for (let y = 0; y < N; y++) if (y < NECK || y >= SHORT_CAPE_ENDS) { SHORT_CAPE.left[y] = 0; SHORT_CAPE.right[y] = N; }
 
     /* What hangs from the head below the neck line: it moves with the head. */
     const HANGS = {
@@ -264,36 +276,49 @@
         return function (x, y) { return left[y] < x && x < right[y] && (!upAndDown || (top[x] < y && y < bottom[x])); };
     }
 
-    function legSide(x, y) {
-        const r = LEG_ROWS[y - LEG_FIRST];
-        if (!r) return null;
-        return x >= r[0] && x <= r[1] ? 'near' : x >= r[2] && x <= r[3] ? 'far' : null;
+    /* The spots in this list that the layer does not have get the colour of the nearest
+       one that it has: an arm goes on under a cape or behind a trident. */
+    function mend(l, list) {
+        const known = list.filter(function (i) { return l[i]; }), found = [];
+        list.forEach(function (i) {
+            if (l[i]) return;
+            const x = i % N, y = (i / N) | 0;
+            let nearest = Infinity, c = 0;
+            known.forEach(function (j) {
+                const dx = j % N - x, dy = ((j / N) | 0) - y, far = dx * dx + dy * dy;
+                if (far < nearest) { nearest = far; c = l[j]; }
+            });
+            found.push([i, c]);
+        });
+        found.forEach(function (one) { l[one[0]] = one[1]; });
     }
 
-    /* the first row with nothing beside the legs or between them, below it */
-    function freeLegs(body) {
-        const start = function (near) {
-            let top = 0;
-            for (let y = N - 1; y >= HIPS; y--) {
-                const r = LEG_ROWS[y - LEG_FIRST], row = y * N;
-                for (let x = r[1] + 1; x < r[2]; x++) if (body[row + x]) return top;
-                if (body[row + (near ? r[0] - 1 : r[3] + 1)]) return top;
-                top = y;
+    /* Behind the fingers an item goes on, from its part on one side of the hand to
+       the part on the other side. */
+    function behindFingers(held) {
+        const WIDEST = 12, out = layer();
+        for (let y = NEAR_ARM; y < N; y++) {
+            let last = -1;
+            for (let x = 0; x < N; x++) {
+                const i = y * N + x;
+                if (!held[i]) continue;
+                let fingers = false;
+                for (let j = last + 1; j < i && last >= 0; j++) fingers = fingers || !!NEAR_HAND[j];
+                if (fingers && i - last <= WIDEST) for (let j = last + 1; j < i; j++) out[j] = held[j - last < i - j ? last : i];
+                last = i;
             }
-            return top;
-        };
-        const near = start(true), far = start(false);
-        return near && far ? Math.max(near, far) : HIPS;
+        }
+        return out;
     }
 
     /* the whole long cape, taken out of the whale: it hangs behind everything else */
     function takeCape(whale) {
-        const cape = layer();
+        const cape = layer(), short = CLOTHES[CAPED];
         CAPE_LEFT.forEach(function (left, row) {
             for (let x = left; x <= CAPE_RIGHT[row]; x++) {
                 const i = (CAPE_TOP + row) * N + x, c = whale[i];
-                cape[i] = c === CAPE_EDGE || x === left || x === CAPE_RIGHT[row] ? CAPE_EDGE : CAPE_INSIDE;
-                if (c === CAPE_EDGE || c === CAPE_INSIDE) whale[i] = 0;
+                cape[i] = (c === CAPE_EDGE && !short[i]) || x === left || x === CAPE_RIGHT[row] ? CAPE_EDGE : CAPE_INSIDE;
+                if ((c === CAPE_EDGE || c === CAPE_INSIDE) && !short[i]) whale[i] = 0;
             }
         });
         return cape;
@@ -303,7 +328,7 @@
 
     function cut(art, traits) {
         const whale = cutOut(art, traits);
-        const item = ITEMS[traits.Fin], caped = LEGS[traits.Outfit] === 'cape';
+        const item = ITEMS[traits.Fin], caped = traits.Outfit === CAPED;
         const cape = caped ? takeCape(whale) : layer();
         const isHeld = function (i) { return !!item && item.held && !!item.shape[i]; };
         const isWorn = function (i) { return !!item && !item.held && !!item.shape[i]; };
@@ -362,100 +387,103 @@
             fill(rest, covered);
         }
 
-        /* The legs, and the coat or dress they covered */
-        const legTop = Math.min(SHOES, caped ? HIPS : LEGS[traits.Outfit] || freeLegs(rest));
-        const legs = {};
-        ['near', 'far'].forEach(function (side) {
-            legs[side] = only(rest, function (x, y) { return y >= legTop - UNDERLAP && legSide(x, y) === side; });
-        });
-        const isLeg = function (x, y) { return y >= legTop && legSide(x, y) !== null; };
-        const body = only(rest, function (x, y) { return !isLeg(x, y); });
-        const beside = between(body);
-        fill(body, rest.map(function (c, i) {
-            const x = i % N, y = (i / N) | 0;
-            return c && !caped && isLeg(x, y) && beside(x, y) ? 1 : 0;
-        }), true);
+        /* For the walk: the arms and legs in their own colours, also where clothes or an item
+           hide them, and those clothes and items on their own. A jewel on a golden or icy
+           hand sticks out of the hand, so it is a part too. */
+        const cloth = CLOTHES[traits.Outfit] || new Uint8Array(N * N);
+        const limbs = only(whale, function (x, y, i) { return !isHeld(i) && !cloth[i] && !hanging(i); });
+        LIMBS.forEach(function (limb) { mend(limbs, limb.edge); mend(limbs, limb.inside); });
 
         return {
-            cape: cape, arm: arm, upper: upper, seam: seam, held: held, secondBag: secondBag, legs: legs, rest: rest,
-            armTop: { near: isEmpty(upper.near) ? ARM_TOP : UPPER_ARM_TOP, far: isEmpty(upper.far) ? ARM_TOP : UPPER_ARM_TOP },
-            legTop: legTop,
-            limbs: only(whale, function (x, y, i) { return !isHeld(i); }),
-            head: head,
-            above: only(body, function (x, y) { return y >= NECK && y < legTop; }),    /* drawn over the legs */
-            behind: only(body, function (x, y) { return y >= legTop; })                /* drawn behind them */
+            cape: cape, arm: arm, upper: upper, seam: seam, held: held, secondBag: secondBag, rest: rest, head: head,
+            limbs: limbs,
+            uncovered: only(limbs, function (x, y, i) { return !isHeld(i); }),
+            behindFingers: behindFingers(held),
+            jewel: only(whale, function (x, y, i) { return isWorn(i) && y >= ARM_TOP && !NEAR_HAND[i]; }),
+            skirt: only(rest, function (x, y, i) { return cloth[i] && y >= HIP; }),
+            shortCape: only(whale, function (x, y, i) { return cloth[i] && y < HIP; })
         };
     }
 
     /* ---------- drawing the frames ---------- */
 
-    /* rows from `top` lean further and further, the full amount from row `full` on */
-    function slant(amount, top, full) {
-        return function (y) {
-            if (y < top) return 0;
-            const v = amount * Math.min(1, (y - top + 1) / (full - top + 1));
-            return Math.sign(v) * Math.floor(Math.abs(v) + 0.5);
-        };
-    }
-
-    function straight(dx) { return function () { return dx; }; }
-
-    /* draws a layer on a frame, moved down by dy and sideways by dx(row) */
-    function draw(frame, l, dy, dx, recolour) {
+    /* draws a layer on a frame, moved down by dy and to the right by dx */
+    function draw(frame, l, dy, dx) {
         for (let y = 0; y < N; y++) {
-            const fy = y + dy + PAD, shift = dx ? dx(y) : 0;
+            const fy = y + dy + PAD_Y;
             if (fy < 0 || fy >= H) continue;
             for (let x = 0; x < N; x++) {
-                const c = l[y * N + x], fx = x + shift + PAD, p = fy * W + fx;
+                const c = l[y * N + x], fx = x + (dx || 0) + PAD_X, p = fy * W + fx;
                 if (!c || fx < 0 || fx >= W) continue;
-                frame[p] = isSolid(c) || !frame[p] ? (recolour ? recolour(c) : c) : over(c, frame[p]);
+                frame[p] = isSolid(c) || !frame[p] ? c : over(c, frame[p]);
             }
         }
     }
 
-    /* draws one limb of a step, in the colours of a layer, moved down by dy */
-    function pose(frame, list, l, dy) {
+    /* draws one limb of a step, in the colours of a layer, moved down by dy; nothing of
+       it shows beside a cape that covers it */
+    function pose(frame, list, l, dy, cover) {
         for (let k = 0; k < list.length; k += 2) {
-            const at = list[k], c = l[list[k + 1]];
-            if (c) frame[(((at / N) | 0) + dy + PAD) * W + at % N + PAD] = c;
+            const c = l[list[k + 1]], x = list[k] % N, y = (list[k] / N) | 0;
+            if (cover && (x < cover.left[y] || x > cover.right[y])) continue;
+            if (c) frame[(y + dy + PAD_Y) * W + x + PAD_X] = c;
         }
     }
 
-    /* A lifted leg goes up behind the clothes. In the rows above their hem nothing
-       of it may show beside them. */
-    function hideBeside(clothes, legs, rows) {
-        for (let y = 0; y < rows; y++) {
-            let left = y * W, right = left + W - 1;
-            while (left <= right && !clothes[left]) legs[left++] = 0;
-            while (right > left && !clothes[right]) legs[right--] = 0;
+    /* A dress, a robe or a coat hangs over the legs and goes down with the body. Where a
+       leg comes past its side, the cloth goes along: its outline moves out in a straight
+       line, with plain cloth behind it, and the pattern stays where it is. */
+    function hang(frame, cloth, step) {
+        const rows = [], put = function (x, y, c) { frame[(y + step.drop + PAD_Y) * W + x + PAD_X] = c; };
+        for (let y = HIP; y < N; y++) {
+            let from = 0, to = N - 1;
+            while (from < N && !cloth[y * N + from]) from++;
+            if (from === N) continue;
+            while (!cloth[y * N + to]) to--;
+            /* where a leg can be seen beside the cloth already, it does not go around that leg */
+            rows.push({
+                y: y, was: [from, to], around: [from <= LEGS.left[y], to >= LEGS.right[y]],
+                now: [Math.min(from, step.reach.left[y + step.drop]), Math.max(to, step.reach.right[y + step.drop])]
+            });
         }
+        draw(frame, cloth, step.drop);
+        [0, 1].forEach(function (k) {
+            const free = rows.findIndex(function (row) { return !row.around[k]; }), some = free < 0 ? rows : rows.slice(0, free), out = k ? 1 : -1;
+            if (some.every(function (row) { return row.now[k] === row.was[k]; })) return;
+            const side = some.map(function (row) { return row.now[k]; }).map(function (x, r, all) {
+                let most = x * out;
+                for (let a = 0; a < r; a++) for (let b = r + 1; b < all.length; b++) most = Math.max(most, (all[a] + (all[b] - all[a]) * (r - a) / (b - a)) * out);
+                return Math.round(most * out);
+            });
+            some.forEach(function (row, r) {
+                if (side[r] === row.was[k]) return;
+                const edge = cloth[row.y * N + row.was[k]], plain = usual(cloth, row.was[k] - out, row.y, -out);
+                const beyond = function (x, other) { return other !== undefined && (x - other) * out > 0; };
+                for (let x = row.was[k]; x !== side[r] + out; x += out) put(x, row.y, x === side[r] || beyond(x, side[r - 1]) || beyond(x, side[r + 1]) ? edge : plain);
+            });
+        });
     }
 
-    /* Trousers close up when the legs come together: an empty spot with leg
-       right below it, and leg or body close by on both sides, takes the colour below. */
-    function closeGaps(frame, legs) {
-        const REACH = 6, filled = [];
-        const taken = function (p) { return frame[p] || legs[p]; };
-        for (let y = 93; y >= 84; y--) {
-            for (let x = 30; x < 69; x++) {
-                const p = (y + PAD) * W + x + PAD, below = legs[p + W] || filled[p + W];
-                if (taken(p) || filled[p] || !below) continue;
-                let left = false, right = false;
-                for (let k = 1; k <= REACH; k++) {
-                    left = left || !!(taken(p - k) || filled[p - k]);
-                    right = right || !!(taken(p + k) || filled[p + k]);
-                }
-                if (left && right) filled[p] = below;
+    /* the most common colour near a spot: some columns on in one direction, and a row up and down */
+    function usual(l, x, y, way) {
+        const count = new Map();
+        let best = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+            for (let k = 0; k < 4; k++) {
+                const c = l[(y + dy) * N + x + k * way];
+                if (!c) continue;
+                count.set(c, (count.get(c) || 0) + 1);
+                if (!best || count.get(c) > count.get(best)) best = c;
             }
         }
-        filled.forEach(function (c, p) { frame[p] = c; });
+        return best;
     }
 
     /* Between moving parts a gap of a few pixels can open, closed in on all sides.
        On a map that looks like dirt, so it takes the darkest colour beside it, like
        an outline. Not in the face, where a gap belongs to the picture. */
     function closeSpecks(frame) {
-        const MOST = 3, FROM = (NECK + 8 + PAD) * W, checked = new Uint8Array(W * H);
+        const MOST = 3, FROM = (NECK + 8 + PAD_Y) * W, checked = new Uint8Array(W * H);
         const light = function (c) { return (c & 255) + (c >> 8 & 255) + (c >> 16 & 255); };
         for (let p = FROM; p < frame.length - W; p++) {
             if (frame[p] || checked[p] || !frame[p - 1]) continue;
@@ -477,21 +505,17 @@
     function lookingRight(art, traits) {
         const whale = cut(art, traits);
         const blank = function () { return new Uint32Array(W * H); };
-        const lean = function (side, dx) { return slant(dx, whale.armTop[side], HAND); };
 
-        /* under everything: the sleeves, as far as a lower hand pulls them out */
-        const seams = function (f, dx, dy, down) {
-            ['near', 'far'].forEach(function (side) {
-                const pulled = only(whale.seam[side], function (x, y) { return y < ARM_TOP + dy - down; });
-                draw(f, pulled, down, lean(side, dx));
-            });
+        /* under everything: the sleeves, as far as a hand that stays down pulls them out */
+        const seams = function (f, dy, down) {
+            ['near', 'far'].forEach(function (side) { draw(f, only(whale.seam[side], function (x, y) { return y < ARM_TOP + dy - down; }), down); });
         };
         /* the upper arm moves with the body, the rest with the hand; the near
            hand also brings whatever is held */
-        const hand = function (f, side, dx, dy, down) {
-            draw(f, whale.upper[side], down, lean(side, dx));
-            draw(f, whale.arm[side], dy, lean(side, dx));
-            if (side === 'near') draw(f, whale.held, dy, straight(dx));
+        const hand = function (f, side, dy, down) {
+            draw(f, whale.upper[side], down);
+            draw(f, whale.arm[side], dy);
+            if (side === 'near') draw(f, whale.held, dy);
         };
 
         const body = only(whale.rest, function (x, y, i) {       /* and the head's last row, without glass */
@@ -504,29 +528,36 @@
             const f = blank();
             draw(f, hem, 0);
             draw(f, cape, move[1]);
-            seams(f, 0, move[2], move[1]);
+            seams(f, move[2], move[1]);
             draw(f, whale.secondBag, move[2]);
             draw(f, feet, 0);
-            hand(f, 'far', 0, move[2], move[1]);
+            hand(f, 'far', move[2], move[1]);
             draw(f, body, move[1]);
             draw(f, whale.head, move[0]);
-            hand(f, 'near', 0, move[2], move[1]);
+            hand(f, 'near', move[2], move[1]);
             return f;
         });
 
         const torso = only(body, function (x, y) { return y < HIP && (y < FAR_ARM || y >= FAR_ARMPIT || x < FAR_SIDE); });
         const shoulder = only(whale.upper.near, function (x, y) { return y < NEAR_ARM; });
+        const cover = traits.Outfit === CAPED ? SHORT_CAPE : null;
         const walk = STEPS.map(function (step) {
-            const f = blank(), down = step.drop, held = straight(step.hand[0]);
+            const f = blank(), down = step.drop, dx = step.hand[0], dy = down + step.hand[1];
             draw(f, whale.cape, down);
-            draw(f, whale.secondBag, down + step.hand[1], held);
-            pose(f, step.farArm, whale.limbs, down);
+            draw(f, whale.secondBag, dy, dx);
+            pose(f, step.farArm, whale.limbs, down, cover);
             draw(f, torso, down);
             draw(f, shoulder, down);
-            pose(f, step.legs, whale.rest, 0);
-            draw(f, whale.head, down, straight(step.nod));
-            pose(f, step.nearArm, whale.limbs, down);
-            draw(f, whale.held, down + step.hand[1], held);
+            pose(f, step.legs, whale.limbs, 0);
+            hang(f, whale.skirt, step);
+            /* the hand, what it holds, and again the fingers and whatever else is in front of that */
+            pose(f, step.nearArm, whale.limbs, down, cover);
+            draw(f, whale.behindFingers, dy, dx);
+            draw(f, whale.held, dy, dx);
+            pose(f, step.nearArm, whale.uncovered, down, cover);
+            draw(f, whale.jewel, down + step.tip[1], step.tip[0]);
+            draw(f, whale.shortCape, down);
+            draw(f, whale.head, down, step.nod);
             closeSpecks(f);
             return f;
         });
@@ -593,7 +624,7 @@
         };
         return {
             w: W, h: H,
-            feet: { x: FEET_X + PAD, y: N + PAD },
+            feet: { x: FEET_X + PAD_X, y: N + PAD_Y },
             idle: Object.assign({ ms: 150 }, both('idle')),
             walk: Object.assign({ ms: 100 }, both('walk'))
         };

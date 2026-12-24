@@ -3,6 +3,7 @@
    Whale are.
 
        node tools/world-parts.js path/to/pixel-whale-bot/whale_parts.json
+       node tools/world-parts.js path/to/whale_parts.json clothes     only these parts, the rest stays as it is
 
    Every Pixel Whale stands in the same pose, so one set of shapes
    fits all 10,000. The arms, the torso and the hand items were
@@ -16,6 +17,8 @@
              mixed with the background; two whales on different backgrounds
              give away the glass's own colour and how strong it is
      beams   the laser beams
+     clothes what hangs over the legs or the arms: dresses, robes, coats, an
+             apron and a short cape. The walk moves the legs under them
    ============================================================ */
 
 'use strict';
@@ -128,16 +131,67 @@ function beams(whales, inBody) {
     return out;
 }
 
+/* An outfit is the same drawing on every whale that wears it. These are the colours of
+   the cloth that hangs over the legs; trousers, boots and cuffs below it are not in it. */
+const HIP = 74;         /* the first row of the legs */
+const OVER_LEGS = {
+    'Actress': [0xbf0000, 0xff2245, 0xff8f8f, 0xe70025],
+    'Barista': [0x4ab907, 0x0a5d45, 0x053f3e, 0x3c9d16],
+    'Caveman': [0x49252f, 0x793d4e, 0xb15c51, 0xa05248, 0x62323f],
+    'Crusader': [0x62507e, 0xc3cbdb, 0xa096d1],
+    'Doctor': [0x3b4963, 0xfcfcfc, 0xc3cbdb, 0x8f9ebc, 0x453c3c],
+    'Philosopher': [0x585651, 0xefefef],
+    'Play Boy': [0x990000, 0xff2245, 0xe70025, 0xbf0000, 0xa50000],
+    'Sun Dress': [0x915816, 0xebb70a, 0xff8f8f, 0xff2245],
+    'Tech CEO': [0xa9720c, 0xeea011, 0xebb70a, 0xd38e0f]
+};
+/* King of the Sea has a short cape over the arms: red cloth, and a white and dark trim
+   beside it. Below row 68 the same red is the edge of the long cape. */
+const CAPE = { cloth: [0xcb1f37, 0xff2245, 0xd50964], trim: [0xfcfcfc, 0x424556], top: 40, end: 68 };
+
+function clothes(whales, items) {
+    const wearing = function (outfit) { return whales.filter(function (w) { return w.traits.Outfit === outfit; }); };
+    /* the colour that most of them have at a spot, where nothing they hold is in front of it */
+    const usual = function (some, i) {
+        const count = new Map();
+        some.forEach(function (w) {
+            const item = items[w.traits.Fin];
+            if (!item || !item[i]) count.set(w.art[i], (count.get(w.art[i]) || 0) + 1);
+        });
+        return count.size ? [...count].sort(function (a, b) { return b[1] - a[1]; })[0][0] : -1;
+    };
+    const out = {};
+    Object.keys(OVER_LEGS).forEach(function (outfit) {
+        const some = wearing(outfit), spots = [];
+        for (let i = HIP * 100; i < 10000; i++) if (OVER_LEGS[outfit].includes(usual(some, i))) spots.push([i % 100, Math.floor(i / 100)]);
+        out[outfit] = rows(spots);
+        console.log(outfit + ': ' + some.length + ' whales, ' + spots.length + ' spots of cloth over the legs');
+    });
+    const kings = wearing('King of the Sea'), cloth = [];
+    for (let i = CAPE.top * 100; i < (CAPE.end + 1) * 100; i++) if (CAPE.cloth.includes(usual(kings, i))) cloth.push([i % 100, Math.floor(i / 100)]);
+    const trim = [];
+    for (let i = CAPE.top * 100; i < (CAPE.end + 3) * 100; i++) {
+        const x = i % 100, y = Math.floor(i / 100);
+        if (CAPE.trim.includes(usual(kings, i)) && cloth.some(function (p) { return Math.abs(p[0] - x) <= 2 && Math.abs(p[1] - y) <= 2; })) trim.push([x, y]);
+    }
+    out['King of the Sea'] = rows(cloth.concat(trim));
+    console.log('King of the Sea: ' + kings.length + ' whales, ' + (cloth.length + trim.length) + ' spots of the short cape');
+    return out;
+}
+
 function build(bot, whales) {
     const inBody = body(whales);
     const both = function (o) { return { near: rows(o.near), far: rows(o.far) }; };
-    const items = {};
+    const items = {}, hides = {};
     Object.keys(bot.items).forEach(function (name) {
         items[name] = { kind: bot.items[name].kind, shape: rows(bot.items[name].pixels) };
+        hides[name] = new Uint8Array(10000);
+        bot.items[name].pixels.forEach(function (p) { hides[name][p[1] * 100 + p[0]] = 1; });
     });
     return {
         body: rows(points(inBody)),
         arm: both(bot.arm_zones), bareArm: both(bot.bare_arms), torso: rows(bot.torso), items: items,
+        clothes: clothes(whales, hides),
         glass: glass(whales, inBody), beams: beams(whales, inBody)
     };
 }
@@ -146,8 +200,12 @@ module.exports = { rows: rows };
 
 if (require.main === module) {
     const whales = telling(P.all().map(P.whale));
+    const out = path.join(__dirname, '..', 'world', 'whale-parts.js'), only = process.argv.slice(3);
     const parts = build(JSON.parse(fs.readFileSync(process.argv[2], 'utf8')), whales);
-    const out = path.join(__dirname, '..', 'world', 'whale-parts.js');
+    if (only.length) {
+        const before = require(out);
+        Object.keys(parts).forEach(function (name) { if (!only.includes(name)) parts[name] = before[name]; });
+    }
     fs.writeFileSync(out, [
         '/* Auto-generated by tools/world-parts.js - do not edit.',
         '   Where the parts of a Pixel Whale are, on its 100 x 100 picture.',

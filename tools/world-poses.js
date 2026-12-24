@@ -21,6 +21,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const rowsOf = require('./world-parts.js').rows;
 
 const N = 100;
 const FOOT = 95;        /* the first row of the foot on the standing whale */
@@ -45,6 +46,9 @@ const INNER_END = { nearLeg: [49, 83], farLeg: [50, 83], nearArm: [37, 63], farA
 /* A near limb is drawn from its back edge (left) down and up again on the right,
    a far limb the other way round: from its outer edge on the right. */
 const FROM_RIGHT = { nearLeg: false, farLeg: true, nearArm: false, farArm: true };
+
+/* the lower corner of the near hand, where a jewel hangs; each step has a mark for it */
+const FINGERTIP = '33,77';
 
 /* ---------- the six steps ----------
    drop: how far the body is below its standing height; nod: how far the head
@@ -102,8 +106,8 @@ const STEPS = [
             detail: '66:39-39>31,70 67:40-40>31,71 68:41-41>32,72 68:42-42>33,73'
         },
         farArm: {
-            top: 50, rows: '61-64*2 61-65*2 61-66*5 61-65*11 61-64*4 62-64 63-64 63-63',
-            marks: '64,50>66,50 65,53>67,53 66,54>67,54 66,58>68,58 65,59>68,60 65,69>71,69 64,70>71,70 64,74>72,75 64,75>71,76 63,76>68,79'
+            top: 50, rows: '61-65*3 61-66*6 61-65*11 61-64*4 62-64 63-64 63-63',
+            marks: '65,50>66,50 65,52>67,52 66,53>67,53 66,58>68,58 65,59>68,60 65,69>71,69 64,70>71,70 64,74>72,75 64,75>71,76 63,76>68,79'
         },
         hand: [9, -4]
     },
@@ -266,11 +270,21 @@ function distances(line) {
     return line.map(function (p, k) { if (k) sum += Math.hypot(p[0] - line[k - 1][0], p[1] - line[k - 1][1]); return sum; });
 }
 
+/* A limb of the standing whale: its outline in order (line), the part of that where the
+   limb is free of the body (edge), and everything else (inside); lists of [x, y] */
+function standing(name) {
+    const from = drawing(STANDING[name]), line = outline(from, FROM_RIGHT[name]);
+    const edge = line.slice(0, line.findIndex(function (p) { return p.join() === INNER_END[name].join(); }) + 1), inside = [];
+    const onEdge = new Set(edge.map(String));
+    from.rows.forEach(function (r, k) { for (let x = r[0]; x <= r[1]; x++) if (!onEdge.has(x + ',' + (from.top + k))) inside.push([x, from.top + k]); });
+    return { line: line, edge: edge, inside: inside };
+}
+
 /* ---------- from a drawing to a map: which standing spot goes where ---------- */
 
 function place(name, step) {
     const to = drawing(step[name]), from = drawing(STANDING[name]);
-    const line = outline(to, FROM_RIGHT[name]), still = outline(from, FROM_RIGHT[name]);
+    const whole = standing(name), line = outline(to, FROM_RIGHT[name]), still = whole.line;
     const along = distances(line), stillAlong = distances(still);
     const find = function (list, p, what) {
         const k = list.findIndex(function (q) { return q[0] === p[0] && q[1] === p[1]; });
@@ -356,13 +370,12 @@ function place(name, step) {
     }
 
     /* and copies the nearest inner spot; a row up or down counts double, so stripes and hems stay straight */
-    const edge = new Set(still.slice(0, still.findIndex(function (p) { return p.join() === INNER_END[name].join(); }) + 1).map(function (p) { return p.join(); }));
-    const inner = [], detail = new Set();
+    const detail = new Set();
     DETAIL[name].split(' ').filter(Boolean).forEach(function (part) {
         const m = /^(\d+):(\d+)-(\d+)$/.exec(part).map(Number);
         for (let x = m[2]; x <= m[3]; x++) detail.add(x + ',' + m[1]);
     });
-    from.rows.forEach(function (r, k) { for (let x = r[0]; x <= r[1]; x++) if (!edge.has(x + ',' + (from.top + k)) && !detail.has(x + ',' + (from.top + k))) inner.push([x, from.top + k]); });
+    const inner = whole.inside.filter(function (p) { return !detail.has(String(p)); });
     value.forEach(function (v, at) {
         if (map.has(at)) return;
         let best = null, near = 1e9;
@@ -401,10 +414,11 @@ function encode(map) {
     return rows.map(function (r) { return r.y + ':' + r.x + ':' + r.codes; }).join(';');
 }
 
-/* every limb of every step: { drop, nod, hand, nearLeg: Map, farLeg: Map, nearArm: Map, farArm: Map } */
+/* every limb of every step: { drop, nod, hand, tip, nearLeg: Map, farLeg: Map, nearArm: Map, farArm: Map } */
 function build() {
     return STEPS.map(function (step) {
-        const out = { drop: step.drop, nod: step.nod, hand: step.hand };
+        const tip = step.nearArm.marks.split(' ').find(function (m) { return m.split('>')[1] === FINGERTIP; }).split('>')[0].split(',').map(Number);
+        const out = { drop: step.drop, nod: step.nod, hand: step.hand, tip: FINGERTIP.split(',').map(function (v, k) { return tip[k] - v; }) };
         ['nearLeg', 'farLeg', 'nearArm', 'farArm'].forEach(function (name) { out[name] = place(name, step); });
         return out;
     });
@@ -415,20 +429,27 @@ module.exports = { build: build, encode: encode, STANDING: STANDING, STEPS: STEP
 if (require.main === module) {
     const steps = build();
     const text = '/* Auto-generated by tools/world-poses.js - do not edit.\n' +
-        '   The six steps of the walk: for every spot of a leg or an arm, which spot of the\n' +
-        '   standing whale it copies. Only positions, no colours and no pictures.\n' +
+        '   Only positions on the 100 x 100 picture, no colours and no pictures.\n' +
+        '   standing: the arms and legs of the standing whale, their outline (edge) and the\n' +
+        '   rest, as rows "66:25-35,40" (row 66, columns 25 to 35, and column 40).\n' +
+        '   steps: the six steps of the walk. For every spot of a leg or an arm, which spot of\n' +
+        '   the standing whale it copies.\n' +
         '     drop    how far the body is below its standing height\n' +
         '     nod     how far the head goes forward\n' +
-        '     hand    how far the near hand moved, with whatever it holds\n' +
+        '     hand    how far the near hand moved, with whatever it holds; tip: its fingertip\n' +
         '     legs, nearArm, farArm    rows "y:x:codes", two letters for each spot from column x on */\n' +
         '(function (root, factory) {\n    if (typeof module === \'object\' && module.exports) module.exports = factory();\n    else root.WhalePoses = factory();\n' +
-        '})(typeof globalThis !== \'undefined\' ? globalThis : this, function () {\n    \'use strict\';\n    return [\n' +
+        '})(typeof globalThis !== \'undefined\' ? globalThis : this, function () {\n    \'use strict\';\n    return {\n        standing: {\n' +
+        Object.keys(STANDING).map(function (name) {
+            const limb = standing(name);
+            return '            ' + name + ': {\n                edge: \'' + rowsOf(limb.edge) + '\',\n                inside: \'' + rowsOf(limb.inside) + '\'\n            }';
+        }).join(',\n') + '\n        },\n        steps: [\n' +
         steps.map(function (s) {
             const legs = new Map(s.farLeg);
             s.nearLeg.forEach(function (from, at) { legs.set(at, from); });      /* the near leg is in front */
-            return '        {\n            drop: ' + s.drop + ', nod: ' + s.nod + ', hand: [' + s.hand.join(', ') + '],\n' +
-                '            legs: \'' + encode(legs) + '\',\n            nearArm: \'' + encode(s.nearArm) + '\',\n            farArm: \'' + encode(s.farArm) + '\'\n        }';
-        }).join(',\n') + '\n    ];\n});\n';
+            return '            {\n                drop: ' + s.drop + ', nod: ' + s.nod + ', hand: [' + s.hand.join(', ') + '], tip: [' + s.tip.join(', ') + '],\n' +
+                '                legs: \'' + encode(legs) + '\',\n                nearArm: \'' + encode(s.nearArm) + '\',\n                farArm: \'' + encode(s.farArm) + '\'\n            }';
+        }).join(',\n') + '\n        ]\n    };\n});\n';
     fs.writeFileSync(path.join(__dirname, '..', 'world', 'whale-poses.js'), text);
     console.log('world/whale-poses.js: ' + steps.length + ' steps, ' + text.length + ' characters');
 }

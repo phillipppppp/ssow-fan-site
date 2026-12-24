@@ -49,6 +49,8 @@ const RAMPS = {
 const step = new Map();                  /* colour -> [its ramp, its place in it] */
 Object.keys(RAMPS).forEach(function (name) { RAMPS[name].forEach(function (c, i) { if (!step.has(c)) step.set(c, [RAMPS[name], i]); }); });
 
+function known(c) { return step.has(c); }
+
 /* the same colour, n steps lighter (or darker, below 0) */
 function shift(c, n) {
     const at = step.get(c);
@@ -381,4 +383,4 @@ function unpacked(parts, w, h, kind, colours, see) {
     return p;
 }
 
-module.exports = { Pic: Pic, INK: INK, RAMPS: RAMPS, CLEAR: CLEAR, isClear: isClear, faded: faded, shift: shift, bright: bright, chance: chance, speck: speck, cloud: cloud, foliage: foliage, blossoms: blossoms, snowOn: snowOn, rimmed: rimmed, pack: pack, toPng: toPng, fromPng: fromPng, framesOf: framesOf };
+module.exports = { Pic: Pic, INK: INK, RAMPS: RAMPS, CLEAR: CLEAR, isClear: isClear, faded: faded, known: known, shift: shift, bright: bright, chance: chance, speck: speck, cloud: cloud, foliage: foliage, blossoms: blossoms, snowOn: snowOn, rimmed: rimmed, pack: pack, toPng: toPng, fromPng: fromPng, framesOf: framesOf };

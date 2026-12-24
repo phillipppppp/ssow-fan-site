@@ -2,13 +2,13 @@
 
 A cosy 2D pixel harbour town at `/world/`, where SSoW holders walk around as their own Pixel Whale.
 
-**Status: plan APPROVED on 2026-12-24. Finished and approved: the walk for all 10,000 whales, eight traits that move, and the look of the town (session 2). Now: step 1, the Cigar Lounge in 3/4 top-down view. One picture is ready and waits for the owner's OK.**
+**Status: plan APPROVED on 2026-12-24. Finished and approved: the walk for all 10,000 whales, eight traits that move, the look of the town (session 2), the picture of the Cigar Lounge in 3/4 top-down view, and the plan for the big map. Now: the second half of step 1, the lounge by sunset, at night and in snow, and into the game.**
 
 - **Branch:** `whale-world`, started from the live version of `main` (e4ec76a), in its own folder `Vibe-Athon-world`.
-- **Not published.** The branch is on GitHub as a backup, only when the owner asks for it: last on 2026-12-25, with session 2. Vercel makes a preview site of every pushed branch, so `vercel.json` switches that off for this one. It goes live only after "publish it".
+- **Not published.** The branch is on GitHub as a backup, only when the owner asks for it: last on 2026-12-25, with the picture of the new lounge. Vercel makes a preview site of every pushed branch, so `vercel.json` switches that off for this one. It goes live only after "publish it".
 - **Off limits:** the live database, the game pages, and the owner's other folders. A Whale 2048 contest runs until about 1 January 2027.
-- **Next step:** the owner looks at `originals/world-look/next.html` on their computer: the new lounge at the top, the sketch of the big map below it. **After the OK for the picture: finish step 1. Step 2 only after step 1 is approved. The big map is only a plan: don't build it yet.**
-- **To walk around** in the approved corner: `world/index.html`. Its pictures: `originals/world-look/index.html`.
+- **Next step:** finish step 1 (the list below), then stop and show the owner. After that step 2, batch A (shines).
+- **To walk around** in the corner: `world/index.html`. Pictures: `originals/world-look/index.html`. The sketch of the big map: `originals/world-look/next.html`. All on the owner's computer.
 
 ## What was asked
 
@@ -27,7 +27,7 @@ The owner's order: finish one step, show it, and wait for the OK before the next
 
 ### Step 1: the Cigar Lounge in 3/4 top-down view
 
-**State: one picture by day is ready and waits for the owner's OK.** It is at the top of `originals/world-look/next.html`. Its code is only on the owner's computer and gets committed after the OK. Until then the game still shows the flat lounge.
+**State: the picture by day is approved (2026-12-25).** Next: the other looks, and into the game.
 
 What the owner wants:
 
@@ -49,7 +49,7 @@ How the new view is drawn, for this house and every later one:
 - **`solids`:** every thing says how much room it takes, as simple boxes and ovals. Its shadow comes from that. All shadows are put together first, so two of them are never darker than one, and then they get a soft edge.
 - **Whatever lies flat is visible:** the far side of the roof, ledges, the top of the sign, the earth in a pot, the seat of a bench, the inside of an open crate.
 
-To do after the OK, always the test first:
+To do now, always the test first:
 
 1. **The looks:** sunset, night and snow for the house and everything in the street. Snow lies on both sides of the roof, on ledges, the sign, awnings, the bench, crates and pots; the steps are swept. Lamps and windows throw their light on the ground.
 2. **Into the game:** the new pictures go through `tools/world-art.js`. In `map.js` the house is a wall only where it stands (116 rows), so a whale can walk behind the roof, and the roof turns half see-through there. The door gets steps, the shadows come from `solids`.
@@ -58,7 +58,7 @@ To do after the OK, always the test first:
 
 ### Step 2: more traits that move
 
-**State: not started. Only after step 1 is approved.** 28 traits from the list the owner got on 2026-12-24, in three batches. The number is how many whales have it.
+**State: not started. Batch A comes first, as soon as the lounge is in the game.** 28 traits from the list the owner got on 2026-12-24, in three batches. The number is how many whales have it.
 
 | Batch | Traits |
 |---|---|
@@ -217,7 +217,7 @@ One file, `world/whale-art.js`, turns a whale number into a finished set of fram
 
 ## The map
 
-**New plan since 2026-12-25: much bigger, with more to discover. The owner asked for it and has not approved it yet. Nothing of it is built, except the corner of the look test.**
+**Approved on 2026-12-25: much bigger than the first plan, with more to discover. Nothing of it is built yet, except the corner of the look test.**
 
 7168 x 4608 art pixels, 5.25 times the old plan (3072 x 2048). That is seven to eight laptop screens wide and ten high, and about 70 seconds of walking from left to right. Whales are shown at their real pixel size, about 85 pixels tall. Everything else is drawn to match, in the same 3/4 top-down view as the new Cigar Lounge (step 1 above).
 
@@ -391,15 +391,15 @@ The tests are `tools/test-world-whales.js`, `tools/test-world-effects.js` and `t
 | Map 1 | The base for a big world: loading what is near, small map, big map, bells. And the **town square** | Walk around it |
 | Map 2 | **Harbour** with Wreck Island | Walk around it |
 | Map 3 | **Apartment street**. The buildings open the four games. Site menu, dark mode, the real clock, snow | Try it all |
-| Map 4 | The daily chest in these three areas, sounds, phone speed, full tests, release rehearsal | **Test on your phone. It can go live from here, if you want** |
+| Map 4 | The daily chest in these three areas, sounds, phone speed, full tests, release rehearsal | **Test on your phone, then "publish it": the first release** |
 | Map 5 | **Beach** with Palm Island | Walk around it |
 | Map 6 | **Park and woods** | Walk around it |
 | Map 7 | **Lighthouse cliff and hidden cave** | Walk around it |
-| Map 8 | **Sleeping Whale Island**, the last surprises, the chest in all areas, full tests, release rehearsal | Test it all, then "publish it" |
+| Map 8 | **Sleeping Whale Island**, the last surprises, full tests | Test it all |
 
 **The map takes 8 sessions, maybe 10.** The small map of the first plan would have taken 3, maybe 4. The two extra ones are for your changes to the look, and for an area that needs more time than planned.
 
-**My suggestion: go live after Map 4,** with the first three areas. All four games are in them. After that, one new area opens at a time, so there is something new to explore every time. Ways to areas that are not ready end at a closed gate with a sign. The owner decides this later.
+**Decided by the owner on 2026-12-25: go live after Map 4,** with town square, harbour and apartment street. All four games are in them. After that, one new area opens at a time, so there is something new to explore every time. Ways to areas that are not ready end at a closed gate with a sign.
 
 Your phone can open the test version over your home Wi-Fi, so nothing has to be published to test it.
 
@@ -464,6 +464,9 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 12. **Session 2 is approved:** the style, the looks and the night edge on dark whales all stay. Pushed as a backup, not merged, not published.
 13. **The world gets much bigger** (point 7 of "What was asked"). First the plan with a sketch, the order of the areas and the number of sessions. Nothing of it is built yet.
 14. **Step 1, then step 2,** each with its own OK. The picture from Pixels is only for the camera angle and the depth.
+15. **The picture of the lounge** in the new view is approved. Next the looks for sunset, night and snow, then into the game, then stop and show.
+16. **The map plan is approved:** town square, harbour, then apartment street. Live after those three, then one new area at a time.
+17. **Step 2:** batch A (shines) after the lounge is in the game.
 
 ## Log
 
@@ -473,4 +476,4 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 - **2026-12-24, traits that move:** the eight traits from the owner's list, 189 tests for them, and a check of all 1,160 whales. The dotted line beside the green beams is gone. Approved, then pushed as a backup. Not merged, not published, the database and the bot not touched.
 - **2026-12-24, GIFs for Discord:** nine GIFs, one for each moving trait and one with all eight whales, in the owner's folder `whale-gifs` on the Desktop. They are not in the repo. `originals/whale-test/make-gifs.js` makes them.
 - **2026-12-25, session 2, the look test:** the corner with the Cigar Lounge in every look, walking with keys and joystick, walls, doors, night light, snow and footprints. 140 tests for it (22 paint box, 46 town, 41 whales, 31 page), and all older tests and the checks of all 10,000 whales ran again. The evening and night light was made cheaper for devices without a graphics chip: it was 40 to 47 pictures a second. Approved the same day, then pushed as a backup. Not merged, not published, the database and the bot not touched.
-- **2026-12-25, the bigger map and step 1:** the new plan for the map with a sketch and a check for empty spots, the two steps written down, and the first picture of the lounge in the new view. The code of the picture is not committed yet, because it waits for the owner's OK. Nothing pushed, not merged, not published, the database and the bot not touched.
+- **2026-12-25, the bigger map and step 1:** the new plan for the map with a sketch and a check for empty spots, the two steps written down, and the first picture of the lounge in the new view. Both approved the same day, then committed and pushed as a backup. Not merged, not published, the database and the bot not touched.

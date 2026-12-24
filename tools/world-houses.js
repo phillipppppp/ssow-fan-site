@@ -533,13 +533,14 @@ function neighbour() {
     return withRoom({ base: p, lit: lit, snow: snow });
 }
 
-/* What you see through the windows of the lounge: { day, night }. `plain`: only a lamp and bottles. */
-function room(w, h, plain) {
+/* What you see through the windows of the lounge: { day, night }. `plain`: only a lamp and bottles; `drop`: how much lower the lamps hang. */
+function room(w, h, plain, drop) {
+    drop = drop || 0;
     const day = new Pic(w, h), night = new Pic(w, h);
     /* the wall, lighter near the lamps */
     const lamps = plain ? [22] : [28, 112];
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-        const d = Math.min(...lamps.map(function (l) { return Math.hypot(x - l, (y - 24) * 1.2); })) + ((x + y) % 2 ? 1.5 : -1.5);
+        const d = Math.min(...lamps.map(function (l) { return Math.hypot(x - l, (y - 24 - drop) * 1.2); })) + ((x + y) % 2 ? 1.5 : -1.5);
         night.set(x, y, d < 9 ? GLOW[5] : d < 22 ? GLOW[4] : d < 46 ? GLOW[3] : GLOW[2]);
         day.set(x, y, GLASS[0]);
     }
@@ -557,7 +558,7 @@ function room(w, h, plain) {
     });
     /* the lamps */
     lamps.forEach(function (l) {
-        night.rect(l, 0, 1, 14, GLOW[0]).poly([[l - 3, 14], [l + 3, 14], [l + 8, 20], [l - 8, 20]], WINE[2]).rect(l - 6, 21, 13, 1, GLOW[5]).rect(l - 3, 22, 7, 2, GLOW[5]);
+        night.rect(l, 0, 1, 14 + drop, GLOW[0]).poly([[l - 3, 14 + drop], [l + 3, 14 + drop], [l + 8, 20 + drop], [l - 8, 20 + drop]], WINE[2]).rect(l - 6, 21 + drop, 13, 1, GLOW[5]).rect(l - 3, 22 + drop, 7, 2, GLOW[5]);
     });
     /* a whale in an armchair, enjoying a cigar */
     if (!plain) {
@@ -590,7 +591,7 @@ function room(w, h, plain) {
         const d = (x + y) % 61;
         return c === GLASS[0] ? (d > 20 && d < 36 ? GLASS[1] : d === 40 || d === 41 ? GLASS[1] : d === 20 ? GLASS[2] : c) : c;
     });
-    lamps.forEach(function (l) { day.rect(l, 0, 1, 14, INK).poly([[l - 3, 14], [l + 3, 14], [l + 8, 20], [l - 8, 20]], WINE[1]).rect(l - 5, 21, 11, 1, GLOW[3]).rect(l - 2, 22, 5, 1, GLOW[4]); });
+    lamps.forEach(function (l) { day.rect(l, 0, 1, 14 + drop, INK).poly([[l - 3, 14 + drop], [l + 3, 14 + drop], [l + 8, 20 + drop], [l - 8, 20 + drop]], WINE[1]).rect(l - 5, 21 + drop, 11, 1, GLOW[3]).rect(l - 2, 22 + drop, 5, 1, GLOW[4]); });
     const boxes = plain ? [[8, 10], [28, 9]] : [[20, 16], [38, 12], [62, 18], [84, 12], [102, 16], [120, 13]];
     boxes.forEach(function (b, i) {
         const high = i % 2 ? 6 : 8, y = h - high - 1;
@@ -617,4 +618,8 @@ function ivy(p, lit, points, seed) {
     if (lit) leaves.each(function (c, x, y) { lit.set(x, y, Paint.CLEAR); return c; });
 }
 
-module.exports = { lounge: lounge, neighbour: neighbour, LOUNGE: LOUNGE };
+module.exports = {
+    lounge: lounge, neighbour: neighbour, LOUNGE: LOUNGE,
+    /* what houses are made of, for world-lounge.js */
+    parts: { bricks: bricks, slates: slates, warm: warm, sash: sash, curtains: curtains, flowerBox: flowerBox, lantern: lantern, letters: letters, wide: wide, room: room, ivy: ivy }
+};

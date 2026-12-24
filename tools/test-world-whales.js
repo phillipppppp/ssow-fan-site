@@ -8,6 +8,7 @@
    originals/ (git-ignored). A group whose pictures aren't on this
    computer is skipped, and says so.
 
+     reference  the walk is the owner's walk: legs, arms and bounce, step by step
      bot     the same steps as the Whale Fetcher bot, except beside the arms
      holes   the ground shows through a halo, a hoop and a crown
      still   a standing whale looks exactly like its official picture
@@ -46,6 +47,76 @@ function pixel(set, frame, x, y) {
     const i = (y * set.w + x) * 4;
     return frame[i + 3] === 0 ? null : (frame[i] << 16) | (frame[i + 1] << 8) | frame[i + 2];
 }
+
+/* ---------- reference: the owner's walk, step by step ----------
+   walk-reference.gif shows whale #5172 with the walk that every whale should
+   have. It stays in originals/ and is never published. The outline of each
+   step must be the same; a few spots may differ where ours is tidier. */
+groups.reference = function () {
+    const file = path.join(P.DIR, 'walk-reference.gif');
+    if (!fs.existsSync(file)) { skipped++; console.log('skip  reference (no ' + file + ')'); return; }
+    const gif = P.readGif(fs.readFileSync(file));
+    const DROP = [1, 2, 1, 1, 2, 1];                                /* how far the body is below its standing height */
+    const each = function (run) {
+        const w = P.whale(5172), set = Walk.frames(w.art, w.traits);
+        assert.strictEqual(gif.frames.length, set.walk.right.length);
+        gif.frames.forEach(function (frame, n) {
+            run(function (x, y) { return pixel(set, set.walk.right[n], x + 4, y + 4); },
+                function (x, y) { const c = frame.rgb[y * gif.w + x]; return c < 0 ? null : c; }, n, w.art);
+        });
+    };
+    /* spots of an area where only one of the two shows the whale */
+    const unlikeIn = function (ours, theirs, x0, x1, y0, y1) {
+        const spots = [];
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if ((ours(x, y) === null) !== (theirs(x, y) === null)) spots.push(x + ',' + y);
+        return spots;
+    };
+    test('#5172 has the reference\'s speed', [5172], function () {
+        const w = P.whale(5172), set = Walk.frames(w.art, w.traits);
+        gif.frames.forEach(function (f) { assert.strictEqual(f.ms, set.walk.ms); });
+    });
+    test('#5172 bounces like the reference: 1 lower than standing, 2 on steps 2 and 5', [5172], function () {
+        each(function (ours, theirs, n, art) {
+            /* the two crosses on the vest */
+            for (let y = 57; y <= 63; y++) {
+                for (let x = 44; x <= 61; x++) {
+                    if (art[y * 100 + x] === 0xa7ed00 || theirs(x, y + DROP[n]) >> 8 > 0x4000) continue;
+                    assert.strictEqual(hex(ours(x, y + DROP[n]) || 0), hex(art[y * 100 + x]), 'step ' + (n + 1) + ' at ' + x + ',' + (y + DROP[n]));
+                }
+            }
+        });
+    });
+    test('#5172 nods like the reference: the head 1 forward on steps 1 and 2', [5172], function () {
+        /* the head of the reference is drawn a little larger, so it is never exactly the same */
+        const NOD = [1, 1, 0, 0, 0, 0];
+        each(function (ours, theirs, n, art) {
+            const unlike = function (get) {
+                let count = 0;
+                for (let y = 0; y < 44; y++) {
+                    for (let x = 20; x < 80; x++) {
+                        const a = get(x, y + DROP[n]), b = theirs(x, y + DROP[n]);
+                        if (a === null || b === null ? a !== b : [16, 8, 0].reduce(function (sum, s) { return sum + Math.abs((a >> s & 255) - (b >> s & 255)); }, 0) > 40) count++;
+                    }
+                }
+                return count;
+            };
+            const best = unlike(function (x, y) { const c = art[(y - DROP[n]) * 100 + x - NOD[n]]; return c === art[0] ? null : c; }), is = unlike(ours);
+            assert.ok(is <= best + 5, 'step ' + (n + 1) + ': ' + is + ' spots unlike the reference, ' + best + ' with the right nod');
+        });
+    });
+    test('#5172 has the legs of the reference on every step', [5172], function () {
+        each(function (ours, theirs, n) {
+            const spots = unlikeIn(ours, theirs, 30, 70, 82 + DROP[n], 99);
+            assert.ok(spots.length <= 3, 'step ' + (n + 1) + ': ' + spots.length + ' spots differ: ' + spots.slice(0, 10).join(' '));
+        });
+    });
+    test('#5172 swings its arms like the reference on every step', [5172], function () {
+        each(function (ours, theirs, n) {
+            const spots = unlikeIn(ours, theirs, 20, 36, 50, 81).concat(unlikeIn(ours, theirs, 62, 76, 50, 81));
+            assert.ok(spots.length <= 12, 'step ' + (n + 1) + ': ' + spots.length + ' spots differ: ' + spots.slice(0, 10).join(' '));
+        });
+    });
+};
 
 /* ---------- bot: the same steps as the Whale Fetcher bot ----------
    Its GIFs show the whale on its own background, at 5 screen pixels

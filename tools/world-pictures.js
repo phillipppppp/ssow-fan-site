@@ -134,16 +134,16 @@ function artOf(png) {
 
 /* ---------- GIF (the bot's finished animations) ---------- */
 
-/* GIF file -> { w, h, frames: [{ ms, rgb: [...] }] }, every frame complete */
+/* GIF file -> { w, h, frames: [{ ms, rgb: [...] }] }, every frame complete; -1 where nothing is drawn */
 function readGif(buf) {
     const w = buf.readUInt16LE(6), h = buf.readUInt16LE(8);
-    let at = 13, global = null, ms = 0, clear = -1;
+    let at = 13, global = null, ms = 0, clear = -1, wipe = false;
     if (buf[10] & 128) { const n = 3 * (2 << (buf[10] & 7)); global = buf.subarray(at, at + n); at += n; }
-    let screen = new Array(w * h).fill(0);
+    let screen = new Array(w * h).fill(-1);
     const frames = [];
     while (buf[at] !== 0x3b) {
         if (buf[at] === 0x21) {
-            if (buf[at + 1] === 0xf9) { ms = buf.readUInt16LE(at + 4) * 10; clear = buf[at + 3] & 1 ? buf[at + 6] : -1; }
+            if (buf[at + 1] === 0xf9) { ms = buf.readUInt16LE(at + 4) * 10; clear = buf[at + 3] & 1 ? buf[at + 6] : -1; wipe = (buf[at + 3] >> 2 & 7) === 2; }
             at += 2;
             while (buf[at]) at += buf[at] + 1;
             at++;
@@ -164,6 +164,7 @@ function readGif(buf) {
             if (index[i] !== clear) screen[(fy + Math.floor(i / fw)) * w + fx + i % fw] = table.readUIntBE(index[i] * 3, 3);
         }
         frames.push({ ms: ms, rgb: screen });
+        if (wipe) screen = screen.map(function (c, i) { const x = i % w - fx, y = Math.floor(i / w) - fy; return x >= 0 && y >= 0 && x < fw && y < fh ? -1 : c; });
     }
     return { w: w, h: h, frames: frames };
 }

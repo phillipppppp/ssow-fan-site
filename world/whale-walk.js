@@ -22,9 +22,9 @@
    ============================================================ */
 
 (function (root, factory) {
-    if (typeof module === 'object' && module.exports) module.exports = factory(require('./whale-parts.js'));
-    else root.WhaleWalk = factory(root.WhaleParts);
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Parts) {
+    if (typeof module === 'object' && module.exports) module.exports = factory(require('./whale-parts.js'), require('./whale-poses.js'));
+    else root.WhaleWalk = factory(root.WhaleParts, root.WhalePoses);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Parts, Poses) {
     'use strict';
 
     const N = 100;                       /* the picture is N x N art pixels */
@@ -44,8 +44,8 @@
     const UPPER_ARM_TOP = 56;            /* ... and lean from here, so they bend instead of breaking */
     const HAND = 73;                     /* from here down an arm moves the full amount */
     const TORSO_LEFT = 35, TORSO_RIGHT = 64;   /* the body behind the arms; further out is empty */
-    const ARMPIT = 64, SIDE = 62;        /* from the far armpit down the body ends at this column, so the
-                                            ground shows when that arm swings away from it */
+    const ARMPIT = 64, NEAR_SIDE = 37, SIDE = 62;   /* from the armpits down the body ends at these columns, so
+                                            the ground shows when an arm swings away from it */
     const SEAM = 2;                      /* a hand that moves down pulls the sleeve this many rows along */
     const FAR_LEG_SHADE = 0.72;
 
@@ -82,21 +82,34 @@
     ];
     const LEG_FIRST = 81;
 
-    /* ---------- the moves (measured from the reference animations) ---------- */
+    /* ---------- the moves ---------- */
 
-    /* walk: body down, head forward, hands forward, hands down,
-       near foot forward, near foot lifted, far foot forward, far foot lifted */
-    const WALK = [
-        [0, 0, 2, -2, 1, 0, 1, 3],       /* near foot planted, far foot swings forward */
-        [1, 1, 5, -3, -3, 2, 3, 0],      /* far foot lands, near foot pushes off */
-        [0, 0, 1, 2, 3, 2, -1, 0],       /* near foot passes under the body */
-        [0, 0, -1, 1, 9, 5, -5, 0],      /* near leg crosses in front, lifted high */
-        [1, 1, -1, 1, 9, 0, -9, 0],      /* both planted */
-        [0, 0, 2, 2, 5, 0, -6, 4]        /* far foot lifts and swings forward */
-    ];
-    const FAR_LEG_DARK = [true, true, false, false, false, false];
+    /* walk: every step is its own drawing (whale-poses.js). For each spot of the legs
+       and arms it says which spot of the standing whale to copy, so knees and elbows
+       bend and every whale keeps its own clothes. The rest goes down with the body. */
+    const STEPS = Poses.map(function (pose) {
+        return { drop: pose.drop, nod: pose.nod, hand: pose.hand, legs: places(pose.legs), nearArm: places(pose.nearArm), farArm: places(pose.farArm) };
+    });
+    const HIP = 74;                      /* the legs are drawn from this row down, */
+    const NEAR_ARM = 57;                 /* the near arm from this one, */
+    const FAR_ARM = 50, FAR_SIDE = 61;   /* and the far one from this row and column, */
+    const FAR_ARMPIT = 70;               /* behind the body from here down */
+
     /* idle: head, body and hands, in pixels down */
     const IDLE = [[0, 0, 0], [-1, 0, 0], [-1, -1, 0], [0, 0, -1]];
+
+    /* rows "y:x:codes" of a drawing -> [spot, the spot it copies, spot, ...] */
+    function places(rows) {
+        const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+-', MIDDLE = 32, list = [];
+        rows.split(';').forEach(function (row) {
+            const parts = row.split(':');
+            for (let k = 0; k < parts[2].length; k += 2) {
+                const at = parts[0] * N + Number(parts[1]) + k / 2;
+                list.push(at, at + LETTERS.indexOf(parts[2][k]) - MIDDLE + (LETTERS.indexOf(parts[2][k + 1]) - MIDDLE) * N);
+            }
+        });
+        return list;
+    }
 
     /* ---------- shapes and layers ----------
        A shape is a yes/no for each art pixel. A layer holds a colour for
@@ -335,7 +348,7 @@
         fill(rest, moving.map(function (c, i) {
             if (!c || rest[i] || slice[i]) return 0;
             const x = i % N, y = (i / N) | 0;
-            const besideBody = y >= UPPER_ARM_TOP && (x < TORSO_LEFT || x > (y < ARMPIT ? TORSO_RIGHT : SIDE));
+            const besideBody = y >= UPPER_ARM_TOP && (x < (y < ARMPIT ? TORSO_LEFT : NEAR_SIDE) || x > (y < ARMPIT ? TORSO_RIGHT : SIDE));
             return inside(x, y) || (!besideBody && TORSO[i]) ? 1 : 0;
         }));
 
@@ -367,6 +380,7 @@
             cape: cape, arm: arm, upper: upper, seam: seam, held: held, secondBag: secondBag, legs: legs, rest: rest,
             armTop: { near: isEmpty(upper.near) ? ARM_TOP : UPPER_ARM_TOP, far: isEmpty(upper.far) ? ARM_TOP : UPPER_ARM_TOP },
             legTop: legTop,
+            limbs: only(whale, function (x, y, i) { return !isHeld(i); }),
             head: head,
             above: only(body, function (x, y) { return y >= NECK && y < legTop; }),    /* drawn over the legs */
             behind: only(body, function (x, y) { return y >= legTop; })                /* drawn behind them */
@@ -399,9 +413,12 @@
         }
     }
 
-    function darker(c) {
-        const shade = function (shift) { return Math.floor((c >> shift & 255) * FAR_LEG_SHADE) << shift; };
-        return ((c & SOLID) | shade(16) | shade(8) | shade(0)) >>> 0;
+    /* draws one limb of a step, in the colours of a layer, moved down by dy */
+    function pose(frame, list, l, dy) {
+        for (let k = 0; k < list.length; k += 2) {
+            const at = list[k], c = l[list[k + 1]];
+            if (c) frame[(((at / N) | 0) + dy + PAD) * W + at % N + PAD] = c;
+        }
     }
 
     /* A lifted leg goes up behind the clothes. In the rows above their hem nothing
@@ -497,29 +514,19 @@
             return f;
         });
 
-        const walk = WALK.map(function (move, step) {
-            const f = blank(), legs = blank(), down = move[0];
+        const torso = only(body, function (x, y) { return y < HIP && (y < FAR_ARM || y >= FAR_ARMPIT || x < FAR_SIDE); });
+        const shoulder = only(whale.upper.near, function (x, y) { return y < NEAR_ARM; });
+        const walk = STEPS.map(function (step) {
+            const f = blank(), down = step.drop, held = straight(step.hand[0]);
             draw(f, whale.cape, down);
-            seams(f, move[2], move[3], down);
-            draw(f, whale.secondBag, move[3], straight(move[2]));
-            const around = blank();
-            draw(around, whale.cape, down);
-            draw(around, whale.behind, down);
-            draw(around, whale.above, down);
-            draw(legs, whale.legs.far, -move[7], slant(move[6], whale.legTop, SHOES), FAR_LEG_DARK[step] && darker);
-            draw(legs, whale.legs.near, -move[5], slant(move[4], whale.legTop, SHOES));
-            if (LEGS[traits.Outfit]) hideBeside(around, legs, whale.legTop + down + PAD);
-            draw(f, whale.behind, down);
-            const gaps = around.slice();
-            closeGaps(gaps, legs);
-            for (let p = 0; p < f.length; p++) {
-                if (gaps[p] && !around[p]) f[p] = gaps[p];
-                if (legs[p]) f[p] = legs[p];
-            }
-            hand(f, 'far', move[2], move[3], down);
-            draw(f, whale.above, down);
-            draw(f, whale.head, down, straight(move[1]));
-            hand(f, 'near', move[2], move[3], down);
+            draw(f, whale.secondBag, down + step.hand[1], held);
+            pose(f, step.farArm, whale.limbs, down);
+            draw(f, torso, down);
+            draw(f, shoulder, down);
+            pose(f, step.legs, whale.rest, 0);
+            draw(f, whale.head, down, straight(step.nod));
+            pose(f, step.nearArm, whale.limbs, down);
+            draw(f, whale.held, down + step.hand[1], held);
             closeSpecks(f);
             return f;
         });

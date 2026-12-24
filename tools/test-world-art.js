@@ -126,7 +126,7 @@ function same(got, want, what) {
 /* ---------- in the browser ---------- */
 
 function browserPage() {
-    return '<!doctype html><meta charset="utf-8"><script src="/world/whale-parts.js"></script><script src="/world/whale-walk.js"></script><script src="/world/whale-art.js"></script><script>(' + inBrowser + ')();</script>';
+    return '<!doctype html><meta charset="utf-8"><script src="/world/whale-parts.js"></script><script src="/world/whale-poses.js"></script><script src="/world/whale-walk.js"></script><script src="/world/whale-art.js"></script><script>(' + inBrowser + ')();</script>';
 }
 
 /* runs in the page; sends back what it saw */

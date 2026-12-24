@@ -48,10 +48,11 @@
                                             the ground shows when an arm swings away from it */
     const SEAM = 2;                      /* a hand that moves down pulls the sleeve this many rows along */
 
-    /* Money Bags: the second bag hangs behind the body, and the picture shows only a
-       slice of it, in these columns. The rest comes from the first bag, which ends at
-       BAG_RIGHT: the second one is the same, SECOND_BAG columns further. */
-    const SLICE_LEFT = 61, SLICE_RIGHT = 68, BAG_RIGHT = 30, SECOND_BAG = 37;
+    /* Money Bags: the second bag hangs from the far hand, behind the body. The picture shows
+       only a slice of it, from column SLICE on, and its knot, from column KNOT on. The rest
+       comes from the first bag, which ends at BAG_RIGHT: the second one is the same,
+       SECOND_BAG columns further. */
+    const SLICE = 61, SLICE_END = 67, KNOT = 72, BAG_RIGHT = 30, SECOND_BAG = 37;
 
     /* King of the Sea: the long cape is the same on every whale. Its left and
        right edge from row 57 down, also where the arms and legs hide it; the first
@@ -73,7 +74,8 @@
     const STEPS = Poses.steps.map(function (pose) {
         const legs = places(pose.legs);
         return {
-            drop: pose.drop, nod: pose.nod, hand: pose.hand, tip: pose.tip, legs: legs, nearArm: places(pose.nearArm), farArm: places(pose.farArm),
+            drop: pose.drop, nod: pose.nod, hand: pose.hand, tip: pose.tip, farHand: pose.farHand,
+            legs: legs, rips: places(pose.rips), nearArm: places(pose.nearArm), farArm: places(pose.farArm),
             reach: ends(legs.filter(function (at, k) { return k % 2 === 0; }))
         };
     });
@@ -87,7 +89,11 @@
         return { edge: spots(Poses.standing[name].edge), inside: spots(Poses.standing[name].inside) };
     });
     const NEAR_HAND = shape(Poses.standing.nearArm.edge + ';' + Poses.standing.nearArm.inside);
+    const FAR_HAND = shape(Poses.standing.farArm.edge + ';' + Poses.standing.farArm.inside);
     const LEGS = ends(spots(Poses.standing.nearLeg.edge).concat(spots(Poses.standing.farLeg.edge)));
+
+    /* two pairs of trousers have ripped knees; a bent leg would pull the rips out of shape, so they go on top */
+    const RIPPED = ['Raver', 'Rockstar'], RIPS = shape(Poses.rips);
 
     /* idle: head, body and hands, in pixels down */
     const IDLE = [[0, 0, 0], [-1, 0, 0], [-1, -1, 0], [0, 0, -1]];
@@ -156,10 +162,11 @@
     const SHORT_CAPE = ends(spots(Parts.clothes[CAPED]));
     for (let y = 0; y < N; y++) if (y < NECK || y >= SHORT_CAPE_ENDS) { SHORT_CAPE.left[y] = 0; SHORT_CAPE.right[y] = N; }
 
-    /* What hangs from the head below the neck line: it moves with the head. */
+    /* What hangs from the head below the neck line: it moves with the head. Of the fish bowl
+       also the row above that line, because its rim is wider than the neck. */
     const HANGS = {
         Hat: {
-            'Fish Bowl': shape('46:30-69;47:31-70;48:32-70;49:35-70;50:38-69;51:42-68;52:45-67;53:49-62'),
+            'Fish Bowl': shape('45:29-71;46:30-69;47:31-70;48:32-70;49:35-70;50:38-69;51:42-68;52:45-67;53:49-62'),
             'Mouse Ears': shape('46:50-52')
         },
         Mouth: {
@@ -204,8 +211,6 @@
     }
 
     function add(to, from) { for (let i = 0; i < from.length; i++) if (from[i]) to[i] = from[i]; }
-
-    function isEmpty(l) { return !l.some(function (c) { return c; }); }
 
     /* The picture without its background. Everything in exactly the
        background's colour goes, also where a halo, a hoop or an arm closes
@@ -293,18 +298,20 @@
         found.forEach(function (one) { l[one[0]] = one[1]; });
     }
 
-    /* Behind the fingers an item goes on, from its part on one side of the hand to
-       the part on the other side. */
-    function behindFingers(held) {
-        const WIDEST = 12, out = layer();
+    /* Behind the fingers an item goes on, from its part on one side of the hand to the part on
+       the other side. If it ends at the hand, it still goes on for a little: on some steps the
+       hand is drawn a little smaller. */
+    function behindFingers(held, hand) {
+        const WIDEST = 12, UNDER = 2, out = layer();
         for (let y = NEAR_ARM; y < N; y++) {
             let last = -1;
             for (let x = 0; x < N; x++) {
                 const i = y * N + x;
                 if (!held[i]) continue;
                 let fingers = false;
-                for (let j = last + 1; j < i && last >= 0; j++) fingers = fingers || !!NEAR_HAND[j];
+                for (let j = last + 1; j < i && last >= 0; j++) fingers = fingers || !!hand[j];
                 if (fingers && i - last <= WIDEST) for (let j = last + 1; j < i; j++) out[j] = held[j - last < i - j ? last : i];
+                else for (let j = i - 1; j >= i - UNDER && hand[j] && !held[j]; j--) out[j] = held[i];
                 last = i;
             }
         }
@@ -355,13 +362,17 @@
             }
         });
         const bags = traits.Fin === 'Money Bags';
-        const slice = only(whale, function (x, y, i) { return bags && isHeld(i) && x >= SLICE_LEFT && x <= SLICE_RIGHT; });
+        const slice = only(whale, function (x, y, i) { return bags && isHeld(i) && x >= SLICE; });
         const held = only(whale, function (x, y, i) { return isHeld(i) && !slice[i]; });
-        const secondBag = slice.slice();
+        /* standing, no more of the second bag than the picture shows; walking, all of it */
+        const secondBag = slice.slice(), wholeBag = only(slice, function (x) { return x <= SLICE_END || x >= KNOT; });
         if (bags) held.forEach(function (c, i) {
             const there = i + SECOND_BAG;
-            if (c && i % N <= BAG_RIGHT && whale[there] && !slice[there]) secondBag[there] = c;
+            if (!c || i % N > BAG_RIGHT || slice[there]) return;
+            wholeBag[there] = c;
+            if (whale[there]) secondBag[there] = c;
         });
+        add(wholeBag, behindFingers(wholeBag, FAR_HAND));
 
         /* The body that stays, with whatever the hands covered filled in.
            The far shoulder is part of both, so the arm can lean away from it. */
@@ -374,7 +385,8 @@
             if (!c || rest[i] || slice[i]) return 0;
             const x = i % N, y = (i / N) | 0;
             const besideBody = y >= UPPER_ARM_TOP && (x < (y < ARMPIT ? TORSO_LEFT : NEAR_SIDE) || x > (y < ARMPIT ? TORSO_RIGHT : SIDE));
-            return inside(x, y) || (!besideBody && TORSO[i]) ? 1 : 0;
+            /* beside a caped body there is the long cape */
+            return besideBody ? (inside(x, y) && !caped ? 1 : 0) : (inside(x, y) || TORSO[i] ? 1 : 0);
         }));
 
         /* The head with all that hangs from it, and the body below that */
@@ -391,14 +403,15 @@
            hide them, and those clothes and items on their own. A jewel on a golden or icy
            hand sticks out of the hand, so it is a part too. */
         const cloth = CLOTHES[traits.Outfit] || new Uint8Array(N * N);
-        const limbs = only(whale, function (x, y, i) { return !isHeld(i) && !cloth[i] && !hanging(i); });
+        const isRip = function (i) { return !!RIPS[i] && RIPPED.includes(traits.Outfit); };
+        const limbs = only(whale, function (x, y, i) { return !isHeld(i) && !cloth[i] && !hanging(i) && !isRip(i); });
         LIMBS.forEach(function (limb) { mend(limbs, limb.edge); mend(limbs, limb.inside); });
 
         return {
-            cape: cape, arm: arm, upper: upper, seam: seam, held: held, secondBag: secondBag, rest: rest, head: head,
-            limbs: limbs,
+            cape: cape, arm: arm, upper: upper, seam: seam, held: held, secondBag: secondBag, wholeBag: wholeBag, rest: rest, head: head,
+            limbs: limbs, rips: only(whale, function (x, y, i) { return isRip(i); }),
             uncovered: only(limbs, function (x, y, i) { return !isHeld(i); }),
-            behindFingers: behindFingers(held),
+            behindFingers: behindFingers(held, NEAR_HAND),
             jewel: only(whale, function (x, y, i) { return isWorn(i) && y >= ARM_TOP && !NEAR_HAND[i]; }),
             skirt: only(rest, function (x, y, i) { return cloth[i] && y >= HIP; }),
             shortCape: only(whale, function (x, y, i) { return cloth[i] && y < HIP; })
@@ -420,14 +433,31 @@
         }
     }
 
-    /* draws one limb of a step, in the colours of a layer, moved down by dy; nothing of
-       it shows beside a cape that covers it */
-    function pose(frame, list, l, dy, cover) {
-        for (let k = 0; k < list.length; k += 2) {
-            const c = l[list[k + 1]], x = list[k] % N, y = (list[k] / N) | 0;
-            if (cover && (x < cover.left[y] || x > cover.right[y])) continue;
-            if (c) frame[(y + dy + PAD_Y) * W + x + PAD_X] = c;
-        }
+    /* One limb of a step, in the colours of a layer. Bending puts some spots beside others than
+       before. A single one that lies alone now, or sticks out of an edge, and did not do so on
+       the standing whale, takes the colour around it.
+       shows(spot, the spot it copies): only these are drawn. */
+    function bend(list, l, shows) {
+        const bent = layer();
+        for (let k = 0; k < list.length; k += 2) bent[list[k]] = l[list[k + 1]];
+        const loose = [];
+        for (let k = 0; k < list.length; k += 2) if (isLoose(bent, list[k]) && !isLoose(l, list[k + 1])) loose.push(list[k]);
+        loose.forEach(function (i) { bent[i] = bent[i - 1]; });
+        for (let k = 0; k < list.length && shows; k += 2) if (!shows(list[k], list[k + 1])) bent[list[k]] = 0;
+        return bent;
+    }
+
+    /* a test: the same other colour is left and right of this spot, and above and below it, or on one
+       of these sides while the other is all in its own colour? The spots of a line are not loose. */
+    function isLoose(l, i) {
+        const c = l[i], other = l[i - 1];
+        if (!c || !other || c === other || l[i + 1] !== other) return false;
+        const row = function (j) {
+            if (l[j - 1] === c && l[j] === c && l[j + 1] === c) return 'own';
+            return l[j] === other && l[j - 1] !== c && l[j + 1] !== c ? 'other' : '';
+        };
+        const above = row(i - N), below = row(i + N);
+        return !!above && !!below && !(above === 'own' && below === 'own');
     }
 
     /* A dress, a robe or a coat hangs over the legs and goes down with the body. Where a
@@ -538,23 +568,32 @@
             return f;
         });
 
-        const torso = only(body, function (x, y) { return y < HIP && (y < FAR_ARM || y >= FAR_ARMPIT || x < FAR_SIDE); });
+        /* The body without the legs and the far arm. Of the head's last row only what stands on the
+           body: the edge of a wide hat would stay behind when the head nods. */
+        const torso = only(body, function (x, y, i) {
+            return y < HIP && (y < FAR_ARM || x < FAR_SIDE || (y >= FAR_ARMPIT && !FAR_HAND[i])) && (y >= NECK || !!whale.rest[i + N]);
+        });
         const shoulder = only(whale.upper.near, function (x, y) { return y < NEAR_ARM; });
-        const cover = traits.Outfit === CAPED ? SHORT_CAPE : null;
+        const caped = traits.Outfit === CAPED;
+        /* nothing of an arm shows beside the short cape that covers it */
+        const beside = function (at) { const x = at % N, y = (at / N) | 0; return x < SHORT_CAPE.left[y] || x > SHORT_CAPE.right[y]; };
+        const arm = function (at) { return !caped || !beside(at); };
+        const fingers = function (at, from) { return arm(at) && !!whale.uncovered[from]; };
         const walk = STEPS.map(function (step) {
             const f = blank(), down = step.drop, dx = step.hand[0], dy = down + step.hand[1];
             draw(f, whale.cape, down);
-            draw(f, whale.secondBag, dy, dx);
-            pose(f, step.farArm, whale.limbs, down, cover);
+            draw(f, whale.wholeBag, down + step.farHand[1], step.farHand[0]);
+            draw(f, bend(step.farArm, whale.limbs, arm), down);
             draw(f, torso, down);
             draw(f, shoulder, down);
-            pose(f, step.legs, whale.limbs, 0);
+            draw(f, bend(step.legs, whale.limbs), 0);
+            draw(f, bend(step.rips, whale.rips), 0);
             hang(f, whale.skirt, step);
             /* the hand, what it holds, and again the fingers and whatever else is in front of that */
-            pose(f, step.nearArm, whale.limbs, down, cover);
+            draw(f, bend(step.nearArm, whale.limbs, arm), down);
             draw(f, whale.behindFingers, dy, dx);
             draw(f, whale.held, dy, dx);
-            pose(f, step.nearArm, whale.uncovered, down, cover);
+            draw(f, bend(step.nearArm, whale.limbs, fingers), down);
             draw(f, whale.jewel, down + step.tip[1], step.tip[0]);
             draw(f, whale.shortCape, down);
             draw(f, whale.head, down, step.nod);

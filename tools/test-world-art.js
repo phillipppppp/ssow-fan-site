@@ -24,7 +24,7 @@ const zlib = require('zlib');
 const { spawn } = require('child_process');
 const P = require('./world-pictures.js');
 const Walk = require('../world/whale-walk.js');
-const Effects = require('../world/whale-effects.js');
+const Shines = require('../world/whale-shines.js');
 const moment = require('./world-moment.js');
 
 const ROOT = path.join(__dirname, '..');
@@ -61,8 +61,8 @@ function answer(req, res) {
         return;
     }
     if (parts[0] === 'moment') {                                      /* /moment/<number>/<view>/<move>/<ms>/<clock>/<calm>: how it has to look */
-        const w = P.whale(Number(parts[1])), fx = Effects.of(w.art, w.traits), set = Walk.frames(fx.art, fx.traits);
-        send(200, 'application/octet-stream', Buffer.from(moment.of({ set: set, layers: fx.layers }, parts[2], parts[3], Number(parts[4]), Number(parts[5]), parts[6] === 'calm')));
+        const w = P.whale(Number(parts[1]));
+        send(200, 'application/octet-stream', Buffer.from(moment.of(Shines.whole(w.art, w.traits), parts[2], parts[3], Number(parts[4]), Number(parts[5]), parts[6] === 'calm')));
         return;
     }
     if (parts[0] === 'test-page') { send(200, 'text/html', browserPage()); return; }
@@ -139,7 +139,7 @@ function same(got, want, what) {
 /* ---------- in the browser ---------- */
 
 function browserPage() {
-    return '<!doctype html><meta charset="utf-8"><script src="/world/whale-parts.js"></script><script src="/world/whale-poses.js"></script><script src="/world/whale-walk.js"></script><script src="/world/whale-behind.js"></script><script src="/world/whale-effects.js"></script><script src="/world/whale-art.js"></script><script>(' + inBrowser + ')();</script>';
+    return '<!doctype html><meta charset="utf-8"><script src="/world/whale-parts.js"></script><script src="/world/whale-poses.js"></script><script src="/world/whale-walk.js"></script><script src="/world/whale-behind.js"></script><script src="/world/whale-effects.js"></script><script src="/world/whale-shines.js"></script><script src="/world/whale-art.js"></script><script>(' + inBrowser + ')();</script>';
 }
 
 /* runs in the page; sends back what it saw */
@@ -211,6 +211,12 @@ function inBrowser() {
             const list = seen.effects['#' + one[0] + ' ' + one[1]] = [];
             for (const m of [['right', 'idle', 0, 1450, 1], ['right', 'walk', 250, 1450, 1], ['left', 'idle', 450, 200, 1], ['left', 'walk', 550, 3400, 2], ['right', 'walk', 0, 36000 + 1450, 2]]) list.push(await off(one[0], ...m));
         }
+        /* the shines: in the light, with the star, and the next ones in turn */
+        seen.shines = {};
+        for (const id of [2150, 4901, 4903, 104, 1]) {
+            const list = seen.shines['#' + id] = [];
+            for (const m of [['right', 'idle', 0, 2050, 1], ['left', 'walk', 250, 2150, 1], ['right', 'walk', 450, 2500, 2], ['left', 'idle', 150, 350, 1], ['right', 'walk', 0, 1200, 1], ['left', 'walk', 550, 1700, 2]]) list.push(await off(id, ...m));
+        }
         WhaleArt.calm(true);
         seen.calm = [];
         for (const id of [2076, 9789, 2442, 1348, 8429, 973]) seen.calm.push(await off(id, 'left', 'walk', 100, 1450, 1, true));
@@ -244,6 +250,12 @@ function inBrowser() {
                 const wrong = list.filter(function (i) { return glow[i * 4 + 3] === 255 && [0, 1, 2].some(function (k) { return glow[i * 4 + k] !== all[i * 4 + k]; }); });
                 return [list.length, wrong.length];
             });
+        }
+        seen.glint = {};
+        for (const id of [2150, 32]) {
+            const w = await get(id), whale = WhaleArt.from(w.art, w.traits), now = [], light = [];
+            for (let clock = 1850; clock < 2850; clock += 50) { now.push(spots(part('shine', whale, 'left', 'walk', 0, clock)).length); light.push(whale.lights('left', 'walk', 0, 150, 230, clock).length); }
+            seen.glint['#' + id] = [now, light];
         }
         seen.rim = [];
         for (const m of [[6494, 'right', 'idle', 150], [6494, 'left', 'walk', 550], [1665, 'right', 'walk', 0], [2442, 'left', 'idle', 0]]) {
@@ -415,6 +427,18 @@ function openBrowser(flags) {
     for (const name of ['#2076 laser, full', '#9789 green lasers', '#2442 fire', '#1348 halo', '#8429 hologram', '#973 cigar', '#300 pipe', '#8766 three at once']) {
         await test(name + ': every pixel in its place, standing and walking, both ways, also twice as big', drawn, function () { assert.deepStrictEqual(seen.effects[name], [0, 0, 0, 0, 0]); });
     }
+    const shiny = shown && [2150, 4901, 4903, 104, 1, 32].every(P.have);
+    for (const id of ['#2150', '#4901', '#4903', '#104', '#1']) {
+        await test(id + ' shines: every pixel in its place, both ways, also twice as big', shiny, function () { assert.deepStrictEqual(seen.shines[id], [0, 0, 0, 0, 0, 0]); });
+    }
+    await test('at night only the star of a shine shows, and it lights nothing', shiny, function () {
+        ['#2150', '#32'].forEach(function (id) {
+            const spots = seen.glint[id][0];
+            assert.ok(Math.max(...spots) >= 5 && Math.max(...spots) <= 9, id + ': ' + spots);
+            assert.ok(spots.filter(function (n) { return n; }).length <= 10, id + ': ' + spots);
+            assert.ok(seen.glint[id][1].every(function (n) { return n === 0; }), id + ' lights the ground');
+        });
+    });
     await test('the page can ask for less motion, or not', drawn, function () {
         assert.deepStrictEqual(seen.calm, [0, 0, 0, 0, 0, 0]);
         assert.strictEqual(seen.notCalm, 0);

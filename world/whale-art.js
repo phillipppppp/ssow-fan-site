@@ -18,7 +18,8 @@
 
    This is the only file that knows where whales come from. Today that
    is the official picture on IPFS, which whale-walk.js brings to life.
-   whale-effects.js adds what moves by itself, like smoke, fire and lasers.
+   whale-effects.js adds what moves by itself, like smoke, fire and lasers,
+   and whale-shines.js the light that runs over gold, ice and jewels.
    Hand-drawn sheets can take over later: load() then builds the same
    kind of whale from them, and the game stays as it is. A whale that
    also has frames for up and down shows them without any other change.
@@ -28,9 +29,9 @@
    ============================================================ */
 
 (function (root, factory) {
-    if (typeof module === 'object' && module.exports) module.exports = factory(require('./whale-walk.js'), require('./whale-effects.js'));
-    else root.WhaleArt = factory(root.WhaleWalk, root.WhaleEffects);
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Walk, Effects) {
+    if (typeof module === 'object' && module.exports) module.exports = factory(require('./whale-walk.js'), require('./whale-effects.js'), require('./whale-shines.js'));
+    else root.WhaleArt = factory(root.WhaleWalk, root.WhaleEffects, root.WhaleShines);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Walk, Effects, Shines) {
     'use strict';
 
     const N = 100;                       /* a picture is N x N art pixels */
@@ -190,10 +191,11 @@
 
     /* ---------- a whale the game can draw ----------
        `set` holds its finished frames: { w, h, feet, idle: { ms, right, left }, walk: { ... } };
-       `layers` what moves on top of them (whale-effects.js); `ahead`: how many ms its own time is ahead. */
+       `layers` what moves on top of them (whale-effects.js, whale-shines.js): they give light, unless their `night` says
+       'seen' (they show in the dark, but light nothing) or 'dark' (they are as dark as the whale);
+       `ahead`: how many ms its own time is ahead. */
 
     const VIEWS = ['right', 'left', 'up', 'down'];
-    const DARK = 'smoke';                /* the only layer that doesn't give light */
     const RIM = 0xffffd6c8;              /* the line around the body: 0xAABBGGRR, as the browser wants it */
     const PIECE = 24;                    /* something long, like a laser, gives light in pieces of this size */
 
@@ -223,9 +225,11 @@
         });
     }
 
+    function sizeOf(l, k) { return l.boxes ? l.boxes[k].slice(2) : [l.w, l.h]; }
+
     function whaleFrom(set, layers, ahead) {
         let sheet = null, lines = null;  /* all its pictures in one, made the first time it is drawn; the lines around them, made the first night */
-        const row = {}, where = [];      /* where[layer][picture]: its spot on the sheet, with its mirror image right beside it */
+        const row = {}, where = [];      /* where[layer][picture]: [x, y, width, height] on the sheet, with its mirror image right beside it */
         const glow = layers.map(function () { return []; });      /* glow[layer][picture]: its light */
         const makeSheet = function () {
             const rows = [];
@@ -237,9 +241,16 @@
             const wide = set.w * Math.max(...rows.map(function (frames) { return frames.length; }));
             let bottom = set.h * rows.length;
             layers.forEach(function (l) {
-                const fit = Math.floor(wide / (2 * l.w));
-                where.push(l.pictures.map(function (p, k) { return [k % fit * 2 * l.w, bottom + Math.floor(k / fit) * l.h]; }));
-                bottom += Math.ceil(l.pictures.length / fit) * l.h;
+                let x = 0, high = 0;     /* side by side, and a new row when one is full */
+                where.push(l.pictures.map(function (p, k) {
+                    const size = sizeOf(l, k);
+                    if (x + 2 * size[0] > wide) { x = 0; bottom += high; high = 0; }
+                    const at = [x, bottom, size[0], size[1]];
+                    x += 2 * size[0];
+                    high = Math.max(high, size[1]);
+                    return at;
+                }));
+                bottom += high;
             });
             /* put together here and handed to the browser in one go: that is much faster than piece by piece */
             const all = new ImageData(wide, bottom), to = new Uint32Array(all.data.buffer);
@@ -254,8 +265,9 @@
             rows.forEach(function (frames, r) { frames.forEach(function (frame, n) { put(frame, set.w, set.h, n * set.w, r * set.h); }); });
             layers.forEach(function (l, i) {
                 l.pictures.forEach(function (p, k) {
-                    put(p, l.w, l.h, where[i][k][0], where[i][k][1]);
-                    put(p, l.w, l.h, where[i][k][0] + l.w, where[i][k][1], true);
+                    const at = where[i][k];
+                    put(p, at[2], at[3], at[0], at[1]);
+                    put(p, at[2], at[3], at[0] + at[2], at[1], true);
                 });
             });
             sheet = document.createElement('canvas');
@@ -289,18 +301,21 @@
         const body = function (ctx, from, view, move, at, scale) {
             ctx.drawImage(from, at.n * set.w, row[move + view] * set.h, set.w, set.h, at.left, at.top, set.w * scale, set.h * scale);
         };
-        /* what moves by itself, as it is now: does(layer, number of the layer, number of the picture, its corner on the finished frame) */
+        /* what moves by itself, as it is now: does(layer, number of the layer, what Effects.now says about it) */
         const eachLayer = function (view, move, n, now, does) {
-            const clock = (now === undefined ? performance.now() : now) + ahead, list = isCalm() ? 'calm' : 'show';
+            const clock = (now === undefined ? performance.now() : now) + ahead, still = isCalm();
             const step = Math.floor(clock % Effects.LOOP / Effects.STEP);
-            layers.forEach(function (l, i) { if (l[list][step] >= 0) does(l, i, l[list][step], Effects.place(l, set, view, move, n)); });
+            layers.forEach(function (l, i) {
+                const p = Effects.now(l, set, view, move, n, step, still);
+                if (p) does(l, i, p);
+            });
         };
         const paint = function (ctx, view, move, at, scale, now, dark) {
-            eachLayer(view, move, at.n, now, function (l, i, k, corner) {
-                if (dark && l.name === DARK) return;
-                const from = where[i][k];
-                ctx.drawImage(sheet, from[0] + (view === 'left' ? l.w : 0), from[1], l.w, l.h,
-                    at.left + corner[0] * scale, at.top + corner[1] * scale, l.w * scale, l.h * scale);
+            eachLayer(view, move, at.n, now, function (l, i, p) {
+                if (dark && l.night === 'dark') return;
+                const from = where[i][p.k];
+                ctx.drawImage(sheet, from[0] + (view === 'left' ? p.w : 0), from[1], p.w, p.h,
+                    at.left + p.x * scale, at.top + p.y * scale, p.w * scale, p.h * scale);
             });
         };
 
@@ -332,11 +347,11 @@
             /* [{ x, y, r: how far it goes, strength: 0 to 1, colour: [red, green, blue] }] for a whale of the normal size */
             lights: function (view, move, ms, x, y, now) {
                 const at = spot(view, move, ms, x, y, 1), list = [];
-                eachLayer(view, move, at.n, now, function (l, i, k, corner) {
-                    if (l.name === DARK) return;
-                    glow[i][k] = glow[i][k] || lightOf(l.pictures[k], l.w, l.h);
-                    glow[i][k].forEach(function (g) {
-                        list.push({ x: at.left + corner[0] + (view === 'left' ? l.w - g.x : g.x), y: at.top + corner[1] + g.y, r: g.r, strength: g.strength, colour: g.colour });
+                eachLayer(view, move, at.n, now, function (l, i, p) {
+                    if (l.night) return;
+                    glow[i][p.k] = glow[i][p.k] || lightOf(p.picture, p.w, p.h);
+                    glow[i][p.k].forEach(function (g) {
+                        list.push({ x: at.left + p.x + (view === 'left' ? p.w - g.x : g.x), y: at.top + p.y + g.y, r: g.r, strength: g.strength, colour: g.colour });
                     });
                 });
                 return list;
@@ -349,8 +364,8 @@
     const SHARE = 0.618034;
 
     function from(art, traits, number) {
-        const fx = Effects.of(art, traits);
-        return whaleFrom(Walk.frames(fx.art, fx.traits), fx.layers, (number || 0) * SHARE % 1 * Effects.LOOP);
+        const all = Shines.whole(art, traits);
+        return whaleFrom(all.set, all.layers, (number || 0) * SHARE % 1 * Effects.LOOP);
     }
 
     const known = new Map();             /* number -> promise of a whale, for as long as the page is open */

@@ -117,7 +117,7 @@
             return list;
         };
         const show = film(about.draw, about.every), calm = film(about.calm, about.calmEvery || LOOP);
-        return { name: about.name, head: !!about.head, x: x0, y: y0, w: w, h: h, pictures: pictures, show: show, calm: calm };
+        return { name: about.name, night: about.night, head: !!about.head, x: x0, y: y0, w: w, h: h, pictures: pictures, show: show, calm: calm };
     }
 
     /* Where a layer goes on a finished frame: its left upper corner. n: the number of the frame. */
@@ -125,6 +125,17 @@
         const ride = l.head ? set[move].head[n] : [0, FLOAT[move]];
         const x = l.x + set.feet.x - FEET_X + ride[0], y = l.y + set.feet.y - N + ride[1];
         return [view === 'left' ? set.w - x - l.w : x, y];
+    }
+
+    /* What a layer shows on frame n at a step of the loop: null, or { k: the number of its picture, picture, w, h, and x, y:
+       its left upper corner on the finished frame }. Most layers show the same on every frame. A shine (whale-shines.js)
+       has its own pictures for each of them, and a box around each picture. */
+    function now(l, set, view, move, n, step, calm) {
+        const k = (l.poses ? l.poses[move][n] : l)[calm ? 'calm' : 'show'][step];
+        if (k < 0) return null;
+        const box = l.boxes && l.boxes[k], w = box ? box[2] : l.w;
+        const at = box ? [view === 'left' ? set.w - box[0] - w : box[0], box[1]] : place(l, set, view, move, n);
+        return { k: k, picture: l.pictures[k], w: w, h: box ? box[3] : l.h, x: at[0], y: at[1] };
     }
 
     /* ---------- a hat that moves ---------- */
@@ -459,7 +470,7 @@
                 draw: function (put, ms) { glow(put, GLOWS[ms / 150 % GLOWS.length]); }, every: 150,
                 calm: function (put, ms) { glow(put, (pipe ? 0 : 1) + (ms % 1800 < 900 ? 0 : 1)); }, calmEvery: 900
             }),
-            layer({ name: 'smoke', box: [64, 0, 86, 44], draw: smoke, every: 150 })
+            layer({ name: 'smoke', night: 'dark', box: [64, 0, 86, 44], draw: smoke, every: 150 })
         ];
     }
 
@@ -487,5 +498,5 @@
         return { art: bare, traits: plain, layers: layers };
     }
 
-    return { LOOP: LOOP, STEP: STEP, of: of, place: place };
+    return { LOOP: LOOP, STEP: STEP, of: of, place: place, now: now };
 });

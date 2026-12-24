@@ -4,9 +4,15 @@
 
        const whale = await WhaleArt.load(1145);     your own whale
        const guest = WhaleArt.guest();              there at once, until yours is ready
+       WhaleArt.last()                              the number of the whale that was here last time, or null
 
        view = whale.turn('up', view);               which side it shows when it walks up
        whale.draw(ctx, view, 'walk', ms, x, y, 1);  with its feet on x, y
+
+   In the dark:
+       whale.rim(ctx, view, 'walk', ms, x, y, 1);   a thin pale line around the body
+       whale.shine(ctx, view, 'walk', ms, x, y, 1); only what gives light: fire, halo, lasers ...
+       whale.lights(view, 'walk', ms, x, y);        the light of that on what is around it
 
        WhaleArt.calm(true);                         less motion (false: all of it; nothing: as the device asks)
 
@@ -142,9 +148,19 @@
         } catch (e) { return null; }     /* nothing there, damaged or blocked */
     }
 
+    /* the number of the whale that was here last time, or null */
+    function last() {
+        try {
+            const number = JSON.parse(localStorage.getItem(KEY)).number;
+            return isWhale(number) ? number : null;
+        } catch (e) { return null; }
+    }
+
+    function isWhale(number) { return Number.isInteger(number) && number >= 0 && number <= LAST; }
+
     /* a whale's official picture and its traits, like { Hat: 'Halo', ... } */
     async function official(number) {
-        if (!Number.isInteger(number) || number < 0 || number > LAST) throw new Error('whale numbers run from 0 to ' + LAST);
+        if (!isWhale(number)) throw new Error('whale numbers run from 0 to ' + LAST);
         const mine = saved(number);
         if (mine) return mine;
         const about = await ask(COLLECTION + '/' + number, function (res) {
@@ -177,10 +193,40 @@
        `layers` what moves on top of them (whale-effects.js); `ahead`: how many ms its own time is ahead. */
 
     const VIEWS = ['right', 'left', 'up', 'down'];
+    const DARK = 'smoke';                /* the only layer that doesn't give light */
+    const RIM = 0xffffd6c8;              /* the line around the body: 0xAABBGGRR, as the browser wants it */
+    const PIECE = 24;                    /* something long, like a laser, gives light in pieces of this size */
+
+    /* the light of one picture of a layer: [{ x, y: its middle in the picture, r: how far it goes, strength, colour }] */
+    function lightOf(p, w, h) {
+        const pieces = [];
+        for (let i = 0; i < w * h; i++) {
+            const a = p[i * 4 + 3] / 255, k = Math.floor(i % w / PIECE);
+            if (!a) continue;
+            const one = pieces[k] = pieces[k] || { much: 0, x: 0, y: 0, vivid: 0, colour: [0, 0, 0], plain: [0, 0, 0] };
+            const c = [p[i * 4], p[i * 4 + 1], p[i * 4 + 2]], most = Math.max(c[0], c[1], c[2]), least = Math.min(c[0], c[1], c[2]);
+            /* vivid and bright spots decide the colour of the light: not the white heart of a laser, nor the dark edge of a fire */
+            const vivid = most ? a * Math.pow((most - least) / most, 3) * (2 * c[0] + 5 * c[1] + c[2]) / 2040 : 0;
+            one.much += a;
+            one.x += a * (i % w + 0.5);
+            one.y += a * (Math.floor(i / w) + 0.5);
+            one.vivid += vivid;
+            for (let n = 0; n < 3; n++) { one.colour[n] += vivid * c[n]; one.plain[n] += a * c[n]; }
+        }
+        const all = pieces.reduce(function (sum, one) { return sum + one.much; }, 0);
+        return pieces.filter(function (one) { return one.much > all / 12; }).map(function (one) {
+            const mean = one.vivid ? one.colour : one.plain, most = Math.max.apply(null, mean);      /* as bright as it gets */
+            return {
+                x: one.x / one.much, y: one.y / one.much, r: 8 + 3.2 * Math.sqrt(one.much), strength: Math.min(0.85, 0.3 + one.much / 300),
+                colour: mean.map(function (v) { return Math.round(v / most * 255); })
+            };
+        });
+    }
 
     function whaleFrom(set, layers, ahead) {
-        let sheet = null;                /* all its pictures in one, made the first time it is drawn */
+        let sheet = null, lines = null;  /* all its pictures in one, made the first time it is drawn; the lines around them, made the first night */
         const row = {}, where = [];      /* where[layer][picture]: its spot on the sheet, with its mirror image right beside it */
+        const glow = layers.map(function () { return []; });      /* glow[layer][picture]: its light */
         const makeSheet = function () {
             const rows = [];
             ['idle', 'walk'].forEach(function (move) {
@@ -217,6 +263,47 @@
             sheet.height = bottom;
             sheet.getContext('2d').putImageData(all, 0, 0);
         };
+        /* the line goes on the empty spots right beside the body, in the same places as the bodies on the sheet */
+        const makeLines = function () {
+            const wide = sheet.width, all = new ImageData(wide, set.h * Object.keys(row).length), to = new Uint32Array(all.data.buffer), w = set.w;
+            Object.keys(row).forEach(function (name) {
+                const move = name.startsWith('walk') ? 'walk' : 'idle';
+                set[move][name.slice(4)].forEach(function (frame, n) {
+                    const on = function (x, y) { return x >= 0 && y >= 0 && x < w && y < set.h && frame[(y * w + x) * 4 + 3] > 127; };
+                    for (let y = 0; y < set.h; y++) for (let x = 0; x < w; x++) {
+                        if (!on(x, y) && (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1))) to[(row[name] * set.h + y) * wide + n * w + x] = RIM;
+                    }
+                });
+            });
+            lines = document.createElement('canvas');
+            lines.width = wide;
+            lines.height = all.height;
+            lines.getContext('2d').putImageData(all, 0, 0);
+        };
+
+        /* which picture of the walk it is, and where its left upper corner goes */
+        const spot = function (view, move, ms, x, y, scale) {
+            const middle = view === 'left' ? set.w - set.feet.x - 0.5 : set.feet.x + 0.5;
+            return { n: Math.floor(ms / set[move].ms) % set[move][view].length, left: Math.round(x - middle * scale), top: Math.round(y - set.feet.y * scale) };
+        };
+        const body = function (ctx, from, view, move, at, scale) {
+            ctx.drawImage(from, at.n * set.w, row[move + view] * set.h, set.w, set.h, at.left, at.top, set.w * scale, set.h * scale);
+        };
+        /* what moves by itself, as it is now: does(layer, number of the layer, number of the picture, its corner on the finished frame) */
+        const eachLayer = function (view, move, n, now, does) {
+            const clock = (now === undefined ? performance.now() : now) + ahead, list = isCalm() ? 'calm' : 'show';
+            const step = Math.floor(clock % Effects.LOOP / Effects.STEP);
+            layers.forEach(function (l, i) { if (l[list][step] >= 0) does(l, i, l[list][step], Effects.place(l, set, view, move, n)); });
+        };
+        const paint = function (ctx, view, move, at, scale, now, dark) {
+            eachLayer(view, move, at.n, now, function (l, i, k, corner) {
+                if (dark && l.name === DARK) return;
+                const from = where[i][k];
+                ctx.drawImage(sheet, from[0] + (view === 'left' ? l.w : 0), from[1], l.w, l.h,
+                    at.left + corner[0] * scale, at.top + corner[1] * scale, l.w * scale, l.h * scale);
+            });
+        };
+
         return {
             /* The side to show when the whale walks this way ('up', 'left', ...):
                it keeps its last side when there are no frames for that way. */
@@ -226,20 +313,33 @@
                now: the time that smoke, fire and the like follow; without it, the time of the page. */
             draw: function (ctx, view, move, ms, x, y, scale, now) {
                 if (!sheet) makeSheet();
-                const frames = set[move][view], n = Math.floor(ms / set[move].ms) % frames.length;
-                const middle = view === 'left' ? set.w - set.feet.x - 0.5 : set.feet.x + 0.5;
-                const left = Math.round(x - middle * scale), top = Math.round(y - set.feet.y * scale);
-                ctx.drawImage(sheet, n * set.w, row[move + view] * set.h, set.w, set.h, left, top, set.w * scale, set.h * scale);
-                if (!layers.length) return;
-                const clock = (now === undefined ? performance.now() : now) + ahead, list = isCalm() ? 'calm' : 'show';
-                const step = Math.floor(clock % Effects.LOOP / Effects.STEP);
-                layers.forEach(function (l, i) {
-                    const k = l[list][step];
-                    if (k < 0) return;
-                    const from = where[i][k], at = Effects.place(l, set, view, move, n);
-                    ctx.drawImage(sheet, from[0] + (view === 'left' ? l.w : 0), from[1], l.w, l.h,
-                        left + at[0] * scale, top + at[1] * scale, l.w * scale, l.h * scale);
+                const at = spot(view, move, ms, x, y, scale);
+                body(ctx, sheet, view, move, at, scale);
+                paint(ctx, view, move, at, scale, now);
+            },
+
+            /* in the dark: the pale line around the body, and what shines on its own */
+            rim: function (ctx, view, move, ms, x, y, scale) {
+                if (!sheet) makeSheet();
+                if (!lines) makeLines();
+                body(ctx, lines, view, move, spot(view, move, ms, x, y, scale), scale);
+            },
+            shine: function (ctx, view, move, ms, x, y, scale, now) {
+                if (!sheet) makeSheet();
+                paint(ctx, view, move, spot(view, move, ms, x, y, scale), scale, now, true);
+            },
+
+            /* [{ x, y, r: how far it goes, strength: 0 to 1, colour: [red, green, blue] }] for a whale of the normal size */
+            lights: function (view, move, ms, x, y, now) {
+                const at = spot(view, move, ms, x, y, 1), list = [];
+                eachLayer(view, move, at.n, now, function (l, i, k, corner) {
+                    if (l.name === DARK) return;
+                    glow[i][k] = glow[i][k] || lightOf(l.pictures[k], l.w, l.h);
+                    glow[i][k].forEach(function (g) {
+                        list.push({ x: at.left + corner[0] + (view === 'left' ? l.w - g.x : g.x), y: at.top + corner[1] + g.y, r: g.r, strength: g.strength, colour: g.colour });
+                    });
                 });
+                return list;
             }
         };
     }
@@ -289,5 +389,5 @@
         return guest;
     }
 
-    return { SERVERS: SERVERS, load: load, guest: makeGuest, from: from, calm: calm, official: official, decode: decode };
+    return { SERVERS: SERVERS, load: load, last: last, guest: makeGuest, from: from, calm: calm, official: official, decode: decode };
 });

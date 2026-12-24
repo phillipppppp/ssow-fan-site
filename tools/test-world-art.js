@@ -227,6 +227,45 @@ function inBrowser() {
         seen.together = looks.size;
         const first = look(WhaleArt.from(red.art, red.traits, 7), 'right', 'idle', 0, 150, 230, 1, 1450).join();
         seen.ownTime = [1450 + 3600, 1450 + 7200].every(function (now) { return look(WhaleArt.from(red.art, red.traits, 7), 'right', 'idle', 0, 150, 230, 1, now).join() === first; });
+        /* at night: what shines on its own, the thin line around the body, and the light around it */
+        const part = function (name, whale, view, move, ms, now) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 300; canvas.height = 260;
+            whale[name](canvas.getContext('2d'), view, move, ms, 150, 230, 1, now);
+            return canvas.getContext('2d').getImageData(0, 0, 300, 260).data;
+        };
+        const spots = function (data) { const list = []; for (let i = 0; i < 78000; i++) if (data[i * 4 + 3]) list.push(i); return list; };
+        seen.shine = {};
+        for (const one of [[2076, 1450], [9789, 1450], [2442, 700], [1348, 700], [8429, 700], [973, 750], [300, 750], [6494, 700]]) {
+            const w = await get(one[0]), whale = WhaleArt.from(w.art, w.traits);
+            seen.shine['#' + one[0]] = ['right', 'left'].map(function (view) {
+                const all = look(whale, view, 'walk', 250, 150, 230, 1, one[1]), glow = part('shine', whale, view, 'walk', 250, one[1]), list = spots(glow);
+                /* where it is solid it looks just as on the whole whale */
+                const wrong = list.filter(function (i) { return glow[i * 4 + 3] === 255 && [0, 1, 2].some(function (k) { return glow[i * 4 + k] !== all[i * 4 + k]; }); });
+                return [list.length, wrong.length];
+            });
+        }
+        seen.rim = [];
+        for (const m of [[6494, 'right', 'idle', 150], [6494, 'left', 'walk', 550], [1665, 'right', 'walk', 0], [2442, 'left', 'idle', 0]]) {
+            const w = await get(m[0]), fx = WhaleEffects.of(w.art, w.traits), set = WhaleWalk.frames(fx.art, fx.traits), body = set[m[2]][m[1]][Math.floor(m[3] / set[m[2]].ms)];
+            const line = part('rim', WhaleArt.from(w.art, w.traits), m[1], m[2], m[3]), left = m[1] === 'left' ? 94 : 95, top = 230 - set.h;
+            const on = function (i) { const x = i % 300 - left, y = Math.floor(i / 300) - top; return x >= 0 && y >= 0 && x < set.w && y < set.h && body[(y * set.w + x) * 4 + 3] > 127; };
+            let missing = 0, astray = 0, pale = 0;
+            for (let i = 300; i < 77700; i++) {
+                const beside = !on(i) && (on(i - 1) || on(i + 1) || on(i - 300) || on(i + 300)), has = line[i * 4 + 3] > 0;
+                if (beside && !has && Math.floor(i / 300) < 230) missing++;
+                if (has && !beside) astray++;
+                if (has && line[i * 4] + line[i * 4 + 1] + line[i * 4 + 2] > 480) pale++;
+            }
+            seen.rim.push([missing, astray, pale > 150]);
+        }
+        seen.lights = {};
+        for (const id of [2076, 9789, 2442, 1348, 8429, 973, 6494]) {
+            const w = await get(id), whale = WhaleArt.from(w.art, w.traits);
+            seen.lights['#' + id] = ['right', 'left'].map(function (view) { return whale.lights(view, 'idle', 0, 150, 230, id === 973 ? 750 : 1450); });
+        }
+        const pause = await get(2076);
+        seen.noShot = WhaleArt.from(pause.art, pause.traits).lights('right', 'idle', 0, 150, 230, 300).length;
         /* without a time it moves by itself */
         const fire = await get(2442), self = WhaleArt.from(fire.art, fire.traits), before = look(self, 'right', 'idle', 0, 150, 230, 1).join();
         await new Promise(function (ok) { setTimeout(ok, 450); });
@@ -307,6 +346,16 @@ function openBrowser(flags) {
         assert.deepStrictEqual(one.traits, P.whale(6494).traits);
         assert.strictEqual(visits.length, 0);
     });
+    await test('it knows which whale was here last time', haveFull, async function () {
+        drawer.clear();
+        assert.strictEqual(fresh([]).last(), null);
+        await fresh(['good']).official(6494);
+        assert.strictEqual(fresh([]).last(), 6494);
+        const key = [...drawer.keys()][0], keep = globalThis.localStorage;
+        for (const broken of ['{', 'null', '{}', '{"number":"6494"}', '{"number":12000}']) { drawer.set(key, broken); assert.strictEqual(fresh([]).last(), null, broken); }
+        globalThis.localStorage = { getItem: function () { throw new Error('blocked'); } };
+        try { assert.strictEqual(fresh([]).last(), null); } finally { globalThis.localStorage = keep; }
+    });
     await test('only one whale is saved, and it stays small', haveFull, async function () {
         drawer.clear();
         const Art = fresh(['good']);
@@ -371,6 +420,44 @@ function openBrowser(flags) {
     });
     await test('whales with the same trait do not move in sync', drawn, function () { assert.ok(seen.together >= 7, seen.together + ' different moments of the laser, of 9'); });
     await test('a whale keeps its own time, and repeats after 3.6 seconds', drawn, function () { assert.strictEqual(seen.ownTime, true); });
+    /* ---------- at night ---------- */
+    const dark = drawn && P.have(1665), number = function (id) { return seen.shine['#' + id]; };
+    await test('what shines at night looks as on the whale, on both sides', dark, function () {
+        [2076, 9789, 2442, 1348, 8429, 973, 300].forEach(function (id) {
+            number(id).forEach(function (side) { assert.ok(side[0] > 0, '#' + id + ' does not shine'); assert.strictEqual(side[1], 0, '#' + id + ': ' + side[1] + ' spots look different'); });
+            assert.strictEqual(number(id)[0][0], number(id)[1][0], '#' + id + ' shines differently to the left');
+        });
+        assert.ok(number(2442)[0][0] > 100 && number(2076)[0][0] > 150 && number(1348)[0][0] > 60, JSON.stringify(seen.shine));
+    });
+    await test('smoke and the whale itself do not shine', dark, function () {
+        assert.ok(number(300)[0][0] <= 4, 'the pipe: ' + number(300)[0][0] + ' spots');
+        assert.ok(number(973)[0][0] <= 25, 'the cigar: ' + number(973)[0][0] + ' spots');
+        assert.deepStrictEqual(number(6494), [[0, 0], [0, 0]]);
+    });
+    await test('the pale line runs all around the body and nowhere else', dark, function () { assert.strictEqual(JSON.stringify(seen.rim), JSON.stringify([[0, 0, true], [0, 0, true], [0, 0, true], [0, 0, true]])); });
+    await test('fire, halos, lasers and holograms light up what is around them, in their own colour', dark, function () {
+        const first = function (id, side) { return seen.lights['#' + id][side || 0]; }, tint = function (id) { return first(id)[0].colour; };
+        [2076, 9789, 2442, 1348, 8429, 973].forEach(function (id) {
+            [0, 1].forEach(function (side) {
+                assert.ok(first(id, side).length >= 1 && first(id, side).length <= 5, '#' + id + ': ' + first(id, side).length + ' lights');
+                first(id, side).forEach(function (l) {
+                    assert.ok(l.strength > 0 && l.strength <= 1 && l.r > 8 && l.r < 90, '#' + id + ': ' + JSON.stringify(l));
+                    assert.ok(l.y < 230 - 45 && l.y > 230 - 110 && Math.abs(l.x - 150) < 60, '#' + id + ' not near the head: ' + JSON.stringify(l));
+                });
+            });
+            /* mirrored around the middle of the feet */
+            first(id).forEach(function (l, i) { const m = first(id, 1)[i]; assert.ok(Math.abs(l.x + m.x - 300) <= 1.01 && Math.abs(l.y - m.y) < 0.01, '#' + id + ' is not mirrored'); });
+        });
+        assert.ok(tint(2442)[0] === 255 && tint(2442)[1] > 130 && tint(2442)[1] < 215 && tint(2442)[2] < 90, 'fire is orange: ' + tint(2442));
+        assert.ok(tint(2076)[0] === 255 && tint(2076)[1] < 130 && tint(2076)[2] < 90, 'a red laser is red: ' + tint(2076));
+        assert.ok(tint(9789)[1] > tint(9789)[0] && tint(9789)[1] > tint(9789)[2], 'a green laser is green: ' + tint(9789));
+        assert.ok(tint(8429)[2] > tint(8429)[0], 'a hologram is blue: ' + tint(8429));
+        assert.ok(tint(1348)[0] > 200 && tint(1348)[1] > 150 && tint(1348)[2] < 150, 'a halo is golden: ' + tint(1348));
+        const beam = first(2076).map(function (l) { return l.x; });
+        assert.ok(Math.max(...beam) - Math.min(...beam) > 25, 'the light of a laser follows the beam: ' + beam);
+        assert.deepStrictEqual(first(6494), []);
+        assert.strictEqual(seen.noShot, 0, 'no light between two shots');
+    });
     await test('it moves by itself when the game gives no time', drawn, function () { assert.strictEqual(seen.byItself, true); });
     await test('a device that asks for less motion gets it', drawn, async function () {
         assert.strictEqual(seen.wish, false);

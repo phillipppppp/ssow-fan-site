@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Whale World | Secret Society of Whales</title>
+    <meta name="robots" content="noindex">
+    <link rel="icon" type="image/png" sizes="32x32" href="../images/favicon-32.png">
+    <script>
+        /* dark or light buttons, as on the other pages (see theme.js) */
+        (function (d) {
+            var t = null;
+            try { t = localStorage.getItem('ssow-theme'); } catch (e) {}
+            if (t !== 'dark' && t !== 'light') {
+                t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+            }
+            d.setAttribute('data-theme', t);
+        })(document.documentElement);
+    </script>
+    <link rel="stylesheet" href="../theme.css">
+    <link rel="stylesheet" href="world.css">
+</head>
+<body>
+    <canvas class="Town" id="town" role="img" aria-label="A harbour square with the Cigar Lounge. Your whale walks around in it."></canvas>
+
+    <p class="Door" id="door" role="status" hidden></p>
+
+    <header class="Bar">
+        <div class="Me">
+            <button class="Chip" id="who" type="button" aria-expanded="false" aria-controls="pick"><span class="Chip-long">Whale </span><span id="who-number">?</span></button>
+            <form class="Pick" id="pick" hidden>
+                <label for="number">Your whale's number</label>
+                <div class="Pick-row">
+                    <input id="number" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="0 to 9999">
+                    <button type="submit">Walk</button>
+                </div>
+                <p class="Pick-note" id="note" role="status"></p>
+                <p class="Pick-or" id="try-label">Or try one of these</p>
+                <div class="Pick-try" id="try" role="group" aria-labelledby="try-label"></div>
+            </form>
+        </div>
+        <div class="Looks">
+            <div class="Looks-time" role="group" aria-label="Time of day">
+                <button type="button" data-look="day">Day</button><button type="button" data-look="sunset">Sunset</button><button type="button" data-look="night">Night</button>
+            </div>
+            <button class="Chip" id="snow" type="button">Snow</button>
+        </div>
+    </header>
+
+    <p class="Hint" id="hint" hidden>Walk with the arrow keys</p>
+
+    <div class="Stick" id="stick" aria-hidden="true"><i></i></div>
+
+    <script src="whale-parts.js"></script>
+    <script src="whale-poses.js"></script>
+    <script src="whale-walk.js"></script>
+    <script src="whale-behind.js"></script>
+    <script src="whale-effects.js"></script>
+    <script src="whale-art.js"></script>
+    <script src="art/town.js"></script>
+    <script src="map.js"></script>
+    <script src="input.js"></script>
+    <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="world.js"></script>
+</body>
+</html>

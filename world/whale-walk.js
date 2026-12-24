@@ -92,6 +92,9 @@
     const FAR_HAND = shape(Poses.standing.farArm.edge + ';' + Poses.standing.farArm.inside);
     const LEGS = ends(spots(Poses.standing.nearLeg.edge).concat(spots(Poses.standing.farLeg.edge)));
 
+    /* Student: the backpack goes on behind the near arm, up to the armpit, in its dark blue */
+    const BACKPACK = spots('64:32-36;65:32-36;66:32-36;67:32-36;68:32-36;69:32-36;70:33-36;71:34-36'), PACK_BLUE = opaque(0x323751);
+
     /* two pairs of trousers have ripped knees; a bent leg would pull the rips out of shape, so they go on top */
     const RIPPED = ['Raver', 'Rockstar'], RIPS = shape(Poses.rips);
 
@@ -318,6 +321,15 @@
         return out;
     }
 
+    /* the colours of the dark line around the standing whale, below its head */
+    function edgeColours(whale) {
+        const found = new Set();
+        for (let i = FAR_ARM * N; i < (N - 1) * N; i++) {
+            if (whale[i] && (!whale[i - 1] || !whale[i + 1] || !whale[i - N] || !whale[i + N])) found.add(whale[i]);
+        }
+        return found;
+    }
+
     /* the whole long cape, taken out of the whale: it hangs behind everything else */
     function takeCape(whale) {
         const cape = layer(), short = CLOTHES[CAPED];
@@ -407,11 +419,27 @@
         const limbs = only(whale, function (x, y, i) { return !isHeld(i) && !cloth[i] && !hanging(i) && !isRip(i); });
         LIMBS.forEach(function (limb) { mend(limbs, limb.edge); mend(limbs, limb.inside); });
 
+        /* Some clothes are wider than the bare arm. What touches the body there stays on it: a backpack
+           behind the arm. The rest is the dark edge of a sleeve, so the arm's own edge beside it gets that colour. */
+        const wide = only(whale, function (x, y, i) {
+            const near = y >= NEAR_ARM && (arm.near[i] || upper.near[i]) && !NEAR_HAND[i];
+            const far = y >= FAR_ARM && y < FAR_ARMPIT && x >= FAR_SIDE && !FAR_HAND[i];
+            return (near || far) && !isHeld(i) && !isWorn(i) && !cloth[i] && !hanging(i);
+        });
+        const behindArm = layer(), onBody = function (i) { return !!rest[i] || !!behindArm[i] || (i < NEAR_ARM * N && !!upper.near[i]); };
+        if (traits.Outfit === 'Student') BACKPACK.forEach(function (i) { behindArm[i] = PACK_BLUE; });
+        for (let y = NEAR_ARM; y < N; y++) {
+            for (let i = (y + 1) * N - 1; i >= y * N; i--) if (wide[i] && (onBody(i + 1) || onBody(i - N))) behindArm[i] = wide[i];
+        }
+        wide.forEach(function (c, i) {
+            if (c && !behindArm[i]) [i - 1, i + 1].forEach(function (j) { if (NEAR_HAND[j] || FAR_HAND[j]) limbs[j] = c; });
+        });
+
         return {
             cape: cape, arm: arm, upper: upper, seam: seam, held: held, secondBag: secondBag, wholeBag: wholeBag, rest: rest, head: head,
             limbs: limbs, rips: only(whale, function (x, y, i) { return isRip(i); }),
             uncovered: only(limbs, function (x, y, i) { return !isHeld(i); }),
-            behindFingers: behindFingers(held, NEAR_HAND),
+            behindArm: behindArm, behindFingers: behindFingers(held, NEAR_HAND), lines: edgeColours(whale),
             jewel: only(whale, function (x, y, i) { return isWorn(i) && y >= ARM_TOP && !NEAR_HAND[i]; }),
             skirt: only(rest, function (x, y, i) { return cloth[i] && y >= HIP; }),
             shortCape: only(whale, function (x, y, i) { return cloth[i] && y < HIP; })
@@ -509,6 +537,23 @@
         return best;
     }
 
+    /* Where the near arm swings back the ground shows between it and the body, further up than on the
+       picture if a wide sleeve touches the shirt there. The dark line on both sides goes on, up to the top. */
+    function lineGap(frame, lines, down) {
+        const LEFT = 20, RIGHT = 41, TOP = 60, BOTTOM = 76;      /* somewhere in here is the gap */
+        let arm = 0, body = 0;                                  /* the last colour of the line on either side */
+        for (let y = BOTTOM; y >= TOP; y--) {
+            const row = (y + down + PAD_Y) * W + PAD_X;
+            let right = row + RIGHT, left;
+            while (right > row + LEFT && frame[right - 1]) right--;
+            for (left = right - 1; left > row + LEFT && !frame[left];) left--;
+            if (left <= row + LEFT) continue;                    /* no gap in this row */
+            if (lines.has(frame[left])) arm = frame[left]; else if (arm) frame[left] = arm;
+            if (lines.has(frame[right])) body = frame[right]; else if (body) frame[right] = body;
+            for (let p = left + 1 - W; p < right - W; p++) if (frame[p] && !lines.has(frame[p]) && body) frame[p] = body;
+        }
+    }
+
     /* Between moving parts a gap of a few pixels can open, closed in on all sides.
        On a map that looks like dirt, so it takes the darkest colour beside it, like
        an outline. Not in the face, where a gap belongs to the picture. */
@@ -586,14 +631,20 @@
             draw(f, bend(step.farArm, whale.limbs, arm), down);
             draw(f, torso, down);
             draw(f, shoulder, down);
+            draw(f, whale.behindArm, down);
             draw(f, bend(step.legs, whale.limbs), 0);
             draw(f, bend(step.rips, whale.rips), 0);
             hang(f, whale.skirt, step);
             /* the hand, what it holds, and again the fingers and whatever else is in front of that */
             draw(f, bend(step.nearArm, whale.limbs, arm), down);
+            lineGap(f, whale.lines, down);
+            const inFront = f.slice();
             draw(f, whale.behindFingers, dy, dx);
             draw(f, whale.held, dy, dx);
-            draw(f, bend(step.nearArm, whale.limbs, fingers), down);
+            for (let k = 0; k < step.nearArm.length; k += 2) {
+                const at = step.nearArm[k], p = (((at / N) | 0) + down + PAD_Y) * W + at % N + PAD_X;
+                if (fingers(at, step.nearArm[k + 1])) f[p] = inFront[p];
+            }
             draw(f, whale.jewel, down + step.tip[1], step.tip[0]);
             draw(f, whale.shortCape, down);
             draw(f, whale.head, down, step.nod);

@@ -18,6 +18,7 @@
      holes   the ground shows through a halo, a hoop and a crown
      still   a standing whale looks exactly like its official picture
      arms    the body and the shoulders stay whole between the swinging arms
+     edges   the dark line around a whale stays closed, also in clothes wider than the bare whale
      colours no step shows a colour that is not in the picture
      head    what hangs from the head moves with it, in one piece
      glass   the ground shows through glass and glow, laser beams fade out
@@ -738,6 +739,78 @@ groups.arms = function () {
                 for (let y = 48; y < 62; y++) {
                     for (let x = 24; x < 30; x++) assert.notStrictEqual(at(x, y), 0xffd800, 'step ' + (n + 1) + ' at ' + x + ',' + y);
                 }
+            });
+        });
+    });
+};
+
+/* ---------- edges: the dark line around a whale stays closed ----------
+   The clothes are not all as narrow as the bare whale that the steps were drawn with. */
+groups.edges = function () {
+    /* the colours that border on the ground on the standing whale, below its head */
+    const lines = function (id) {
+        const still = standing(id), found = new Set();
+        for (let y = 50; y <= 98; y++) {
+            for (let x = 10; x <= 90; x++) {
+                if (still(x, y) !== null && [[-1, 0], [1, 0], [0, -1], [0, 1]].some(function (d) { return still(x + d[0], y + d[1]) === null; })) found.add(still(x, y));
+            }
+        }
+        return found;
+    };
+    /* On steps 3 to 5 the near arm swings back and the ground shows beside the body, further up than on the
+       picture, where a wide sleeve still touches the shirt. */
+    [[1435, 'Sailor'], [2559, 'Sailor'], [436, 'Astronaut'], [612, 'Astronaut'], [8002, 'Astronaut, Diamond Hands'], [6213, 'Astronaut, Jewels'],
+        [609, 'Basketball'], [3015, 'Basketball, Bag Holder'], [64, 'Student'], [854, 'shirt'], [5992, 'vest'], [742, 'coat']].forEach(function (one) {
+        test('#' + one[0] + ' (' + one[1] + ') the gap between the near arm and the body has a dark line all around', [one[0]], function () {
+            const known = lines(one[0]);
+            let looked = 0;
+            eachStep(one[0], function (at, n) {
+                if (n < 2 || n > 4) return;
+                for (let y = 60 + DROP[n]; y <= 74 + DROP[n]; y++) {
+                    for (let x = 28; x <= 38; x++) {
+                        if (at(x, y) !== null) continue;
+                        [[-1, 0], [1, 0], [0, -1]].forEach(function (d) {
+                            const X = x + d[0], Y = y + d[1];
+                            if (at(X, Y) === null) return;
+                            looked++;
+                            assert.ok(known.has(at(X, Y)), 'step ' + (n + 1) + ' at ' + X + ',' + Y + ' ' + hex(at(X, Y)));
+                        });
+                    }
+                }
+            });
+            assert.ok(looked >= 20, 'only ' + looked + ' spots looked at');
+        });
+    });
+    /* A backpack shows between the near arm and the body, and it stays on the back when the arm swings. */
+    [64, 1163, 2076, 7355].forEach(function (id) {
+        test('#' + id + ' (Student) the backpack stays in its place behind the near arm', [id], function () {
+            const still = standing(id);
+            eachStep(id, function (at, n) {
+                eachIn('57:26-27;66:36;67:35-36;68:35-36;69:36;70:36;71:36', function (x, y) {
+                    assert.ok([0x3d2e93, 0x323751].includes(still(x, y)), 'no backpack at ' + x + ',' + y);
+                    if (!limb(n, 'nearArm', x, y + DROP[n])) assert.strictEqual(hex(at(x, y + DROP[n]) || 0), hex(still(x, y)), 'step ' + (n + 1) + ' at ' + x + ',' + (y + DROP[n]));
+                });
+                /* it fills the whole space between them, from the armpit down to its lower end, and never comes out under the arm */
+                for (let y = 60 + DROP[n]; y <= 71 + DROP[n]; y++) {
+                    let x = 38;
+                    while (!limb(n, 'nearArm', x, y) && x > 20) {
+                        if (n > 1) assert.ok(at(x, y) !== null, 'step ' + (n + 1) + ': the ground shows at ' + x + ',' + y);
+                        x--;
+                    }
+                    while (limb(n, 'nearArm', x, y)) x--;
+                    if (y > 62) assert.strictEqual(at(x, y), null, 'step ' + (n + 1) + ': something comes out behind the arm at ' + x + ',' + y);
+                }
+            });
+        });
+    });
+    /* The far shoulder of a uniform is a spot wider than the bare one. Its dark edge goes along on every step. */
+    [[219, 'Bowler'], [1162, 'Bowler'], [21, 'Pilot'], [3083, 'Pilot'], [1435, 'Sailor'], [854, 'shirt']].forEach(function (one) {
+        test('#' + one[0] + ' (' + one[1] + ') the far shoulder keeps its dark edge', [one[0]], function () {
+            const still = standing(one[0]), known = new Set();
+            const last = function (at, y) { let x = 80; while (at(x, y) === null) x--; return x; };
+            for (let y = 48; y <= 62; y++) known.add(still(last(still, y), y));
+            eachStep(one[0], function (at, n) {
+                for (let y = 48 + DROP[n]; y <= 62; y++) assert.ok(known.has(at(last(at, y), y)), 'step ' + (n + 1) + ' at ' + last(at, y) + ',' + y + ' ' + hex(at(last(at, y), y)));
             });
         });
     });

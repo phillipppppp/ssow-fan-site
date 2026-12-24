@@ -2,12 +2,12 @@
 
 A cosy 2D pixel harbour town at `/world/`, where SSoW holders walk around as their own Pixel Whale.
 
-**Status: APPROVED on 2026-12-24. The walk is finished and approved, for all 10,000 whales. Eight traits now move by themselves and wait for the owner's look. Session 2 does not start before the owner says so.**
+**Status: APPROVED on 2026-12-24. The walk is finished and approved, for all 10,000 whales. Eight traits move by themselves, approved too. Session 2, the look test, has started.**
 
 - **Branch:** `whale-world`, started from the live version of `main` (e4ec76a), in its own folder `Vibe-Athon-world`.
 - **Not published.** The branch is on GitHub as a backup since 2026-12-24, when the owner asked for it. Vercel makes a preview site of every pushed branch, so `vercel.json` switches that off for this one. It goes live only after "publish it".
 - **Off limits:** the live database, the game pages, and the owner's other folders. A Whale 2048 contest runs until about 1 January 2027.
-- **Next step:** the owner looks at the eight traits that move, and picks more from the list below, or none. Session 2, the look test, comes after that.
+- **Next step:** session 2: one corner of the town square with the Cigar Lounge, by day, at sunset, at night and in snow. Then stop: the rest of the map only after the owner's OK.
 
 ## What was asked
 
@@ -80,7 +80,7 @@ Left as they are, because nobody would notice them at normal size:
 
 ### Traits that move
 
-Built on 2026-12-24 after the owner's list. The local page `originals/whale-test/effects-check.html` shows each one on two real whales, standing and walking, both ways.
+Built on 2026-12-24 after the owner's list, and approved the same day ("All eight animations are approved"). The local page `originals/whale-test/effects-check.html` shows each one on two real whales, standing and walking, both ways.
 
 | Trait | Whales | What moves | When the device asks for less motion |
 |---|---|---|---|
@@ -118,9 +118,9 @@ Left as they are, because nobody would notice them at normal size:
 | Behind the beam, one row at the foot of the flame has the flame's colour | #5121 |
 | A few spots in the fish bowl are one shade off (1 of 255) | #6759 |
 
-### Other traits that would look good (not built)
+### Other traits for later (not built)
 
-With all of these, 4,384 whales would have something that moves.
+Saved for later on the owner's request (2026-12-24). Don't build them before the owner picks some. With all of these, 4,384 whales would have something that moves.
 
 - **Start with these:** Spinner 151 (the propeller spins), Fish Bowl 31 (the goldfish swims), Lightning skin 169 (lightning runs over the body), Trippy skin 108 (the colours flow), Mega Bot skin 92 (the lights blink), Cyborg eyes 95 (the red eye pulses), Third Eye 406 (blinks and glows), Sad eyes 383 (tears run down).
 - **Small, but nice:** Bunny Ears 229, Winged Helmet 277, Jesters Hat 342, Headphones 210, King of the Sea 35 (the long cape waves), Astronaut 141, Fish in the mouth 86, Sleepy eyes 519.
@@ -262,7 +262,7 @@ The tests are `tools/test-world-whales.js`, `tools/test-world-effects.js` and `t
 | Session | What gets done | You check |
 |---|---|---|
 | 1 (done) | The whales: idle, right and left, redrawn after the reference GIF, and all 10,000 checked | **Do the 12 whales and #5172 look right?** |
-| Extra (done) | Eight traits move: smoke, fire, halo, hologram and lasers | **Do they look right?** |
+| Extra (done) | Eight traits move: smoke, fire, halo, hologram and lasers | Approved |
 | 2 | Look test: one corner of the square with one building, by day, at night and in snow. A whale you can already walk around | **Is this the style you want?** |
 | 3 | The whole map: square, harbour, beach, apartments, walls and doors | Walk around it |
 | 4 | Buildings open the games, whale picker, day and night, snow, menu, dark mode | Try it all |
@@ -329,4 +329,4 @@ An Apple or Google Wallet card with your whale on it that opens the world.
 - **2026-12-24, session 1:** the walk in JavaScript (`whale-walk.js`, `whale-parts.js`), the loader with the guest whale (`whale-art.js`), 163 tests, the test page with the 12 whales and a field where you steer any whale, the count for all 10,000, and the numbered decorations. Nothing pushed, nothing published, the database and the bot not touched.
 - **2026-12-24, the walk redrawn:** the owner did not approve the first walk (the legs looked cut) and sent a reference GIF. Six new drawings of the legs and arms, first for bare legs and trousers (approved), then for the four hard whales: dress, cape, trident, writing (approved). After that the last details: the second money bag's hand, golden and icy arms, trouser bands, the pipe. The old tests now describe the new walk: 306 for the walk, 23 for the loader. Checked all 10,000 whales, fixed the four groups listed above. The pictures for that check were only in a temporary folder of this computer. Nothing pushed, nothing published, the database and the bot not touched.
 - **2026-12-24, the backup:** checked that no official pictures, GIFs or private files are included, then pushed the branch. One line in `vercel.json` stops the preview site. Not merged, not published.
-- **2026-12-24, traits that move:** the eight traits from the owner's list, 189 tests for them, and a check of all 1,160 whales. The dotted line beside the green beams is gone. Only on this computer so far: not pushed, not published, the database and the bot not touched.
+- **2026-12-24, traits that move:** the eight traits from the owner's list, 189 tests for them, and a check of all 1,160 whales. The dotted line beside the green beams is gone. Approved, then pushed as a backup. Not merged, not published, the database and the bot not touched.

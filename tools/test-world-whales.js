@@ -338,6 +338,19 @@ groups.held = function () {
                 }
             });
         });
+        /* on the picture the hand hides where the knot starts; on some steps it hides less */
+        test('#' + id + ' (Money Bags, ' + one[1] + ') no gap opens between the far hand and the knot', [id], function () {
+            const w = P.whale(id), colours = new Set();
+            eachIn(Parts.items['Money Bags'].shape, function (x, y) { colours.add(w.art[y * 100 + x]); });
+            eachStep(id, function (at, n) {
+                [73, 73, 73, 73, 73, 74].forEach(function (left, k) {
+                    const Y = 71 + k + FAR_HAND[n][1] + DROP[n];
+                    for (let X = left - 1 + FAR_HAND[n][0]; X > 63 && !limb(n, 'farArm', X, Y); X--) {
+                        assert.ok(colours.has(at(X, Y)), 'step ' + (n + 1) + ' at ' + X + ',' + Y + ': ' + hex(at(X, Y) || 0) + ' between the hand and the knot');
+                    }
+                });
+            });
+        });
         test('#' + id + ' (Money Bags, ' + one[1] + ') both bags hang on their hands: nothing of them floats', [id], function () {
             eachStep(id, function (at, n, w, frame, set) {
                 const loose = parts(set, frame, false).filter(function (p) { return p.length < 60 && p.some(function (q) { return q[1] > 60; }); });

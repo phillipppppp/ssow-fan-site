@@ -134,12 +134,18 @@ async function open(o) {
             await b.settle();
         },
         touch: function (type, x, y) { return send('Input.dispatchTouchEvent', { type: type, touchPoints: type === 'touchEnd' ? [] : [{ x: x, y: y }] }); },
-        me: async function () { return JSON.parse(await b.eval('JSON.stringify({ x: World.me.x, y: World.me.y, move: World.me.move, way: World.me.way, view: World.me.view })')); },
+        me: async function () { return JSON.parse(await b.eval('JSON.stringify({ x: World.me.x, y: World.me.y, up: World.me.up, move: World.me.move, way: World.me.way, view: World.me.view })')); },
         put: async function (x, y) { await b.eval('World.me.x = ' + x + '; World.me.y = ' + y + '; 0'); await b.settle(); },
         close: async function () { try { await send('Browser.close'); } catch (e) { /* gone already */ } edge.kill(); setTimeout(function () { try { fs.rmSync(home, { recursive: true, force: true }); } catch (e) { /* Windows cleans its temp folder */ } }, 1200).unref(); }
     };
     return b;
 }
+
+/* spots on the map: the middle of the door and the row where the lounge stands, and a free spot on the street */
+const DOOR = Map_.doors[0].sign.x, FOOT = Map_.doors[0].y, STREET = { x: DOOR + 60, y: FOOT + 160 };
+const LETTERS = FOOT - 148;              /* here end the letters on the sign of the lounge */
+const HIGH = 102;                        /* so high is a whale with the tallest hat */
+const RING = 2;                          /* the dark edge around the sign at the door: outside its box, in CSS pixels */
 
 /* one moment of the town as numbers, without the clock running: scene settings in, pixels out */
 const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object.assign({}, World.scene), me = Object.assign({}, World.me); Object.assign(World.me, { move: "idle", ms: 0 }, set.me); Object.assign(World.scene, { now: 6000 }, set, { me: World.me }); '
@@ -168,26 +174,26 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
             assert.deepStrictEqual([me.x, me.y, me.move], [Map_.start.x, Map_.start.y, 'idle']);
         });
         await test('the arrow keys walk, and it stops when you let go', browser, async function () {
-            await b.put(600, 560);
+            await b.put(STREET.x, STREET.y);
             await b.down('ArrowRight'); await sleep(500);
             const on = await b.me();
             await b.up('ArrowRight'); await b.settle();
             const off = await b.me();
             await sleep(150);
             const still = await b.me();
-            assert.ok(on.x > 625 && on.x < 690, 'after half a second at ' + on.x);
+            assert.ok(on.x > STREET.x + 25 && on.x < STREET.x + 90, 'after half a second at ' + on.x + ', from ' + STREET.x);
             assert.deepStrictEqual([on.move, on.view, off.move], ['walk', 'right', 'idle']);
             assert.strictEqual(still.x, off.x);
         });
         await test('left shows its other side, up and down keep the side it had', browser, async function () {
-            await b.put(600, 560);
+            await b.put(STREET.x, STREET.y);
             await b.down('KeyA'); await sleep(120); await b.settle(); const left = await b.me(); await b.up('KeyA');
             await b.down('ArrowUp'); await sleep(120); await b.settle(); const up = await b.me(); await b.up('ArrowUp');
-            assert.ok(left.x < 600 && up.y < 560);
+            assert.ok(left.x < STREET.x && up.y < STREET.y);
             assert.deepStrictEqual([left.view, up.view, up.way], ['left', 'left', 'up']);
         });
         await test('when you leave the window it does not walk on by itself', browser, async function () {
-            await b.put(600, 560);
+            await b.put(STREET.x, STREET.y);
             await b.down('ArrowLeft'); await sleep(100);
             await b.eval('window.dispatchEvent(new Event("blur"));0'); await b.settle();
             const a = await b.me(); await sleep(150);
@@ -202,10 +208,10 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
             const seen = (await sign()).split('|'), me = await b.me();
             assert.strictEqual(seen[0], 'Enter Cigar Lounge');
             /* above the door, in the middle, and not over the whale */
-            const at = JSON.parse(await b.eval('JSON.stringify((function (c) { return { x: (432 - c.x) * World.view.size.css, head: (' + me.y + ' - 102 - c.y) * World.view.size.css, letters: (222 - c.y) * World.view.size.css }; })(World.view.paint(World.scene)))'));
+            const at = JSON.parse(await b.eval('JSON.stringify((function (c) { return { x: (' + DOOR + ' - c.x) * World.view.size.css, head: (' + (me.y - me.up - HIGH) + ' - c.y) * World.view.size.css, letters: (' + LETTERS + ' - c.y) * World.view.size.css }; })(World.view.paint(World.scene)))'));
             assert.ok(Math.abs(Number(seen[1]) - at.x) < 3, 'sign at ' + seen[1] + ', door at ' + at.x);
-            assert.ok(Number(seen[2]) <= at.head + 1, 'the sign ends at ' + seen[2] + ', a tall hat begins at ' + at.head);
-            assert.ok(Number(seen[3]) >= at.letters - 1, 'it begins at ' + seen[3] + ' and hides the name of the lounge, which ends at ' + at.letters);
+            assert.ok(Number(seen[2]) + RING <= at.head + 1, 'the sign ends at ' + seen[2] + ', a tall hat begins at ' + at.head);
+            assert.ok(Number(seen[3]) - RING >= at.letters, 'it begins at ' + seen[3] + ' and hides the name of the lounge, which ends at ' + at.letters);
             await b.press('ArrowDown', 700);
             assert.strictEqual(await sign(), '');
         });
@@ -223,7 +229,7 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
         const bright = async function (set, x, y, w, h) { const d = await b.eval('shot(' + JSON.stringify(set) + ',' + [x, y, w, h].join() + ')'); let sum = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) sum[k] += d[i + k]; return sum.map(function (v) { return Math.round(v / (d.length / 4)); }); };
         const total = function (c) { return (c[0] + c[1] + c[2]) / 3; };
         await test('night is dark, sunset is warm, snow is white', browser, async function () {
-            const where = [300, 540, 120, 50], at = { me: { x: 432, y: 500 } };
+            const where = [DOOR - 150, FOOT + 110, 120, 50], at = { me: { x: DOOR, y: FOOT + 100 } };
             const day = await bright(Object.assign({ look: 'day', snow: false }, at), ...where), sunset = await bright(Object.assign({ look: 'sunset', snow: false }, at), ...where);
             const night = await bright(Object.assign({ look: 'night', snow: false }, at), ...where), snow = await bright(Object.assign({ look: 'day', snow: true }, at), ...where);
             assert.ok(total(night) < total(day) * 0.6 && night[2] > night[0], 'night ' + night + ', day ' + day);
@@ -233,7 +239,7 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
         await test('you see the snow fall: on the white ground, and in the dark', browser, async function () {
             /* two moments right after each other, nothing else moves here: what differs are the flakes */
             for (const look of ['day', 'night']) {
-                const at = function (now) { return b.eval('shot(' + JSON.stringify({ look: look, snow: true, now: now, me: { x: 432, y: 500 } }) + ',520,520,200,90)'); };
+                const at = function (now) { return b.eval('shot(' + JSON.stringify({ look: look, snow: true, now: now, me: { x: DOOR, y: FOOT + 72 } }) + ',' + [DOOR - 160, FOOT + 82, 200, 90] + ')'); };
                 const p = await at(6000), q = await at(6300);
                 let n = 0;
                 for (let i = 0; i < p.length; i += 4) if (Math.abs(p[i] - q[i]) > 30) n++;
@@ -241,25 +247,26 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
             }
         });
         await test('at night the windows, the sign and the lamps are as bright as by day or brighter', browser, async function () {
-            const lamp = Map_.things.find(function (t) { return t.art === 'lamp'; });
-            for (const spot of [[lamp.x + 15, lamp.y - 112, 10, 12, 'lamp'], [260, 290, 40, 30, 'window'], [290, 204, 60, 16, 'sign']]) {
-                const at = { snow: false, me: { x: 432, y: 400 } }, day = await bright(Object.assign({ look: 'day' }, at), ...spot.slice(0, 4)), night = await bright(Object.assign({ look: 'night' }, at), ...spot.slice(0, 4));
+            const lamp = Map_.things.find(function (t) { return t.art === 'lamp' && t.y > FOOT && t.x > DOOR; });
+            for (const spot of [[lamp.x + 17, lamp.y - 118, 10, 12, 'lamp'], [DOOR - 194, FOOT - 105, 40, 30, 'window'], [DOOR - 144, FOOT - 166, 60, 16, 'sign']]) {
+                const at = { snow: false, me: { x: DOOR, y: FOOT + 72 } }, day = await bright(Object.assign({ look: 'day' }, at), ...spot.slice(0, 4)), night = await bright(Object.assign({ look: 'night' }, at), ...spot.slice(0, 4));
                 assert.ok(total(night) > total(day) * 0.9 && night[0] > night[2], spot[4] + ': day ' + day + ', night ' + night);
             }
         });
         const use = function (id) { const w = P.whale(id); return 'World.me.whale = WhaleArt.from(Uint32Array.from(' + JSON.stringify(Array.from(w.art)) + '), ' + JSON.stringify(w.traits) + ', ' + id + ');0'; };
         await test('at night a black whale is easy to see, wherever it stands', black, async function () {
             await b.eval(use(1665));
-            for (const at of [[432, 470], [620, 560], [300, 660], [900, 460], [432, 378]]) {
+            /* in front of the lounge, on the street, by the water, in the lane, in the garden, on the steps */
+            for (const at of [[DOOR, FOOT + 72, 0], [STREET.x, STREET.y, 0], [150, 720, 0], [980, 720, 0], [650, 380, 0], [930, 420, 0], [DOOR, FOOT + 8, 10]]) {
                 /* its edge: the pale line against the black body right beside it */
-                const d = await b.eval('shot(' + JSON.stringify({ look: 'night', snow: false, me: { x: at[0], y: at[1] } }) + ',' + [at[0] - 30, at[1] - 84, 60, 80].join() + ')');
+                const d = await b.eval('shot(' + JSON.stringify({ look: 'night', snow: false, me: { x: at[0], y: at[1], up: at[2] } }) + ',' + [at[0] - 30, at[1] - at[2] - 84, 60, 80].join() + ')');
                 let jumps = 0;
                 for (let y = 0; y < 80; y++) { let most = 0; for (let x = 1; x < 60; x++) { const i = (y * 60 + x) * 4; most = Math.max(most, Math.abs(d[i] + d[i + 1] + d[i + 2] - d[i - 4] - d[i - 3] - d[i - 2]) / 3); } if (most > 55) jumps++; }
                 assert.ok(jumps > 72, 'at ' + at + ' only ' + jumps + ' of 80 rows show a clear edge');
             }
         });
         await test('a flame, a halo and a laser light up the ground around the whale at night', browser && P.have(2442) && P.have(1348), async function () {
-            const at = { look: 'night', snow: false, me: { x: 620, y: 560 } }, where = [585, 562, 70, 14];
+            const at = { look: 'night', snow: false, me: STREET }, where = [STREET.x - 35, STREET.y + 2, 70, 14];
             await b.eval('World.me.whale = WhaleArt.guest();0');
             const plain = await bright(at, ...where);
             await b.eval(use(2442)); const fire = await bright(at, ...where);
@@ -269,7 +276,7 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
         });
         await test('it goes behind a lamp and in front of it', browser, async function () {
             await b.eval('World.me.whale = WhaleArt.guest();0');
-            const lamp = Map_.things.filter(function (t) { return t.art === 'lamp'; }).pop(), pole = [lamp.x + 20, lamp.y - 50, 1, 1], x = lamp.x + 20;
+            const lamp = Map_.things.filter(function (t) { return t.art === 'lamp'; }).pop(), pole = [lamp.x + 22, lamp.y - 50, 1, 1], x = lamp.x + 22;
             const far = await bright({ look: 'day', snow: false, me: { x: x - 90, y: lamp.y - 20 } }, ...pole), behind = await bright({ look: 'day', snow: false, me: { x: x, y: lamp.y - 12 } }, ...pole), front = await bright({ look: 'day', snow: false, me: { x: x, y: lamp.y + 8 } }, ...pole);
             assert.deepStrictEqual(behind, far, 'the pole is not in front');
             assert.notDeepStrictEqual(front, far, 'the whale is not in front');
@@ -277,25 +284,59 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
         await test('at night too: what stands in front hides the light behind it', black, async function () {
             await b.eval(use(1665));
             /* the head of a black whale before the lit glass of the door; the pole of a lamp before the pale edge of a whale */
-            const glass = [440, 306, 6, 8], door = await bright({ look: 'night', snow: false, me: { x: 520, y: 440 } }, ...glass), hidden = await bright({ look: 'night', snow: false, me: { x: 432, y: 380 } }, ...glass);
+            const glass = [DOOR - 14, FOOT - 80, 6, 8], door = await bright({ look: 'night', snow: false, me: { x: DOOR + 88, y: FOOT + 60 } }, ...glass), hidden = await bright({ look: 'night', snow: false, me: { x: DOOR, y: FOOT + 8, up: 10 } }, ...glass);
             assert.ok(total(door) > 130, 'the door is not lit: ' + door);
             assert.ok(total(hidden) < 60, 'the light of the door shines through the whale: ' + hidden);
-            const lamp = Map_.things.filter(function (t) { return t.art === 'lamp'; }).pop(), pole = [lamp.x + 19, lamp.y - 60, 2, 20], x = lamp.x + 20;
+            const lamp = Map_.things.filter(function (t) { return t.art === 'lamp'; }).pop(), pole = [lamp.x + 21, lamp.y - 60, 2, 20], x = lamp.x + 22;
             await b.eval('World.me.whale = WhaleArt.guest();0');
             const behind = await bright({ look: 'night', snow: false, me: { x: x, y: lamp.y - 12 } }, ...pole), alone = await bright({ look: 'night', snow: false, me: { x: x - 90, y: lamp.y - 12 } }, ...pole);
             assert.ok(Math.abs(total(behind) - total(alone)) < 12, 'the whale shines through the pole: ' + behind + ', without it ' + alone);
         });
         await test('behind the statue you still find your whale: the statue gets half see-through', browser, async function () {
-            const cup = Map_.things.find(function (t) { return t.art === 'teacup'; }), spot = [cup.x + 60, cup.y - 60, 6, 6], x = cup.x + 60;
-            const far = await bright({ look: 'day', snow: false, me: { x: x - 120, y: cup.y } }, ...spot), behind = await bright({ look: 'day', snow: false, me: { x: x, y: cup.y - 48 } }, ...spot), after = await bright({ look: 'day', snow: false, me: { x: x - 120, y: cup.y } }, ...spot);
+            const cup = Map_.things.find(function (t) { return t.art === 'teacup'; }), spot = [cup.x + 60, cup.y - 100, 6, 6], x = cup.x + 60;
+            const far = await bright({ look: 'day', snow: false, me: { x: x - 120, y: cup.y } }, ...spot), behind = await bright({ look: 'day', snow: false, me: { x: x, y: cup.y - 70 } }, ...spot), after = await bright({ look: 'day', snow: false, me: { x: x - 120, y: cup.y } }, ...spot);
             assert.notDeepStrictEqual(behind, far);
             assert.deepStrictEqual(after, far, 'it stays see-through');
         });
+        await test('behind the lounge too, and at night its lit windows get see-through as well', browser, async function () {
+            const roof = [DOOR - 60, FOOT - 250, 20, 10], window = [DOOR - 6, FOOT - 212, 12, 10], behind = { x: DOOR - 50, y: FOOT - 120 }, away = { x: DOOR + 180, y: FOOT - 120 };
+            const day = { look: 'day', snow: false }, night = { look: 'night', snow: false };
+            const roofAway = await bright(Object.assign({ me: away }, day), ...roof), roofBehind = await bright(Object.assign({ me: behind }, day), ...roof);
+            assert.ok(Math.abs(total(roofAway) - total(roofBehind)) > 15, 'the roof hides the whale: ' + roofBehind + ', without it ' + roofAway);
+            const lit = await bright(Object.assign({ me: away }, night), ...window), half = await bright(Object.assign({ me: behind }, night), ...window), again = await bright(Object.assign({ me: away }, night), ...window);
+            assert.ok(total(lit) > 140, 'the window is not lit: ' + lit);
+            assert.ok(total(half) < total(lit) - 25, 'the window stays as bright as before: ' + half + ', before ' + lit);
+            assert.deepStrictEqual(again, lit, 'it stays see-through');
+            /* and in winter the string of lights that hangs on it: how many spots between two windows have a strong colour? */
+            const bulbs = async function (me) { const d = await b.eval('shot(' + JSON.stringify({ look: 'night', snow: true, me: me }) + ',' + [DOOR - 88, FOOT - 229, 56, 26].join() + ')'); let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 130) n++; return n; };
+            const solid = await bulbs(away), faint = await bulbs({ x: DOOR + 60, y: FOOT - 120 });
+            assert.ok(solid > 60, 'the lights do not shine: ' + solid);
+            assert.ok(faint < solid * 0.4, 'the lights stay solid: ' + faint + ' strong spots, before ' + solid);
+        });
+        await test('the lounge throws a shadow on the lane, a longer one at sunset, and nothing on its left', browser, async function () {
+            /* the cobbles repeat every 128 rows: the same stones, once in the shadow and once in the sun */
+            const me = { x: DOOR + 60, y: FOOT - 118 }, darker = async function (look, x, w) { const at = { look: look, snow: false, me: me }; return total(await bright(at, x, FOOT - 130, w, 26)) / total(await bright(at, x, FOOT - 130 - 128, w, 26)); };
+            const day = await darker('day', DOOR + 150, 60), edge = await darker('day', DOOR + 234, 8), late = await darker('sunset', DOOR + 234, 8);
+            assert.ok(day < 0.82 && day > 0.6, 'by day it is ' + day + ' as bright');
+            assert.ok(edge > 0.95, 'so far to the right there should be no shadow by day: ' + edge);
+            assert.ok(late < 0.86, 'at sunset it should reach that far: ' + late);
+        });
+        await test('on the steps a whale stands higher', browser, async function () {
+            await b.put(DOOR, FOOT + 14); await sleep(400);
+            assert.strictEqual((await b.me()).up, 10);
+            await b.put(STREET.x, STREET.y); await sleep(400);
+            assert.strictEqual((await b.me()).up, 0);
+            /* the front of the steps, right below its feet, is free: no blue of the whale there */
+            const front = async function (up) { const c = await bright({ look: 'day', snow: false, me: { x: DOOR, y: FOOT + 14, up: up } }, DOOR - 14, FOOT + 7, 28, 6); return c[2] - c[0]; };
+            const low = await front(0), high = await front(10);
+            assert.ok(low > 30 && high < 0, 'its feet are not on the steps: blue ' + high + ', without going up ' + low);
+        });
         await test('walking in the snow leaves footprints, on the stones it does not', browser, async function () {
-            await b.click('#snow'); await b.put(600, 600);
-            const away = { me: { x: 760, y: 560 } }, clean = await bright(away, 600, 592, 100, 14);
+            const from = { x: DOOR + 22, y: FOOT + 180 }, where = [from.x, from.y - 8, 100, 14];
+            await b.click('#snow'); await b.put(from.x, from.y);
+            const away = { me: { x: DOOR + 182, y: FOOT + 140 } }, clean = await bright(away, ...where);
             await b.press('ArrowRight', 1100);
-            const count = await b.eval('World.scene.prints.list.length'), steps = await bright(away, 600, 592, 100, 14);
+            const count = await b.eval('World.scene.prints.list.length'), steps = await bright(away, ...where);
             assert.ok(count >= 4, count + ' prints');
             assert.ok(total(steps) < total(clean) - 1.5, 'you cannot see them: ' + steps + ', before ' + clean);
             await b.click('#snow'); await b.eval('World.scene.prints.list.length = 0'); await b.press('ArrowLeft', 500);
@@ -356,32 +397,32 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
         });
         const middle = async function () { return JSON.parse(await b.eval('(function (r) { return JSON.stringify([r.left + r.width / 2, r.top + r.height / 2, r.width]); })(document.getElementById("stick").getBoundingClientRect())')); };
         await test('phone: a finger on the joystick walks that way, and stops when you let go', browser, async function () {
-            await b.put(600, 560);
+            await b.put(STREET.x, STREET.y);
             const m = await middle();
             await b.touch('touchStart', m[0], m[1]); await b.touch('touchMove', m[0] + 48, m[1]); await sleep(500);
             const on = await b.me();
             await b.touch('touchEnd'); await b.settle();
             const off = await b.me(); await sleep(150);
-            assert.ok(on.x > 625 && on.x < 690 && Math.abs(on.y - 560) < 1 && on.move === 'walk', JSON.stringify(on));
+            assert.ok(on.x > STREET.x + 25 && on.x < STREET.x + 90 && Math.abs(on.y - STREET.y) < 1 && on.move === 'walk', JSON.stringify(on));
             assert.strictEqual(off.move, 'idle');
             assert.strictEqual((await b.me()).x, off.x);
         });
         await test('phone: pushed a little it walks slower, and the finger may leave the joystick', browser, async function () {
-            await b.put(600, 560);
+            await b.put(STREET.x, STREET.y);
             const m = await middle();
             await b.touch('touchStart', m[0], m[1]); await b.touch('touchMove', m[0], m[1] + 24); await sleep(500);
             const slow = await b.me();
             await b.touch('touchMove', m[0] + 200, m[1] - 100); await sleep(300);
             const far = await b.me();
             await b.touch('touchEnd');
-            assert.ok(slow.y > 566 && slow.y < 600, 'slow: ' + slow.y);
+            assert.ok(slow.y > STREET.y + 6 && slow.y < STREET.y + 40, 'slow: ' + slow.y + ', from ' + STREET.y);
             assert.ok(far.x > slow.x + 15, 'the finger left and it stopped');
         });
         await test('phone: the sign at the door leaves the name of the lounge free', browser, async function () {
-            await b.put(432, 380);
-            const at = JSON.parse(await b.eval('(function (r, c) { return JSON.stringify([r.top, (222 - c.y) * World.view.size.css, r.bottom, (380 - 102 - c.y) * World.view.size.css]); })(document.getElementById("door").getBoundingClientRect(), World.view.paint(World.scene))'));
-            assert.ok(at[0] >= at[1] - 1, 'the sign begins at ' + at[0] + ', the letters of the lounge end at ' + at[1]);
-            assert.ok(at[2] <= at[3] + 1, 'the sign ends at ' + at[2] + ', a tall hat begins at ' + at[3]);
+            await b.put(DOOR, FOOT + 8); await sleep(400);
+            const me = await b.me(), at = JSON.parse(await b.eval('(function (r, c) { return JSON.stringify([r.top, (' + LETTERS + ' - c.y) * World.view.size.css, r.bottom, (' + (me.y - me.up - HIGH) + ' - c.y) * World.view.size.css]); })(document.getElementById("door").getBoundingClientRect(), World.view.paint(World.scene))'));
+            assert.ok(at[0] - RING >= at[1], 'the sign begins at ' + (at[0] - RING) + ', the letters of the lounge end at ' + at[1]);
+            assert.ok(at[2] + RING <= at[3] + 1, 'the sign ends at ' + at[2] + ', a tall hat begins at ' + at[3]);
         });
         await test('phone: the buttons work with a finger', browser, async function () {
             const at = JSON.parse(await b.eval('(function (r) { return JSON.stringify([r.left + r.width / 2, r.top + r.height / 2]); })(document.querySelector("[data-look=night]").getBoundingClientRect())'));

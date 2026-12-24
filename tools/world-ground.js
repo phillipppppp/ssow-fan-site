@@ -12,7 +12,7 @@
 const Paint = require('./world-paint.js');
 
 const Pic = Paint.Pic, INK = Paint.INK, chance = Paint.chance, cloud = Paint.cloud, speck = Paint.speck, faded = Paint.faded;
-const { wine: WINE, brass: BRASS, leaf: LEAF, pine: PINE, stone: STONE, cobble: COBBLE, slab: SLAB, sea: SEA, iron: IRON, snow: SNOW } = Paint.RAMPS;
+const { brass: BRASS, leaf: LEAF, pine: PINE, stone: STONE, cobble: COBBLE, slab: SLAB, sea: SEA, iron: IRON, snow: SNOW } = Paint.RAMPS;
 
 /* n widths between `min` and `max` that are `total` together */
 function split(total, min, max, r) {
@@ -243,17 +243,8 @@ function marks() {
     const d = new Pic(30, 16).rect(0, 0, 30, 15, INK).rect(1, 1, 28, 13, IRON[2]).rect(1, 1, 28, 1, IRON[4]);
     for (let x = 4; x < 27; x += 4) d.rect(x, 3, 2, 9, INK).rect(x, 12, 2, 1, IRON[3]);
     out.drain = d;
-    /* the step and the mat in front of a door */
-    const s = new Pic(92, 14).rect(0, 0, 92, 14, INK).rect(1, 0, 90, 9, STONE[5]).rect(1, 0, 90, 1, STONE[4]).rect(1, 8, 90, 1, STONE[6]).rect(1, 9, 90, 4, STONE[3]).rect(1, 9, 90, 1, STONE[4]);
-    [[22, 3], [58, 5], [74, 2]].forEach(function (c) { s.rect(c[0], c[1], 7, 1, STONE[4]); });
-    out.step = s;
-    const m = new Pic(62, 15).rect(0, 0, 62, 15, INK).rect(1, 1, 60, 13, WINE[2]).rect(1, 1, 60, 1, WINE[3]).rect(3, 3, 56, 9, BRASS[2]).rect(4, 4, 54, 7, WINE[2]);
-    m.stamp(21, 5, ['.xx......xx......xx.', 'x..x....x..x....x..x', '.xx.xxxx.xx.xxxx.xx.', 'x..x....x..x....x..x', '.xx......xx......xx.'], { x: BRASS[3] });
-    for (let x = 1; x < 61; x += 2) m.set(x, 13, WINE[1]);
-    out.mat = m;
-    /* a footprint in the snow, and the shadow under a whale */
+    /* a footprint in the snow */
     out.print = new Pic(10, 6).stamp(0, 0, ['.aaaaaaa..', 'abbbbbbba.', 'abbbbbbbca', '.abbbbbcc.', '..ccccc...'], { a: faded(SNOW[1], 200), b: faded(SNOW[0], 170), c: faded(SNOW[5], 200) });
-    out.shadow = new Pic(46, 11).oval(0, 0, 46, 11, faded(0x2a1836, 60)).oval(4, 1, 38, 9, faded(0x2a1836, 95));
     /* smoke from a chimney */
     [[5, 5], [9, 8], [13, 11], [17, 14]].forEach(function (s, n) {
         const a = [120, 96, 70, 42][n];

@@ -127,6 +127,30 @@ test('snow lies on both sides of a roof, not only on the right', function () {
     assert(count(0, 18) > 20 && count(23, 41) > 20, 'left ' + count(0, 18) + ', right ' + count(23, 41));
 });
 
+/* the first and the last row with snow in a column */
+function column(snow, x) { let a = 0, b = snow.h - 1; while (a < snow.h && !snow.has(x, a)) a++; while (b >= 0 && !snow.has(x, b)) b--; return [a, b]; }
+
+test('snow on a flat top that we look down on: its back edge is higher, its front shows how thick it is', function () {
+    const top = new Paint.Pic(40, 30).rect(5, 10, 30, 12, RED), snow = Paint.blanket(top, { deep: 3, seed: 4 });
+    for (let x = 9; x < 31; x++) {
+        const at = column(snow, x);
+        assert.strictEqual(at[0], 7, 'the back edge at ' + x);
+        assert(at[1] >= 20 && at[1] <= 23, 'the front edge at ' + x + ' is in row ' + at[1]);
+        for (let y = at[0]; y <= at[1]; y++) assert(snow.has(x, y), 'a hole at ' + x + ',' + y);
+        assert(Paint.bright(snow.get(x, at[1])) < Paint.bright(snow.get(x, 12)) - 20, 'the front is not darker than the top at ' + x);
+    }
+    for (let y = 0; y < 30; y++) for (const x of [4, 35]) assert(!snow.has(x, y), 'snow beside the top at ' + x + ',' + y);
+});
+
+test('snow on a flat top has round corners, unless it goes on at the sides', function () {
+    const top = new Paint.Pic(96, 30).rect(0, 10, 96, 12, RED), round = Paint.blanket(new Paint.Pic(60, 30).rect(5, 10, 50, 12, RED), { deep: 4, seed: 4 }), open = Paint.blanket(top, { deep: 4, seed: 4, open: true, every: 96 });
+    assert(column(round, 5)[0] > column(round, 20)[0] && column(round, 54)[0] > column(round, 20)[0], 'corners at the back');
+    [0, 40, 95].forEach(function (x) { assert.strictEqual(column(open, x)[0], 6, 'at ' + x); });
+    /* laid next to itself it fits */
+    const two = Paint.blanket(new Paint.Pic(192, 30).rect(0, 10, 192, 12, RED), { deep: 4, seed: 4, open: true, every: 96 });
+    for (let y = 0; y < 30; y++) for (let x = 0; x < 96; x++) assert.strictEqual(two.get(x, y), two.get(x + 96, y), x + ',' + y);
+});
+
 test('smooth noise: from 0 to 1, the same every time, and without jumps', function () {
     let low = 1, high = 0;
     for (let x = 0; x < 300; x++) {

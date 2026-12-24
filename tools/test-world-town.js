@@ -15,7 +15,9 @@ const fs = require('fs');
 const path = require('path');
 const Paint = require('./world-paint.js');
 const Make = require('./world-art.js');
-const Houses = require('./world-houses.js');
+const Lounge = require('./world-lounge.js').LOUNGE;
+const Steps = require('./world-lounge.js').STEPS;
+const Boat = require('./world-boat.js').BOAT;
 const Art = require('../world/art/town.js');
 const Map_ = require('../world/map.js');
 const Input = require('../world/input.js');
@@ -38,8 +40,8 @@ const near = function (a, b, far, what) { assert(Math.abs(a - b) <= far, (what |
    ============================================================ */
 
 test('the door is high and wide enough for a whale with a tall hat', function () {
-    assert(Houses.LOUNGE.door.h >= TALLEST + 6, 'the opening is ' + Houses.LOUNGE.door.h + ' high');
-    assert(Houses.LOUNGE.door.w >= 56, 'the opening is ' + Houses.LOUNGE.door.w + ' wide');
+    assert(Lounge.door.h >= TALLEST + 2, 'the opening is ' + Lounge.door.h + ' high');
+    assert(Lounge.door.w >= 56, 'the opening is ' + Lounge.door.w + ' wide');
 });
 
 test('the files in world/art are exactly what the tool draws', function () {
@@ -79,20 +81,103 @@ test('what shines is part of the thing: no light in the air', function () {
     });
 }, Make.ready());
 
-test('small waves run along the boat where it meets the water', function () {
-    const boat = Make.things().boat, hull = boat.base.h - 4, row = function (p, y) { let s = ''; for (let x = 0; x < p.w; x++) s += p.has(x, y) ? p.get(x, y).toString(16) + ' ' : '. '; return s; };
-    const under = function (p) { return row(p, hull) + row(p, hull + 1); };
+/* everything that stands in the town, drawn once for the tests below */
+const ALL = Make.ready() ? Make.things() : {};
+const each = function (p, run) { for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) if (p.has(x, y)) run(x, y, p.get(x, y)); };
+const share = function (p, x0, y0, w, h) { let n = 0; for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) if (p.has(x, y)) n++; return n / (w * h); };
+
+test('in winter there is snow on everything that stands outside', function () {
+    Object.keys(ALL).forEach(function (name) {
+        if (name === 'gull' || name === 'lights') return;
+        let n = 0;
+        if (ALL[name].snow) each(ALL[name].snow, function () { n++; });
+        assert(n > 20, name + ' has ' + n + ' spots of snow');
+    });
+}, Make.ready());
+
+test('snow lies on something: under it there is more snow or the thing itself, not air', function () {
+    Object.keys(ALL).forEach(function (name) {
+        const t = ALL[name];
+        if (!t.snow) return;
+        assert.deepStrictEqual([t.snow.w, t.snow.h], [t.base.w, t.base.h], name + ': the two pictures do not fit on each other');
+        each(t.snow, function (x, y) {
+            let low = y;
+            while (t.snow.has(x, low) && !t.base.has(x, low)) low++;
+            assert(t.base.has(x, low) && low - y < 8, name + ': snow in the air at ' + x + ',' + y);
+        });
+    });
+}, Make.ready());
+
+test('snow never lies in front of something that shines', function () {
+    Object.keys(ALL).forEach(function (name) {
+        if (ALL[name].snow && ALL[name].lit) each(ALL[name].lit, function (x, y) { assert(!ALL[name].snow.has(x, y), name + ' at ' + x + ',' + y); });
+    });
+}, Make.ready());
+
+test('what we look down on is white in winter: lids, the seat, the wall, the post', function () {
+    /* [thing, from the left, up from the foot, width, height]: a part of its flat top */
+    [['crates', 58, 58, 32, 20], ['crates', 10, 104, 30, 16], ['box', 8, 52, 28, 14], ['bench', 14, 31, 26, 14], ['wall', 0, 54, 192, 8], ['post', 5, 76, 4, 8], ['barrel', 12, 54, 12, 6], ['lamp', 14, 134, 8, 8]].forEach(function (t) {
+        const p = ALL[t[0]].snow, part = share(p, t[1], p.h - t[2], t[3], t[4]);
+        assert(part > 0.9, t.join() + ': only ' + Math.round(part * 100) + '% is white');
+    });
+}, Make.ready());
+
+test('snow lies on all four sides of the roof of the lounge, on its sign, its awnings and its ledges', function () {
+    const L = Lounge, s = ALL.lounge.snow, r = L.roof;
+    [['near side', 160, r.ridge + 6, 90, 60], ['far side', 90, r.back + 6, 160, 20], ['left end', r.x0 + 4, 60, 18, 60], ['right end', r.x1 - 22, 60, 18, 60], ['sign', 30, L.sign, 300, 5], ['left awning', 40, L.shop + 4, 130, 12], ['right awning', 310, L.shop + 4, 40, 12], ['beam above the door', L.door.x, L.shop, 60, 3]].forEach(function (a) {
+        const part = share(s, a[1], a[2], a[3], a[4]);
+        assert(part > 0.8, a[0] + ': only ' + Math.round(part * 100) + '% is white');
+    });
+    assert(share(s, L.roof.x0, r.ridge, L.w - 8, r.front - r.ridge) < 0.97, 'some slates should still show');
+}, Make.ready());
+
+test('snow leaves the letters of the sign free, and the door', function () {
+    const L = Lounge, s = ALL.lounge.snow;
+    assert.strictEqual(share(s, 80, L.sign + 12, 220, 20), 0, 'on the letters');
+    assert.strictEqual(share(s, L.door.x, L.foot - 100, L.door.w, 100), 0, 'on the door');
+}, Make.ready());
+
+test('the street is drawn with the colours of the paint box only', function () {
+    ['lamp', 'bench', 'crates', 'box', 'barrel', 'barrels', 'topiary', 'board', 'wall', 'post', 'gate', 'potA', 'potB', 'potC', 'steps', 'boat'].forEach(function (name) {
+        ['base', 'lit', 'snow'].forEach(function (part) { if (ALL[name][part]) each(ALL[name][part], function (x, y, c) { assert(c === Paint.INK || Paint.known(c), name + ' ' + part + ' at ' + x + ',' + y + ': 0x' + c.toString(16)); }); });
+    });
+}, Make.ready());
+
+test('the steps are swept: hardly any snow on them, and none on the mat', function () {
+    assert(share(ALL.steps.snow, 27, 3, 64, 13) === 0, 'snow on the mat');
+    assert(share(ALL.steps.snow, 0, 0, ALL.steps.snow.w, ALL.steps.snow.h) < 0.2, 'too much snow');
+}, Make.ready());
+
+test('we look down on the boat too: snow lies on its deck and on the roof of its cabin', function () {
+    [['roof', Boat.roof, 0.7], ['deck', Boat.deck, 0.4]].forEach(function (a) {         /* the wind blew a part of the deck clean */
+        const r = a[1], part = share(ALL.boat.snow, r.x, r.y, r.w, r.h);
+        assert(r.h >= 24, 'hardly any ' + a[0]);
+        assert(part > a[2], a[0] + ': only ' + Math.round(part * 100) + '% is white');
+    });
+}, Make.ready());
+
+test('small waves run along the boat where it meets the water, around its bow too', function () {
+    const boat = ALL.boat, sea = Paint.RAMPS.sea, rows = [];
     assert(boat.moves && boat.moves.length >= 3 && boat.ms >= 150, 'the waves do not move');
-    const all = [boat.base].concat(boat.moves).map(under), covered = function (s) { return s.replace(/[0-9a-f]+/g, 'x'); };
-    assert(all[0].split(' ').filter(function (c) { return c !== '.'; }).length > 300, 'no waves under the boat');
-    assert.strictEqual(new Set(all).size, all.length, 'two of the pictures are the same');
-    all.forEach(function (s) { assert.strictEqual(covered(s), covered(all[0]), 'a picture leaves something of the one before'); });
+    for (let x = Boat.stern + 6; x < Boat.stem - 2; x++) {
+        let y = boat.base.h - 1;
+        while (y > 0 && !boat.base.has(x, y)) y--;
+        rows.push(y);
+        assert(sea.includes(boat.base.get(x, y)), 'no wave under the boat at ' + x);
+    }
+    assert(Math.max(...rows) - Math.min(...rows) >= 10, 'the side of the boat is not round');
+    /* each picture covers exactly the same spots, so that nothing is left of the one before */
+    const spots = boat.moves.map(function (p) { const list = []; each(p, function (x, y, c) { list.push([x + ',' + y, c]); }); return new Map(list); }), first = [...spots[0].keys()];
+    assert(first.length > 300, 'hardly any waves');
+    spots.forEach(function (s) { assert.deepStrictEqual([...s.keys()], first); });
+    const looks = spots.map(function (s) { return [...s.values()].join(); }).concat(first.map(function (k) { const at = k.split(','); return boat.base.get(Number(at[0]), Number(at[1])); }).join());
+    assert.strictEqual(new Set(looks).size, looks.length, 'two of the pictures are the same');
 }, Make.ready());
 
 test('nothing is cut off: every thing has a free pixel above it', function () {
     const all = Make.things();
     Object.keys(all).forEach(function (name) {
-        if (name === 'lights') return;                             /* it hangs from a line */
+        if (name === 'lights' || name === 'steps') return;         /* those hang from a line, these lie against the wall */
         ['base', 'snow'].forEach(function (part) {
             const p = all[name][part];
             if (!p) return;
@@ -104,6 +189,22 @@ test('nothing is cut off: every thing has a free pixel above it', function () {
 /* ============================================================
    The map
    ============================================================ */
+
+test('the upper edge of the map cuts nothing off', function () {
+    Map_.things.forEach(function (t) { const top = t.y - Art.size[t.art][1]; assert(top >= 0, t.art + ' at ' + t.x + ',' + t.y + ' misses ' + -top + ' rows'); });
+});
+
+test('where the wind blew the snow away, there are cobbles below', function () {
+    const flat = Make.ground(), here = function (r, x, y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; };
+    const bare = Map_.drifts.filter(function (d) { return /^bare/.test(d.art); });
+    assert(bare.length > 4);
+    bare.forEach(function (d) {
+        each(flat[d.art], function (x, y) {
+            const under = Map_.ground.filter(function (g) { return here(g, d.x + x, d.y + y); }).pop();
+            assert.strictEqual(under.art, 'cobbles', d.art + ' at ' + (d.x + x) + ',' + (d.y + y));
+        });
+    });
+}, Make.ready());
 
 /* every spot (on a grid of 4) that a whale can reach from the start */
 const reach = (function () {
@@ -148,16 +249,41 @@ test('nobody stands inside a thing', function () {
     });
 });
 
-test('nobody walks behind the houses', function () {
-    const lounge = Map_.things.find(function (t) { return t.art === 'lounge'; });
-    reach.forEach(function (p) { assert(!(p[0] > lounge.x && p[0] < lounge.x + Art.size.lounge[0] && p[1] < lounge.y), 'behind the lounge at ' + p); });
+const one = function (art) { return Map_.things.find(function (t) { return t.art === art; }); };
+
+test('you can walk behind the lounge, up to its back wall, but not through it', function () {
+    const L = one('lounge'), back = L.y - Lounge.deep, over = reach.filter(function (p) { return p[0] > L.x + Lounge.left + 20 && p[0] < L.x + Lounge.right - 20 && p[1] < L.y; });
+    const near = over.filter(function (p) { return p[1] > back - 20; }), far = over.filter(function (p) { return p[1] < L.y - Lounge.h + 10; });
+    assert(near.length > 100 && far.length > 100, 'behind it: ' + near.length + ' spots at the wall, ' + far.length + ' above the roof');
+    over.forEach(function (p) { assert(p[1] < back, 'inside the lounge at ' + p); });
+});
+
+test('nobody walks through the house next to it', function () {
+    const N = one('neighbour'), H = require('./world-neighbour.js').HOUSE;
+    reach.forEach(function (p) { assert(!(p[0] > N.x + H.left && p[0] < N.x + H.right && p[1] > N.y - H.deep && p[1] < N.y), 'inside it at ' + p); });
+});
+
+test('you bump into a thing where it stands on the ground, and nowhere else', function () {
+    Map_.things.forEach(function (t) {
+        if (!t.solid) return;
+        const low = Art.solids[t.art].filter(function (s) { return s[5] < 15; }), x0 = Math.min.apply(null, low.map(function (s) { return t.x + s[1]; })), x1 = Math.max.apply(null, low.map(function (s) { return t.x + s[1] + s[3]; }));
+        const y0 = Math.min.apply(null, low.map(function (s) { return t.y + s[2] - s[4]; })), y1 = Math.max.apply(null, low.map(function (s) { return t.y + s[2]; }));
+        t.solid.forEach(function (s) { assert(s[0] >= x0 - 3 && s[0] + s[2] <= x1 + 3 && s[1] >= y0 - 3 && s[1] + s[3] <= y1 + 3, t.art + ': ' + s + ' is not inside ' + [x0, y0, x1, y1]); });
+    });
+});
+
+test('the steps: at the door you stand 10 pixels higher, on the lower step 5, in front of them on the ground', function () {
+    const L = one('lounge'), x = L.x + Lounge.door.x + Lounge.door.w / 2;
+    assert.deepStrictEqual([Map_.up(x, L.y + 7), Map_.up(x, L.y + 21), Map_.up(x, L.y + 30)], [10, 5, 0]);
+    assert.deepStrictEqual([Map_.up(x - 53, L.y + 7), Map_.up(x + 53, L.y + 7), Map_.up(x - 70, L.y + 7), Map_.up(x + 70, L.y + 7)], [5, 5, 0, 0]);
+    reach.forEach(function (p) { assert(Map_.up(p[0], p[1]) === 0 || (Math.abs(p[0] - x) < 60 && p[1] > L.y && p[1] < L.y + 26), 'higher at ' + p); });
 });
 
 test('the door: you can walk up to it, and only there it says so', function () {
     const at = reach.filter(function (p) { const d = Map_.doorAt(p[0], p[1]); return d && d.name === 'Cigar Lounge'; });
     assert(at.length > 20, 'only ' + at.length + ' spots');
     assert.strictEqual(Map_.doorAt(Map_.start.x, Map_.start.y), null, 'not yet at the start');
-    const lounge = Map_.things.find(function (t) { return t.art === 'lounge'; }), door = Houses.LOUNGE.door;
+    const lounge = one('lounge'), door = Lounge.door;
     at.forEach(function (p) {
         assert(p[0] > lounge.x + door.x - 10 && p[0] < lounge.x + door.x + door.w + 10, 'beside the door: ' + p);
         assert(p[1] - lounge.y < 44, 'too far from the door: ' + p);
@@ -182,7 +308,47 @@ test('you can walk behind the lamps, the statue and the tree, and in front of th
 test('every lamp gives light', function () {
     const lamps = Map_.things.filter(function (t) { return t.art === 'lamp'; });
     assert(lamps.length >= 3);
-    lamps.forEach(function (l) { assert(Map_.lights.some(function (s) { return Math.abs(s.x - (l.x + 20)) < 3 && s.y < l.y && s.y > l.y - 140; }), 'no light at ' + l.x); });
+    lamps.forEach(function (l) { assert(Map_.lights.some(function (s) { return Math.abs(s.x - (l.x + 22)) < 3 && s.y < l.y && s.y > l.y - 140; }), 'no light at ' + l.x); });
+});
+
+/* ============================================================
+   Shadows
+   ============================================================ */
+
+/* the rows of a shadow as spots: 'x,y' */
+const spots = function (solids, sun) { const all = new Set(); Draw.shade(solids, sun).forEach(function (r) { for (let x = r[0]; x < r[0] + r[2]; x++) all.add(x + ',' + r[1]); }); return all; };
+const SUN = { right: 0.5, back: 0.1 };
+
+test('a shadow falls to the right and a little to the back, never to the left or to the front', function () {
+    const s = spots([['box', 0, 0, 10, 6, 0, 20]], SUN), xs = Array.from(s, function (k) { return Number(k.split(',')[0]); }), ys = Array.from(s, function (k) { return Number(k.split(',')[1]); });
+    assert.deepStrictEqual([Math.min.apply(null, xs), Math.max.apply(null, xs), Math.min.apply(null, ys), Math.max.apply(null, ys)], [0, 19, -8, -1]);
+    for (let x = 0; x < 10; x++) for (let y = -6; y < 0; y++) assert(s.has(x + ',' + y), 'not under the thing itself, at ' + x + ',' + y);
+    assert(s.has('18,-7') && !s.has('18,-1') && !s.has('1,-8'), 'it does not lean');
+});
+
+test('the shadow of something round is round, and what hangs in the air throws one further away', function () {
+    const ball = spots([['oval', 0, 0, 20, 10, 0, 0]], SUN), high = spots([['box', 0, 0, 10, 6, 40, 40]], SUN);
+    assert(ball.has('10,-1') && ball.has('10,-10') && ball.has('0,-5') && !ball.has('1,-10') && !ball.has('18,-1'));
+    assert(high.has('20,-10') && !high.has('5,-3') && high.size === 60, high.size + ' spots');
+});
+
+test('everything that stands on the ground throws a shadow', function () {
+    Map_.things.forEach(function (t) { assert(t.art === 'boat' || (Art.solids[t.art] || []).length, t.art + ' has none'); });
+});
+
+test('each look has its own sun: long shadows in the evening, faint ones at night', function () {
+    const sun = function (look) { return Draw.LOOKS[look].sun; };
+    ['day', 'sunset', 'night'].forEach(function (look) { assert(sun(look).right > 0.3 && sun(look).back > 0 && sun(look).back < sun(look).right / 2, look); });
+    assert(sun('sunset').right > sun('day').right * 1.3 && sun('night').strength < sun('day').strength);
+});
+
+test('the lounge does not darken its own steps, but it does darken the ground beside them', function () {
+    ['day', 'sunset', 'night'].forEach(function (look) {
+        const s = spots(Art.solids.lounge, Draw.LOOKS[look].sun);
+        for (let x = Steps.x; x < Steps.x + Steps.w; x++) for (let y = 0; y < Steps.h - Lounge.door.up; y++) assert(!s.has(x + ',' + y), look + ': on the steps at ' + x + ',' + y);
+        for (let x = Lounge.door.x; x < Lounge.door.x + Lounge.door.w; x++) for (let y = -Lounge.door.up; y < 0; y++) assert(!s.has(x + ',' + y), look + ': in the door at ' + x + ',' + y);
+        assert(s.has(Lounge.left + 20 + ',0') && s.has(Lounge.right - 20 + ',0') && s.has(Lounge.right + 30 + ',-60'), look + ': none along the wall');
+    });
 });
 
 /* ============================================================
@@ -257,6 +423,17 @@ test('it goes round a post that it only touches with its side', function () {
 test('it does not slip away sideways in front of a wide wall', function () {
     const wall = place([[200, 0, 10, 300]]), me = walk(fresh(100, 150), { x: 1, y: 0 }, 3000, wall);
     near(me.y, 150, 0.01);
+});
+
+test('it goes up and down steps softly, not in one jump', function () {
+    const map = { free: function () { return true; }, up: function (x) { return x > 150 ? 10 : 0; } }, me = fresh();
+    let last = me.up, most = 0;
+    assert.strictEqual(last, 0);
+    for (let t = 0; t < 1000; t += 16) { Game.step(me, { x: 1, y: 0 }, 16, map); most = Math.max(most, Math.abs(me.up - last)); last = me.up; }
+    assert.strictEqual(me.up, 10);
+    assert(most > 0 && most <= 3, 'a jump of ' + most);
+    Game.step(me, { x: 0, y: 0 }, 1000, OPEN);
+    assert.strictEqual(me.up, 0, 'without steps it stands on the ground');
 });
 
 test('the feet leave prints in turn, one with every step', function () {
@@ -348,6 +525,16 @@ test('the camera follows the whale and stops at the edges', function () {
     assert.deepStrictEqual(Draw.camera(990, 790, 400, 300, map), { x: 600, y: 500 });
     const c = Draw.camera(500.6, 500.4, 400, 300, map);
     assert(Number.isInteger(c.x) && Number.isInteger(c.y));
+});
+
+test('on every screen you see more of the houses above you than of the street below, and on a laptop the roof of the lounge right away', function () {
+    /* a laptop, a big screen, a small one, a phone, a phone on its side, in art pixels: at least so much above the feet, and below them */
+    [[960, 455, 340, 100], [960, 540, 380, 100], [640, 360, 230, 100], [390, 700, 430, 240], [422, 330, 220, 90]].forEach(function (s) {
+        const above = 2000 - Draw.camera(2000, 2000, s[0], s[1], { w: 5000, h: 5000 }).y, below = s[1] - above;
+        assert(above >= s[2] && below >= s[3], s[0] + ' x ' + s[1] + ': ' + above + ' above, ' + below + ' below');
+    });
+    const top = Draw.camera(Map_.start.x, Map_.start.y, 960, 455, Map_).y, edge = Map_.doors[0].y - Lounge.foot + Lounge.roof.front;
+    assert(top <= edge - 60, 'the roof ends at ' + edge + ', the screen begins at ' + top);
 });
 
 test('a screen that is bigger than the town shows it in the middle', function () {

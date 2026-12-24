@@ -6,10 +6,11 @@
    lies flat: the roof with its far side, the chimney, the ledges, the
    sign, the awnings and the steps. The light comes from the top left,
    so left sides are light, right sides are dark, and shadows fall to
-   the right (SUN in world-shade.js).
+   the right.
 
-   lounge() gives { base, lit }: the house, and what shines when it gets
-   dark. steps() is what lies on the ground in front of the door, so
+   lounge() gives { base, lit, snow, solids }: the house, what shines
+   when it gets dark, the snow on it, and how much room it takes, for its
+   shadow (see "shadows" in world/draw.js). steps() is what lies on the ground in front of the door, so
    whales walk over it. LOUNGE says where everything is.
    ============================================================ */
 
@@ -18,9 +19,9 @@
 const Paint = require('./world-paint.js');
 const Parts = require('./world-houses.js').parts;
 
-const Pic = Paint.Pic, INK = Paint.INK, chance = Paint.chance;
-const { brick: BRICK, dark: DARK, wood: WOOD, cream: CREAM, wine: WINE, slate: SLATE, brass: BRASS, leaf: LEAF, stone: STONE,
-    glass: GLASS, glow: GLOW, coral: CORAL, rose: ROSE, teal: TEAL } = Paint.RAMPS;
+const Pic = Paint.Pic, INK = Paint.INK, chance = Paint.chance, ledge = Parts.ledge, shaded = Parts.shaded;
+const { brick: BRICK, dark: DARK, wood: WOOD, cream: CREAM, wine: WINE, slate: SLATE, brass: BRASS, stone: STONE,
+    glass: GLASS, glow: GLOW, coral: CORAL, rose: ROSE, teal: TEAL, snow: SNOW } = Paint.RAMPS;
 
 /* All of it in one place, in art pixels. The walls run from left to right; roof: the rows of its far edge, its
    ridge and its near edge; foot: where the front wall meets the ground. The house is `deep` rows of ground deep. */
@@ -37,9 +38,9 @@ const LOUNGE = {
 
 /* A roof with four sides: the near slope, a strip of the far side and both ends.
    g: x0 to x1 its width at the edge, back, ridge and front: see LOUNGE, inset: how far the ridge stays away from the ends */
+function leftOf(g) { return function (y) { return y >= g.ridge ? g.x0 + g.inset * (g.front - y) / (g.front - g.ridge) : g.x0 + g.inset * (y - g.back) / (g.ridge - g.back); }; }
 function roof(p, g, seed, R) {
-    const left = function (y) { return y >= g.ridge ? g.x0 + g.inset * (g.front - y) / (g.front - g.ridge) : g.x0 + g.inset * (y - g.back) / (g.ridge - g.back); };
-    const right = function (y) { return g.x0 + g.x1 - left(y); };
+    const left = leftOf(g), right = function (y) { return g.x0 + g.x1 - left(y); };
     const lean = (g.front - g.ridge - (g.ridge - g.back)) / 2 / g.inset;       /* how steep the slates of the ends lie on the picture */
     /* the ends: rows of slates that run from the near edge to the far edge, each a step higher */
     for (let y = g.back; y < g.front; y++) for (let k = 0; g.x0 + k < left(y); k++) {
@@ -82,17 +83,27 @@ function roof(p, g, seed, R) {
     for (let x = g.x0 + 36; x < g.x1; x += 62) p.rect(x, g.front + 2, 3, 4, WOOD[2]).rect(x, g.front + 2, 1, 4, WOOD[5]);
 }
 
-/* a shadow on the house: everything inside these corners gets darker */
-const DEEPER = new Map([[GLASS[0], SLATE[0]], [WINE[0], DARK[0]]]);
-function shaded(p, corners, n) {
-    const where = new Pic(p.w, p.h).poly(corners, 0);
-    p.each(function (c, x, y) { return !where.has(x, y) ? c : DEEPER.has(c) ? DEEPER.get(c) : Paint.known(c) ? Paint.shift(c, -(n || 1)) : c; });
-}
-
-/* A shelf of stone: the top `deep` rows, and its front */
-function ledge(p, x, y, w, deep, high) {
-    p.rect(x - 1, y - 1, w + 2, deep + high + 2, INK).rect(x, y, w, deep, STONE[6]).rect(x, y, w, 1, STONE[5]).rect(x + w - 2, y, 2, deep, STONE[5]);
-    p.rect(x, y + deep, w, high, STONE[4]).rect(x, y + deep + high - 1, w, 1, STONE[2]).rect(x + w - 1, y + deep, 1, high, STONE[3]);
+/* The snow on such a roof. Further down some slates show through, along the edges it is thick again and it hangs over the gutter.
+   The left side is the lightest, the right one the darkest. */
+function roofSnow(W, H, g, seed) {
+    const s = new Pic(W, H), left = leftOf(g), noise = Paint.cloud, tone = { left: [5, 4], near: [4, 5], far: [3, 4], right: [2, 3] };
+    const side = function (x, y) { const Y = Math.max(g.back, Math.min(g.front, y)), a = left(Y); return x < a ? 'left' : x > g.x0 + g.x1 - a ? 'right' : y < g.ridge ? 'far' : 'near'; };
+    const over = function (x) { return g.front + 3 + Math.round(noise(x, 0, 9, seed + 2) * 2.4 - 0.6); };
+    const there = function (x, y) {
+        const end = Math.min(x - g.x0 + 2, g.x1 + 2 - x);
+        if (end < 0 || y < g.back - 5 + (end < 2 ? 2 - end : 0) || y > over(x) - (end < 2 ? 1 : 0)) return false;
+        if (y > g.front - 9 - noise(x, 0, 12, seed + 3) * 6 || end < 9 + noise(0, y, 12, seed + 5) * 9) return true;
+        const w = side(x, y), a = left(Math.max(g.back, y)), down = w === 'near' ? (y - g.ridge) / (g.front - g.ridge) : w === 'far' ? 0.1 : 0.72 * (w === 'left' ? a - x : x - (g.x0 + g.x1 - a)) / g.inset;
+        return noise(x, y * 1.6, 26, seed) * 0.6 + noise(x, y * 1.6, 9, seed + 1) * 0.4 < 1.06 - down * 0.62;
+    };
+    for (let y = g.back - 5; y < g.front + 7; y++) for (let x = g.x0 - 2; x <= g.x1 + 2; x++) {
+        if (!there(x, y)) continue;
+        const w = side(x, y), a = left(Math.max(g.back, Math.min(g.front, y))), hip = Math.min(Math.abs(x - a), Math.abs(x - (g.x0 + g.x1 - a))), low = over(x), t = tone[w];
+        s.set(x, y, y > low - 4 && y > g.front - 1 ? SNOW[y === low ? 1 : y === low - 3 ? 3 : 2] : !there(x, y + 1) ? SNOW[1] : !there(x, y + 2) ? SNOW[Math.min(2, t[0])]
+            : hip < 1.6 || (y >= g.ridge - 3 && y < g.ridge && w !== 'left' && w !== 'right') || y === g.back - 5 ? SNOW[5] : y === g.ridge ? SNOW[3]
+            : (y - g.ridge) % 9 === 7 && w === 'near' && noise(x, Math.floor(y / 9) * 20, 10, seed + 3) > 0.55 ? SNOW[3] : SNOW[noise(x, y * 2, 14, seed + 4) > 0.64 ? t[1] : t[0]]);
+    }
+    return s;
 }
 
 /* A striped awning that comes towards us: we look on the cloth, and its edge hangs down in front */
@@ -115,11 +126,10 @@ function awning(p, x, y, w, h, A, B) {
    The house from top to bottom
    ============================================================ */
 
-/* the chimney: its front, its flat top, and two pots with a dark hole in them */
+/* the chimney: its front, its flat top, and two pots with a dark hole in them; gives the corners of its shadow */
 function chimney(p, x, foot, w, h) {
-    const top = foot - h;
-    /* its shadow on the slates */
-    shaded(p, [[x + w, foot], [x + w + 27, foot - 12], [x + w + 27, top - 8], [x + w, top - 8]]);
+    const top = foot - h, shade = [[x + w, foot], [x + w + 27, foot - 12], [x + w + 27, top - 8], [x + w, top - 8]];
+    shaded(p, shade);
     Parts.bricks(p, x, top, w, h, 8);
     p.rect(x + w - 6, top, 6, h, BRICK[1]).rect(x, top, 1, h, BRICK[4]).rect(x - 1, top, 1, h, INK).rect(x + w, top, 1, h, INK).tone(x, top, w, 3, -1);
     for (let y = top + 4; y < foot; y += 5) p.rect(x + w - 6, y, 6, 1, BRICK[0]);
@@ -136,17 +146,24 @@ function chimney(p, x, foot, w, h) {
         p.rect(a, b + 11, 13, 1, BRICK[2]);
         p.oval(a - 2, b - 1, 17, 12, INK).oval(a - 1, b, 15, 10, BRICK[5]).oval(a - 1, b, 13, 8, BRICK[6]).oval(a + 1, b + 1, 11, 7, BRICK[1]).oval(a + 1, b + 3, 11, 5, INK);
     });
+    return shade;
+}
+/* where snow can lie on it: only along the edge, because the pots are warm */
+function chimneyTop(W, H, x, foot, w, h) {
+    const top = foot - h, t = new Pic(W, H).rect(x - 4, top - 24, w + 8, 18, INK).rect(x + 1, top - 21, w - 2, 12, Paint.CLEAR);
+    [x + 1, x + w - 14].forEach(function (a) { t.oval(a - 3, top - 22, 19, 14, Paint.CLEAR).rect(a - 3, top - 30, 19, 16, Paint.CLEAR); });
+    return t;
 }
 
-/* the little window in the roof, with a roof of its own that runs back into the big one */
+/* the little window in the roof, with a roof of its own that runs back into the big one; gives the corners of its shadow */
+const DORMER = { half: 27, back: 24 };                              /* half its width at the edge of the little roof, and how far that goes back */
+const slopeOf = function (peak, i) { const y1 = peak + Math.round(i * 26 / DORMER.half); return [y1 - DORMER.back + Math.round(i * 8 / DORMER.half), y1]; };
 function dormer(p, lit, x, foot) {
-    const wall = foot - 30, peak = wall - 26, H = 27;               /* H: half its width at the edge of the little roof */
-    /* its shadow on the slates */
-    shaded(p, [[x + 21, foot], [x + 36, foot - 6], [x + 44, wall - 6], [x + 32, wall - 22], [x + 8, peak - 18]]);
+    const wall = foot - 30, peak = wall - 26, H = DORMER.half, back = DORMER.back, shade = [[x + 21, foot], [x + 36, foot - 6], [x + 44, wall - 6], [x + 32, wall - 22], [x + 8, peak - 18]];
+    shaded(p, shade);
     /* the two sides of the little roof */
-    const back = 24;
     for (let i = 0; i <= H; i++) [-1, 1].forEach(function (s) {
-        const y1 = peak + Math.round(i * 26 / H), y0 = y1 - back + Math.round(i * 8 / H), row = Math.floor(i / 5), k = i % 5;
+        const y0 = slopeOf(peak, i)[0], y1 = slopeOf(peak, i)[1], row = Math.floor(i / 5), k = i % 5;
         for (let y = y0; y <= y1; y++) {
             const v = Math.floor(y - i * 26 / H) + 200 + (row % 2) * 4, n = Paint.speck(row, Math.floor(v / 8), s < 0 ? 31 : 32), t = (s < 0 ? 4 : 2) + (n < 0.25 ? -1 : n > 0.8 ? 1 : 0);
             p.set(x + s * i, y, SLATE[Math.max(0, k === 4 ? t - 2 : v % 8 === 0 ? t - 1 : k === 0 && s < 0 ? t + 1 : t)]);
@@ -167,6 +184,23 @@ function dormer(p, lit, x, foot) {
     p.oval(x - 4, wall - 14, 9, 9, INK).oval(x - 3, wall - 13, 7, 7, BRASS[2]).rect(x - 1, wall - 12, 2, 2, BRASS[5]);
     Parts.sash(p, lit, x - 12, wall + 4, 25, 20, 2, 2, CREAM);
     p.rect(x - 16, foot - 7, 33, 7, INK).rect(x - 15, foot - 6, 31, 3, CREAM[5]).rect(x - 15, foot - 3, 31, 2, CREAM[3]);
+    return shade;
+}
+/* the snow on its little roof */
+function dormerSnow(s, x, foot, seed) {
+    const peak = foot - 56, H = DORMER.half;
+    for (let i = 0; i <= H; i++) [-1, 1].forEach(function (side) {
+        const a = slopeOf(peak, i), last = a[1] + (i < H - 1 ? 1 : 0);
+        for (let y = i < 3 ? peak - DORMER.back - 2 : a[0] - 1; y <= last; y++) s.set(x + side * i, y, y === last ? SNOW[1] : y === last - 1 ? SNOW[2] : i < 2 ? SNOW[5] : side < 0 ? SNOW[Paint.cloud(i, y, 6, seed) > 0.6 ? 4 : 5] : SNOW[Paint.cloud(i, y, 6, seed) > 0.62 ? 3 : 2]);
+    });
+}
+
+/* Snow on a striped awning: thick at the wall, and somewhere in the middle it ends in a soft line */
+function awningSnow(s, x, y, w, seed) {
+    for (let i = 1; i < w - 1; i++) {
+        const end = Math.min(i, w - 1 - i), low = Math.round(15 + Paint.cloud(x + i, 0, 13, seed) * 13) - (end < 4 ? 4 - end : 0);
+        for (let j = Math.max(0, 4 - end) * 5 - 2; j <= low; j++) s.set(x + i, y + j, SNOW[j === low ? 1 : j > low - 3 ? 2 : j < 0 ? 5 : Paint.cloud(x + i, j * 2, 9, seed + 1) > 0.64 ? 5 : j > low * 0.7 ? 3 : 4]);
+    }
 }
 
 function lounge(own) {
@@ -174,8 +208,19 @@ function lounge(own) {
     p.white = new Pic(W, H);
 
     roof(p, G.roof, 5, SLATE);
-    dormer(p, lit, 122, G.roof.front - 9);
-    chimney(p, 258, 93, 32, 52);
+    const shades = [dormer(p, lit, 122, G.roof.front - 9), chimney(p, 258, 93, 32, 52)];
+
+    /* the snow up there: on the roof, but not where the little window and the chimney stand, and darker in their shadow */
+    const snow = roofSnow(W, H, G.roof, 61), front = new Pic(W, H), none = function (pic) { pic.each(function (c, x, y) { snow.set(x, y, Paint.CLEAR); return c; }); };
+    dormer(front, null, 122, G.roof.front - 9);
+    chimney(front, 258, 93, 32, 52);
+    none(front);
+    shades.forEach(function (s) { shaded(snow, s); });
+    dormerSnow(snow, 122, G.roof.front - 9, 62);
+    const tops = [];                                                /* [x, y, w, h, how the snow lies there] */
+    const lies = function (x, y, w, h, o) { tops.push([new Pic(W, H).rect(x, y, w, h, INK), o || { deep: 2, hang: 1 }]); };
+    tops.push([chimneyTop(W, H, 258, 93, 32, 52), { deep: 2, hang: 1 }]);
+    lies(107, G.roof.front - 15, 31, 3);
 
     /* ---------- upstairs: bricks and four windows ---------- */
     const U = G.wall;
@@ -191,10 +236,12 @@ function lounge(own) {
             p.rect(s - 1, y - 1, 12, 35, INK).rect(s, y, 10, 33, TEAL[2]).rect(s, y, 10, 2, TEAL[5]).rect(s, y + 2, 1, 31, TEAL[3]).rect(s + 9, y, 1, 33, TEAL[1]);
             for (let j = y + 5; j < y + 31; j += 3) p.rect(s + 2, j, 6, 1, TEAL[1]).rect(s + 2, j + 1, 6, 1, TEAL[3]);
             p.rect(s + 1, y + 16, 8, 2, TEAL[2]);
+            lies(s, y, 10, 2, { deep: 1, hang: 0 });
         });
         ledge(p, x - 3, y - 6, 34, 2, 3);
-        if (one[1]) Parts.flowerBox(p, x - 4, y + 29, 36, 20 + n, n ? ROSE : CORAL);
-        else ledge(p, x - 3, y + 34, 34, 3, 2);
+        lies(x - 3, y - 6, 34, 2);
+        if (one[1]) Parts.flowerBox(p, lit, x - 4, y + 29, 36, 20 + n, n ? ROSE : CORAL);
+        else { ledge(p, x - 3, y + 34, 34, 3, 2); lies(x - 3, y + 34, 34, 3); }
     });
 
     /* ---------- the sign: we see its top, then its front ---------- */
@@ -202,6 +249,7 @@ function lounge(own) {
     p.rect(L - 5, S, R - L + 10, 40, INK);
     p.rect(L - 4, S + 1, R - L + 8, 6, DARK[5]).rect(L - 4, S + 1, R - L + 8, 1, DARK[3]).rect(L - 4, S + 6, R - L + 8, 1, WOOD[5]);
     for (let x = L + 40; x < R; x += 70) p.rect(x, S + 1, 1, 6, DARK[3]);
+    lies(L - 4, S + 1, R - L + 8, 6, { deep: 4, hang: 2 });
     p.rect(L - 4, S + 7, R - L + 8, 2, DARK[3]).rect(L - 2, S + 9, R - L + 4, 26, TEAL[1]).rect(L - 2, S + 9, R - L + 4, 1, TEAL[0]).rect(L - 2, S + 34, R - L + 4, 1, TEAL[2]);
     p.rect(L - 4, S + 35, R - L + 8, 4, DARK[4]).rect(L - 4, S + 35, R - L + 8, 1, DARK[5]).rect(L - 4, S + 38, R - L + 8, 1, DARK[2]);
     p.rect(L + 1, S + 10, R - L - 2, 1, BRASS[2]).rect(L + 1, S + 33, R - L - 2, 1, BRASS[2]).rect(L + 1, S + 10, 1, 24, BRASS[2]).rect(R - 2, S + 10, 1, 24, BRASS[1]);
@@ -233,6 +281,8 @@ function lounge(own) {
     /* its stone foot sticks out */
     p.rect(L - 3, F - 14, R - L + 6, 14, INK).rect(L - 2, F - 13, R - L + 4, 4, STONE[6]).rect(L - 2, F - 13, R - L + 4, 1, STONE[4]).rect(L - 2, F - 9, R - L + 4, 9, STONE[3]).rect(L - 2, F - 9, R - L + 4, 1, STONE[4]).rect(L - 2, F - 1, R - L + 4, 1, STONE[1]);
     for (let x = L + 22, n = 0; x < R; x += 26 + (n++ % 3) * 7) p.rect(x, F - 8, 1, 7, STONE[1]).rect(x + 1, F - 8, 1, 7, STONE[4]);
+    lies(L - 2, F - 13, DX - 11 - L, 4, { deep: 2 });
+    lies(DX + D.w + 13, F - 13, R - DX - D.w - 11, 4, { deep: 2 });
     [[L, 13], [R - 13, 13]].forEach(function (c) {                  /* the corner posts */
         const x = c[0], w = c[1], low = F - 13;
         p.rect(x, Y, w, low - Y, DARK[3]).rect(x, Y, 1, low - Y, DARK[4]).rect(x + w - 1, Y, 1, low - Y, DARK[1]).rect(x - 1, Y, 1, low - Y, INK).rect(x + w, Y, 1, low - Y, INK);
@@ -252,6 +302,7 @@ function lounge(own) {
             for (let y = 0; y < h; y++) for (let i = 0; i < 4; i++) lit.set(x + b + i, top + y, Paint.CLEAR);
         });
         ledge(p, x - 7, top + h + 1, w + 14, 4, 3);
+        lies(x - 7, top + h + 1, w + 14, 4, { deep: 1, hang: 2 });
         for (let n = 0, all = w > 60 ? 4 : 1, wide = (w + 8) / all; n < all; n++) {        /* panels below it */
             const a = Math.round(x - 4 + n * wide) + 1, b = Math.round(wide) - 4, y = top + h + 11;
             p.rect(a, y, b, 13, DARK[1]).rect(a + 1, y + 1, b - 1, 12, DARK[4]).rect(a + 1, y + 1, b - 2, 11, DARK[3]).rect(a + 4, y + 3, b - 8, 7, DARK[2]).rect(a + 4, y + 3, b - 8, 1, DARK[1]).rect(a + 4, y + 9, b - 8, 1, DARK[4]);
@@ -268,6 +319,7 @@ function lounge(own) {
     });
     /* the beam above it: its top, then its front */
     p.rect(DX - 17, Y - 1, D.w + 34, 11, INK).rect(DX - 16, Y, D.w + 32, 4, WOOD[4]).rect(DX - 16, Y, D.w + 32, 1, DARK[3]).rect(DX - 16, Y + 3, D.w + 32, 1, WOOD[5]).rect(DX - 16, Y + 4, D.w + 32, 5, DARK[4]).rect(DX - 16, Y + 7, D.w + 32, 2, DARK[3]);
+    lies(DX - 16, Y, D.w + 32, 4);
     /* a fan of light */
     p.rect(DX, Y + 10, D.w, DY - Y - 10, DARK[1]);
     const cx = DX + D.w / 2 - 0.5, low = DY - 2;
@@ -306,32 +358,40 @@ function lounge(own) {
     [DX - 25, DX + D.w + 13].forEach(function (x) {
         p.tone(x + 6, Y + 46, 7, 18, -1);
         Parts.lantern(p, lit, x, Y + 41);
+        lies(x + 3, Y + 45, 7, 2, { deep: 2, hang: 0 });
     });
 
     /* ---------- the awnings, and their shadow on the windows ---------- */
+    tops.forEach(function (t, n) { snow.paste(Paint.blanket(t[0], Object.assign({ seed: 70 + n }, t[1])), 0, 0); });
     [[24, 165], [303, 55]].forEach(function (a) {
         const end = Y + 33 + 8, last = Math.min(a[0] + a[1] + 3, a[0] < 100 ? 186 : 356);
         shaded(p, [[a[0] + 5, end - 8], [last, end - 8], [last, end + 15], [a[0] + 5, end + 15]]);
         const cloth = new Pic(W, H);
         awning(cloth, a[0], Y + 1, a[1], 33, WINE, CREAM);
         p.paste(cloth.outline(INK), 0, 0);
-        cloth.each(function (c, x, y) { lit.set(x, y, Paint.CLEAR); return c; });
+        cloth.each(function (c, x, y) { lit.set(x, y, Paint.CLEAR); snow.set(x, y, Paint.CLEAR); return c; });
+        awningSnow(snow, a[0], Y + 1, a[1], 66);
     });
+    Parts.icicles(snow, L - 2, G.roof.front + 7, R - L, 68);
 
     /* ---------- ivy on the right corner ---------- */
-    Parts.ivy(p, lit, [[362, 372, 9], [364, 350, 7], [366, 318, 6], [365, 282, 6], [366, 246, 6], [365, 214, 7], [361, 192, 8], [354, 173, 7], [343, 162, 6], [333, 157, 4]], 77);
+    none(Parts.ivy(p, lit, [[362, 372, 9], [364, 350, 7], [366, 318, 6], [365, 282, 6], [366, 246, 6], [365, 214, 7], [361, 192, 8], [354, 173, 7], [343, 162, 6], [333, 157, 4]], 77));
+    snow.paste(p.white, 0, 0);
 
     /* the steps lie on the ground, so their place stays free */
-    for (let y = floor; y < H; y++) for (let x = DX - 14; x < DX + D.w + 14; x++) p.set(x, y, Paint.CLEAR);
+    for (let y = floor; y < H; y++) for (let x = DX - 14; x < DX + D.w + 14; x++) { p.set(x, y, Paint.CLEAR); snow.set(x, y, Paint.CLEAR); }
     p.outline(INK);
-    return { base: p, lit: lit };
+    /* the house, a thin line along both parts of the wall, the corner beside the door, the roof: so the steps stay in the light */
+    const up = F - G.wall, solids = [['box', L, -D.up, R - L, G.deep - D.up, 0, up], ['box', L - 2, 1, STEPS.x - L + 2, 14, 0, 0], ['box', STEPS.x + STEPS.w, 1, R + 2 - STEPS.x - STEPS.w, 30, 0, up], ['box', G.roof.x0 - 2, 6, G.roof.x1 - G.roof.x0 + 4, G.deep + 12, up - 2, up + 4]];
+    return { base: p, lit: lit, snow: snow, solids: solids };
 }
 
 /* ============================================================
    The steps, with the doormat
    ============================================================ */
 
-/* Two steps down from the door. The picture starts at the threshold, `up` rows above the foot of the wall. */
+/* Two steps down from the door. The picture starts at the threshold, `up` rows above the foot of the wall.
+   Somebody sweeps them, so the snow only lies in the corners. */
 const STEPS = { w: 118, h: 36, x: LOUNGE.door.x - 27, y: LOUNGE.foot - LOUNGE.door.up };
 function steps() {
     const p = new Pic(STEPS.w, STEPS.h), W = STEPS.w, r = chance(23);
@@ -352,7 +412,17 @@ function steps() {
     p.stamp(x + 22, y + 3, ['.xx......xx......xx.', 'x..x....x..x....x..x', '.xx.xxxx.xx.xxxx.xx.', 'x..x....x..x....x..x', '.xx......xx......xx.'], { x: BRASS[3] });
     for (let i = 0; i < 64; i += 2) p.set(x + i, y + 11, WINE[1]);
     p.rect(x, y + 13, 66, 1, STONE[3]);                             /* it is not quite flat */
-    return p;
+    /* what the broom left behind */
+    const left = function (ends, seed) {                            /* ends: [[from, to, 1: against the left side, -1: against the right one, how wide at the back], ...] */
+        const top = new Pic(W, STEPS.h);
+        ends.forEach(function (e) { for (let v = e[0]; v <= e[1]; v++) {
+            const wide = Math.round(e[4] * (1 - (v - e[0]) / (e[1] - e[0] + 3) * 0.75) + Paint.cloud(0, v, 5, seed + e[2]) * 3);
+            for (let i = 0; i < wide; i++) top.set(e[2] + i * e[3], v, INK);
+        } });
+        return Paint.blanket(top, { deep: 1, hang: 1, seed: seed });
+    };
+    const snow = left([[7, 28, 1, 1, 8], [7, 28, W - 2, -1, 9]], 81).paste(left([[1, 18, 13, 1, 9], [1, 18, W - 14, -1, 8]], 82), 0, 0);
+    return { base: p, snow: snow };
 }
 
-module.exports = { lounge: lounge, steps: steps, LOUNGE: LOUNGE, STEPS: STEPS, roof: roof, awning: awning, ledge: ledge };
+module.exports = { lounge: lounge, steps: steps, LOUNGE: LOUNGE, STEPS: STEPS };

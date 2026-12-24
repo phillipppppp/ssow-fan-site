@@ -5,17 +5,19 @@
        node tools/world-art.js --look <folder>  saves every picture on its own instead, to look at
 
    Everything is drawn with code, on the same pixels as the whales:
-   the houses in world-houses.js, what stands around in world-things.js,
-   the ground in world-ground.js, with the tools of world-paint.js. The
-   only pictures that come from somewhere else are the site owner's own
-   decorations (OWN, below): they are read from originals/, which git
-   ignores.
+   the houses in world-lounge.js and world-neighbour.js, what stands in
+   the street in world-street.js, trees and the harbour in
+   world-things.js, the ground in world-ground.js, with the tools of
+   world-paint.js. The only pictures that come from somewhere else are
+   the site owner's own decorations (OWN, below): they are read from
+   originals/, which git ignores.
 
    A thing in the town has up to three pictures that fit on top of each
    other:
      base    the thing itself
      lit     what shines when it gets dark: windows, lamps, signs
      snow    the snow that lies on it
+   and it says how much room it takes (solids), for its shadow.
    ============================================================ */
 
 'use strict';
@@ -23,8 +25,11 @@
 const fs = require('fs');
 const path = require('path');
 const Paint = require('./world-paint.js');
-const Houses = require('./world-houses.js');
+const Lounge = require('./world-lounge.js');
+const Neighbour = require('./world-neighbour.js');
+const Street = require('./world-street.js');
 const Things = require('./world-things.js');
+const Boat = require('./world-boat.js');
 const Ground = require('./world-ground.js');
 
 const OWNER = path.join(__dirname, '..', 'originals', 'whale-test', 'decorations');
@@ -43,21 +48,21 @@ function owned() {
 }
 function ready() { return Object.keys(OWN).every(function (name) { return fs.existsSync(path.join(OWNER, OWN[name])); }); }
 
-/* every thing that stands in the town: { name: { base, lit, snow, moves, ms } } */
+/* every thing that stands in the town: { name: { base, lit, snow, solids, moves, ms } } */
 function things() {
     const own = owned();
     return {
-        lounge: Houses.lounge({ logo: own.logo[0].pic }), neighbour: Houses.neighbour(), teacup: Things.teacup(own.cup), lights: Things.lights(own.lights, 4),
-        lamp: Things.lamp(), bench: Things.bench(), crates: Things.crates(), box: Things.box(), barrel: Things.barrel(), barrels: Things.barrels(),
-        topiary: Things.topiary(), flowers: Things.flowers(), bush: Things.bush(), tree: Things.tree(), pine: Things.pine(),
-        wall: Things.wall(192), post: Things.post(), gate: Things.gate(), bollard: Things.bollard(), lifebuoy: Things.lifebuoy(), lobsterPot: Things.lobsterPot(),
-        net: Things.net(), rope: Things.rope(), boat: Things.boat(), board: Things.board(), gull: Object.assign(Things.gull(), { moves: [Things.gull(true).base] })
+        lounge: Lounge.lounge({ logo: own.logo[0].pic }), steps: Lounge.steps(), neighbour: Neighbour.neighbour(), teacup: Things.teacup(own.cup), lights: Things.lights(own.lights, 4),
+        lamp: Street.lamp(), bench: Street.bench(), crates: Street.crates(), box: Street.box(), barrel: Street.barrel(), barrels: Street.barrels(), board: Street.board(),
+        topiary: Street.topiary(), potA: Street.pots.coral(), potB: Street.pots.blue(), potC: Street.pots.rose(), wall: Street.wall(192), post: Street.post(), gate: Street.gate(),
+        bush: Things.bush(), tree: Things.tree(), pine: Things.pine(), bollard: Things.bollard(), lifebuoy: Things.lifebuoy(), lobsterPot: Things.lobsterPot(),
+        net: Things.net(), rope: Things.rope(), boat: Boat.boat(), gull: Object.assign(Things.gull(), { moves: [Things.gull(true).base] })
     };
 }
 
 const WAVES = 8;
 function ground() {
-    const out = Object.assign({ cobbles: Ground.cobbles(), grass: Ground.grass(), pavement: Ground.pavement(), curb: Ground.curb(), curbSide: Ground.curbSide(), quay: Ground.quay(), quayWall: Ground.quayWall(), snowField: Ground.snowField(), snowGarden: Ground.snowField(true), snowCurb: Ground.snowCurb(), snowCurbSide: Ground.snowCurbSide(), bank: Ground.bank(104, 118), bareA: Ground.bare(46, 48, 44, 30, 11), bareB: Ground.bare(80, 78, 42, 34, 12), bareC: Ground.bare(60, 40, 38, 24, 13) }, Ground.marks());
+    const out = Object.assign({ cobbles: Ground.cobbles(), grass: Ground.grass(), pavement: Ground.pavement(), curb: Ground.curb(), curbSide: Ground.curbSide(), quay: Ground.quay(), quayWall: Ground.quayWall(), snowField: Ground.snowField(), snowGarden: Ground.snowField(true), snowCurb: Ground.snowCurb(), snowCurbSide: Ground.snowCurbSide(), bank: Ground.bank(124, 151), bareA: Ground.bare(46, 48, 44, 30, 11), bareB: Ground.bare(80, 78, 42, 34, 12), bareC: Ground.bare(60, 40, 38, 24, 13) }, Ground.marks());
     for (let n = 0; n < WAVES; n++) out['water' + n] = Ground.water(n, WAVES);
     return out;
 }
@@ -69,18 +74,19 @@ const AIR = 0x6f80b4;                    /* the thin line round snow that ends i
 
 /* { png, js }: all pictures on one sheet, and a script that says where each one is */
 function files() {
-    const all = things(), flat = ground(), pics = {}, size = {}, moves = {};
+    const all = things(), flat = ground(), pics = {}, size = {}, solids = {}, moves = {};
     Object.keys(all).forEach(function (name) {
         const t = all[name];
         size[name] = [t.base.w, t.base.h];
         pics[name] = t.base;
+        if (t.solids && t.solids.length) solids[name] = t.solids;
         if (t.lit) pics[name + '.lit'] = t.lit;
         if (t.snow) pics[name + '.snow'] = Paint.rimmed(t.snow, t.base, AIR);
         (t.moves || []).forEach(function (m, n) { pics[name + '.' + (n + 1)] = m; });
         if (t.moves) moves[name] = { n: t.moves.length + 1, ms: t.ms || 0 };
     });
     Object.assign(pics, flat);
-    const sheet = Paint.pack(pics, WIDE), line = function (o) { return Object.keys(o).map(function (k) { return "        '" + k + "': " + JSON.stringify(o[k]).replace(/"/g, '').replace(/,/g, ', ').replace(/:/g, ': '); }).join(',\n'); };
+    const sheet = Paint.pack(pics, WIDE), line = function (o) { return Object.keys(o).map(function (k) { return "        '" + k + "': " + JSON.stringify(o[k]).replace(/"(\w+)":/g, '$1: ').replace(/"/g, '\'').replace(/,/g, ', '); }).join(',\n'); };
     const js = `/* ============================================================
    Whale World — where each picture is in town.png.
 
@@ -90,6 +96,8 @@ function files() {
      at      [x, y, width, height, left, top]: its place on the sheet, and
              how much empty space around it was left out on the left and on top
      size    width and height of a thing with that empty space
+     solids  how much room a thing takes, for its shadow: see "shadows" in
+             world/draw.js
      moves   things that move: how many pictures, and how long each one lasts
              (0: the town decides). The first one is the thing itself, the
              others are '<name>.1', '<name>.2' ... and go on top of it
@@ -107,6 +115,9 @@ ${line(sheet.where)}
     },
     size: {
 ${line(size)}
+    },
+    solids: {
+${line(solids)}
     },
     moves: {
 ${line(moves)}

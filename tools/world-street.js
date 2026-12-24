@@ -1,14 +1,15 @@
 /* ============================================================
    Whale World — what stands in the street, in 3/4 top-down view (for
-   tools/world-art.js): the lamp, the bench, crates, flower pots, the
-   board, the garden wall.
+   tools/world-art.js): the lamp, the bench, crates, barrels, flower
+   pots, the board, the garden wall with its gate.
 
    We look at their front and down on their top: into the pots, on the
    seat of the bench, into the open crate. The light comes from the top
    left.
 
-   Each one gives { base, lit, solids }: the thing, what shines when it
-   gets dark, and how much room it takes, for its shadow (world-shade.js).
+   Each one gives { base, lit, snow, solids }: the thing, what shines
+   when it gets dark, the snow that lies on it, and how much room it
+   takes, for its shadow (see "shadows" in world/draw.js).
    ============================================================ */
 
 'use strict';
@@ -16,8 +17,19 @@
 const Paint = require('./world-paint.js');
 
 const Pic = Paint.Pic, INK = Paint.INK, chance = Paint.chance, foliage = Paint.foliage, blossoms = Paint.blossoms;
-const { brick: BRICK, wood: WOOD, cream: CREAM, wine: WINE, slate: SLATE, brass: BRASS, leaf: LEAF, stone: STONE, glass: GLASS, glow: GLOW, iron: IRON,
+const { brick: BRICK, wood: WOOD, cream: CREAM, wine: WINE, brass: BRASS, leaf: LEAF, stone: STONE, glass: GLASS, glow: GLOW, iron: IRON,
     coral: CORAL, rose: ROSE, teal: TEAL, rope: ROPE, snow: SNOW } = Paint.RAMPS;
+
+/* The snow on a thing. Snow lies higher than what it lies on, so everything gets a few more rows on top.
+   tops: [[picture of the spots that point up, how the snow lies there: see blanket in world-paint.js], ...]
+   white: snow that is drawn already, like on leaves */
+const SPARE = 5;
+function winter(t, tops, white) {
+    const up = function (p) { return new Pic(p.w, p.h + SPARE).paste(p, 0, SPARE); }, snow = new Pic(t.base.w, t.base.h + SPARE);
+    if (white) snow.paste(white, 0, SPARE);
+    tops.forEach(function (s, n) { snow.paste(Paint.blanket(up(s[0]), Object.assign({ seed: 40 + n }, s[1])), 0, 0); });
+    return Object.assign(t, { base: up(t.base), snow: snow }, t.lit ? { lit: up(t.lit) } : {});
+}
 
 /* ---------- light ---------- */
 
@@ -53,7 +65,20 @@ function lamp() {
     p.rect(x0, near - 1, x1 - x0 + 1, 2, BRASS[2]).rect(x0, near - 1, 24, 1, BRASS[4]).rect(x0, near + 1, x1 - x0 + 1, 1, INK);
     p.oval(C - 5, 0, 10, 10, INK).oval(C - 4, 1, 8, 8, BRASS[3]).oval(C - 3, 1, 5, 4, BRASS[5]);
     p.outline();
-    return { base: p, lit: lit, solids: [['oval', 8, 0, 28, 14, 0, 14], ['box', 20, -5, 4, 4, 0, 96], ['box', 7, 1, 30, 14, 92, 122]] };
+    /* snow on all four sides of the roof; a dark edge stays free in front */
+    const white = new Pic(W, H);
+    for (let y = peak[1]; y < near; y++) for (let x = x0; x <= x1; x++) {
+        const up = y < far ? (far - y) / (far - peak[1]) : 0, k = (near - y) / (near - peak[1]), a = x0 + (C - x0) * k, b = x1 - (x1 - C) * k;
+        if (x < x0 + (C - x0) * up || x > x1 - (x1 - C) * up) continue;
+        const last = near - 5 + Math.round(Paint.cloud(x, 0, 5, 9) * 3);
+        if (y > last) continue;
+        white.set(x, y, y === last ? SNOW[1] : y === last - 1 ? SNOW[2] : x < a ? SNOW[5] : x > b ? SNOW[2] : Math.abs(x - a) < 1.5 ? SNOW[5] : SNOW[4]);
+    }
+    white.oval(C - 4, 0, 8, 6, SNOW[4]).oval(C - 4, 0, 6, 4, SNOW[5]).rect(C - 4, 5, 8, 1, Paint.CLEAR).rect(C - 10, 53, 7, 1, SNOW[4]).rect(C + 3, 53, 7, 1, SNOW[3]);
+    const foot = new Pic(W, H).oval(8, 126, 28, 14, INK), step = new Pic(W, H).oval(13, 118, 18, 9, INK);
+    step.each(function (c, x, y) { foot.set(x, y, Paint.CLEAR); return x >= C - 5 && x < C + 5 ? Paint.CLEAR : c; });
+    for (let y = 126; y < 137; y++) foot.rect(12, y, 20, 1, Paint.CLEAR);
+    return winter({ base: p, lit: lit, solids: [['oval', 8, 0, 28, 14, 0, 14], ['box', 20, -5, 4, 4, 0, 96], ['box', 7, 1, 30, 14, 92, 122]] }, [[foot, { deep: 2, hang: 1 }], [step, { deep: 1, hang: 0 }]], white);
 }
 
 /* ---------- to sit on ---------- */
@@ -79,10 +104,14 @@ function bench() {
         p.rect(x, 19, 8, 27, INK).rect(x + 1, 20, 6, 25, IRON[3]).rect(x + 1, 20, 2, 25, IRON[5]).rect(x + 6, 20, 1, 25, IRON[2]).oval(x, 40, 8, 8, INK).oval(x + 1, 41, 6, 6, IRON[4]).rect(x + 2, 42, 2, 1, IRON[5]);
     });
     p.outline();
-    return { base: p, solids: [['box', 4, -2, 90, 24, 8, 14], ['box', 6, -24, 86, 4, 8, 42], ['box', 2, -1, 8, 24, 0, 26], ['box', 88, -1, 8, 24, 0, 26]] };
+    /* snow on the back, the arms and the seat, except where somebody has just been sitting */
+    const top = function (x, y, w, h) { return new Pic(W, H).rect(x, y, w, h, INK); }, seat = top(10, 30, 78, 20);
+    for (let y = 30; y < 50; y++) { const a = 41 + Math.round(4 * Paint.cloud(0, y, 6, 3)) - (y > 44 ? 2 : 0), b = 70 + Math.round(4 * Paint.cloud(9, y, 6, 4)); seat.rect(a, y, b - a, 1, Paint.CLEAR); }
+    return winter({ base: p, solids: [['box', 4, -2, 90, 24, 8, 14], ['box', 6, -24, 86, 4, 8, 42], ['box', 2, -1, 8, 24, 0, 26], ['box', 88, -1, 8, 24, 0, 26]] },
+        [[top(7, 2, 84, 3), { deep: 3, hang: 1 }], [seat, { deep: 3 }], [top(3, 20, 6, 24), { deep: 1, hang: 0 }], [top(89, 20, 6, 24), { deep: 1, hang: 0 }]]);
 }
 
-/* ---------- crates ---------- */
+/* ---------- crates and barrels ---------- */
 
 const ANCHOR = ['...xxx...', '...x.x...', '...xxx...', '.xxxxxxx.', '....x....', '....x....', 'x...x...x', 'xx..x..xx', '.xxxxxxx.', '...xxx...'];
 const LEAVES = ['.....xx....', '...xxxxx...', '..xx.xxxx..', '.xxxx.xxxx.', 'xx.xxx.xxxx', 'xxxx.xx.xxx', '.xxxxx.xxx.', '...xxxxxx..', '.....xx....', '.....x.....'];
@@ -126,12 +155,49 @@ function crates() {
     crate(p, 6, F - 14 - 38, 38, 28, 22, ANCHOR);
     crate(p, 52, F, 44, 32, 28, LEAVES, true);
     p.outline();
-    return { base: p, solids: [['box', 3, -15, 46, 27, 0, 32], ['box', 6, -20, 38, 22, 32, 62], ['box', 52, -1, 44, 28, 0, 32]] };
+    const low = new Pic(100, 112).rect(4, 38, 44, 26, INK).rect(6, 0, 38, 59, Paint.CLEAR), top = function (x, y, w, h) { return new Pic(100, 112).rect(x, y, w, h, INK); };
+    return winter({ base: p, solids: [['box', 3, -15, 46, 27, 0, 32], ['box', 6, -20, 38, 22, 32, 62], ['box', 52, -1, 44, 28, 0, 32]] }, [[low, { deep: 3 }], [top(7, 8, 36, 22), { deep: 4 }], [top(53, 50, 42, 28), { deep: 4 }]]);
+}
+
+function box() {
+    const p = new Pic(44, 58);
+    crate(p, 2, 56, 40, 30, 24, ANCHOR);
+    p.outline();
+    return winter({ base: p, solids: [['box', 2, -1, 40, 24, 0, 30]] }, [[new Pic(44, 58).rect(3, 2, 38, 24, INK), { deep: 4 }]]);
+}
+
+/* a barrel, 32 x 58: we look on its lid, and the hoops bend round it */
+function keg(p, x, y) {
+    const side = new Pic(p.w, p.h);
+    for (let j = 0; j < 38; j++) {
+        const wd = Math.round(12.5 + 3 * Math.sin(Math.PI * j / 37)), hoop = [7, 8, 9, 27, 28, 29].indexOf(j);
+        for (let i = -wd; i <= wd; i++) {
+            const k = i / wd, tone = k < -0.7 ? 3 : k < -0.15 ? 4 : k < 0.45 ? 3 : 2, at = y + 8 + j + Math.round(6 * Math.sqrt(1 - k * k));
+            side.rect(x + 16 + i, at, 1, 2, hoop >= 0 ? (hoop % 3 === 2 ? IRON[1] : k < -0.4 ? IRON[4] : k < 0.5 ? IRON[3] : IRON[2]) : (i + 42) % 6 === 0 ? WOOD[tone - 1] : WOOD[tone]);
+        }
+    }
+    p.paste(side.outline(), 0, 0);
+    p.oval(x + 3, y, 27, 16, INK).oval(x + 4, y + 1, 25, 14, WOOD[4]).oval(x + 4, y + 1, 23, 12, WOOD[6]).oval(x + 6, y + 3, 21, 10, WOOD[3]);
+    const lid = new Pic(p.w, p.h).oval(x + 6, y + 4, 21, 9, WOOD[5]);
+    p.paste(lid.each(function (c, X, Y) { return (Y - y) % 3 === 0 ? WOOD[4] : c; }), 0, 0);
+}
+const lidOf = function (w, h, x, y) { return new Pic(w, h).oval(x + 4, y + 1, 25, 14, INK); };
+const KEG = function (x, foot) { return [['oval', x + 3, foot, 26, 15, 0, 38], ['oval', x + 2, foot + 1, 29, 16, 12, 28]]; };
+function barrel() {
+    const p = new Pic(36, 60);
+    keg(p, 2, 2);
+    return winter({ base: p.outline(), solids: KEG(2, -1) }, [[lidOf(36, 60, 2, 2), { deep: 3, hang: 1 }]]);
+}
+function barrels() {
+    const p = new Pic(70, 76);
+    keg(p, 34, 2); keg(p, 3, 18);
+    return winter({ base: p.outline(), solids: KEG(3, -1).concat(KEG(34, -17)) }, [[lidOf(70, 76, 34, 2), { deep: 3, hang: 1 }], [lidOf(70, 76, 3, 18), { deep: 3, hang: 1 }]]);
 }
 
 /* ---------- plants ---------- */
 
 /* A round pot of clay, `w` wide and `h` high, its middle on x: we look down on the earth in it. Gives the row of that earth. */
+const rimOf = function (p, x, foot, w, h) { const d = Math.round(w * 0.5); return new Pic(p.w, p.h).oval(x - w / 2, foot - h - Math.round(d / 2) + 1, w, d, INK); };
 function pot(p, x, foot, w, h, R) {
     const d = Math.round(w * 0.5), rim = foot - h - Math.round(d / 2) + 1, low = 2 * Math.round(w * 0.36), ld = Math.round(low * 0.5), W = p.w, H = p.h, side = new Pic(W, H);
     for (let y = rim + Math.round(d / 2); y <= foot - Math.round(ld / 2); y++) { const k = (y - rim - d / 2) / (foot - ld / 2 - rim - d / 2), half = Math.round((w * 0.46) * (1 - k) + low / 2 * k); side.rect(x - half, y, 2 * half, 1, R[3]); }
@@ -149,20 +215,22 @@ function pot(p, x, foot, w, h, R) {
 function topiary() {
     const W = 46, H = 84, p = new Pic(W, H), C = 23, earth = pot(p, C, H - 3, 30, 22, BRICK), green = new Pic(W, H), ball = new Pic(W, H).oval(5, 4, 36, 36, INK);
     p.rect(C - 3, 34, 6, earth - 34 + 1, INK).rect(C - 2, 34, 4, earth - 34, WOOD[3]).rect(C - 2, 34, 1, earth - 34, WOOD[5]).rect(C + 1, 34, 1, earth - 34, WOOD[2]);
-    foliage(green, [[23, 22, 23, 22]], 31, LEAF, { rough: 0.1, base: 2.9 });
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!ball.has(x, y) && !(ball.has(x, y - 1) && x % 5 < 3 && y > 30)) green.set(x, y, Paint.CLEAR);
+    const white = new Pic(W, H);
+    foliage(green, [[23, 22, 23, 22]], 31, LEAF, { rough: 0.1, base: 2.9, snow: white });
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!ball.has(x, y) && !(ball.has(x, y - 1) && x % 5 < 3 && y > 30)) { green.set(x, y, Paint.CLEAR); white.set(x, y, Paint.CLEAR); }
     p.paste(green.outline(LEAF[0]), 0, 0).outline();
-    return { base: p, solids: [['oval', 11, -1, 24, 12, 0, 26], ['oval', 5, 6, 36, 20, 42, 74]] };
+    return winter({ base: p, solids: [['oval', 11, -1, 24, 12, 0, 26], ['oval', 5, 6, 36, 20, 42, 74]] }, [[rimOf(p, C, H - 3, 30, 22).rect(C - 3, 0, 6, earth + 1, Paint.CLEAR), { deep: 2, hang: 1 }]], white);
 }
 
 /* a pot full of flowers: w wide, h high; R: the pot, blooms: ramps for the flowers */
 function flowers(w, h, R, blooms, seed) {
-    const W = w + 20, H = h + Math.round(w * 1.2) + 8, p = new Pic(W, H), C = W / 2, foot = H - 3, earth = pot(p, C, foot, w, h, R), green = new Pic(W, H);
-    foliage(green, [[C - w * 0.26, earth - w * 0.3, w * 0.34, w * 0.24], [C + w * 0.26, earth - w * 0.3, w * 0.34, w * 0.24], [C, earth - w * 0.5, w * 0.38, w * 0.28], [C - w * 0.02, earth - w * 0.2, w * 0.36, w * 0.2]], seed, LEAF, { rough: 0.35, base: 2.8 });
+    const W = w + 20, H = h + Math.round(w * 1.2) + 8, p = new Pic(W, H), C = W / 2, foot = H - 3, earth = pot(p, C, foot, w, h, R), green = new Pic(W, H), white = new Pic(W, H), rim = rimOf(p, C, foot, w, h);
+    foliage(green, [[C - w * 0.26, earth - w * 0.3, w * 0.34, w * 0.24], [C + w * 0.26, earth - w * 0.3, w * 0.34, w * 0.24], [C, earth - w * 0.5, w * 0.38, w * 0.28], [C - w * 0.02, earth - w * 0.2, w * 0.36, w * 0.2]], seed, LEAF, { rough: 0.35, base: 2.8, snow: white });
     green.outline(LEAF[0]);
+    green.each(function (c, x, y) { rim.set(x, y, Paint.CLEAR); return c; });
     blooms.forEach(function (B, n) { blossoms(green, 2, 0, W - 5, earth + 2, Math.round(w / 3.4), B, seed + n * 3); });
     p.paste(green, 0, 0).outline();
-    return { base: p, solids: [['oval', C - w / 2 + 2, -1, w - 4, Math.round(w * 0.42), 0, h + 6], ['oval', C - w / 2, 0, w, Math.round(w * 0.5), h, h + Math.round(w * 0.4)]] };
+    return winter({ base: p, solids: [['oval', C - w / 2 + 2, -1, w - 4, Math.round(w * 0.42), 0, h + 6], ['oval', C - w / 2, 0, w, Math.round(w * 0.5), h, h + Math.round(w * 0.4)]] }, [[rim, { deep: 2, hang: 1 }]], white);
 }
 
 /* ---------- the board with chalk letters ---------- */
@@ -185,7 +253,8 @@ function board() {
     p.rect(13, 41, 8, 1, IRON[3]);
     [[4, 1], [38, 1]].forEach(function (a) { p.rect(a[0], 49, 4, 6, INK).rect(a[0] + 1, 49, 2, 5, WOOD[3]).set(a[0] + 1, 49, WOOD[5]); });
     p.outline();
-    return { base: p, solids: [['box', 5, -3, 36, 3, 4, 12], ['box', 6, -6, 34, 4, 12, 28], ['box', 7, -9, 32, 4, 28, 48], ['box', 5, -16, 36, 3, 4, 14], ['box', 6, -12, 34, 4, 14, 40]] };
+    return winter({ base: p, solids: [['box', 5, -3, 36, 3, 4, 12], ['box', 6, -6, 34, 4, 12, 28], ['box', 7, -9, 32, 4, 28, 48], ['box', 5, -16, 36, 3, 4, 14], ['box', 6, -12, 34, 4, 14, 40]] },
+        [[new Pic(W, H).rect(9, 2, 28, 7, INK).rect(7, 5, 32, 4, INK), { deep: 3, hang: 1 }]]);
 }
 
 /* ---------- the garden wall ---------- */
@@ -209,7 +278,7 @@ function wall(w) {
     }
     p.tone(0, 18, w, 2, -1).rect(0, h - 2, w, 1, STONE[0]).rect(0, h - 1, w, 1, INK);
     for (let i = 0; i < w / 22; i++) { const x = Math.floor(r() * w), y = 20 + Math.floor(r() * 26); p.rect(x, y, 5 + Math.floor(r() * 6), 1, LEAF[2]).rect(x + 1, y + 1, 3 + Math.floor(r() * 3), 1, LEAF[3]); }
-    return { base: p, solids: [['box', 0, 0, w, 13, 0, 42]] };
+    return winter({ base: p, solids: [['box', 0, 0, w, 13, 0, 42]] }, [[new Pic(w, h).rect(0, 1, w, 12, INK), { deep: 4, open: true, every: 96 }]]);
 }
 
 /* the post at the end of a wall, with a ball on top */
@@ -223,10 +292,29 @@ function post() {
     p.oval(14, 13, 16, 8, STONE[3]).oval(9, 0, 18, 19, INK).oval(10, 1, 16, 17, STONE[3]).oval(10, 1, 13, 13, STONE[4]).oval(11, 2, 9, 8, STONE[5]).oval(13, 3, 4, 3, STONE[6]);
     p.rect(3, 77, 30, 7, INK).rect(4, 78, 28, 2, STONE[5]).rect(4, 80, 28, 3, STONE[3]);
     p.outline();
-    return { base: p, solids: [['box', 4, -1, 28, 15, 0, 56], ['oval', 9, -3, 18, 10, 56, 74]] };
+    return winter({ base: p, solids: [['box', 4, -1, 28, 15, 0, 56], ['oval', 9, -3, 18, 10, 56, 74]] },
+        [[new Pic(W, H).rect(2, 10, 32, 14, INK).oval(9, 0, 18, 19, Paint.CLEAR), { deep: 3, hang: 1 }], [new Pic(W, H).oval(11, 2, 14, 7, INK), { deep: 2, hang: 1 }]]);
+}
+
+/* the gate of iron: two wings, each with a rail on top that bends down to the middle */
+function gate() {
+    const w = 88, h = 74, p = new Pic(w, h), tops = new Pic(w, h);
+    for (let wing = 0; wing < 2; wing++) {
+        const x0 = wing ? 45 : 1, x1 = wing ? 86 : 42;
+        const topAt = function (x) { const k = wing ? (x - x0) / 41 : (x1 - x) / 41; return Math.round(12 + 13 * k * k); };
+        for (let x = x0; x <= x1; x++) { p.rect(x, topAt(x), 1, 2, IRON[4]).rect(x, topAt(x) + 2, 1, 2, IRON[2]); tops.rect(x, topAt(x), 1, 2, INK); }
+        for (let x = x0 + 2; x < x1; x += 6) p.rect(x, topAt(x) - 5, 2, h - topAt(x) + 3, IRON[2]).rect(x, topAt(x) - 5, 1, h - topAt(x) + 3, IRON[4]).rect(x, topAt(x) - 6, 2, 2, BRASS[3]).set(x, topAt(x) - 7, BRASS[4]);
+        [40, 65].forEach(function (y) { p.rect(x0, y, 42, 5, IRON[2]).rect(x0, y, 42, 2, IRON[4]).rect(x0, y + 4, 42, 1, IRON[1]); });
+        tops.rect(x0, 40, wing ? 42 : 39, 2, INK);
+        for (let x = x0 + 4; x < x1 - 5; x += 12) p.stamp(x, 46, ['.xxx..', 'x...x.', 'x.x.x.', 'x.xx..', '.x...x', '..xxx.'], { x: IRON[3] });
+    }
+    p.rect(39, 35, 10, 13, INK).rect(40, 36, 8, 11, BRASS[2]).rect(40, 36, 8, 2, BRASS[4]).rect(43, 41, 2, 4, INK);
+    tops.rect(39, 30, 10, 18, Paint.CLEAR);
+    p.outline();
+    return winter({ base: p, solids: [['box', 0, -1, w, 3, 0, 56]] }, [[tops, { deep: 2, hang: 0 }]]);
 }
 
 module.exports = {
-    lamp: lamp, bench: bench, crates: crates, topiary: topiary, board: board, wall: wall, post: post,
+    lamp: lamp, bench: bench, crates: crates, box: box, barrel: barrel, barrels: barrels, topiary: topiary, board: board, wall: wall, post: post, gate: gate,
     pots: { coral: function () { return flowers(34, 20, BRICK, [CORAL, ROSE], 5); }, blue: function () { return flowers(26, 15, TEAL, [[SNOW[0], SNOW[0], SNOW[0], SNOW[2], SNOW[4]]], 12); }, rose: function () { return flowers(22, 13, BRICK, [ROSE], 27); } }
 };

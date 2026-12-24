@@ -153,6 +153,11 @@ button { cursor: pointer; touch-action: manipulation; }
     pointer-events: none;
 }
 
+/* where the town is small, the sign has to fit between the letters above the door and a tall hat */
+@media (max-width: 720px), (max-height: 660px) {
+    .Door { padding: 0.26rem 0.85rem 0.32rem; font-size: 1rem; }
+}
+
 @media (prefers-reduced-motion: no-preference) {
     .Door:not([hidden]) { animation: appear 0.16s ease-out; }
     @keyframes appear { from { opacity: 0; margin-top: 6px; } }

@@ -1,12 +1,13 @@
 /* ============================================================
    Whale World — walking around.
 
-       const me = WorldGame.whale(432, 470);
+       const me = WorldGame.whale(478, 608);
        WorldGame.step(me, { x: 1, y: 0 }, 16, map);     one moment later
 
-   `me` knows where it stands (x, y), which way it goes and how long it
-   has been walking or standing. It walks as far as the map lets it:
-   along walls it slides, round small things it finds its own way.
+   `me` knows where it stands (x, y) and how high (up: on steps), which
+   way it goes and how long it has been walking or standing. It walks as
+   far as the map lets it: along walls it slides, round small things it
+   finds its own way.
 
    No page and no drawing in here: world.js puts the game together, and
    tools/test-world-town.js checks these rules.
@@ -22,8 +23,9 @@
     const PACE = 60;                     /* above this speed the steps get quicker too */
     const STEP = 2;                      /* it never moves further than this without looking */
     const ROUND = 14;                    /* how far it goes aside to pass a small thing */
+    const CLIMB = 0.08;                  /* art pixels up or down per ms, on steps */
 
-    function whale(x, y) { return { x: x, y: y, way: 'right', view: 'right', move: 'idle', ms: 0 }; }
+    function whale(x, y) { return { x: x, y: y, up: 0, way: 'right', view: 'right', move: 'idle', ms: 0 }; }
 
     /* one move along x or y; when it is blocked by just a corner, it goes round it */
     function go(me, dx, dy, map, alone) {
@@ -60,6 +62,8 @@
                 moved = true;
             }
         }
+        const high = map.up ? map.up(me.x, me.y) : 0;
+        me.up += Math.max(-CLIMB * ms, Math.min(CLIMB * ms, high - me.up));
         const move = moved ? 'walk' : 'idle';
         if (move !== me.move) { me.move = move; me.ms = 0; }
         me.ms += ms * (moved ? Math.max(1, SPEED * push / PACE) : 1);

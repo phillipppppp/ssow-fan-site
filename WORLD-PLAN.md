@@ -2,12 +2,12 @@
 
 A cosy 2D pixel harbour town at `/world/`, where SSoW holders walk around as their own Pixel Whale.
 
-**Status: plan APPROVED on 2026-12-24. Finished and approved: the walk for all 10,000 whales, eight traits that move, the look of the town (session 2), the picture of the Cigar Lounge in 3/4 top-down view, and the plan for the big map. Now: the second half of step 1, the lounge by sunset, at night and in snow, and into the game.**
+**Status: plan APPROVED on 2026-12-24. Finished and approved: the walk for all 10,000 whales, eight traits that move, the look of the town (session 2), the Cigar Lounge in 3/4 top-down view in every look and in the game (step 1), and the plan for the big map. Now: step 2, batch A (shines). After that the rest of the town square.**
 
 - **Branch:** `whale-world`, started from the live version of `main` (e4ec76a), in its own folder `Vibe-Athon-world`.
-- **Not published.** The branch is on GitHub as a backup, only when the owner asks for it: last on 2026-12-25, with the picture of the new lounge. Vercel makes a preview site of every pushed branch, so `vercel.json` switches that off for this one. It goes live only after "publish it".
+- **Not published.** The branch is on GitHub as a backup, only when the owner asks for it: last on 2026-12-25, with the new lounge in the game. Vercel makes a preview site of every pushed branch, so `vercel.json` switches that off for this one. It goes live only after "publish it".
 - **Off limits:** the live database, the game pages, and the owner's other folders. A Whale 2048 contest runs until about 1 January 2027.
-- **Next step:** finish step 1 (the list below), then stop and show the owner. After that step 2, batch A (shines).
+- **Next step:** step 2, batch A (shines), then stop and show the owner. After that Map 1, the rest of the town square. Batches B and C wait.
 - **To walk around** in the corner: `world/index.html`. Pictures: `originals/world-look/index.html`. The sketch of the big map: `originals/world-look/next.html`. All on the owner's computer.
 
 ## What was asked
@@ -21,13 +21,13 @@ A cosy 2D pixel harbour town at `/world/`, where SSoW holders walk around as the
 7. **A much bigger world (2026-12-25), only as a plan for now:** at least 4 times as big as first planned, in areas that each feel different: town square, apartment street, harbour with boats, beach, a park or forest, a lighthouse on a cliff, and a hidden cave. Things to find: secret paths, a hidden chest that moves every day, small islands reached by bridge or boat, signs, and little surprises. No big empty spaces: something to look at or to do every few seconds of walking. A small map in the corner, and fast travel between areas you have already visited. Only the areas near the player are loaded, so it stays smooth on a phone.
 8. **Two steps before that (2026-12-25):** first the Cigar Lounge in 3/4 top-down view, then more traits that move.
 
-## Now: two steps, one after the other
+## Two steps before the map
 
 The owner's order: finish one step, show it, and wait for the OK before the next. Commit each approved step to `whale-world`. No merge, no publishing.
 
 ### Step 1: the Cigar Lounge in 3/4 top-down view
 
-**State: the picture by day is approved (2026-12-25).** Next: the other looks, and into the game.
+**State: done and approved (2026-12-25), in every look and in the game.**
 
 What the owner wants:
 
@@ -45,20 +45,22 @@ What the owner wants:
 How the new view is drawn, for this house and every later one:
 
 - **Heights in full, depth shorter.** What stands up is drawn at its full height, what lies on the ground at about 0.6 of its depth. The lounge takes 116 rows of ground.
-- **One sun,** to the left and a bit in front of the houses. Left sides are light, right sides dark, tops the lightest. Shadows fall to the right and a little to the back. `SUN` in `tools/world-shade.js` is the only place that says so.
-- **`solids`:** every thing says how much room it takes, as simple boxes and ovals. Its shadow comes from that. All shadows are put together first, so two of them are never darker than one, and then they get a soft edge.
+- **One sun,** to the left and a bit in front of the houses. Left sides are light, right sides dark, tops the lightest. Shadows fall to the right and a little to the back, at sunset half as far again. `sun` in the `LOOKS` of `world/draw.js` is the only place that says so.
+- **`solids`:** every thing says how much room it takes, as simple boxes and ovals. Its shadow comes from that, and also where a whale can't walk. All shadows are put together first, so two of them are never darker than one, and then they get a soft edge.
+- **Snow** lies only on what is flat and has nothing standing on it (`blanket` in `tools/world-paint.js`), and never on something that shines.
 - **Whatever lies flat is visible:** the far side of the roof, ledges, the top of the sign, the earth in a pot, the seat of a bench, the inside of an open crate.
 
-To do now, always the test first:
+What the second half brought:
 
-1. **The looks:** sunset, night and snow for the house and everything in the street. Snow lies on both sides of the roof, on ledges, the sign, awnings, the bench, crates and pots; the steps are swept. Lamps and windows throw their light on the ground.
-2. **Into the game:** the new pictures go through `tools/world-art.js`. In `map.js` the house is a wall only where it stands (116 rows), so a whale can walk behind the roof, and the roof turns half see-through there. The door gets steps, the shadows come from `solids`.
-3. **The rest of the corner** in the same view: the neighbour's house, the gate, the barrels and the boxes. Then the flat versions go.
-4. All tests, then show the four looks and the corner to walk around in. After the OK: commit.
+1. **The looks:** sunset, night and snow for the house and everything in the street. Snow lies on both sides of the roof, on ledges, the sign, awnings, the bench, crates and pots; the way to the door is swept. Lamps and windows throw their light on the ground.
+2. **In the game:** the house is a wall only where it stands (116 rows), so a whale can walk behind the roof. When something big covers your whale, all of it turns half see-through, with its windows, lights and birds. On the two steps a whale really stands higher.
+3. **The rest of the corner** in the same view: the neighbour's house, the walls, the gate, the barrels, the boxes and the fishing boat. The flat versions are gone.
+
+Not asked for, but the owner likes it: the boat drawn again in the new view, and two more lamps (in the lane and in the garden). Also, on a wide, low screen the camera looks a bit further up, so the roof is in view.
 
 ### Step 2: more traits that move
 
-**State: not started. Batch A comes first, as soon as the lounge is in the game.** 28 traits from the list the owner got on 2026-12-24, in three batches. The number is how many whales have it.
+**State: batch A is being built. Batches B and C wait until after the town square (owner, 2026-12-25).** 28 traits from the list the owner got on 2026-12-24, in three batches. The number is how many whales have it.
 
 | Batch | Traits |
 |---|---|
@@ -294,11 +296,11 @@ The same sketch in colour, with all 139 places on it: `originals/world-look/next
 
 ### The look test: one corner of the square
 
-Built in session 2, on 2026-12-25, and approved the same day: the style, the looks and the night edge on dark whales stay. Step 1 draws the same corner again in the new view. A piece of the town, 1152 x 832 art pixels: the Cigar Lounge, a neighbour's house, the garden wall with a gate, the square with a statue, and the quay with a fishing boat.
+Built in session 2, on 2026-12-25, and approved the same day: the style, the looks and the night edge on dark whales stay. Step 1 drew the same corner again in the new view, and a little bigger: 1216 x 1046 art pixels, with the Cigar Lounge, a neighbour's house, a lane and a yard behind the lounge, a gate to the rest of the town, a garden, the square with a statue, and the quay with a fishing boat.
 
 - **Four looks:** day, sunset and night with three buttons, and a snow button that goes with each of them. Later the clock decides, as described below.
 - **Same pixels as the whales.** Everything is drawn at the whales' size, with the same dark outline, and made bigger by a whole number only. So no pixel is ever blurred or bigger than another. On every screen at least 360 x 330 art pixels of the town fit.
-- **The door** is 64 wide and 110 high. The tallest hat (Bunny Ears, for example #3) ends 102 above the ground.
+- **The door** is 64 wide and 104 high. The tallest hat (Bunny Ears, for example #3) ends 102 above the ground.
 - **In front and behind:** whoever stands lower on the screen is in front. Something big in front of your whale turns half see-through. Whales stop at walls, slide along them, and walk round a post by themselves.
 - **At the door** a sign says "Enter Cigar Lounge". Nothing opens yet.
 - **Night:** the picture gets darker and bluer, except where lamps, windows, fire, halos and lasers light it up. Every whale has a thin pale edge, a little moonlight around it and keeps a quarter of its own colours, so all-black whales are easy to see too.
@@ -306,7 +308,7 @@ Built in session 2, on 2026-12-25, and approved the same day: the style, the loo
 - **Which whale:** type a number, or take one of nine quick picks. So the whale picker is already there in a simple form.
 - **All art is our own,** drawn by code in `tools/world-*.js`, plus three of the owner's decorations (table below).
 
-**Speed**, on a phone-sized screen, walking, with the computer slowed down 4 times: more than 120 pictures a second in every look, also with 40 whales. Without a graphics chip: about 60, and about 50 at night in snow. Slowed down 6 times and without a graphics chip: 31 at the least. A real phone has not been tested yet. The first load of the town is about 140 KB, not counting your whale and the fonts.
+**Speed**, on a phone-sized screen, walking, with the computer slowed down 4 times: more than 130 pictures a second in every look, also with 40 whales. Without a graphics chip: about 60, and about 50 at night in snow. A real phone has not been tested yet. The first load of the town is about 170 KB, not counting your whale and the fonts.
 
 ### The owner's own decorations (1 to 8 confirmed)
 
@@ -357,9 +359,9 @@ The normal site menu sits on top and the town fills the rest of the screen. Dark
 | `game.js` | Walking, walls, footprints. Later: saving your place |
 | `art/town.png`, `art/town.js` | One sheet with all our own art, and where each picture is on it. Made by `tools/world-art.js`, never by hand |
 
-The art is drawn by `tools/world-paint.js` (the paint box), `tools/world-houses.js`, `tools/world-things.js` and `tools/world-ground.js`. After a change, `node tools/world-art.js` makes the sheet again. New with step 1: `tools/world-lounge.js` (the lounge and its steps), `tools/world-street.js` (what stands in the street) and `tools/world-shade.js` (the sun and the shadows).
+The art is drawn by `tools/world-paint.js` (the paint box), `tools/world-houses.js` (parts of houses: windows, walls, the letters of a sign), `tools/world-lounge.js` (the lounge and its steps), `tools/world-neighbour.js`, `tools/world-boat.js`, `tools/world-street.js` (what stands in the street), `tools/world-things.js` (trees, plants, what lies on the quay) and `tools/world-ground.js`. After a change, `node tools/world-art.js` makes the sheet again.
 
-The tests are `tools/test-world-whales.js`, `tools/test-world-effects.js` and `tools/test-world-art.js` for the whales, `tools/test-world-paint.js` and `tools/test-world-town.js` for the art, the map, the walking and the camera, and `tools/test-world-page.js` for the page itself, in an invisible browser with keys and a finger on the joystick. The official pictures they need are fetched by `tools/world-pictures.js` and stay in `originals/whale-test/`, which git ignores. The local pages are in that folder too and never leave this computer: `effects-check.html` (traits that move), `final-check.html` (the finished walk) and `walk-test.html` (steer any whale). So are the checks of all 10,000 walks and all 1,160 whales with moving traits, in `check-all/`. The pictures of the look test, and the tools that take them and measure the speed, are in `originals/world-look/`. There too: `next.html` with the new lounge and the big map, `above/scene.js` that makes the picture of the lounge, and `map-sketch.js`, which draws the big map and, with `node map-sketch.js`, checks it for empty spots.
+The tests are `tools/test-world-whales.js`, `tools/test-world-effects.js` and `tools/test-world-art.js` for the whales, `tools/test-world-paint.js` and `tools/test-world-town.js` for the art, the map, the walking and the camera, and `tools/test-world-page.js` for the page itself, in an invisible browser with keys and a finger on the joystick. The official pictures they need are fetched by `tools/world-pictures.js` and stay in `originals/whale-test/`, which git ignores. The local pages are in that folder too and never leave this computer: `effects-check.html` (traits that move), `final-check.html` (the finished walk) and `walk-test.html` (steer any whale). So are the checks of all 10,000 walks and all 1,160 whales with moving traits, in `check-all/`. The pictures of the look test, and the tools that take them and measure the speed, are in `originals/world-look/`. `make-look.js` makes them again from the game. There too: `next.html` with the first picture of the new lounge and the big map, and `map-sketch.js`, which draws the big map and, with `node map-sketch.js`, checks it for empty spots.
 
 - **Outside this folder:** one line in `tools/build.js` so `world/` ships with the site. Links from the Minigames page and home page are added only at release.
 - **Subfolder links:** the page must work at `/world`, `/world/` and on GitHub Pages, where the site sits in a subfolder. All three get tested.
@@ -386,9 +388,10 @@ The tests are `tools/test-world-whales.js`, `tools/test-world-effects.js` and `t
 | 1 (done) | The whales: idle, right and left, redrawn after the reference GIF, and all 10,000 checked | Approved |
 | Extra (done) | Eight traits move: smoke, fire, halo, hologram and lasers | Approved |
 | 2 (done) | Look test: one corner of the square with the Cigar Lounge, by day, at sunset, at night and in snow | Approved |
-| **Step 1 (now)** | The lounge in 3/4 top-down view: one picture, then the four looks and the corner to walk around in | **Is this the right view?** |
-| Step 2 | 28 more traits that move, in three batches. 1 session, maybe 2 | Each batch, on real whales |
+| Step 1 (done) | The lounge in 3/4 top-down view: one picture, then the four looks and the corner to walk around in | Approved |
+| **Step 2, batch A (now)** | 12 traits that shine | On real whales |
 | Map 1 | The base for a big world: loading what is near, small map, big map, bells. And the **town square** | Walk around it |
+| Step 2, batches B and C | 16 more traits that move. When: the owner decides, after the town square | Each batch, on real whales |
 | Map 2 | **Harbour** with Wreck Island | Walk around it |
 | Map 3 | **Apartment street**. The buildings open the four games. Site menu, dark mode, the real clock, snow | Try it all |
 | Map 4 | The daily chest in these three areas, sounds, phone speed, full tests, release rehearsal | **Test on your phone, then "publish it": the first release** |
@@ -467,6 +470,8 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 15. **The picture of the lounge** in the new view is approved. Next the looks for sunset, night and snow, then into the game, then stop and show.
 16. **The map plan is approved:** town square, harbour, then apartment street. Live after those three, then one new area at a time.
 17. **Step 2:** batch A (shines) after the lounge is in the game.
+18. **The new lounge in the game** is approved, with the extra lamps and the new boat. Pushed as a backup, not merged, not published.
+19. **New order:** after batch A the rest of the town square, to have a bigger place to walk around in. Batches B and C come later.
 
 ## Log
 
@@ -477,3 +482,4 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 - **2026-12-24, GIFs for Discord:** nine GIFs, one for each moving trait and one with all eight whales, in the owner's folder `whale-gifs` on the Desktop. They are not in the repo. `originals/whale-test/make-gifs.js` makes them.
 - **2026-12-25, session 2, the look test:** the corner with the Cigar Lounge in every look, walking with keys and joystick, walls, doors, night light, snow and footprints. 140 tests for it (22 paint box, 46 town, 41 whales, 31 page), and all older tests and the checks of all 10,000 whales ran again. The evening and night light was made cheaper for devices without a graphics chip: it was 40 to 47 pictures a second. Approved the same day, then pushed as a backup. Not merged, not published, the database and the bot not touched.
 - **2026-12-25, the bigger map and step 1:** the new plan for the map with a sketch and a check for empty spots, the two steps written down, and the first picture of the lounge in the new view. Both approved the same day, then committed and pushed as a backup. Not merged, not published, the database and the bot not touched.
+- **2026-12-25, step 1, the second half:** the lounge and the whole corner in the new view, by day, at sunset, at night and in snow, in the game. The map is a little bigger, with a lane and a yard behind the lounge. 26 new tests; all older ones ran again. Approved the same day, then committed and pushed as a backup. Not merged, not published, the database and the bot not touched.

@@ -272,6 +272,27 @@ function snowOn(pic, o) {
     return out;
 }
 
+/* Snow on what we look down on. `top`: a picture of the spots that point up. The snow lies `deep` high, so
+   its back edge is that much higher on the picture, and in front we see how thick it is. Bits of it hang
+   over the edge, at most `hang` rows. `open`: it goes on at both sides; `every`: it repeats after so many pixels. */
+function blanket(top, o) {
+    const S = RAMPS.snow, deep = o.deep || 3, hang = o.hang === undefined ? 2 : o.hang, seed = o.seed || 1, out = new Pic(top.w, top.h);
+    /* how many spots it goes on to one side, as far as that matters for a round corner */
+    const reach = function (x, y, d) { let n = 0; while (n < deep + 2) { const a = x + d * (n + 1); if (!top.has(a, y) && !(o.open && (a < 0 || a >= top.w))) break; n++; } return n; };
+    for (let x = 0; x < top.w; x++) for (let y = 0; y < top.h; y++) {
+        if (!top.has(x, y) || top.has(x, y - 1)) continue;
+        let low = y;
+        while (top.has(x, low + 1)) low++;
+        const high = Math.min(deep, 1 + reach(x, y, -1), 1 + reach(x, y, 1)), end = Math.min(reach(x, low, -1), reach(x, low, 1));
+        const last = low + Math.min(end - 1, Math.max(-1, Math.min(hang, Math.round(cloud(x, seed * 40, 8, seed, o.every) * (hang + 3) - 1.5)))), front = Math.max(y - high, last - Math.min(deep, 1 + end));
+        for (let j = y - high; j <= last; j++) {
+            const soft = cloud(x, j * 2, 8, seed + 7, o.every);
+            out.set(x, j, j > front ? S[j === last ? 1 : j === front + 1 ? 3 : 2] : j === y - high || soft > 0.68 ? S[5] : soft < 0.16 ? S[3] : S[4]);
+        }
+    }
+    return out;
+}
+
 /* the same snow with a thin line where it ends in the air */
 function rimmed(snow, pic, c) {
     const out = snow.copy();
@@ -383,4 +404,4 @@ function unpacked(parts, w, h, kind, colours, see) {
     return p;
 }
 
-module.exports = { Pic: Pic, INK: INK, RAMPS: RAMPS, CLEAR: CLEAR, isClear: isClear, faded: faded, known: known, shift: shift, bright: bright, chance: chance, speck: speck, cloud: cloud, foliage: foliage, blossoms: blossoms, snowOn: snowOn, rimmed: rimmed, pack: pack, toPng: toPng, fromPng: fromPng, framesOf: framesOf };
+module.exports = { Pic: Pic, INK: INK, RAMPS: RAMPS, CLEAR: CLEAR, isClear: isClear, faded: faded, known: known, shift: shift, bright: bright, chance: chance, speck: speck, cloud: cloud, foliage: foliage, blossoms: blossoms, snowOn: snowOn, blanket: blanket, rimmed: rimmed, pack: pack, toPng: toPng, fromPng: fromPng, framesOf: framesOf };

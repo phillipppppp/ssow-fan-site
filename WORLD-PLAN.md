@@ -2,12 +2,12 @@
 
 A cosy 2D pixel harbour town at `/world/`, where SSoW holders walk around as their own Pixel Whale.
 
-**Status: APPROVED on 2026-12-24. Session 1, the 12-whale walking test, is under way. No map work before the owner has seen it.**
+**Status: APPROVED on 2026-12-24. Session 1, the 12-whale walking test, is ready for the owner to look at. No map work before the owner's OK.**
 
 - **Branch:** `whale-world`, started from the live version of `main` (e4ec76a), in its own folder `Vibe-Athon-world`.
 - **Not published, not pushed.** Every pushed branch gets a Vercel preview, so the branch stays on this computer until the owner agrees to a push. It goes live only after "publish it".
 - **Off limits:** the live database, the game pages, and the owner's other folders. A Whale 2048 contest runs until about 1 January 2027.
-- **Next step:** finish session 1, then stop and show the whales.
+- **Next step:** the owner looks at the walking whales and confirms the decorations. Then session 2, the look test.
 
 ## What was asked
 
@@ -28,33 +28,31 @@ The bot shrinks each picture to its real size (100 x 100 art pixels) and removes
 - **Idle:** 4 frames, 0.15 s each. A breathing wave: head, then body, then hands.
 - **Traits decide the hard parts:** Outfit says where the legs start (hips, or below a coat or dress, or in front of the King of the Sea's cape). Fin says what is held (Trident, Staff, bags, comic) or worn on the arm.
 
-I will rewrite this method in JavaScript, so each visitor's browser builds the frames once. The ground line and shadow of the bot's GIFs are left out.
+This method is now in JavaScript (`world/whale-walk.js`), so each visitor's browser builds the frames once, in about a hundredth of a second. The ground line and shadow of the bot's GIFs are left out. 23 GIFs from the bot are compared with it pixel by pixel: the steps are the same, except where we differ on purpose.
 
 ### What the bot never had to handle
 
-I checked 61 real pictures: one for every outfit, plus the 12 test whales. The counts below come from the traits of all 10,000.
+Counted from the traits of all 10,000 whales, after looking at every outfit, hat and item enlarged.
 
-| Problem | Whales | Fix |
+| Problem if the bot is copied unchanged | Whales | What is done instead |
 |---|---|---|
-| Background colour trapped inside a halo, a hoop or the crown. The bot keeps the background, so it never shows there; on a map it would be a coloured blob. | 1,188 | The trapped spots sit in the same place for each trait: clear them by trait. |
-| "24" on the Basketball shirt reads backwards when walking left | 128 | Turn just the number back before flipping |
-| "$" on money bags is mirrored too (hard to notice) | 297 | Same fix |
-| Fish Bowl hangs below the line where the bot cuts the head, and the glass is tinted by the background | 31 | Cut lower for this hat; make the glass see-through |
-| The eye holes of the Ski Mask and the glow of the Green Lasers are tinted by the background as well | 192 | Same as the glass |
-| King of the Sea's cape | 35 | The bot's method; check by eye |
-| Trident and Staff are about 88 pixels wide, twice the whale | 157 | The bot's method; only the feet bump into things, so they never get stuck in a door |
-| Light blue whales on the light blue background have exactly the same colour | some | Only clear from the edges inward, never "every pixel of that colour" |
+| Background colour trapped inside a halo, a hoop or the crown: a coloured blob on a map | 1,188 | Everything in exactly the background's colour goes, except inside the whale's own outline, because a light blue whale can stand on light blue. No hat, outfit or item uses those colours |
+| Writing reads backwards when walking left: "24" (128), ROCK (215), "$" on the bags (297) | 630 | The writing is turned first, so it reads right again after the flip. Nothing else on the whales can be read |
+| Glass and glow tinted by the background: Fish Bowl, Ski Mask, green and red lasers | 277 | Real see-through colours; the laser beams fade out instead of ending in a hard cut |
+| Golden and icy arms turn dull on two steps and hop at the shoulder | 265 | They keep their colours and bend like every other arm |
+| King of the Sea's cape breaks open behind the hands and legs | 35 | The whole cape is completed and hangs behind them |
+| **Clearly wrong, each whale counted once** | **2,266** | **All fixed** |
+| Small flickers: the Astronaut's red bands and the Construction Worker's hem blink, a dot of a vest or dress goes along with the arm, an edge of the lifted leg shows beside dresses and coats | about 1,800 more | Fixed too |
 
-Other big hats (wizard, pimp, bunny ears, flames) move with the head as one piece and looked safe in the pictures.
+Also different from the bot: no holes or shadow marks behind the arms, the second money bag is whole, and a pipe, a fish, a chin strap and the Fish Bowl move with the head in one piece. Trident and Staff are about 88 pixels wide, twice the whale, so in the town only the feet bump into things.
 
 ### How many of the 10,000 might look wrong
 
-**First estimate, before the test:**
+Measured in session 1:
 
-- **If I copied the bot's method unchanged:** about **1,400** (14%) would show a visible fault, mostly the halo and hoop blobs.
-- **With the fixes above:** about **300** (3%) are worth checking by eye: 118 with see-through hats and 192 with a cape or long item (a few have both). I expect most of them to look right.
-
-Session 1 replaces this with a measured number. Each trait is drawn the same way on every whale, so testing every outfit, hat and hand item, plus the risky combinations, covers the collection without downloading all of it.
+- **If I had copied the bot's method unchanged:** 2,266 (23%) would show something clearly wrong, and about 1,800 more a tiny flicker.
+- **Now:** no whale that I know of. I looked at 300 whales picked at random, on the two hardest steps, and found nothing wrong. So at most about 100 of the 10,000 (1%) can still have something, and it should be small.
+- **What was checked:** all 47 outfits and all 8 hand items, enlarged, on all six steps; every hat, eyes, mouth and skin at least once; and 619 different whales by program: standing they equal the official picture (only laser beams differ, on purpose), no background is left, and no pixel floats loose.
 
 ### The 12 test whales
 
@@ -77,8 +75,10 @@ You will see each one standing, walking right and walking left, next to its orig
 
 ### Loading a whale
 
-- The browser asks IPFS for the whale's details, then its picture. In testing this took about 1.6 s, and 8.8 s at worst. Your whale is then saved in your browser, so the next visit is instant.
-- While it loads, or if IPFS is down, you walk as a simple guest whale that then changes into yours.
+- The browser asks IPFS for the whale's details, then its picture. That took 0.5 to 1.6 s in the latest tests, and 8.8 s at worst. Three IPFS servers are tried in turn.
+- Your whale is then saved in your browser, so the next visit is instant. Only the last whale is saved (about 10,000 characters).
+- While it loads, or if IPFS is down, you walk as a plain blue guest whale that then changes into yours.
+- The page reads the picture file itself, because some browsers (Brave, for example) change the colours when a page reads a drawn picture back.
 - The free IPFS servers refused requests after about 34 quick ones. That is fine for one player, but Phase 2 needs our own cache.
 - Numbers run from 0 to 9999. No wallet, so anyone can type any number. The name tag shows only the number.
 
@@ -119,10 +119,13 @@ About 96 x 64 tiles of 32 pixels (3072 x 2048). That is roughly 2 to 3 screens e
 
 ### The owner's own decorations (to confirm)
 
+The numbers are the same as on the test page.
+
 | | Decoration | Where in the town |
 |---|---|---|
-| Own original file found, fits the town | Whale Teacup, "Whable" table, Whale couch, whale-tail chair, two strings of Christmas lights, "Whale peeking" box, small whale logo | Square, promenade, beach, winter lights |
-| Own original file found, suggest leaving out: they show other members, or another project's character or brand | Champ, Doc, Kyoya, Kyren and Meta toys, the two gold Coop statues, Valentines Whale, Moki picture frame, Whale Stacked | - |
+| Own original file found, fits the town | 1 Whale Teacup, 2 "Whable" table, 3 Whale couch, 4 whale-tail chair, 5 and 6 Christmas lights (short and long), 7 peeking whale, 8 whale logo | Square, promenade, beach, winter lights |
+| Own original file found, suggest leaving out: each looks like a member's own whale | 9 Champ toy, 10 Doc toy, 11 Kyoya toy, 12 Kyren toy, 13 Meta toy, 14 Statue Mouseeared Mime, 15 Statue King Coop | - |
+| Own original file found, suggest leaving out for now | 16 Valentines Whale (better in February), 17 DZNTS picture and 18 Whale Stacked (another project's character or logo) | - |
 | Only a copy that came back from Pixels on this computer, so not used | Whale Gate, Whaling Frenzy arcade, Photobooth, Whale Motto, Hologram, Stoned Statue, standee booth and the other listed pieces. The Whale Cup file is only half finished | The town gets newly drawn ones instead, unless the owner has the original files |
 
 ### Day, night and snow
@@ -159,6 +162,8 @@ The normal site menu sits on top and the town fills the rest of the screen. Dark
 | `game.js` | Walking, doors, saving your place |
 | `art/` | Our own props and tiles only |
 
+The tests are `tools/test-world-whales.js` and `tools/test-world-art.js`. The official pictures they need are fetched by `tools/world-pictures.js` and stay in `originals/whale-test/`, which git ignores. The test page `walk-test.html` is in that folder too and never leaves this computer.
+
 - **Outside this folder:** one line in `tools/build.js` so `world/` ships with the site. Links from the Minigames page and home page are added only at release.
 - **Subfolder links:** the page must work at `/world`, `/world/` and on GitHub Pages, where the site sits in a subfolder. All three get tested.
 - **Saved in the browser only:** whale number, whale frames, position, sound on or off.
@@ -180,7 +185,7 @@ The normal site menu sits on top and the town fills the rest of the screen. Dark
 
 | Session | What gets done | You check |
 |---|---|---|
-| 1 | The 12 whales: idle, right and left, plus the measured count for all 10,000 | **Do the whales look right? The map waits for your OK** |
+| 1 (built) | The 12 whales: idle, right and left, plus the measured count for all 10,000 | **Do the whales look right? The map waits for your OK** |
 | 2 | Look test: one corner of the square with one building, by day, at night and in snow. A whale you can already walk around | **Is this the style you want?** |
 | 3 | The whole map: square, harbour, beach, apartments, walls and doors | Walk around it |
 | 4 | Buildings open the games, whale picker, day and night, snow, menu, dark mode | Try it all |
@@ -235,3 +240,7 @@ An Apple or Google Wallet card with your whale on it that opens the world.
 2. **Whale Cove decorations:** only the ones the owner made. Nothing that came from Pixels or Reforge. The list above comes first, for confirmation.
 3. **Sir Champ:** agreed, the server only sends finished whales. The owner will ask him.
 4. **Session 1:** also fix the halo and hoop background and the flipped "24". The 12 whales must include a halo, a hoop, a cape, a trident, a dress and a very big hat. Stop after the test and show it.
+
+## Log
+
+- **2026-12-24, session 1:** the walk in JavaScript (`whale-walk.js`, `whale-parts.js`), the loader with the guest whale (`whale-art.js`), 163 tests, the test page with the 12 whales and a field where you steer any whale, the count for all 10,000, and the numbered decorations. Nothing pushed, nothing published, the database and the bot not touched.

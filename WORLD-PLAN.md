@@ -2,12 +2,12 @@
 
 A cosy 2D pixel harbour town at `/world/`, where SSoW holders walk around as their own Pixel Whale.
 
-**Status: APPROVED on 2026-12-24. The walk is finished: the owner approved the legs and the four hard whales (dress, cape, trident, writing), and all 10,000 whales are checked. Session 2 does not start before the owner says so.**
+**Status: APPROVED on 2026-12-24. The walk is finished and approved, for all 10,000 whales. Now some traits get looping animations. Session 2 does not start before the owner says so.**
 
 - **Branch:** `whale-world`, started from the live version of `main` (e4ec76a), in its own folder `Vibe-Athon-world`.
-- **Not published, not pushed.** Every pushed branch gets a Vercel preview, so the branch stays on this computer until the owner agrees to a push. It goes live only after "publish it".
+- **Not published.** The branch is on GitHub as a backup since 2026-12-24, when the owner asked for it. Vercel makes a preview site of every pushed branch, so `vercel.json` switches that off for this one. It goes live only after "publish it".
 - **Off limits:** the live database, the game pages, and the owner's other folders. A Whale 2048 contest runs until about 1 January 2027.
-- **Next step:** the owner looks at the 12 whales and #5172 with the finished walk, then sends a list of traits to animate. Session 2, the look test, comes after that.
+- **Next step:** looping animations for the traits on the owner's list: pipe, cigar, unshaved cigar, flame hat, halo, hologram hat, laser eyes and green laser eyes. Session 2, the look test, comes after that.
 
 ## What was asked
 

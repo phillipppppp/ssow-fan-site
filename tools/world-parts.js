@@ -64,8 +64,9 @@ const CLOSE = 2.5;      /* colours this near count as the same */
 
 function channels(c) { return [c >> 16, c >> 8 & 255, c & 255]; }
 
-/* one spot on several whales: [[background, colour], ...] -> its glass, or null when it is solid */
-function glassAt(pairs) {
+/* one spot on several whales: [[background, colour], ...] -> its glass, or null when it is solid;
+   share: how many of the whales must agree */
+function glassAt(pairs, share) {
     let best = null;
     const fits = function (strength, colour) {
         return pairs.filter(function (p) {
@@ -83,8 +84,8 @@ function glassAt(pairs) {
             if (!best || found.length > best.length) best = found;
         });
     });
-    /* most of the whales must agree, on three backgrounds or more */
-    if (!best || best.length < pairs.length * 0.6 || new Set(best.map(function (p) { return String(p[0]); })).size < 3) return null;
+    /* on three backgrounds or more */
+    if (!best || best.length < pairs.length * (share || 0.6) || new Set(best.map(function (p) { return String(p[0]); })).size < 3) return null;
     /* the best fit through all that agree */
     const mean = function (part, k) { return best.reduce(function (s, p) { return s + p[part][k]; }, 0) / best.length; };
     let up = 0, down = 0;
@@ -98,6 +99,8 @@ function glassAt(pairs) {
     }) };
 }
 
+const PAST_HATS = 0.3;  /* beside the head many hats are in front of a beam */
+
 /* { 'Fish Bowl': [{ colour, strength, shape }, ...] }: spots with (nearly) the same glass go together */
 function glass(whales, inBody) {
     const out = {};
@@ -105,7 +108,7 @@ function glass(whales, inBody) {
         const some = whales.filter(function (w) { return w.traits[g[0]] === g[1]; }), kinds = [];
         for (let i = 0; i < 10000; i++) {
             if (inBody[i]) continue;
-            const at = glassAt(some.map(function (w) { return [channels(w.art[0]), channels(w.art[i])]; }));
+            const at = glassAt(some.map(function (w) { return [channels(w.art[0]), channels(w.art[i])]; }), BEAMS.includes(g[1]) ? PAST_HATS : 0);
             if (!at) continue;
             let kind = kinds.find(function (k) {
                 return k.strength === at.strength && k.colour.every(function (c, j) { return Math.abs(c - at.colour[j]) * at.strength <= 1.5; });
@@ -196,7 +199,7 @@ function build(bot, whales) {
     };
 }
 
-module.exports = { rows: rows };
+module.exports = { rows: rows, glassAt: glassAt };
 
 if (require.main === module) {
     const whales = telling(P.all().map(P.whale));

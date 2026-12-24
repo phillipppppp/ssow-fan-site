@@ -1061,6 +1061,25 @@ groups.glass = function () {
             });
         });
     });
+    [2883, 5480, 9789, 6613, 5771, 3644, 2076].forEach(function (id) {
+        test('#' + id + ': no line in the colour of the old background beside the laser', [id], function () {
+            const w = P.whale(id), whole = Walk.cutOut(w.art, w.traits, true), background = Walk.backgroundOf(w.art), left = [];
+            whole.forEach(function (c, i) {
+                if (c >>> 24 !== 255 || Walk.body[i]) return;
+                const off = [16, 8, 0].map(function (s) { return Math.abs((w.art[i] >> s & 255) - (background >> s & 255)); });
+                if (Math.max(...off) <= 4) left.push(i % 100 + ',' + Math.floor(i / 100));
+            });
+            assert.deepStrictEqual(left.slice(0, 5), [], left.length + ' spots');
+        });
+    });
+    /* #9789 has no hat, so the beam passes the head in the open air */
+    test('#9789: the glow is see-through right down to the head', [9789], function () {
+        const w = P.whale(9789), whole = Walk.cutOut(w.art, w.traits, true);
+        [[52, 14, 8], [53, 14, 20], [54, 14, 40]].forEach(function (p) {
+            const strong = (whole[p[1] * 100 + p[0]] >>> 24) / 2.55;
+            assert.ok(Math.abs(strong - p[2]) <= 3, p[0] + ',' + p[1] + ' is ' + strong + '% strong instead of ' + p[2]);
+        });
+    });
     test('#3644 the red laser fades out before the edge of the picture', [3644], function () {
         assert.strictEqual(seen(3644, 85, 29)[3], 255);
         const end = [88, 91, 94, 97, 99].map(function (x) { return seen(3644, x, 29)[3]; });

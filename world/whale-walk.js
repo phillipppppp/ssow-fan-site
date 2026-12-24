@@ -215,18 +215,23 @@
 
     function add(to, from) { for (let i = 0; i < from.length; i++) if (from[i]) to[i] = from[i]; }
 
-    /* The picture without its background. Everything in exactly the
-       background's colour goes, also where a halo, a hoop or an arm closes
-       it in: no hat, outfit or item uses those colours. Only the whale's own
-       shape always stays, because a light blue whale can stand on light blue.
-       Glass and glow become see-through again. */
-    function cutOut(art, traits) {
+    /* the background's colour: the most common one along the edge of the picture */
+    function backgroundOf(art) {
         const count = new Map();
         for (let i = 0; i < N; i++) {
             [i, (N - 1) * N + i, i * N, i * N + N - 1].forEach(function (p) { count.set(art[p], (count.get(art[p]) || 0) + 1); });
         }
-        const background = [...count].sort(function (p, q) { return q[1] - p[1]; })[0][0];
-        const whale = layer();
+        return [...count].sort(function (p, q) { return q[1] - p[1]; })[0][0];
+    }
+
+    /* The picture without its background. Everything in exactly the
+       background's colour goes, also where a halo, a hoop or an arm closes
+       it in: no hat, outfit or item uses those colours. Only the whale's own
+       shape always stays, because a light blue whale can stand on light blue.
+       Glass and glow become see-through again. wholeBeams: laser beams keep their
+       strength up to the edge of the picture. */
+    function cutOut(art, traits, wholeBeams) {
+        const background = backgroundOf(art), whale = layer();
         for (let i = 0; i < whale.length; i++) {
             if (art[i] !== background || BODY[i]) whale[i] = opaque(art[i]);
         }
@@ -243,8 +248,12 @@
                 });
             });
         });
+        /* The outermost glow of a beam is so weak (1%) that it is only the background, one shade off */
         const beam = BEAMS[traits.Eyes];
         if (beam) beam.spots.forEach(function (i) {
+            if (!BODY[i] && [16, 8, 0].every(function (shift) { return Math.abs((art[i] >> shift & 255) - (background >> shift & 255)) <= NEAR; })) whale[i] = 0;
+        });
+        if (beam && !wholeBeams) beam.spots.forEach(function (i) {
             const left = (beam.toEnd(i % N, (i / N) | 0) + 1) / (FADE + 1);
             if (left < 1) whale[i] = (Math.round((whale[i] >>> 24) * left) << 24 | whale[i] & 0xffffff) >>> 0;
         });
@@ -704,7 +713,8 @@
     /* The one thing this file does: a picture (100 x 100 numbers, 0xRRGGBB) and
        its traits in, finished frames out, as RGBA pixels. The feet stand on
        feet.x, feet.y in every frame that looks right, and on w - 1 - feet.x
-       in the ones that look left. */
+       in the ones that look left. `head` says for every frame how far the head
+       went forward and down, for things that go along with it. */
     function frames(art, traits) {
         const right = lookingRight(art, traits), turned = writingMirrored(art, traits);
         const left = turned === art ? right : lookingRight(turned, traits);
@@ -715,11 +725,12 @@
         return {
             w: W, h: H,
             feet: { x: FEET_X + PAD_X, y: N + PAD_Y },
-            idle: Object.assign({ ms: 150 }, both('idle')),
-            walk: Object.assign({ ms: 100 }, both('walk'))
+            idle: Object.assign({ ms: 150, head: IDLE.map(function (move) { return [0, move[0]]; }) }, both('idle')),
+            walk: Object.assign({ ms: 100, head: STEPS.map(function (step) { return [step.nod, step.drop]; }) }, both('walk'))
         };
     }
 
-    /* also the bare whale's shape and its near arm (a yes/no for each art pixel), for drawing a guest */
-    return { frames: frames, body: BODY, nearArm: BARE_ARM.near };
+    /* also the bare whale's shape and its near arm (a yes/no for each art pixel) for drawing a guest,
+       and the picture without its background for whale-effects.js */
+    return { frames: frames, body: BODY, nearArm: BARE_ARM.near, cutOut: cutOut, backgroundOf: backgroundOf };
 });

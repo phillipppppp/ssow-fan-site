@@ -23,6 +23,9 @@ const path = require('path');
 const zlib = require('zlib');
 const { spawn } = require('child_process');
 const P = require('./world-pictures.js');
+const Walk = require('../world/whale-walk.js');
+const Effects = require('../world/whale-effects.js');
+const moment = require('./world-moment.js');
 
 const ROOT = path.join(__dirname, '..');
 const FULL = path.join(P.DIR, 'full');      /* two official files as they are on IPFS: 1000 x 1000 */
@@ -50,6 +53,16 @@ function answer(req, res) {
         let body = '';
         req.on('data', function (d) { body += d; });
         req.on('end', function () { send(200, 'text/plain', 'ok'); if (onResult) onResult(JSON.parse(body)); });
+        return;
+    }
+    if (parts[0] === 'whale') {                                       /* /whale/<number>: a saved picture and its traits */
+        const w = P.whale(Number(parts[1]));
+        send(200, 'application/json', JSON.stringify({ art: Array.from(w.art), traits: w.traits }));
+        return;
+    }
+    if (parts[0] === 'moment') {                                      /* /moment/<number>/<view>/<move>/<ms>/<clock>/<calm>: how it has to look */
+        const w = P.whale(Number(parts[1])), fx = Effects.of(w.art, w.traits), set = Walk.frames(fx.art, fx.traits);
+        send(200, 'application/octet-stream', Buffer.from(moment.of({ set: set, layers: fx.layers }, parts[2], parts[3], Number(parts[4]), Number(parts[5]), parts[6] === 'calm')));
         return;
     }
     if (parts[0] === 'test-page') { send(200, 'text/html', browserPage()); return; }
@@ -126,18 +139,18 @@ function same(got, want, what) {
 /* ---------- in the browser ---------- */
 
 function browserPage() {
-    return '<!doctype html><meta charset="utf-8"><script src="/world/whale-parts.js"></script><script src="/world/whale-poses.js"></script><script src="/world/whale-walk.js"></script><script src="/world/whale-art.js"></script><script>(' + inBrowser + ')();</script>';
+    return '<!doctype html><meta charset="utf-8"><script src="/world/whale-parts.js"></script><script src="/world/whale-poses.js"></script><script src="/world/whale-walk.js"></script><script src="/world/whale-behind.js"></script><script src="/world/whale-effects.js"></script><script src="/world/whale-art.js"></script><script>(' + inBrowser + ')();</script>';
 }
 
 /* runs in the page; sends back what it saw */
 function inBrowser() {
     const seen = {};
-    const look = function (whale, view, move, ms, x, y, scale) {
+    const look = function (whale, view, move, ms, x, y, scale, now) {
         const canvas = document.createElement('canvas');
         canvas.width = 300; canvas.height = 260;
         const ctx = canvas.getContext('2d');
         ctx.imageSmoothingEnabled = false;
-        whale.draw(ctx, view, move, ms, x, y, scale);
+        whale.draw(ctx, view, move, ms, x, y, scale, now);
         return ctx.getImageData(0, 0, 300, 260).data;
     };
     /* spots that differ from the finished frame, when it stands with its feet at x, y */
@@ -175,15 +188,59 @@ function inBrowser() {
         seen.guest = { spots: rows.length, top: Math.min(...rows), bottom: Math.max(...rows), colours: colours.size };
         const step = look(guest, 'left', 'walk', 100, 150, 230, 1), still = look(guest, 'left', 'idle', 0, 150, 230, 1);
         seen.guestWalks = step.some(function (v, i) { return v !== still[i]; });
+
+        /* What moves besides the walk: every pixel as worked out without a browser. Where something see-through is mixed in,
+           a browser rounds in its own way: a step or two of 255 is fine, and more for the colour of what is hardly there. */
+        const picture = {};
+        const get = async function (id) { return picture[id] = picture[id] || await (await fetch('/whale/' + id)).json(); };
+        const off = async function (id, view, move, ms, clock, scale, calm) {
+            const w = await get(id), whale = WhaleArt.from(w.art, w.traits), x = 150, y = 230;
+            const want = new Uint8Array(await (await fetch(['/moment', id, view, move, ms, clock, calm ? 'calm' : 'full'].join('/'))).arrayBuffer());
+            const got = look(whale, view, move, ms, x, y, scale, clock), W = 112, middle = view === 'left' ? W - 1 - 55 : 55;
+            let n = 0;
+            for (let py = 0; py < 260; py++) for (let px = 0; px < 300; px++) {
+                const fx = Math.floor((px - x) / scale + 0.5) + middle, fy = Math.floor((py - y) / scale) + 104;
+                const i = (py * 300 + px) * 4, j = fx >= 0 && fy >= 0 && fx < W && fy < 104 ? (fy * W + fx) * 4 : -1, a = j < 0 ? 0 : want[j + 3];
+                const near = a === 255 ? 2 : 4 + 255 / Math.max(1, a);
+                if (Math.abs(got[i + 3] - a) > 2 || (a && [0, 1, 2].some(function (k) { return Math.abs(got[i + k] - want[j + k]) > near; }))) n++;
+            }
+            return n;
+        };
+        seen.effects = {};
+        for (const one of [[2076, 'laser, full'], [9789, 'green lasers'], [2442, 'fire'], [1348, 'halo'], [8429, 'hologram'], [973, 'cigar'], [300, 'pipe'], [8766, 'three at once']]) {
+            const list = seen.effects['#' + one[0] + ' ' + one[1]] = [];
+            for (const m of [['right', 'idle', 0, 1450, 1], ['right', 'walk', 250, 1450, 1], ['left', 'idle', 450, 200, 1], ['left', 'walk', 550, 3400, 2], ['right', 'walk', 0, 36000 + 1450, 2]]) list.push(await off(one[0], ...m));
+        }
+        WhaleArt.calm(true);
+        seen.calm = [];
+        for (const id of [2076, 9789, 2442, 1348, 8429, 973]) seen.calm.push(await off(id, 'left', 'walk', 100, 1450, 1, true));
+        WhaleArt.calm(false);
+        seen.notCalm = await off(2442, 'right', 'idle', 0, 700, 1, false);
+        WhaleArt.calm();
+        seen.asDevice = await off(2442, 'right', 'idle', 0, 700, 1, matchMedia('(prefers-reduced-motion: reduce)').matches);
+        seen.wish = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        WhaleArt.calm(false);
+
+        /* the same picture under many numbers, all at the same moment */
+        const red = await get(2076), looks = new Set();
+        for (let n = 0; n < 36; n++) looks.add(look(WhaleArt.from(red.art, red.traits, n), 'right', 'idle', 0, 150, 230, 1, 5000).join());
+        seen.together = looks.size;
+        const first = look(WhaleArt.from(red.art, red.traits, 7), 'right', 'idle', 0, 150, 230, 1, 1450).join();
+        seen.ownTime = [1450 + 3600, 1450 + 7200].every(function (now) { return look(WhaleArt.from(red.art, red.traits, 7), 'right', 'idle', 0, 150, 230, 1, now).join() === first; });
+        /* without a time it moves by itself */
+        const fire = await get(2442), self = WhaleArt.from(fire.art, fire.traits), before = look(self, 'right', 'idle', 0, 150, 230, 1).join();
+        await new Promise(function (ok) { setTimeout(ok, 450); });
+        seen.byItself = look(self, 'right', 'idle', 0, 150, 230, 1).join() !== before;
     })().catch(function (e) { seen.error = String(e && e.stack || e); }).then(function () {
         return fetch('/result', { method: 'POST', body: JSON.stringify(seen) });
     });
 }
 
-function openBrowser() {
+/* flags: more settings for the browser */
+function openBrowser(flags) {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-art-'));
     return new Promise(function (done, fail) {
-        const edge = spawn(EDGE, ['--headless', '--disable-gpu', '--no-first-run', '--user-data-dir=' + home, base + 'test-page'], { stdio: 'ignore' });
+        const edge = spawn(EDGE, ['--headless', '--disable-gpu', '--no-first-run', '--user-data-dir=' + home].concat(flags || [], base + 'test-page'), { stdio: 'ignore' });
         const timer = setTimeout(function () { edge.kill(); fail(new Error('the browser did not answer in 40 seconds')); }, 40000);
         onResult = function (seen) { clearTimeout(timer); edge.kill(); done(seen); };
     }).finally(function () { setTimeout(function () { try { fs.rmSync(home, { recursive: true, force: true }); } catch (e) { /* still in use: Windows cleans its temp folder */ } }, 1500).unref(); });
@@ -301,6 +358,27 @@ function openBrowser() {
         assert.ok(seen.guest.top > 140 && seen.guest.top < 160, 'top at ' + seen.guest.top);
         assert.ok(seen.guest.colours <= 6, seen.guest.colours + ' colours');
         assert.strictEqual(seen.guestWalks, true);
+    });
+
+    /* ---------- what moves besides the walk ---------- */
+    const FX = [2076, 9789, 2442, 1348, 8429, 973, 300, 8766], drawn = shown && FX.every(P.have);
+    for (const name of ['#2076 laser, full', '#9789 green lasers', '#2442 fire', '#1348 halo', '#8429 hologram', '#973 cigar', '#300 pipe', '#8766 three at once']) {
+        await test(name + ': every pixel in its place, standing and walking, both ways, also twice as big', drawn, function () { assert.deepStrictEqual(seen.effects[name], [0, 0, 0, 0, 0]); });
+    }
+    await test('the page can ask for less motion, or not', drawn, function () {
+        assert.deepStrictEqual(seen.calm, [0, 0, 0, 0, 0, 0]);
+        assert.strictEqual(seen.notCalm, 0);
+    });
+    await test('whales with the same trait do not move in sync', drawn, function () { assert.ok(seen.together >= 7, seen.together + ' different moments of the laser, of 9'); });
+    await test('a whale keeps its own time, and repeats after 3.6 seconds', drawn, function () { assert.strictEqual(seen.ownTime, true); });
+    await test('it moves by itself when the game gives no time', drawn, function () { assert.strictEqual(seen.byItself, true); });
+    await test('a device that asks for less motion gets it', drawn, async function () {
+        assert.strictEqual(seen.wish, false);
+        assert.strictEqual(seen.asDevice, 0);
+        const quiet = await openBrowser(['--force-prefers-reduced-motion']);
+        assert.strictEqual(quiet.error, undefined);
+        assert.strictEqual(quiet.wish, true);
+        assert.strictEqual(quiet.asDevice, 0);
     });
 
     console.log(passed + ' passed, ' + failed + ' failed, ' + skipped + ' skipped');

@@ -8,8 +8,11 @@
        view = whale.turn('up', view);               which side it shows when it walks up
        whale.draw(ctx, view, 'walk', ms, x, y, 1);  with its feet on x, y
 
+       WhaleArt.calm(true);                         less motion (false: all of it; nothing: as the device asks)
+
    This is the only file that knows where whales come from. Today that
    is the official picture on IPFS, which whale-walk.js brings to life.
+   whale-effects.js adds what moves by itself, like smoke, fire and lasers.
    Hand-drawn sheets can take over later: load() then builds the same
    kind of whale from them, and the game stays as it is. A whale that
    also has frames for up and down shows them without any other change.
@@ -19,9 +22,9 @@
    ============================================================ */
 
 (function (root, factory) {
-    if (typeof module === 'object' && module.exports) module.exports = factory(require('./whale-walk.js'));
-    else root.WhaleArt = factory(root.WhaleWalk);
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Walk) {
+    if (typeof module === 'object' && module.exports) module.exports = factory(require('./whale-walk.js'), require('./whale-effects.js'));
+    else root.WhaleArt = factory(root.WhaleWalk, root.WhaleEffects);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Walk, Effects) {
     'use strict';
 
     const N = 100;                       /* a picture is N x N art pixels */
@@ -159,14 +162,25 @@
         return one;
     }
 
+    /* ---------- less motion ---------- */
+
+    let wish = null, device = null;
+    function calm(yes) { wish = yes === undefined ? null : !!yes; }
+    function isCalm() {
+        if (wish !== null) return wish;
+        device = device || matchMedia('(prefers-reduced-motion: reduce)');
+        return device.matches;
+    }
+
     /* ---------- a whale the game can draw ----------
-       `set` holds its finished frames: { w, h, feet, idle: { ms, right, left }, walk: { ... } } */
+       `set` holds its finished frames: { w, h, feet, idle: { ms, right, left }, walk: { ... } };
+       `layers` what moves on top of them (whale-effects.js); `ahead`: how many ms its own time is ahead. */
 
     const VIEWS = ['right', 'left', 'up', 'down'];
 
-    function whaleFrom(set) {
-        let sheet = null;                /* all frames in one picture, made the first time it is drawn */
-        const row = {};
+    function whaleFrom(set, layers, ahead) {
+        let sheet = null;                /* all its pictures in one, made the first time it is drawn */
+        const row = {}, where = [];      /* where[layer][picture]: its spot on the sheet, with its mirror image right beside it */
         const makeSheet = function () {
             const rows = [];
             ['idle', 'walk'].forEach(function (move) {
@@ -174,38 +188,76 @@
                     if (set[move][view]) row[move + view] = rows.push(set[move][view]) - 1;
                 });
             });
-            sheet = document.createElement('canvas');
-            sheet.width = set.w * Math.max(...rows.map(function (frames) { return frames.length; }));
-            sheet.height = set.h * rows.length;
-            const ctx = sheet.getContext('2d');
-            rows.forEach(function (frames, r) {
-                frames.forEach(function (frame, n) { ctx.putImageData(new ImageData(frame, set.w, set.h), n * set.w, r * set.h); });
+            const wide = set.w * Math.max(...rows.map(function (frames) { return frames.length; }));
+            let bottom = set.h * rows.length;
+            layers.forEach(function (l) {
+                const fit = Math.floor(wide / (2 * l.w));
+                where.push(l.pictures.map(function (p, k) { return [k % fit * 2 * l.w, bottom + Math.floor(k / fit) * l.h]; }));
+                bottom += Math.ceil(l.pictures.length / fit) * l.h;
             });
+            /* put together here and handed to the browser in one go: that is much faster than piece by piece */
+            const all = new ImageData(wide, bottom), to = new Uint32Array(all.data.buffer);
+            const put = function (p, w, h, x, y, flip) {
+                const from = new Uint32Array(p.buffer, p.byteOffset, w * h);
+                for (let r = 0; r < h; r++) {
+                    const line = from.subarray(r * w, r * w + w), at = (y + r) * wide + x;
+                    if (flip) for (let c = 0; c < w; c++) to[at + w - 1 - c] = line[c];
+                    else to.set(line, at);
+                }
+            };
+            rows.forEach(function (frames, r) { frames.forEach(function (frame, n) { put(frame, set.w, set.h, n * set.w, r * set.h); }); });
+            layers.forEach(function (l, i) {
+                l.pictures.forEach(function (p, k) {
+                    put(p, l.w, l.h, where[i][k][0], where[i][k][1]);
+                    put(p, l.w, l.h, where[i][k][0] + l.w, where[i][k][1], true);
+                });
+            });
+            sheet = document.createElement('canvas');
+            sheet.width = wide;
+            sheet.height = bottom;
+            sheet.getContext('2d').putImageData(all, 0, 0);
         };
         return {
             /* The side to show when the whale walks this way ('up', 'left', ...):
                it keeps its last side when there are no frames for that way. */
             turn: function (way, view) { return set.walk[way] ? way : view; },
 
-            /* move: 'idle' or 'walk'; ms: how long it has been doing that. The feet stand on x, y. */
-            draw: function (ctx, view, move, ms, x, y, scale) {
+            /* move: 'idle' or 'walk'; ms: how long it has been doing that. The feet stand on x, y.
+               now: the time that smoke, fire and the like follow; without it, the time of the page. */
+            draw: function (ctx, view, move, ms, x, y, scale, now) {
                 if (!sheet) makeSheet();
                 const frames = set[move][view], n = Math.floor(ms / set[move].ms) % frames.length;
                 const middle = view === 'left' ? set.w - set.feet.x - 0.5 : set.feet.x + 0.5;
-                ctx.drawImage(sheet, n * set.w, row[move + view] * set.h, set.w, set.h,
-                    Math.round(x - middle * scale), Math.round(y - set.feet.y * scale), set.w * scale, set.h * scale);
+                const left = Math.round(x - middle * scale), top = Math.round(y - set.feet.y * scale);
+                ctx.drawImage(sheet, n * set.w, row[move + view] * set.h, set.w, set.h, left, top, set.w * scale, set.h * scale);
+                if (!layers.length) return;
+                const clock = (now === undefined ? performance.now() : now) + ahead, list = isCalm() ? 'calm' : 'show';
+                const step = Math.floor(clock % Effects.LOOP / Effects.STEP);
+                layers.forEach(function (l, i) {
+                    const k = l[list][step];
+                    if (k < 0) return;
+                    const from = where[i][k], at = Effects.place(l, set, view, move, n);
+                    ctx.drawImage(sheet, from[0] + (view === 'left' ? l.w : 0), from[1], l.w, l.h,
+                        left + at[0] * scale, top + at[1] * scale, l.w * scale, l.h * scale);
+                });
             }
         };
     }
 
-    /* a whale from an official picture (art pixels, 0xRRGGBB) and its traits */
-    function from(art, traits) { return whaleFrom(Walk.frames(art, traits)); }
+    /* A whale from an official picture (art pixels, 0xRRGGBB) and its traits. Its number sets its own time apart
+       from that of the others: this share of the loop spreads any row of numbers well. */
+    const SHARE = 0.618034;
+
+    function from(art, traits, number) {
+        const fx = Effects.of(art, traits);
+        return whaleFrom(Walk.frames(fx.art, fx.traits), fx.layers, (number || 0) * SHARE % 1 * Effects.LOOP);
+    }
 
     const known = new Map();             /* number -> promise of a whale, for as long as the page is open */
 
     function load(number) {
         if (!known.has(number)) {
-            const whale = official(number).then(function (one) { return from(one.art, one.traits); });
+            const whale = official(number).then(function (one) { return from(one.art, one.traits, number); });
             known.set(number, whale);
             whale.catch(function () { known.delete(number); });      /* so that trying again asks again */
         }
@@ -237,5 +289,5 @@
         return guest;
     }
 
-    return { SERVERS: SERVERS, load: load, guest: makeGuest, from: from, official: official, decode: decode };
+    return { SERVERS: SERVERS, load: load, guest: makeGuest, from: from, calm: calm, official: official, decode: decode };
 });

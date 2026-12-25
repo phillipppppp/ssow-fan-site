@@ -1,12 +1,17 @@
 /* ============================================================
    Whale World — the game on your phone, over the same Wi-Fi.
 
-       node tools/world-phone.js        (or double-click tools/play-on-phone.cmd)
+       node tools/world-phone.js          (or double-click tools/play-on-phone.cmd)
+       node tools/world-phone.js --open   opens it on this computer too (tools/play-whale-world.cmd)
 
    Prints an address to type on the phone. It works as long as the
    window is open and this computer is on. Nothing is published: only
    devices in your own network can open it, and they only get what the
    site itself shows to everybody, nothing else of this folder.
+
+   The gate, with the usernames, runs here too: tools/dev-world.ts, the
+   real code with a database that only lives as long as this window.
+   Its admin page opens only on this computer itself.
 
    The doors of the town open real pages: poker, Whale Pool and the
    minigames play on the real servers there, like on the site.
@@ -14,6 +19,7 @@
 
 'use strict';
 
+const { spawn, spawnSync } = require('child_process');
 const dgram = require('dgram');
 const fs = require('fs');
 const http = require('http');
@@ -27,7 +33,9 @@ const TYPES = {
 const FOLDERS = ['world', 'data', 'images'];                    /* like tools/build.js: these folders ... */
 const PAGES = /\.(html|js|css)$/;                               /* ... and the pages beside them */
 const NEVER = /^config\.|admin/;                                /* no settings, and no admin pages */
-const PORT = 8080;
+const PRIVATE = /^\/world\/admin\./;                             /* the one of the town: only on this computer itself */
+const PORT = 8080, GATE = 8790;
+const LONGEST = 16384;                                          /* a question for the gate: the gate itself takes even less */
 
 /* '/world/map.js' -> the file on this computer: made fresh at every visit, so only names that are on the list can be asked for */
 function files() {
@@ -51,15 +59,46 @@ function isHome(address) {
     return a === '::1' || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)\d+(\.\d+){1,2}$/.test(a);
 }
 
-function serve() {
+function isMe(address) { return /^(::1|(::ffff:)?127(\.\d+){3})$/.test(String(address || '')); }
+
+/* o: gate, the port of tools/dev-world.ts on this computer; who: says where a visit comes from (only tests change it) */
+function serve(o) {
+    const gate = o && o.gate, who = o && o.who || function (req) { return req.socket.remoteAddress; };
+
+    function toGate(req, res, say, asked, from) {
+        const parts = [], no = function (code, text, why) { say(code, JSON.stringify({ error: text, why: why }), { 'Content-Type': 'application/json' }); };
+        let size = 0;
+        req.on('data', function (d) { size += d.length; if (size <= LONGEST) parts.push(d); });
+        req.on('end', function () {
+            if (size > LONGEST) { no(413, 'That is too long.', 'bad'); return; }
+            let question = null;
+            const body = Buffer.concat(parts);
+            try { question = JSON.parse(body.toString('utf8')); } catch (e) { /* below */ }
+            if (!question || typeof question !== 'object') { no(400, 'That is not a question we know.', 'bad'); return; }
+            if (/^admin_/.test(question.action) && !isMe(from)) { no(403, 'The admin page only opens on the computer itself.', 'bad'); return; }
+            /* sent on as it was read here, so that the gate can't read something else in it */
+            const text = Buffer.from(JSON.stringify(question)), head = { 'Content-Type': 'text/plain', 'Content-Length': text.length, 'X-Forwarded-For': String(from).replace(/^::ffff:/, '') };
+            if (req.headers.origin) head.Origin = req.headers.origin;
+            const on = http.request({ host: '127.0.0.1', port: gate, path: asked === '/dev' ? '/dev' : '/', method: 'POST', headers: head, timeout: 60000 }, function (r) {
+                res.writeHead(r.statusCode, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                r.pipe(res);
+            });
+            on.on('timeout', function () { on.destroy(); });
+            on.on('error', function () { if (res.headersSent) res.destroy(); else no(503, 'The gate is not running. Close the window and start again.', 'trouble'); });
+            on.end(text);
+        });
+    }
+
     return http.createServer(function (req, res) {
         const say = function (code, text, head) { res.writeHead(code, Object.assign({ 'Content-Type': 'text/plain; charset=utf-8' }, head)); res.end(text); };
-        if (!isHome(req.socket.remoteAddress)) { req.socket.destroy(); return; }
+        const from = who(req);
+        if (!isHome(from)) { req.socket.destroy(); return; }
+        if (gate && req.method === 'POST' && (req.url === '/gate' || req.url === '/dev')) { toGate(req, res, say, req.url, from); return; }
         if (req.method !== 'GET' && req.method !== 'HEAD') { say(405, 'only for looking', { Allow: 'GET, HEAD' }); return; }
         const asked = req.url.split('?')[0];
         if (asked === '/' || asked === '/world') { say(302, '', { Location: '/world/' }); return; }
         const file = files().get(asked);
-        if (!file) { say(404, 'not here'); return; }
+        if (!file || PRIVATE.test(asked) && !isMe(from)) { say(404, 'not here'); return; }
         fs.readFile(file, function (error, data) {
             if (error) { say(404, 'not here'); return; }
             res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)], 'Content-Length': data.length, 'Cache-Control': 'no-store' });
@@ -78,21 +117,57 @@ function address() {
     });
 }
 
-async function start(port) {
-    const here = await address();
-    if (!here || !isHome(here)) { console.log('This computer is not on a home network right now. Connect it to your Wi-Fi and try again.' + (here ? ' If a VPN is on, turn it off first.' : '')); process.exitCode = 1; return; }
-    const server = serve();
-    server.on('error', function (e) {
-        if (e.code === 'EADDRINUSE' && port < PORT + 10) { start(port + 1); return; }
-        console.log('It did not start: ' + e.message);
-        process.exitCode = 1;
-    });
-    server.listen(port, here, function () {      /* only on the Wi-Fi, not on every network of this computer */
-        console.log('\n  Whale World is ready for your phone.\n\n  1. Connect the phone to the same Wi-Fi as this computer.\n  2. Open this address on the phone:\n\n       http://' + here + ':' + port
-            + '\n\n  Leave this window open while you play. Close it to stop.\n  If Windows asks, allow Node.js on private networks.\n');
+/* the login for the indexer, if you typed it into tools/world-login.cmd: Windows keeps it, only for you, outside of this folder */
+function login() {
+    const got = process.platform === 'win32' ? spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'world-login.ps1'), '-Read'], { encoding: 'utf8', windowsHide: true }).stdout : '';
+    try { const l = JSON.parse(got); return { SSOW_INDEXER_USER: l.user, SSOW_INDEXER_PASSWORD: l.password }; } catch (e) { return {}; }
+}
+
+/* Starts tools/dev-world.ts and waits until it is there: { port, password, indexer, stop }, or null.
+   With `pretend` it asks nobody on the internet. */
+function gate(o) {
+    return new Promise(function (ok) {
+        const child = spawn('npx --yes deno@2 run -A tools/dev-world.ts --with-parent --port=' + (o.port || 0) + (o.pretend ? ' --pretend' : ''), {
+            shell: true, cwd: ROOT, windowsHide: true, stdio: ['pipe', 'pipe', o.quiet ? 'ignore' : 'inherit'], env: Object.assign({}, process.env, o.pretend ? {} : login())
+        });
+        let heard = '';
+        const stop = function () { return new Promise(function (gone) { child.on('exit', gone); child.stdin.end(); }); };
+        child.stdin.on('error', function () { /* it stopped by itself */ });
+        child.stdout.on('data', function (d) {
+            heard += d;
+            const ready = /ready (\{.*\})/.exec(heard);
+            if (ready) ok(Object.assign(JSON.parse(ready[1]), { stop: stop }));
+        });
+        child.on('exit', function () { ok(null); });
     });
 }
 
-module.exports = { serve: serve, isHome: isHome };
+function listen(server, port, host) {
+    return new Promise(function (ok, no) { server.once('error', no); server.listen(port, host, function () { ok(server); }); });
+}
 
-if (require.main === module) start(PORT);
+async function start(open) {
+    const found = await address(), here = found && isHome(found) ? found : null;
+    console.log('\n  Starting Whale World...');
+    const door = await gate({ port: 0 });
+    if (!door) console.log('  The gate did not start, so nobody can sign in. The town itself works.');
+    const servers = ['127.0.0.1'].concat(here && here !== '127.0.0.1' ? here : []).map(function (host) { return { host: host, server: serve({ gate: door && door.port }) }; });
+    let port = PORT;
+    for (; ; port++) {
+        try { for (const s of servers) await listen(s.server, port, s.host); break; } catch (e) {
+            await Promise.all(servers.map(function (s) { return new Promise(function (ok) { s.server.close(ok); }); }));
+            if (e.code !== 'EADDRINUSE' || port >= PORT + 10) { console.log('It did not start: ' + e.message); process.exit(1); }
+        }
+    }
+    const mine = 'http://localhost:' + port;
+    console.log('\n  Whale World is ready.\n\n  On this computer:   ' + mine + '/world/'
+        + (here ? '\n  On your phone:      http://' + here + ':' + port + '   (in the same Wi-Fi)' : '\n  On your phone:      not now. This computer is not on a home network. If a VPN is on, turn it off and start again.')
+        + (door ? '\n  The admin page:     ' + mine + '/world/admin.html\n                      password for this test: ' + door.password : '')
+        + (door && !door.indexer ? '\n\n  Without the login for the SSoW indexer Ethereum answers alone. That works too.' : '')
+        + '\n\n  Leave this window open while you play. Close it to stop: all test names are gone then.\n  If Windows asks, allow Node.js on private networks.\n');
+    if (open && process.platform === 'win32') spawn('cmd', ['/c', 'start', '', mine + '/world/'], { stdio: 'ignore', windowsHide: true });
+}
+
+module.exports = { serve: serve, isHome: isHome, gate: gate };
+
+if (require.main === module) start(process.argv.includes('--open'));

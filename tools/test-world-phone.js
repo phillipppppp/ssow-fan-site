@@ -23,19 +23,27 @@ async function test(name, run) {
 }
 
 (async function () {
-    const server = Phone.serve();
+    /* a pretend gate, that tells what it was asked */
+    const heard = [], gate = http.createServer(function (req, res) {
+        let body = '';
+        req.on('data', function (d) { body += d; });
+        req.on('end', function () { heard.push({ url: req.url, method: req.method, head: req.headers, body: body }); res.writeHead(418, { 'Content-Type': 'application/json', 'X-Extra': 'no' }); res.end('{"why":"tea"}'); });
+    });
+    await new Promise(function (ok) { gate.listen(0, '127.0.0.1', ok); });
+    let guest = null;                    /* set: the visit comes from this address and not from this computer */
+    const server = Phone.serve({ gate: gate.address().port, who: function (req) { return guest || req.socket.remoteAddress; } });
     await new Promise(function (ok) { server.listen(0, '127.0.0.1', ok); });
     const port = server.address().port;
     /* the path goes out exactly as written: fetch() would tidy up "..", an attacker would not */
-    const ask = function (target, method) {
+    const ask = function (target, method, body, head) {
         return new Promise(function (ok, no) {
-            const req = http.request({ host: '127.0.0.1', port: port, path: target, method: method || 'GET' }, function (res) {
+            const req = http.request({ host: '127.0.0.1', port: port, path: target, method: method || 'GET', headers: head || {} }, function (res) {
                 const parts = [];
                 res.on('data', function (d) { parts.push(d); });
                 res.on('end', function () { ok({ code: res.statusCode, head: res.headers, body: Buffer.concat(parts) }); });
             });
             req.on('error', no);
-            req.end();
+            req.end(body);
         });
     };
 
@@ -75,6 +83,44 @@ async function test(name, run) {
     await test('it only gives, it takes nothing', async function () {
         for (const method of ['POST', 'PUT', 'DELETE']) assert.strictEqual((await ask('/world/', method)).code, 405, method);
     });
+    const say = function (o, head) { return ask('/gate', 'POST', JSON.stringify(o), Object.assign({ Origin: 'http://192.168.1.5:8080', 'Content-Type': 'text/plain' }, head)); };
+    await test('questions for the gate go to the gate, with the page they come from and the address of the device', async function () {
+        guest = '192.168.1.7';
+        const r = await say({ action: 'ask', wallet: '0x1' }, { 'X-Forwarded-For': '1.2.3.4', Cookie: 'a=b' }), got = heard.pop();
+        guest = null;
+        assert.deepStrictEqual([r.code, r.body.toString(), r.head['content-type'], r.head['x-extra']], [418, '{"why":"tea"}', 'application/json', undefined]);
+        assert.deepStrictEqual([got.url, got.method, got.body, got.head.origin, got.head['x-forwarded-for'], got.head.cookie], ['/', 'POST', '{"action":"ask","wallet":"0x1"}', 'http://192.168.1.5:8080', '192.168.1.7', undefined]);
+        assert.strictEqual((await ask('/gate')).code, 404, 'nothing to look at there');
+    });
+    await test('the buttons of the test panel go to the gate too', async function () {
+        await ask('/dev', 'POST', '{"does":"clock"}', { Origin: 'http://127.0.0.1:8080' });
+        assert.strictEqual(heard.pop().url, '/dev');
+    });
+    await test('the admin page is only for this computer itself, not for the phone', async function () {
+        const mine = await say({ action: 'admin_town' });
+        assert.strictEqual(mine.code, 418); heard.pop();
+        for (const file of ['/world/admin.html', '/world/admin.js']) if (fs.existsSync(path.join(ROOT, file))) assert.strictEqual((await ask(file)).code, 200, file);
+        for (const from of ['192.168.1.7', '::ffff:10.0.0.4']) {
+            guest = from;
+            for (const text of ['{"action":"admin_town"}', '{"action":"\\u0061dmin_login"}', '{"action":"ask","action":"admin_town"}']) assert.strictEqual((await ask('/gate', 'POST', text, { Origin: 'http://192.168.1.5:8080' })).code, 403, from + ' ' + text);
+            for (const file of ['/world/admin.html', '/world/admin.js']) assert.strictEqual((await ask(file)).code, 404, file);
+        }
+        guest = null;
+        assert.strictEqual(heard.length, 0);
+    });
+    await test('a very long question or one that is no question does not get through', async function () {
+        assert.strictEqual((await ask('/gate', 'POST', 'x'.repeat(20000))).code, 413);
+        assert.strictEqual((await ask('/gate', 'POST', 'hello')).code, 400);
+        assert.strictEqual(heard.length, 0);
+    });
+    await test('when the gate is gone the page hears that, and the game itself still opens', async function () {
+        const alone = Phone.serve({ gate: 9 });
+        await new Promise(function (ok) { alone.listen(0, '127.0.0.1', ok); });
+        const at = 'http://127.0.0.1:' + alone.address().port, r = await fetch(at + '/gate', { method: 'POST', body: '{"action":"ask"}' });
+        assert.deepStrictEqual([r.status, (await r.json()).why], [503, 'trouble']);
+        assert.strictEqual((await fetch(at + '/world/')).status, 200);
+        alone.close(); alone.closeAllConnections();
+    });
     await test('the phone always gets the newest version', async function () { assert.strictEqual((await ask('/world/world.js')).head['cache-control'], 'no-store'); });
     await test('only for devices at home', function () {
         ['127.0.0.1', '::1', '192.168.50.20', '::ffff:192.168.1.7', '10.0.0.4', '172.16.3.1', '172.31.0.9'].forEach(function (a) { assert.strictEqual(Phone.isHome(a), true, a); });
@@ -82,6 +128,8 @@ async function test(name, run) {
     });
 
     server.close();
+    gate.close();
     console.log(passed + ' passed, ' + failed + ' failed');
-    process.exitCode = failed ? 1 : 0;
+    server.closeAllConnections(); gate.closeAllConnections();
+    setTimeout(function () { process.exit(failed ? 1 : 0); }, 100);
 })();

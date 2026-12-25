@@ -49,7 +49,7 @@
         name_first: 'Please pick a name first.',
         name_again: 'Your name can’t be used here any more. Please pick a new one.',
         trouble: 'We can’t look up your whale right now. Please try again in a few minutes.',
-        slow_down: 'That was a lot at once. Please wait a moment.',
+        slow_down: 'It is very busy right now. Please try again in a minute, or use another network, like mobile data.',
         broken: 'Something went wrong on our side. Please try again.',
         /* only here */
         offline: 'We can’t reach the town. Please check your internet and try again.',

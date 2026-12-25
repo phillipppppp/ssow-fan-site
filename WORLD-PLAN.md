@@ -2,12 +2,12 @@
 
 A cosy 2D pixel harbour town at `/world/`, where SSoW holders walk around as their own Pixel Whale.
 
-**Status (2026-12-25): the town square is approved ("I love it") and pushed as a backup. New direction from the owner: the square goes live first, alone, and only for holders of an original whale (OG). For that there are two parts. [Part 1](#part-1-the-square-gets-ready-for-its-launch) (real doors, the sky by the player's own time, New Year, zoom) is built and waits for the owner to look at it. [Part 2](#part-2-the-gate-only-for-og-whale-holders) (the gate, now with [usernames](#usernames)) is being built, only on the owner's computer. The harbour is paused.**
+**Status (2026-12-26): the square goes live first, alone, and only for holders of an original whale (OG). Everything for that is built: the town square (approved), [Part 1](#part-1-the-square-gets-ready-for-its-launch) (real doors, the sky by the player's own time, New Year, zoom) and [Part 2](#part-2-the-gate-only-for-og-whale-holders) (the gate, [usernames](#usernames), the admin page). The owner got in with their own wallet and whale on the computer. The real indexer answers correctly, and [a reviewer has attacked the gate](#the-reviewer-agent). Nothing is published. The harbour is paused.**
 
 - **Branch:** `whale-world`, started from the live version of `main` (e4ec76a), in its own folder `Vibe-Athon-world`.
-- **Not published.** The branch is on GitHub as a backup, only when the owner asks for it: last on 2026-12-25, with the finished town square (a50200e). Part 1 is only committed on the owner's computer. Vercel makes a preview site of every pushed branch, so `vercel.json` switches that off for this one. It goes live only after "publish it".
+- **Not published.** The branch is on GitHub as a backup, only when the owner asks for it: last on 2026-12-26, with Part 1 and the gate. Vercel makes a preview site of every pushed branch, so `vercel.json` switches that off for this one. It goes live only after "publish it".
 - **Off limits:** the live database, the game pages, and the owner's other folders. A Whale 2048 contest runs until about 1 January 2027. The gate may bring new tables of its own, but only after the OK, and only when it is released.
-- **Next step:** finish the gate with the usernames, test it with the owner's own wallet, let a reviewer agent attack it, and release it on "publish it", at best on 30 December 2026.
+- **Next step:** the owner signs in on an iPhone, then [what else the release needs](#what-else-the-release-needs), and the release on "publish it", at best on 30 December 2026.
 - **To walk around:** `world/index.html`. "Test" at the top right turns the clock of the game, also to New Year. Pictures: `originals/world-look/index.html`, and of the entrance: `originals/world-look/gate.html`. The sketch of the big map: `originals/world-look/next.html`. The shines: `originals/whale-test/shines-check.html`. The 14 traits: `originals/whale-test/moves-check.html`. All on the owner's computer.
 - **On a phone, same Wi-Fi:** double-click `tools/play-on-phone.cmd` and type the address it shows. It only gives out the files of the game, only to devices at home, and stops when the window closes.
 
@@ -330,7 +330,7 @@ The gate is built from two parts. A "way in" says who you are and which whales y
 | Table | What is in it | For how long |
 |---|---|---|
 | `ww_asks` | The numbers that work once, and for which of our two addresses | 5 minutes |
-| `ww_visits` | Who is signed in: the wallet, and the fingerprint of the key on the device | 7 days, or until "Sign out" (here, or on all devices); without a whale 1 day |
+| `ww_visits` | Who is signed in: the wallet, and the fingerprint of the key on the device | 7 days, or until "Sign out" (here, or on all devices); without a whale 3 hours |
 | `ww_seats` | One place per whale: which visit, the newest ticket, the last sign of life, the last check | 12 minutes after the last sign of life |
 | `ww_staked` | The staked whales and their owners, which is public | Read again when it is older than an hour |
 | `ww_counts` | How often something was asked, for the limits. Visitors only as a fingerprint of their internet address | 2 hours |
@@ -377,13 +377,43 @@ Every hole first becomes a test that fails, then it gets fixed. After that the a
 | The key stays on a lost device | "Sign out on all my devices" in the profile |
 | A flood could fill the database | Limits, and old rows go away sooner |
 
+**Round 2 (2026-12-26).** Still nobody got in without a whale. All 14 points were closed, or down to small leftovers. But the new limits had a serious hole of their own:
+
+| Found | Now |
+|---|---|
+| **High:** one person could stop everybody from signing in for the rest of an hour, because refused requests used up the common limits too | Who is refused uses up nothing. What many people share is over after a minute |
+| One network could close the door for others for some minutes, and a stranger in your network (a café, mobile data) could lock you out for an hour | The same, and a whale from your own list is never counted as a guess |
+| When 500 people came within five minutes, some waited 11 minutes | Who has their list of whales has a room of their own. In the same test nobody waits any more |
+| An old owner could push the new one out once, when the whale was sold in the very same second | A check counts from the moment Ethereum was asked |
+| Real names were refused: 佐々木, พี่, हिंदी, ANAIS in capitals | They work. 135,000 other names and words: none is refused that was fine before |
+| More ways to write "Admin" and "Mod" | Caught, also in Russian letters |
+| A walk could end after a day when the list of whales had failed once | Nobody is swept out of town |
+
+**Round 3 (2026-12-26).** Nothing critical and nothing high any more. The limits count exactly, also on a real database with many requests at once. Only small things were left:
+
+| Found | Now |
+|---|---|
+| A home with the newer kind of internet address (IPv6) has thousands of them, so one person counted as many networks | One home is one network |
+| One holder with many wallets could use up the room of the others | At most 60 tries a minute from one network |
+| Whoever sold a whale could make us ask Ethereum about it 118 times | After the first "no" the whale leaves the list, then 10 tries an hour |
+| A script can write a made-up address in front of its real one | When Cloudflare names the real one, that one counts. Still to be checked on the live server, see below |
+| "That was a lot at once" is no help when somebody else keeps your network busy | "Please try again in a minute, or use another network, like mobile data" |
+| "Mood" was refused as a stretched "Mod", but "Admins" and "Mods" were allowed | The other way round, and "Admin" in Greek letters is caught too |
+
+After that the attacks of all rounds ran again: none of them works any more. With one stranger firing all the time, half of 500 people who come within five minutes wait 12 seconds, and the last one half a minute.
+
+**What stays, on purpose:** a burned whale can still walk for up to an hour ("nobody has it" can also be a mistake of a server, and an honest player must not be thrown out for that). After a sale the old owner is out after 15 minutes at the latest, or at once when the new one comes in. Whoever sends requests from about 30 networks (a holder needs 5) can still hold up new sign-ins for as long as they keep going. Who is inside notices nothing. The sign-in of the admin page can be held up in the same way, as on the site's other admin pages; whoever is signed in there already is not affected.
+
+**Nobody has checked yet:** the live server, because the gate is not there yet, and a real iPhone.
+
 ### What else the release needs
 
 - The site's menu above the town, and a plain list of links to the games for keyboards and screen readers. Both were planned for Map 3.
 - A card for Whale World on the Minigames page. Nothing else changes on the other pages.
 - A picture for links on Discord and X.
 - `world/` in `tools/build.js`, without the test panel. The page has to work at `/world`, at `/world/` and on GitHub Pages.
-- A test on a real phone.
+- [A test on a real iPhone](#the-test-on-an-iphone).
+- On the live server, before anybody gets the link: do `cf-connecting-ip` and `x-forwarded-for` name the visitor there? Two visitors have to count as two networks, and one visitor with made-up addresses as one.
 - The release itself: a backup, a rehearsal, a check that no other file of the site has changed, and not near 08:00 Philippine time (00:00 UTC), when the daily games change over.
 
 **"Publish it" then means exactly this:** the `world/` folder and the card on the Minigames page go live, the new tables and the new function are created, and the three secrets are set.
@@ -398,9 +428,9 @@ All in Philippine time. The building is about 3 to 4 hours of work for Claude, w
 
 | When | What |
 |---|---|
-| 25 or 26 December | The owner says OK. The gate gets built and tested with pretend wallets |
-| Until 27 December | The login of the indexer, and the owner's test with their own wallet |
-| 28 December | The reviewer agent attacks, and its findings get fixed |
+| 25 or 26 December | Done: the owner says OK. The gate gets built and tested with pretend wallets |
+| Until 27 December | Done on the 26th: the login of the indexer, and the owner's test with their own wallet on the computer. The test on the iPhone |
+| 28 December | Done on the 26th: the reviewer agent attacks, and its findings get fixed |
 | 29 December | Menu, link, picture for Discord, and a rehearsal of the release. The owner takes a last look |
 | **30 December, 12:00 to 22:00** | **"Publish it".** First without any link to it, so that the owner can try it on a phone for a few minutes, then with the card on the Minigames page |
 | 31 December, 12:00 | The party begins for the first holders, on Kiribati. In the Philippines at 18:00 |
@@ -412,10 +442,22 @@ All in Philippine time. The building is about 3 to 4 hours of work for Claude, w
 
 ### What the owner does
 
-1. Say OK to this plan, or say what should change.
-2. Give the login of the SSoW indexer, but not in the chat. After the OK there will be a small window on this computer to type it in.
-3. Test with their own wallet for about ten minutes: on the computer and on the phone, if possible also with a staked whale and with one from a cold wallet.
+1. Done: the OK, the login of the SSoW indexer, and a test with their own wallet on the computer.
+2. [The test on an iPhone](#the-test-on-an-iphone), and if possible one with a staked whale and one with a whale from a cold wallet, on the computer.
+3. A password for the admin page, 16 characters or more, not in the chat.
 4. Say "publish it" by 30 December.
+
+### The test on an iPhone
+
+The wallet with the whales stays out of it. Its recovery phrase is never typed into the phone for a test.
+
+1. **In Safari, without any wallet:** start `tools/play-whale-world.cmd` on the computer and type the address for the phone, with `http://` in front. "Test", "Test wallets", "Test" again, "Enter with my whale", "Test: One whale": pick a name, walk, open a door, come back.
+2. **In the wallet app, with a new and empty wallet:** type the same address in the browser of the app, "Enter with my whale", sign. The right answer is "There is no OG whale in this wallet". Then signing in works on the iPhone; that a real whale opens the gate was tested on the computer. The buttons for the wallet apps on the page only work on the real site, because the apps want https.
+3. **At the release:** the same on the real address for a few minutes, before anybody gets a link to it.
+
+The wallet only ever shows a message that begins with the address of the page and says "This is free. It is not a transaction". Anything about a transaction, a fee, an approval or a recovery phrase means: stop.
+
+If Safari can't open the address, Windows is blocking it. On the owner's word it gets one new rule: only port 8080, only in private networks.
 
 Not needed yet: how sir Champ's codes should work (one code for one person, for one whale, or for one evening?).
 
@@ -901,3 +943,4 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 - **2026-12-25, the plan for the gate (Part 2):** the ways to check who owns a whale were tried out with public data, reading only. The staking contract names the owner of every one of the 1,457 staked whales, 115 whales are on Optimism, and nearly all holders use a normal wallet. The login of the indexer is not on the server yet. Nothing built, waiting for the owner's OK.
 - **2026-12-26, the gate, the usernames and the admin page:** built and tested only on the owner's computer, with pretend wallets and a pretend Ethereum, and tried once with the real Ethereum behind it. `tools/play-whale-world.cmd` starts everything. Later the same day: only names above the whales, a name before going in, the profile. Committed locally, not pushed, not published, the live server not touched.
 - **2026-12-26, the login box:** `tools/world-login.cmd` opened Windows' own password box, but Windows hung it on a hidden window and so never drew it. It is now our own small window: in the middle of the main screen, on top, with the cursor in it. `tools/test-world-login.ps1` opens the real box for a few seconds and checks that it can be seen.
+- **2026-12-26, the gate gets checked:** the owner saved the login of the indexer and got in with their own wallet and whale, on the computer. The real indexer writes its answers a little differently than its handbook says; the gate understands it now and agrees with Ethereum for all four kinds of wallet. The reviewer attacked in rounds, see [the reviewer agent](#the-reviewer-agent). Nobody got in without a whale in any of them, and what they found is fixed. Pushed as a backup on the owner's word. Not merged, not published, the live server not touched.

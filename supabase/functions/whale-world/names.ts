@@ -100,7 +100,8 @@ const SMALL = ['the', 'real', 'sir', 'mr', 'mrs', 'ms', 'its', 'im', 'iam', 'tru
 
 /* as it looks at a quick glance: i, l and 1 are one sign, rn is an m, vv is a w */
 const glance = (s: string) => digits(plain(s).replace(GAPS, '').toLowerCase()).replace(/l/g, 'i').replace(/rn/g, 'm').replace(/vv/g, 'w');
-const squeeze = (s: string) => s.replace(/(.)\1+/gu, '$1');
+/* without stretched letters (Staaaff). A mood is no stretched mod. */
+const squeeze = (s: string) => s.replace(/mood/g, 'mo|od').replace(/(.)\1+/gu, '$1');
 const noNumbers = (s: string) => s.replace(/^[\d _.\-]+(?=.*\p{L})|(?<=\p{L}.*)[\d _.\-]+$/gu, '');
 /* The words of a name. Two can be written as one: ModMike, ADMINMike, ADMINmike, Admin7Mike, Mod鯨. Capitals before small letters
    can be cut in two ways, so there are two lists. */
@@ -110,15 +111,17 @@ function splits(name: string): string[][] {
     return [apart.replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, '$1 $2'), apart.replace(/(\p{Lu}{3,})(\p{Ll})/gu, '$1 $2')].map((s) => s.split(GAPS).filter(Boolean));
 }
 
-/* Russian letters by their sound: Админ is Admin */
-const SOUND = new Map<string, string>('аa бb вv гg дd еe ёe зz иi йi кk лl мm нn оo пp рr сs тt уu фf цc чch шsh ыi эe'.split(' ').map((p) => [p[0], p.slice(1)]));
+/* Russian and Greek letters by their sound: Админ and Αδμίν are Admin */
+const SOUND = new Map<string, string>(('аa бb вv гg дd еe зz иi кk лl мm нn оo пp рr сs тt уu фf цc чch шsh ыi эe '
+    + 'αa βv γg δd εe ζz ηi θth ιi κk λl μm νn ξx οo πp ρr σs ςs τt υy φf χch ψps ωo').split(' ').map((p) => [p[0], p.slice(1)]));
 /* everything a word can look or sound like */
 function looks(word: string): string[] {
-    return [word, noNumbers(word)].flatMap((w) => { const small = w.toLowerCase(); return [w, small, Array.from(small, (c) => SOUND.get(c) ?? c).join('')]; }).map(glance);
+    return [word, noNumbers(word)].flatMap((w) => { const small = w.toLowerCase(); return [w, small, Array.from(small.normalize('NFKD').replace(MARKED, '$1').normalize('NFC'), (c) => SOUND.get(c) ?? c).join('')]; }).map(glance);
 }
+/* a word that is stopped in longer names is stopped in the plural too (Mods) */
+const forms = (r: Reserved) => { const one = glance(r.name); return r.inside ? [one, one + 's'] : [one]; };
 /* the same, or the same with stretched letters */
-const fits = (all: string[], entry: string) => all.some((a) => a === entry || (a.length > entry.length && squeeze(a) === squeeze(entry)));
-const meets = (word: string, entry: string) => fits(looks(word), glance(entry));
+const fits = (all: string[], entry: string[]) => entry.some((e) => all.some((a) => a === e || (a.length > e.length && squeeze(a) === squeeze(e))));
 /* one, two or more words in a row, written as one: M.o.d Mike */
 const inARow = (words: string[]) => words.flatMap((_, i) => words.slice(i).map((_, j) => words.slice(i, i + j + 1).join('')));
 
@@ -141,7 +144,7 @@ function madeOf(text: string, list: Reserved[], how: (s: string) => string): Res
 export const reserved = (name: string, list: Reserved[]): Reserved | null => reservedIn(name, list) ?? (/c[lI1]/.test(name) ? reservedIn(name.replace(/c[lI1]/g, 'd'), list) : null);
 function reservedIn(name: string, list: Reserved[]): Reserved | null {
     const ways = splits(name), all = looks(name), parts = [...new Set([name.split(GAPS).filter(Boolean), ...ways].flatMap(inARow))].map(looks);
-    const whole = list.find((r) => fits(all, glance(r.name))) ?? list.find((r) => { const entry = glance(r.name); return r.inside && parts.some((p) => fits(p, entry)); });
+    const whole = list.find((r) => fits(all, forms(r))) ?? list.find((r) => { const entry = forms(r); return r.inside && parts.some((p) => fits(p, entry)); });
     if (whole) return whole;
     for (const text of [glance(name), glance(noNumbers(name)), ...ways.map((words) => glance(words.map(noNumbers).join('')))]) {
         const r = madeOf(text, list, (s) => s) ?? madeOf(squeeze(text), list, squeeze);
@@ -216,7 +219,7 @@ export function ideas(raw: unknown, list: Reserved[]): string[] {
     const kept = odd ? clean(given) : given, one = reserved(kept, list);
     let base = kept, all: string[] = [];
     if (one) {
-        base = splits(kept).map((words) => words.filter((w) => !list.some((r) => meets(w, r.name)) && !SMALL.includes(w.toLowerCase())).join(' ')).find((b) => [...b].length >= LEAST && !reserved(b, list)) ?? '';
+        base = splits(kept).map((words) => words.filter((w) => !list.some((r) => fits(looks(w), forms(r))) && !SMALL.includes(w.toLowerCase())).join(' ')).find((b) => [...b].length >= LEAST && !reserved(b, list)) ?? '';
         if (!base) all = playful(one.name);
     }
     if (isRude(base)) base = base.split(GAPS).filter((w) => w.length > 1 && !isRude(w)).join(' ');

@@ -415,8 +415,8 @@ await test('names: as people really write them, in other alphabets and in capita
 });
 
 await test('names: a staff word is found in every way of writing two words as one', () => {
-    for (const bad of ['AcImin', 'ac1min', 'MocIerator', 'Moc1erator', 'M.o.d Mike', 'Mike m_o_d', 'Ad-min Mike', 'Offi cial Mike', 'Админ', 'АДМИН', 'Админ Майк', 'Модератор', 'МОД', 'Стафф', 'Чамп']) same(whyOf(bad), 'reserved', bad);
-    for (const good of ['Mo Deez', 'Ada Min', 'M.O. Drew', 'Мода', 'Модест', 'Комод', 'Адам', 'Тимур']) same(whyOf(good), 'ok ' + good, good);
+    for (const bad of ['αδμιν', 'Αδμίν', 'ΜΟΔ', 'Admins', 'Mods', 'The Mods', 'Mike Admins', 'Moood', 'AcImin', 'ac1min', 'MocIerator', 'Moc1erator', 'M.o.d Mike', 'Mike m_o_d', 'Ad-min Mike', 'Offi cial Mike', 'Админ', 'АДМИН', 'Админ Майк', 'Модератор', 'МОД', 'Стафф', 'Чамп']) same(whyOf(bad), 'reserved', bad);
+    for (const good of ['Mood', 'Big Mood', 'The Mood', 'Moods', 'Moody', 'Modes', 'Νίκος', 'Mo Deez', 'Ada Min', 'M.O. Drew', 'Мода', 'Модест', 'Комод', 'Адам', 'Тимур']) same(whyOf(good), 'ok ' + good, good);
     for (const bad of ['MODmike', 'ADMINmike', 'STAFFdeez', 'OFFICIALwhale', 'ADMINMike', 'Admin7Mike', 'Mod1Deez', 'Staff24Deez', 'Staff24deez', 'xXAdminXx', 'Mod鯨', '鯨Admin', 'aclmin', 'Moclerator', 'Mod Aclmin']) same(whyOf(bad), 'reserved', bad);
     for (const good of ['Modern', 'Mod3rn', 'MODERN', 'Modesto', 'Moddy', 'McDonald', 'DeLorean', 'Komodo', 'Staffan', 'Clock', 'Docker', 'Teammate', 'Champion', 'Commodore', 'Nomad 24', 'XXL Whale', 'DJ Whale', 'KingWhale2804', 'WHALEking']) same(whyOf(good), 'ok ' + good, good);
 });
@@ -476,7 +476,7 @@ await test('names: none keeps the server busy for long', () => {
 await test('names: every reason is friendly, and the first ideas are close', () => {
     for (const [raw, part] of [['Deez', 'deez'], ['Champ', 'champ'], ['Mod Mike', 'm'], ['Deez!!', 'deez'], ['Ch@d', 'chad'], ['Fuck Whale', 'whale'], ['Кит', 'Кит'], ['The Greatest Whale Of All', 'whale'], ['Captain Splashes', 'splashes']]) { const three = Names.ideas(raw, LIST).slice(0, raw.length > 20 ? 1 : 3); yes(three.every((x) => x.toLowerCase().includes(part.toLowerCase())), raw + ': the first ones are close: ' + three); }
     yes(Names.ideas('deez', LIST).slice(0, 3).every((x) => x === x.toLowerCase()), 'who writes small gets small ideas');
-    for (const why of Names.WHYS) yes(/^[A-Z“].{8,120}[.]$/.test(Names.says(why, { name: 'Deez', other: 'Deezy', left: 3 * 86400000, whale: 5 })), why + ': ' + Names.says(why, { name: 'Deez', other: 'Deezy', left: 3 * 86400000, whale: 5 }));
+    for (const why of Names.WHYS) yes(/^[A-Z“].{8,120}[.]$/.test(Names.says(why, { name: 'Deez', other: 'Deezy', left: 3 * 86400000 })), why + ': ' + Names.says(why, { name: 'Deez', other: 'Deezy', left: 3 * 86400000 }));
 });
 
 await test('names: how long it still takes, in words', () => {
@@ -514,9 +514,10 @@ function restart() {
         password: () => password, serverKey: () => SERVER_KEY
     });
 }
-async function call(action: string, body: Any = {}, o: { origin?: string | null; ip?: string } = {}): Promise<Any> {
+async function call(action: string, body: Any = {}, o: { origin?: string | null; ip?: string; cf?: string } = {}): Promise<Any> {
     const headers: Record<string, string> = { 'content-type': 'text/plain', 'x-forwarded-for': (o.ip ?? '203.0.113.7') + ', 10.0.0.1' };
     if (o.origin !== null) headers.origin = o.origin ?? SITE;
+    if (o.cf) headers['cf-connecting-ip'] = o.cf;
     const res = await handle(new Request('https://x.test/functions/v1/whale-world', { method: 'POST', headers, body: JSON.stringify({ action, ...body }) }));
     const text = await res.text();
     replies.push({ action, text });
@@ -1105,6 +1106,27 @@ await test('limits: when a crowd comes, there is still room for everybody who ha
     same((await call('enter', { key, whale: 0 })).why, 'slow_down', 'and Ethereum has an end too');
 });
 
+await test('limits: one holder with many wallets can not use up the room of the crowd', async () => {
+    await fresh();
+    eth.owner.set(1, cold.address);
+    const keys: string[] = [];
+    for (let n = 0; n < 8; n++) { const w = wallet('friend' + n); eth.let('v2', cold.address, w.address); keys.push(await signIn(w)); await call('whales', { key: keys[n] }); }
+    for (let n = 0; n < 150; n++) await call('enter', { key: keys[n % 8], whale: 1 });
+    same(await used('own'), 60, 'from one network in a minute');
+});
+
+await test('limits: a whale that was sold is no whale of your list any more', async () => {
+    await fresh();
+    [1, 2].forEach((n) => eth.owner.set(n, a.address));
+    const key = await signIn(a), list = async () => (await call('whales', { key })).whales.map((w: Any) => w.n);
+    same(await list(), [1, 2]);
+    eth.owner.set(1, b.address);
+    for (let n = 0; n < 3; n++) same((await call('enter', { key, whale: 1 })).why, 'not_yours');
+    same([await used('own'), await used('other', a.address)], [1, 2], 'only the first try had the room of the known ones');
+    same(await list(), [2]);
+    same((await call('enter', { key, whale: 2 })).status, 200);
+});
+
 await test('limits: signatures that do not fit cost Ethereum little', async () => {
     await fresh();
     const tryIt = async () => { const q = await call('ask', { wallet: d.address }); eth.asked.length = 0; return [(await call('sign_in', { nonce: /Nonce: (\w+)/.exec(q.message)![1], signature: a.sign(q.message) })).why, eth.asked.length]; };
@@ -1164,9 +1186,26 @@ await test('limits: a flood can not fill the database', async () => {
 
 await test('limits: one home with IPv6 is one network', async () => {
     await fresh();
-    for (let i = 0; i < 20; i++) await call('ask', { wallet: a.address }, { ip: '2001:db8:1:2:' + i.toString(16) + '::' + (i + 1).toString(16) });
-    same((await call('ask', { wallet: a.address }, { ip: '2001:db8:1:2::ffff' })).why, 'slow_down');
-    same((await call('ask', { wallet: a.address }, { ip: '2001:db8:1:3::1' })).status, 200);
+    for (let i = 0; i < 20; i++) await call('ask', { wallet: a.address }, { ip: '2001:db8:1:' + (i * 13).toString(16) + ':' + i.toString(16) + '::' + (i + 1).toString(16) });
+    for (const ip of ['2001:db8:1:2::ffff', '2001:db8:1::5', '2001:DB8:1:ffff:1:2:3:4']) same((await call('ask', { wallet: a.address }, { ip })).why, 'slow_down', ip);
+    same((await call('ask', { wallet: a.address }, { ip: '2001:db8:2:2::1' })).status, 200);
+});
+
+await test('limits: a made-up address in front does not help when Cloudflare names the real one', async () => {
+    await fresh();
+    const ask = (ip: string, cf: string) => call('ask', { wallet: a.address }, { ip, cf });
+    for (let i = 0; i < 20; i++) same((await ask('10.9.8.' + i + ', 198.51.100.20', '198.51.100.20')).status, 200);
+    same((await ask('10.9.8.77, 198.51.100.20', '198.51.100.20')).why, 'slow_down');
+    same((await ask('198.51.100.21', '198.51.100.21')).status, 200, 'the neighbour is somebody else');
+    /* an address that everybody would share is nobody's: Cloudflare's own one, or one that the request did not come through */
+    clock += M;
+    for (let i = 0; i < 25; i++) same((await ask('10.1.1.' + i + ', 2a06:98c0:3600::103', '2a06:98c0:3600::103')).status, 200, 'its own ' + i);
+    clock += M;
+    for (let i = 0; i < 25; i++) same((await ask('10.1.2.' + i, '192.0.2.1')).status, 200, 'not on the way ' + i);
+    /* and an empty piece is no address, also when Cloudflare names none */
+    clock += M;
+    for (let i = 0; i < 20; i++) await ask('198.51.100.30, ', '');
+    same((await ask('198.51.100.30', '')).why, 'slow_down', 'the first one still counts');
 });
 
 await test('limits: made-up addresses do not help, and a flood from everywhere stops before the database', async () => {

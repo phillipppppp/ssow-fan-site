@@ -63,7 +63,8 @@ const FLOOD = 240, FLOOD_ALL = 3000;         // requests a minute from one netwo
 const BODY = 8192;                           // bytes
 /* How often: [so many times, in this time]. Everybody together, one wallet, and one network with all its wallets. A whole
    neighbourhood can share one network on the phone, and a stranger may want to keep others out: so what many people share is
-   over soon. Who is inside already, and was checked in the last ten minutes, needs none of the last three. */
+   over soon, and one network never gets everything there is. Who is inside already, and was checked in the last ten minutes,
+   needs none of the last three. */
 type Most = [most: number, within: number];
 const LIMITS = {
     ask: { all: [600, MINUTE], network: [20, MINUTE] },
@@ -74,7 +75,7 @@ const LIMITS = {
     beat: { wallet: [240, HOUR] },
     /* Ethereum is asked: is it a contract wallet, is a whale from your own list still yours, and is any other whale yours? */
     contract: { all: [60, MINUTE] },
-    own: { all: [300, MINUTE] },
+    own: { all: [300, MINUTE], network: [60, MINUTE] },
     other: { all: [120, MINUTE], wallet: [10, HOUR], network: [60, HOUR] }
 } as Record<string, { all?: Most; wallet?: Most; network?: Most }>;
 type Count = { what: string; who: string; slot: string; most: number };
@@ -96,7 +97,7 @@ const WORDS: Record<string, string> = {
     name_first: 'Please pick a name first.',
     name_again: 'Your name can’t be used here any more. Please pick a new one.',
     trouble: 'We can’t look up your whale right now. Please try again in a few minutes.',
-    slow_down: 'That was a lot at once. Please wait a moment.',
+    slow_down: 'It is very busy right now. Please try again in a minute, or use another network, like mobile data.',
     broken: 'Something went wrong on our side. Please try again.'
 };
 
@@ -131,12 +132,15 @@ export function createHandler(db: Any, deps: {
         return one === undefined || one === '' ? null : one;
     }
 
-    /* the network a request comes from. With IPv6 a home has more addresses than the world has people: the first half names it. */
+    /* The network a request comes from. The first address on its way can be made up by the visitor, the one that Cloudflare names
+       can not. But that one only counts when the request really came through it, and never when it is Cloudflare's own: all
+       visitors would be one network then. With IPv6 a home gets up to 65,536 networks: the first three groups name them all. */
     function networkOf(req: Request): string {
-        const all = req.headers.get('x-forwarded-for'), ip = (all ? all.split(',')[0] : req.headers.get('x-real-ip') ?? '').trim().toLowerCase().slice(0, 45);
+        const way = (req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || '').toLowerCase().split(',').map((s) => s.trim().slice(0, 45));
+        const real = (req.headers.get('cf-connecting-ip') ?? '').trim().toLowerCase(), ip = real && way.includes(real) && !real.startsWith('2a06:98c0:') ? real : way[0];
         if (!ip.includes(':') || ip.startsWith('::ffff:')) return ip || 'unknown';
         const [head, tail] = ip.split('::').map((s) => s.split(':').filter(Boolean)), gap = tail ? 8 - head.length - tail.length : 0;
-        return [...head, ...Array(Math.max(0, gap)).fill('0'), ...(tail ?? [])].slice(0, 4).join(':');
+        return [...head, ...Array(Math.max(0, gap)).fill('0'), ...(tail ?? [])].slice(0, 3).join(':');
     }
     async function printOfNetwork(network: string) {
         const key = await crypto.subtle.importKey('raw', enc.encode('whale-world network|' + (serverKey() ?? '')), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
@@ -226,16 +230,17 @@ export function createHandler(db: Any, deps: {
         return (await chain.delegated([{ wallet, owner, whale }]))[0] ? owner : null;
     }
 
-    /* The same at the door, where strangers can ask. A whale from your own list (we made it) is no guess. Others can be tried only a
-       few times, but those that are yours, or that nobody can tell, don't count. */
+    /* The same at the door, where strangers can ask. A whale from your own list (we made it) is no guess, until it turns out that it
+       is yours no more: then it leaves the list. Others can be tried only a few times, but those that are yours, or that nobody can
+       tell, don't count. */
     async function atTheDoor(visit: Visit, whale: number, network: string): Promise<string> {
-        const own = Array.isArray(visit.whales) && visit.whales.some((w: Any) => w.n === whale);
-        const tries = (await limit(own ? 'own' : 'other', network, visit.wallet)).filter((c) => c.who !== '*');
+        const list: Any[] = Array.isArray(visit.whales) ? visit.whales : [], own = list.some((w) => w.n === whale), counts = await limit(own ? 'own' : 'other', network, visit.wallet);
         let owner: string | null | undefined;
         try { owner = await orTrouble(() => ownerFor(visit.wallet, whale)); }
-        finally { if (owner !== null && tries.length) await run('ww_uncount', { p_all: tries }); }
-        if (!owner) throw new No(403, 'not_yours');
-        return owner;
+        finally { if (!own && owner !== null) await run('ww_uncount', { p_all: counts.filter((c) => c.who !== '*') }); }
+        if (owner) return owner;
+        if (own) await run('ww_visit_whales', { p_visit: visit.id, p_whales: list.filter((w) => w.n !== whale), p_now: iso(Number(visit.whales_at)) });
+        throw new No(403, 'not_yours');
     }
 
     /* Everybody in town at once, or only some of them. What is not right any more gets an end. Only another owner means

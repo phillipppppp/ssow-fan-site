@@ -4,10 +4,15 @@
 
        const whale = await WhaleArt.load(1145);     your own whale
        const guest = WhaleArt.guest();              there at once, until yours is ready
-       WhaleArt.last()                              the number of the whale that was here last time, or null
+       const canvas = await WhaleArt.picture(1145); its official picture, 100 x 100, to choose from
+
+       WhaleArt.keep(1145)                          you walk with this one: next time it is there at once
+       WhaleArt.last()                              the number of the whale that was kept, or null
+       WhaleArt.forget()                            nothing is kept any more
 
        view = whale.turn('up', view);               which side it shows when it walks up
        whale.draw(ctx, view, 'walk', ms, x, y, 1);  with its feet on x, y
+       whale.high                                   from there to the top of its head or hat, in art pixels
 
    In the dark:
        whale.rim(ctx, view, 'walk', ms, x, y, 1);   a thin pale line around the body
@@ -140,6 +145,8 @@
         catch (e) { /* full or blocked: it is fetched again next time */ }
     }
 
+    function forget() { try { localStorage.removeItem(KEY); } catch (e) { /* blocked: there was nothing */ } }
+
     function saved(number) {
         try {
             const one = JSON.parse(localStorage.getItem(KEY));
@@ -149,7 +156,7 @@
         } catch (e) { return null; }     /* nothing there, damaged or blocked */
     }
 
-    /* the number of the whale that was here last time, or null */
+    /* the number of the whale that was kept, or null */
     function last() {
         try {
             const number = JSON.parse(localStorage.getItem(KEY)).number;
@@ -159,8 +166,21 @@
 
     function isWhale(number) { return Number.isInteger(number) && number >= 0 && number <= LAST; }
 
+    const fetched = new Map();           /* number -> promise of its picture and traits, for as long as the page is open */
+
     /* a whale's official picture and its traits, like { Hat: 'Halo', ... } */
-    async function official(number) {
+    function official(number) {
+        if (!fetched.has(number)) {
+            const one = fetchOne(number);
+            fetched.set(number, one);
+            one.catch(function () { fetched.delete(number); });      /* so that trying again asks again */
+        }
+        return fetched.get(number);
+    }
+
+    function keep(number) { return official(number).then(save); }
+
+    async function fetchOne(number) {
         if (!isWhale(number)) throw new Error('whale numbers run from 0 to ' + LAST);
         const mine = saved(number);
         if (mine) return mine;
@@ -174,9 +194,17 @@
         const art = await ask(about.picture, function (res) {
             return res.arrayBuffer().then(function (file) { return decode(new Uint8Array(file)); });
         });
-        const one = { number: number, art: art, traits: about.traits };
-        save(one);
-        return one;
+        return { number: number, art: art, traits: about.traits };
+    }
+
+    function picture(number) {
+        return official(number).then(function (one) {
+            const small = document.createElement('canvas'), all = new ImageData(N, N), to = new Uint32Array(all.data.buffer);
+            small.width = small.height = N;
+            one.art.forEach(function (c, i) { to[i] = (255 << 24 | (c & 255) << 16 | c & 0xff00 | c >> 16) >>> 0; });
+            small.getContext('2d').putImageData(all, 0, 0);
+            return small;
+        });
     }
 
     /* ---------- less motion ---------- */
@@ -263,6 +291,8 @@
 
     /* the line around a shape: the empty spots right beside it. on(x, y): is there something */
     function besides(on, x, y) { return !on(x, y) && (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1)); }
+
+    const LOOSE = ['smoke', 'sparks', 'laser'];                /* what flies away from a whale */
 
     function whaleFrom(set, layers, ahead) {
         let sheet = null, lines = null, linesAt = null;      /* all its pictures in one, made the first time it is drawn; the lines around them, made the first night */
@@ -357,7 +387,17 @@
             });
         };
 
+        /* the highest row of the whale at rest: its body, its hat, ears, a halo or fire, but not smoke or a laser */
+        const firstRow = function (p, w) { return Math.floor(Math.max(0, p.findIndex(function (v, i) { return i % 4 === 3 && v; })) / 4 / w); };
+        let top = firstRow(set.idle.right[0], set.w);
+        layers.forEach(function (l) {
+            const p = LOOSE.includes(l.name) ? null : Effects.now(l, set, 'right', 'idle', 0, 0, true);
+            if (p) top = Math.min(top, p.y + firstRow(p.picture, p.w));
+        });
+
         return {
+            high: set.feet.y - top,
+
             /* The side to show when the whale walks this way ('up', 'left', ...):
                it keeps its last side when there are no frames for that way. */
             turn: function (way, view) { return set.walk[way] ? way : view; },
@@ -450,5 +490,5 @@
         return guest;
     }
 
-    return { SERVERS: SERVERS, load: load, last: last, guest: makeGuest, from: from, calm: calm, official: official, decode: decode };
+    return { SERVERS: SERVERS, load: load, picture: picture, keep: keep, last: last, forget: forget, guest: makeGuest, from: from, calm: calm, official: official, decode: decode };
 });

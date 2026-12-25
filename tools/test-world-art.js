@@ -108,7 +108,8 @@ let base = '';
 const drawer = new Map();
 globalThis.localStorage = {
     getItem: function (k) { return drawer.has(k) ? drawer.get(k) : null; },
-    setItem: function (k, v) { drawer.set(k, String(v)); }
+    setItem: function (k, v) { drawer.set(k, String(v)); },
+    removeItem: function (k) { drawer.delete(k); }
 };
 
 /* a picture as a PNG file of 1000 x 1000, every row with the filter you ask for (PNG has five) */
@@ -188,7 +189,11 @@ function inBrowser() {
         seen.big = unlike(whale, set, 'right', 'walk', 2, 200, 2);
         seen.fromPicture = unlike(WhaleArt.from(one.art, one.traits), set, 'left', 'walk', 4, 450, 1);
         seen.sameWhale = (await WhaleArt.load(5969)) === whale;
+        seen.unsaved = localStorage.length;
+        await WhaleArt.keep(5969);
         seen.saved = localStorage.length;
+        const small = await WhaleArt.picture(5969), dots = small.getContext('2d').getImageData(0, 0, 100, 100).data;
+        seen.picture = [small.width, small.height, one.art.reduce(function (n, c, i) { return n + ((dots[i * 4] << 16 | dots[i * 4 + 1] << 8 | dots[i * 4 + 2]) !== c || dots[i * 4 + 3] !== 255 ? 1 : 0); }, 0)];
         const guest = WhaleArt.guest(), pixels = look(guest, 'right', 'idle', 0, 150, 230, 1);
         const rows = [], colours = new Set();
         for (let i = 0; i < pixels.length; i += 4) if (pixels[i + 3]) { rows.push(Math.floor(i / 4 / 300)); colours.add(pixels[i] << 16 | pixels[i + 1] << 8 | pixels[i + 2]); }
@@ -390,7 +395,7 @@ function openBrowser(flags) {
     });
     await test('your whale is saved: next time it is there without any server', haveFull, async function () {
         drawer.clear();
-        await fresh(['good']).official(6494);
+        await fresh(['good']).keep(6494);
         const Art = fresh(['broken']), one = await Art.official(6494);
         same(one.art, P.whale(6494).art, '#6494');
         assert.deepStrictEqual(one.traits, P.whale(6494).traits);
@@ -399,30 +404,52 @@ function openBrowser(flags) {
     await test('it knows which whale was here last time', haveFull, async function () {
         drawer.clear();
         assert.strictEqual(fresh([]).last(), null);
-        await fresh(['good']).official(6494);
+        await fresh(['good']).keep(6494);
         assert.strictEqual(fresh([]).last(), 6494);
+        const other = fresh(['good']);
+        await other.load(5969); await other.official(5969);
+        assert.strictEqual(fresh([]).last(), 6494, 'looking at other whales changes nothing');
         const key = [...drawer.keys()][0], keep = globalThis.localStorage;
         for (const broken of ['{', 'null', '{}', '{"number":"6494"}', '{"number":12000}']) { drawer.set(key, broken); assert.strictEqual(fresh([]).last(), null, broken); }
         globalThis.localStorage = { getItem: function () { throw new Error('blocked'); } };
-        try { assert.strictEqual(fresh([]).last(), null); } finally { globalThis.localStorage = keep; }
+        try { assert.strictEqual(fresh([]).last(), null); fresh([]).forget(); } finally { globalThis.localStorage = keep; }
+        await fresh(['good']).keep(6494); fresh([]).forget();
+        assert.strictEqual(fresh([]).last(), null, 'and it forgets when you sign out');
+    });
+    await test('a picture is fetched once, however often it is needed', haveFull, async function () {
+        drawer.clear();
+        const Art = fresh(['good']);
+        await Promise.all([Art.official(5969), Art.official(5969), Art.load(5969)]); await Art.keep(5969);
+        assert.strictEqual(visits.length, 2, 'visits: ' + visits);
+    });
+    await test('it knows how high a whale is, with its hat', haveFull && P.have(784) && P.have(1665), async function () {
+        const Art = fresh([]);
+        for (const id of [784, 1665, 5969, 6494].concat([1348, 5172, 8429, 658, 42].filter(P.have))) {      /* ears, a halo, flames, a hologram, a propeller, wings */
+            const w = P.whale(id), frame = Walk.frames(w.art, w.traits).idle.right[0], set = Walk.frames(w.art, w.traits);
+            let top = 0;
+            while (!Array.from({ length: set.w }, function (_, x) { return frame[(top * set.w + x) * 4 + 3]; }).some(Boolean)) top++;
+            assert.strictEqual(Art.from(w.art, w.traits).high, set.feet.y - top, '#' + id);
+        }
+        assert.deepStrictEqual([784, 5969].map(function (id) { return Art.from(P.whale(id).art, P.whale(id).traits).high; }), [100, 89], 'bunny ears, and a bare head');
+        assert.ok(Art.guest().high > 70 && Art.guest().high < 90, 'the guest: ' + Art.guest().high);
     });
     await test('only one whale is saved, and it stays small', haveFull, async function () {
         drawer.clear();
         const Art = fresh(['good']);
-        await Art.official(6494);
-        await Art.official(5969);
+        await Art.keep(6494);
+        await Art.keep(5969);
         assert.strictEqual(drawer.size, 1);
         assert.ok([...drawer.values()][0].length < 15000, [...drawer.values()][0].length + ' characters');
     });
     await test('damaged or blocked storage is no problem', haveFull, async function () {
-        await fresh(['good']).official(5969);
+        await fresh(['good']).keep(5969);
         const key = [...drawer.keys()][0], keep = globalThis.localStorage;
         for (const broken of ['{', 'null', '{"number":5969}', drawer.get(key).slice(0, 5000)]) {
             drawer.set(key, broken);
             same((await fresh(['good']).official(5969)).art, P.whale(5969).art, '#5969');
         }
         globalThis.localStorage = { getItem: function () { throw new Error('blocked'); }, setItem: function () { throw new Error('blocked'); } };
-        try { same((await fresh(['good']).official(5969)).art, P.whale(5969).art, '#5969'); }
+        try { const Art = fresh(['good']); await Art.keep(5969); same((await Art.official(5969)).art, P.whale(5969).art, '#5969'); }
         finally { globalThis.localStorage = keep; }
     });
 
@@ -447,10 +474,11 @@ function openBrowser(flags) {
         ['around', 'walking on and on'], ['big', 'twice as big'], ['fromPicture', 'made from a picture you already have']].forEach(function (one) {
         test('#5969 ' + one[1] + ': every pixel in its place, feet on the spot', shown, function () { assert.strictEqual(seen[one[0]], 0); });
     });
-    await test('asking for the same whale twice gives the same one, saved once', shown, function () {
+    await test('asking for the same whale twice gives the same one, and it is saved when you walk with it', shown, function () {
         assert.strictEqual(seen.sameWhale, true);
-        assert.strictEqual(seen.saved, 1);
+        assert.deepStrictEqual([seen.unsaved, seen.saved], [0, 1]);
     });
+    await test('its official picture, small and exact, to choose from', shown, function () { assert.deepStrictEqual(seen.picture, [100, 100, 0]); });
     await test('the guest whale is there at once: whale-sized, on its feet, in a few plain colours, and it walks', shown, function () {
         assert.ok(seen.guest.spots > 2500 && seen.guest.spots < 3200, seen.guest.spots + ' spots');
         assert.strictEqual(seen.guest.bottom, 229);

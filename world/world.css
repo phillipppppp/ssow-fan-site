@@ -390,9 +390,14 @@ h2 + .Gate-lead { margin-top: 8px; }
 
 .Wish { top: calc(max(5vh, 66px) + env(safe-area-inset-top)); width: min(94vw, 60rem); font-size: clamp(2.2rem, 7.4vw, 5rem); text-wrap: balance; }
 
+/* a phone: below the button with your name, which can be long */
+@media (max-width: 820px) {
+    .Count { top: calc(62px + env(safe-area-inset-top)); font-size: clamp(3.5rem, min(26vh, var(--room, 12rem) - 66px), 13rem); }
+}
+
 /* a phone on its side: the numbers beside your whale, the wish between the two buttons at the top */
 @media (max-height: 420px) {
-    .Count { top: 52px; left: 28%; font-size: 5rem; }
+    .Count { top: 58px; left: 28%; font-size: 5rem; }
     .Wish { top: 12px; width: auto; font-size: 1.9rem; white-space: nowrap; }
 }
 
@@ -513,6 +518,7 @@ h2 + .Gate-lead { margin-top: 8px; }
 
 /* a phone on its side: a smaller joystick, so it hides less */
 @media (max-height: 420px) {
+    .Chip { max-width: 158px; }                       /* the New Year wish is beside it */
     .Stick { width: 104px; height: 104px; bottom: calc(14px + env(safe-area-inset-bottom)); }
     .Stick i { width: 48px; height: 48px; }
 }

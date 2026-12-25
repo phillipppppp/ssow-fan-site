@@ -615,6 +615,7 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
                 await day(0, 0, 30); assert.deepStrictEqual(await shows(), ['', '']);
             });
             await test('new year: neither the countdown nor the wish hides your whale or a button, on every screen and in every view', browser, async function () {
+                await b.eval('document.getElementById("who-name").textContent = "Wwwwwwww Wwwwwww";0');          /* the widest name there can be */
                 for (const s of [[1280, 720, 1], [1920, 950, 1], [390, 664, 3], [360, 560, 2], [430, 800, 3], [844, 330, 3], [667, 300, 2]]) {
                     await b.size(s[0], s[1], s[2], s[0] < 900); await b.eval('document.body.classList.toggle("has-touch", ' + (s[0] < 900) + ');0'); await b.put(Map_.start.x, Map_.start.y);
                     for (const v of ['far', 'normal', 'close']) {
@@ -630,7 +631,7 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
                         }
                     }
                 }
-                await b.size(1280, 720, 1); await b.eval('document.body.classList.remove("has-touch");0'); await b.view('normal');
+                await b.size(1280, 720, 1); await b.eval('document.body.classList.remove("has-touch"); document.getElementById("who-name").textContent = "Test whale";0'); await b.view('normal');
             });
             await test('new year: after midnight there are fireworks over the square, before it there are none', browser, async function () {
                 /* what is different on the picture when the party has got to that moment */

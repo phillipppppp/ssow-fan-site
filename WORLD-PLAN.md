@@ -246,7 +246,9 @@ The same living square is the preview, on New Year's Eve with the fireworks. Nob
 
 The owner's rules (2026-12-25):
 
-- After signing in the first time, the player picks a username. It shows above their whale with the whale's number: "Deez · #5915".
+- After signing in the first time, the player picks a username, **before** going in: nobody walks around without a name.
+- **Above a whale is only the name,** like "Tita Tide" (changed on 2026-12-26, before that it was "Deez · #5915"). No other player sees a whale number anywhere. The button at the top left shows your own name too and opens your profile: change your name, choose your whale. Only there you see the numbers of your own whales.
+- When names would lie on each other they make room, and your own is always right above your whale.
 - One change every 7 days, for free: no fee, no tokens, no transaction. The page says when the next one is possible: "You can change this in 3 days". For the first hour after the very first name, typos can be fixed.
 - The name belongs to the wallet: the same on the phone, on the computer and with all their whales.
 - 2 to 16 characters. Every name only once, and capital letters don't make it different ("deez" = "Deez").
@@ -332,8 +334,14 @@ The gate is built from two parts. A "way in" says who you are and which whales y
 | `ww_counts` | How often something was asked, for the limits. Visitors only as a fingerprint of their internet address | 1 day |
 | `ww_state` | The emergency switch, and when the last common check was | Stays |
 
-- **Private things:** no name, no e-mail, no history. The wallet address is deleted with the visit, and other players never see it.
-- **Two new secrets** on the server, the user name and password of the indexer: `SSOW_INDEXER_USER` and `SSOW_INDEXER_PASSWORD`. They are never on the page and never in the repo. They are not there yet.
+| `ww_players` | The name of each wallet, the gold badge, when the name was changed, and the whale it walked with last (for the admin page) | Stays |
+| `ww_old_names` | Old names, so that nobody else takes them | 30 days; names the owner took away stay |
+| `ww_reserved` | The owner's list of reserved names | Stays |
+
+- **Private things:** no real name, no e-mail, no history of visits. Since the usernames came, one thing stays for good: which wallet has which username. Other players never see a wallet address, only the admin page shows them.
+- **Whale numbers of others:** at the launch everybody walks alone, so nothing about other players is sent at all. When players see each other later (phase 2), a browser needs the picture of a whale to draw it. The plan: our server sends the finished whale under a random code, without the number. What can't be prevented: every whale looks different and the collection is public, so somebody who really wants to can look a whale up by its looks.
+- **Three new secrets** on the server: the user name and password of the indexer (`SSOW_INDEXER_USER`, `SSOW_INDEXER_PASSWORD`) and the password of the admin page (`WORLD_ADMIN_PASSWORD`, at least 16 characters). They are never on the page and never in the repo. They are not there yet.
+- **The admin page:** `world/admin.html`, linked from nowhere. Find a player by whale number or name; hide, reset or give a name; the gold badge; the list of reserved names; the emergency switch. After signing in it works for 2 hours.
 - **For testing:** a server on the owner's own computer (`tools/dev-world.ts`), as for our other games. The tests use pretend wallets, a pretend Ethereum and a pretend indexer that can be slow, wrong or gone. The owner's own test uses the real ones. Nothing of it goes online.
 - **The number field** and the quick picks move into the test panel, which never goes online.
 
@@ -362,7 +370,7 @@ Every hole first becomes a test that fails, then it gets fixed. After that the a
 - A test on a real phone.
 - The release itself: a backup, a rehearsal, a check that no other file of the site has changed, and not near 08:00 Philippine time (00:00 UTC), when the daily games change over.
 
-**"Publish it" then means exactly this:** the `world/` folder and the card on the Minigames page go live, the new tables and the new function are created, and the two secrets are set.
+**"Publish it" then means exactly this:** the `world/` folder and the card on the Minigames page go live, the new tables and the new function are created, and the three secrets are set.
 
 ### What it costs
 
@@ -856,6 +864,10 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 32. **The gate:** the rules at the top of Part 2. First the plan, then wait for the OK. "Don't publish until I say publish it."
 33. **Usernames, together with the gate:** the rules under "Usernames" in Part 2. If they had put 30 December at risk, the simple version would have come first.
 
+34. **Only the username above each whale,** no number for other players. A name comes first, before going in. The button at the top left is your name and opens your profile. The admin page still finds players by whale number. Names that overlap stay readable, your own on top (2026-12-26).
+
+**Decided by Claude while building, the owner can change all of it:** names that look alike count as the same (D33z = Deez, De_ez = Deez); a name needs at least one letter; five typo fixes in the first hour; Admin, Administrator, Mod, Moderator, Official and Staff are also blocked as a word in longer names; one whale can bring at most 5 new names in 30 days; a hidden name shows as "Whale"; a name that was reset is blocked until the owner allows it again; whose name is reset is out of the square until there is a new one; the badge belongs to the wallet; a given name starts the 7 days; in a very big crowd at most five names stand above each other, and the others wait until there is room.
+
 ## Log
 
 - **2026-12-24, session 1:** the walk in JavaScript (`whale-walk.js`, `whale-parts.js`), the loader with the guest whale (`whale-art.js`), 163 tests, the test page with the 12 whales and a field where you steer any whale, the count for all 10,000, and the numbered decorations. Nothing pushed, nothing published, the database and the bot not touched.
@@ -871,3 +883,4 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 - **2026-12-25, Map 1, the town square:** the picture, approved with four changes, and then the whole square in the game: fountain, Whale Arcade, Pool Hall, clock, open floor, bridge, gate, birds, wind, ripples, snow on everything. 20 new tests, 857 in all, every one passes. Among them: 40 whales walk against everything in all directions and still find the way back to the start, no free spot is closed in, and on every spot a whale is in front of what is behind it and behind what is in front of it. On a phone screen with the computer slowed down 4 times: 128 to 144 pictures a second, without a graphics chip 40 to 60. The first visit loads about 535 KB in all. Committed, not pushed, not published, the database and the bot not touched.
 - **2026-12-25, Part 1:** zoom with three views, the sky by the player's own time with two new looks (dawn and a soft pink sunrise), doors that open the real games and remember where you were, New Year with party lights, the 2027, a countdown and fireworks, and the test panel for the owner. 101 new tests, 958 in all, every one passes. Committed in three steps (eb0ccee, 40741d6, 783309d), not pushed, not published, the database and the bot not touched.
 - **2026-12-25, the plan for the gate (Part 2):** the ways to check who owns a whale were tried out with public data, reading only. The staking contract names the owner of every one of the 1,457 staked whales, 115 whales are on Optimism, and nearly all holders use a normal wallet. The login of the indexer is not on the server yet. Nothing built, waiting for the owner's OK.
+- **2026-12-26, the gate, the usernames and the admin page:** built and tested only on the owner's computer, with pretend wallets and a pretend Ethereum, and tried once with the real Ethereum behind it. `tools/play-whale-world.cmd` starts everything. Later the same day: only names above the whales, a name before going in, the profile. Committed locally, not pushed, not published, the live server not touched.

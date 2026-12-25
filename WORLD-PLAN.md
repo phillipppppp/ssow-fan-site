@@ -400,7 +400,7 @@ Every hole first becomes a test that fails, then it gets fixed. After that the a
 | "That was a lot at once" is no help when somebody else keeps your network busy | "Please try again in a minute, or use another network, like mobile data" |
 | "Mood" was refused as a stretched "Mod", but "Admins" and "Mods" were allowed | The other way round, and "Admin" in Greek letters is caught too |
 
-After that the attacks of all rounds ran again: none of them works any more. With one stranger firing all the time, half of 500 people who come within five minutes wait 12 seconds, and the last one half a minute.
+After that the attacks of all rounds ran again on the finished version. What still works is under "What stays". With one stranger firing all the time, half of 500 people who come within five minutes wait 12 seconds, and the last one half a minute. The worst flood that the limits let through fills 196 of the 500 MB of the database in three hours, and three hours later all of it is gone.
 
 **What stays, on purpose:** a burned whale can still walk for up to an hour ("nobody has it" can also be a mistake of a server, and an honest player must not be thrown out for that). After a sale the old owner is out after 15 minutes at the latest, or at once when the new one comes in. Whoever sends requests from about 30 networks (a holder needs 5) can still hold up new sign-ins for as long as they keep going. Who is inside notices nothing. The sign-in of the admin page can be held up in the same way, as on the site's other admin pages; whoever is signed in there already is not affected.
 

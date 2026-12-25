@@ -22,6 +22,7 @@ const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 const P = require('./world-pictures.js');
+const Paint = require('./world-paint.js');
 const Map_ = require('../world/map.js');
 const Art = require('../world/art/town.js');
 
@@ -64,7 +65,7 @@ function outside(url) {
    o: { w, h, dpr, phone, calm } */
 async function open(o) {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-page-')), portFile = path.join(home, 'DevToolsActivePort');
-    const edge = spawn(EDGE, ['--headless=new', '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--user-data-dir=' + home, 'about:blank'], { stdio: 'ignore' });
+    const edge = spawn(EDGE, ['--headless=new', '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--user-data-dir=' + home, 'about:blank'], { stdio: 'ignore' });
     for (let i = 0; i < 150 && !fs.existsSync(portFile); i++) await sleep(60);
     await sleep(60);
     const port = Number(fs.readFileSync(portFile, 'utf8').split('\n')[0]);
@@ -129,12 +130,21 @@ async function open(o) {
         down: function (code) { return key('keyDown', code); },
         up: function (code) { return key('keyUp', code); },
         type: function (text) { return send('Input.insertText', { text: text }); },
+        wheel: async function (delta, x, y, ctrl) { await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: x || 640, y: y || 400, deltaX: 0, deltaY: delta, modifiers: ctrl ? 2 : 0 }); await b.still(); },
+        /* waits until the zoom has arrived */
+        still: function () { return b.eval('new Promise(function (ok) { let was = -1, n = 0; (function next() { const p = World.scene.zoom; if ((p === was && ++n > 4)) { ok(); return; } if (p !== was) n = 0; was = p; requestAnimationFrame(next); })(); })'); },
+        /* one of the three views, without a glide */
+        view: async function (name) { for (let i = 0; i < 3 && await b.eval('World.zoom.level()') !== name; i++) { await b.eval('World.zoom.next();0'); } await b.still(); assert.strictEqual(await b.eval('World.zoom.level()'), name); },
+        /* the screen as pixels, exactly as you see it */
+        screen: async function () { return Paint.fromPng(Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64')); },
         click: async function (selector) {
             const at = JSON.parse(await b.eval('(function (r) { return JSON.stringify([r.left + r.width / 2, r.top + r.height / 2]); })(document.querySelector(' + JSON.stringify(selector) + ').getBoundingClientRect())'));
             for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type: type, x: at[0], y: at[1], button: 'left', clickCount: 1 });
             await b.settle();
         },
         touch: function (type, x, y) { return send('Input.dispatchTouchEvent', { type: type, touchPoints: type === 'touchEnd' ? [] : [{ x: x, y: y }] }); },
+        /* several fingers at once: [[x, y], ...]; an empty list lets go */
+        fingers: function (type, list) { return send('Input.dispatchTouchEvent', { type: type, touchPoints: list.map(function (p, i) { return { x: p[0], y: p[1], id: i }; }) }); },
         me: async function () { return JSON.parse(await b.eval('JSON.stringify({ x: World.me.x, y: World.me.y, up: World.me.up, move: World.me.move, way: World.me.way, view: World.me.view })')); },
         put: async function (x, y) { await b.eval('World.me.x = ' + x + '; World.me.y = ' + y + '; 0'); await b.settle(); },
         close: async function () { try { await send('Browser.close'); } catch (e) { /* gone already */ } edge.kill(); setTimeout(function () { try { fs.rmSync(home, { recursive: true, force: true }); } catch (e) { /* Windows cleans its temp folder */ } }, 1200).unref(); }
@@ -146,6 +156,7 @@ async function open(o) {
 const DOOR = Map_.doors[0].sign.x, FOOT = Map_.doors[0].y, STREET = { x: DOOR + 27, y: FOOT + 100 };
 const LETTERS = FOOT - 148;              /* here end the letters on the sign of the lounge */
 const HIGH = 102;                        /* so high is a whale with the tallest hat */
+const LETTERING = [['Cigar Lounge', 170, 148], ['Whale Arcade', 142, 114], ['Pool Hall', 176, 150]];      /* between which rows above the foot of each house its name is written */
 const RING = 2;                          /* the dark edge around the sign at the door: outside its box, in CSS pixels */
 
 /* one moment of the town as numbers, without the clock running: scene settings in, pixels out */
@@ -335,7 +346,7 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
         });
         await test('all three doors say their name, and the names on the houses stay readable', browser, async function () {
             /* [name, the rows of its letters above the foot of the house] */
-            for (const d of [['Cigar Lounge', 170, 148], ['Whale Arcade', 142, 114], ['Pool Hall', 176, 150]]) {
+            for (const d of LETTERING) {
                 const door = Map_.doors.find(function (o) { return o.name === d[0]; });
                 await b.put(door.sign.x, door.y + 9);
                 const r = JSON.parse(await b.eval('(function (r, c, s) { return JSON.stringify([document.getElementById("door").textContent, r.left + r.width / 2, r.top, r.bottom].concat([' + door.sign.x + ' - c.x, ' + (door.y - d[1]) + ' - c.y, ' + (door.y - d[2]) + ' - c.y].map(function (v) { return v * s; }))); })(document.getElementById("door").getBoundingClientRect(), World.view.paint(World.scene), World.view.size.css)'));
@@ -407,6 +418,97 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
             for (const s of [[1920, 950, 1], [1536, 730, 1.25], [1024, 600, 1], [2560, 1300, 1], [700, 500, 1.5]]) { await b.size(s[0], s[1], s[2]); await sleep(150); await fits(b, s.join('x')); }
             await b.size(1280, 720, 1);
         });
+        /* ---------- zoom ---------- */
+        const pixel = function () { return b.eval('World.view.size.pixel + (World.scene.zoom === World.view.size.pixel ? "" : " moving")'); };
+        await test('zoom: Z goes to the next view and round again, the wheel and the buttons go in and out', browser, async function () {
+            await b.put(STREET.x, STREET.y);
+            assert.strictEqual(await pixel(), '2');
+            for (const p of ['1', '4', '2']) { await b.press('KeyZ', 30); await b.still(); assert.strictEqual(await pixel(), p); }
+            await b.wheel(100); assert.strictEqual(await pixel(), '1'); await sleep(200);
+            await b.wheel(-100); assert.strictEqual(await pixel(), '2'); await sleep(200);
+            await b.wheel(-100); assert.strictEqual(await pixel(), '4');
+            const off = function () { return b.eval('["closer", "further"].map(function (id) { return document.getElementById(id).disabled; }).join()'); };
+            assert.strictEqual(await off(), 'true,false', 'closer than close: that button rests');
+            await b.click('#further'); await b.still(); assert.strictEqual(await pixel() + ' ' + await off(), '2 false,false');
+            await b.click('#further'); await b.still(); assert.strictEqual(await pixel() + ' ' + await off(), '1 false,true');
+            await b.click('#closer'); await b.still(); assert.strictEqual(await pixel(), '2');
+            await b.press('KeyZ', 30); await b.still(); assert.strictEqual(await pixel(), '1', 'Z still works after a click on a button');
+            await b.down('ArrowRight'); await b.settle(); assert.strictEqual((await b.me()).move, 'walk', 'and so do the arrow keys'); await b.up('ArrowRight');
+            await b.view('normal');
+        });
+        await test('zoom: two fingers on a touchpad (Ctrl and the wheel) zoom the game and not the page', browser, async function () {
+            const before = await b.eval('window.devicePixelRatio + " " + window.innerWidth');
+            await b.wheel(-100, 640, 400, true); assert.strictEqual(await pixel(), '4');
+            assert.strictEqual(await b.eval('window.devicePixelRatio + " " + window.innerWidth + " " + window.visualViewport.scale'), before + ' 1');
+            await b.view('normal');
+        });
+        await test('zoom: Z does nothing while you type', browser, async function () {
+            await b.click('#who'); assert.strictEqual(await b.eval('document.activeElement.id'), 'number');
+            await b.press('KeyZ', 30); await b.still(); assert.strictEqual(await pixel(), '2');
+            await b.eval('(function () { const t = document.createElement("textarea"); t.id = "chat"; document.body.appendChild(t); t.focus(); })()');
+            await b.press('KeyZ', 30); await b.still(); assert.strictEqual(await pixel(), '2', 'a chat field');
+            await b.eval('document.getElementById("chat").remove(); document.getElementById("pick").hidden = true;0');
+        });
+        await test('zoom: the glide is smooth and your whale keeps its place on the screen', browser, async function () {
+            await b.put(930, 700);
+            const seen = JSON.parse(await b.eval('new Promise(function (ok) { const all = []; World.zoom.by(1); (function next() { const s = World.view.size, c = World.view.cam; all.push([World.scene.zoom, s.left + (World.me.x - c.x) * s.css, s.top + (World.me.y - c.y) * s.css]); if (all.length > 60 || (all.length > 3 && World.scene.zoom === 4)) ok(JSON.stringify(all)); else requestAnimationFrame(next); })(); })'));
+            assert.ok(seen.length > 8, 'only ' + seen.length + ' pictures');
+            seen.forEach(function (s) { assert.ok(Math.abs(s[1] - 640) <= 3 && Math.abs(s[2] - seen[0][2]) <= 4, 'the whale jumps: ' + s + ', at first ' + seen[0]); });
+            await b.view('normal');
+        });
+        await test('zoom: every pixel stays sharp and equally big, in all three views', browser, async function () {
+            await b.put(1230, 700);
+            for (const v of [['far', 1], ['normal', 2], ['close', 4]]) {
+                await b.view(v[0]);
+                const p = await b.screen(), n = v[1]; let mixed = 0;
+                /* blocks of n x n screen pixels in the middle of the picture, away from the buttons: one colour each */
+                for (let y = 120; y < 560; y += n) for (let x = 200; x < 1000; x += n) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (p.get(x + i, y + j) !== p.get(x, y)) mixed++;
+                const seen = await b.eval('(function (c) { const r = c.getBoundingClientRect(); return [r.left, r.top, r.width / c.width, r.height / c.height].join(); })(document.getElementById("town"))');
+                assert.strictEqual(seen, '0,0,' + n + ',' + n);
+                assert.strictEqual(mixed, 0, v[0] + ': ' + mixed + ' pixels are not like the rest of their block');
+            }
+            await b.view('normal');
+        });
+        await test('zoom: signs and buttons keep their size, and at every door the sign hides neither the letters nor the whale', browser, async function () {
+            const sizes = new Set();
+            for (const v of ['far', 'normal', 'close']) {
+                await b.view(v);
+                for (const d of LETTERING) {
+                    const door = Map_.doors.find(function (o) { return o.name === d[0]; });
+                    await b.put(door.sign.x, door.y + 9); await sleep(260);
+                    const r = JSON.parse(await b.eval('(function (r, s, c) { const at = function (y) { return s.top + (y - c.y) * s.css; }; return JSON.stringify({ size: [document.getElementById("door"), document.getElementById("closer"), document.getElementById("who")].map(function (e) { return e.offsetWidth + "x" + e.offsetHeight; }).slice(1).join(), high: r.height, top: r.top, bottom: r.bottom, middle: r.left + r.width / 2, door: s.left + (' + door.sign.x + ' - c.x) * s.css, a: at(' + (door.y - d[1]) + '), b: at(' + (door.y - d[2]) + '), hat: at(World.me.y - World.me.up - ' + HIGH + ') }); })(document.getElementById("door").getBoundingClientRect(), World.view.size, World.view.cam)'));
+                    sizes.add(r.size + ' ' + r.high);
+                    const what = v + ', ' + d[0] + ': ' + JSON.stringify(r);
+                    assert.ok(Math.abs(r.middle - r.door) < 3, what);
+                    assert.ok(r.top >= 0, 'above the screen: ' + what);
+                    assert.ok(Math.min(r.bottom + RING, r.b) - Math.max(r.top - RING, r.a) <= 2, 'on the letters: ' + what);
+                    assert.ok(r.bottom + RING <= r.hat + 1, 'on the whale: ' + what);
+                }
+            }
+            assert.strictEqual(sizes.size, 1, Array.from(sizes).join(' | '));
+            await b.view('normal'); await b.put(STREET.x, STREET.y);
+        });
+        await test('zoom: the ground of the far view is ready before you zoom out, and no piece of it is painted twice', browser, async function () {
+            await b.size(1536, 730, 1.25); await b.view('normal'); await b.put(930, 1032);
+            /* every piece of the ground is a canvas of its own: count the new ones */
+            await b.eval('window.made = 0; (function (real) { document.createElement = function (name) { if (name === "canvas") made++; return real.call(document, name); }; })(document.createElement);0');
+            /* waits until 40 pictures in a row needed nothing new */
+            const quiet = function () { return b.eval('new Promise(function (ok, no) { let was = made, n = 0, all = 0; (function next() { if (++all > 1500) { no(new Error("it goes on painting: " + made)); return; } if (made === was) n++; else { was = made; n = 0; } if (n > 40) ok(made); else requestAnimationFrame(next); })(); })'); };
+            await quiet(); await b.eval('made = 0;0');
+            await b.view('far'); await b.settle();
+            const zoomed = await b.eval('made');
+            for (const at of [[60, 700], [1800, 1100], [930, 300], [930, 1032]]) await b.put(at[0], at[1]);
+            const walked = await b.eval('made');
+            assert.ok(zoomed <= 2 && walked <= 6, zoomed + ' new pictures after zooming out, ' + walked + ' after a walk');
+            await b.size(1280, 720, 1); await b.view('normal'); await b.put(STREET.x, STREET.y);
+        });
+        await test('zoom: next time the view is the same', browser, async function () {
+            await b.view('far'); await b.press('KeyZ', 30); await b.still(); assert.strictEqual(await b.eval('World.zoom.level()'), 'close');
+            await b.go(); await b.settle();
+            assert.strictEqual(await b.eval('World.zoom.level() + " " + World.view.size.pixel'), 'close 4');
+            await b.view('normal'); await b.click('#further'); await b.still(); await b.click('#closer'); await b.still();
+            await b.go(); assert.strictEqual(await b.eval('World.zoom.level()'), 'normal');
+        });
         await test('the page asks nothing from outside but the fonts and the whale', browser, async function () {
             b.asked.forEach(function (url) { assert.match(url, /^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com|ipfs\.filebase\.io|ipfs2\.seadn\.io|gateway\.pinata\.cloud)\//); });
         });
@@ -416,7 +518,7 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
     /* the town covers the window, nothing scrolls, and the buttons are inside and beside each other (they may share an outline) */
     async function fits(b, what) {
         const r = JSON.parse(await b.eval('(function () { const box = function (e) { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }; const shown = function (e) { return getComputedStyle(e).display !== "none" && !e.hidden; };'
-            + 'return JSON.stringify({ w: innerWidth, h: innerHeight, scroll: [document.documentElement.scrollWidth, document.documentElement.scrollHeight], town: box(document.getElementById("town")), all: Array.from(document.querySelectorAll(".Bar button, .Stick")).filter(function (e) { return shown(e) && e.getClientRects().length; }).map(function (e) { return [e.textContent.trim() || "joystick"].concat(box(e)); }) }); })()'));
+            + 'return JSON.stringify({ w: innerWidth, h: innerHeight, scroll: [document.documentElement.scrollWidth, document.documentElement.scrollHeight], town: box(document.getElementById("town")), all: Array.from(document.querySelectorAll(".Bar button, .Stick, .Zoom button")).filter(function (e) { return shown(e) && e.getClientRects().length; }).map(function (e) { return [e.textContent.trim() || "joystick"].concat(box(e)); }) }); })()'));
         assert.ok(r.town[0] === 0 && r.town[1] === 0 && r.town[2] >= r.w - 0.5 && r.town[3] >= r.h - 0.5, what + ': the town is ' + r.town);
         assert.ok(r.scroll[0] <= r.w && r.scroll[1] <= r.h, what + ' scrolls: ' + r.scroll);
         r.all.forEach(function (a, i) {
@@ -473,6 +575,47 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
                 const r = await fits(b, s.join('x'));
                 r.all.forEach(function (a) { assert.ok(a[4] - a[2] >= 40 && a[3] - a[1] >= 40, s.join('x') + ': ' + a[0] + ' is ' + Math.round(a[3] - a[1]) + 'x' + Math.round(a[4] - a[2])); });
             }
+        });
+        await test('phone: two fingers zoom the game, not the page', browser, async function () {
+            await b.size(390, 664, 3, true); await sleep(200); await b.view('normal');
+            const around = function (far) { return [[195 - far, 250], [195 + far, 250]]; }, size = function () { return b.eval('World.view.size.css.toFixed(2) + " " + window.visualViewport.scale + " " + window.innerWidth'); };
+            assert.strictEqual(await size(), '1.00 1 390');
+            await b.fingers('touchStart', around(50)); await b.fingers('touchMove', around(55)); await b.fingers('touchMove', around(65)); await b.settle();
+            assert.strictEqual(await size(), '1.30 1 390', 'it follows the fingers');
+            await b.fingers('touchEnd', []); await b.still();
+            assert.strictEqual(await size(), '1.67 1 390'); assert.strictEqual(await b.eval('World.zoom.level()'), 'close');
+            await b.fingers('touchStart', around(150)); for (const far of [120, 80, 50, 30]) await b.fingers('touchMove', around(far)); await b.fingers('touchEnd', []); await b.still();
+            assert.strictEqual(await size(), '0.67 1 390'); assert.strictEqual(await b.eval('World.zoom.level()'), 'far');
+            /* also when the fingers are on a button */
+            await b.eval('document.getElementById("who").style.cssText = "position:fixed;left:20px;top:200px;width:350px;height:200px";0');
+            await b.fingers('touchStart', around(40)); for (const far of [60, 90, 130]) await b.fingers('touchMove', around(far)); await b.fingers('touchEnd', []); await sleep(100);
+            assert.strictEqual(await b.eval('window.visualViewport.scale'), 1, 'the page got bigger');
+            await b.eval('document.getElementById("who").style.cssText = ""; document.getElementById("pick").hidden = true;0');
+            await b.view('normal');
+        });
+        await test('phone: one finger on the joystick and one on the town is no zoom', browser, async function () {
+            const m = await middle();
+            await b.fingers('touchStart', [[m[0] + 40, m[1]]]); await b.fingers('touchStart', [[m[0] + 40, m[1]], [250, 200]]); await b.fingers('touchMove', [[m[0] + 48, m[1]], [330, 120]]); await b.settle();
+            assert.strictEqual(await b.eval('World.scene.zoom'), 3); assert.strictEqual((await b.me()).move, 'walk');
+            await b.fingers('touchEnd', []); await b.settle();
+        });
+        await test('phone: + and - are big enough, and never on the joystick, on the whale or on the sign at a door', browser, async function () {
+            for (const s of [[390, 664, 3], [360, 560, 2], [360, 700, 2], [430, 800, 3], [844, 330, 3], [667, 300, 2]]) {
+                await b.size(s[0], s[1], s[2], true); await sleep(120);
+                for (const v of ['far', 'normal', 'close']) {
+                    await b.view(v);
+                    /* in both lower corners of the square, on the right side, and at the three doors */
+                    for (const at of [[1890, 1148], [30, 1148], [1890, 640], [1690, 1148]].concat(Map_.doors.map(function (d) { return [d.sign.x, d.y + 9]; }))) {
+                        await b.put(at[0], at[1]);
+                        const r = JSON.parse(await b.eval('(function () { const box = function (e) { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }, s = World.view.size, c = World.view.cam, x = s.left + (World.me.x - c.x) * s.css, y = s.top + (World.me.y - World.me.up - c.y) * s.css; return JSON.stringify({ all: ["closer", "further"].map(function (id) { return box(document.getElementById(id)); }), not: { joystick: box(document.getElementById("stick")), whale: [x - 23 * s.css, y - 86 * s.css, x + 23 * s.css, y], sign: document.getElementById("door").hidden ? [0, 0, 0, 0] : box(document.getElementById("door")) } }); })()'));
+                        r.all.forEach(function (a) {
+                            assert.ok(a[2] - a[0] >= 44 && a[3] - a[1] >= 44, 'only ' + (a[2] - a[0]) + ' x ' + (a[3] - a[1]));
+                            Object.keys(r.not).forEach(function (k) { const c = r.not[k]; assert.ok(a[2] <= c[0] || c[2] <= a[0] || a[3] <= c[1] || c[3] <= a[1], s.join('x') + ' ' + v + ' at ' + at + ': a button at ' + a.map(Math.round) + ' is on the ' + k + ' at ' + c.map(Math.round)); });
+                        });
+                    }
+                }
+            }
+            await b.size(390, 700, 3, true); await sleep(120); await b.view('normal'); await b.put(STREET.x, STREET.y);
         });
         await test('phone: no errors', browser, async function () { assert.deepStrictEqual(b.errors, []); });
     }

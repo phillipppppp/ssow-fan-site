@@ -8,7 +8,7 @@
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
-html, body { height: 100%; overflow: hidden; }
+html, body { height: 100%; overflow: hidden; touch-action: none; }      /* two fingers make the game bigger, not the page: see zoom.js */
 
 body {
     font-family: var(--font-body);
@@ -23,7 +23,7 @@ body {
 }
 
 button, input { font: inherit; color: inherit; }
-button { cursor: pointer; touch-action: manipulation; }
+button { cursor: pointer; touch-action: none; }
 
 [hidden] { display: none !important; }
 
@@ -37,6 +37,7 @@ button { cursor: pointer; touch-action: manipulation; }
     touch-action: none;
     -webkit-user-select: none;
     user-select: none;
+    transform-origin: 0 0;
     image-rendering: -webkit-optimize-contrast;
     image-rendering: pixelated;
 }
@@ -98,6 +99,7 @@ button { cursor: pointer; touch-action: manipulation; }
     width: min(300px, calc(100vw - 20px));
     max-height: calc(100vh - 84px);
     overflow-y: auto;
+    touch-action: pan-y;
     padding: 0.9rem;
     background: var(--paper);
     border: var(--line-thin) solid var(--ink);
@@ -162,6 +164,57 @@ button { cursor: pointer; touch-action: manipulation; }
     .Door:not([hidden]) { animation: appear 0.16s ease-out; }
     @keyframes appear { from { opacity: 0; margin-top: 6px; } }
 }
+
+/* ------------------------------------------------------------
+   Closer and further away: in the lower right corner, where no whale
+   can stand in any view (below the quay there is only water)
+   ------------------------------------------------------------ */
+
+.Zoom {
+    position: fixed;
+    right: calc(16px + env(safe-area-inset-right));
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.Zoom button {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    color: var(--text);
+    background: var(--paper);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: var(--radius-sm);
+    box-shadow: 3px 3px 0 var(--shadow-ink);
+}
+
+.Zoom button:hover { background: var(--paper-2); }
+.Zoom button:disabled { cursor: default; background: var(--paper-2); box-shadow: none; transform: translate(3px, 3px); }
+.Zoom button:disabled svg { opacity: 0.35; }
+.Zoom svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
+
+/* like the key on a keyboard */
+.Zoom-key {
+    min-width: 26px;
+    padding: 0.12rem 0.3rem 0.2rem;
+    font-family: inherit;
+    font-size: 0.85rem;
+    font-weight: 900;
+    text-align: center;
+    color: var(--c-ink);
+    background: var(--c-paper);
+    border: 2px solid var(--c-ink);
+    border-bottom-width: 4px;
+    border-radius: 6px;
+}
+
+.has-touch .Zoom { right: calc(14px + env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom)); gap: 10px; }
+.has-touch .Zoom button { width: 50px; height: 50px; }
+.has-touch .Zoom svg { width: 24px; height: 24px; }
+.has-touch .Zoom-key { display: none; }
 
 /* ------------------------------------------------------------
    How to walk

@@ -71,7 +71,7 @@ function square() {
     return {
         fountain: Fountain.fountain(), jet: Fountain.jets(), hall: require('./world-poolhall.js').hall(), arcade: require('./world-arcade.js').arcade(), stepsGreen: stepsGreen(),
         benchBack: Square.benchBack(), benchSide: Square.benchSide(), benchSideB: Square.benchSideB(), signGate: Square.signGate(), barrier: Square.barrier(), signpost: Square.signpost(), notice: Square.notice(),
-        stall: Square.stall(), bedA: Square.bedA(), bedB: Square.bedB(), ropes: Square.ropes(), bridge: Square.bridge(192), rowboat: Square.rowboat()
+        stall: Square.stall(), bedA: Square.bedA(), bedB: Square.bedB(), ropes: Square.ropes(), bridge: Square.bridge(342), rowboat: Square.rowboat()
     };
 }
 function squareFloors() { return { plaza: Square.plaza(), floor: Square.floor(), pathDown: Square.pathDown(), pathAcross: Square.pathAcross(), carpet: Square.carpet() }; }

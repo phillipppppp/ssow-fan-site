@@ -11,9 +11,9 @@
    ============================================================ */
 
 (function (root, factory) {
-    if (typeof module === 'object' && module.exports) module.exports = factory();
-    else root.WorldInput = factory();
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    if (typeof module === 'object' && module.exports) module.exports = factory(require('./zoom.js'));
+    else root.WorldInput = factory(root.WorldZoom);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Zoom) {
     'use strict';
 
     const KEYS = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };
@@ -38,10 +38,9 @@
     function listen(o) {
         const held = new Set();
         let push = { x: 0, y: 0 }, finger = null;
-        const typing = function (e) { return /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName || ''); };
 
         window.addEventListener('keydown', function (e) {
-            if (!KEYS[e.code] || e.ctrlKey || e.metaKey || e.altKey || typing(e)) return;
+            if (!KEYS[e.code] || e.ctrlKey || e.metaKey || e.altKey || Zoom.typing(e)) return;
             e.preventDefault();                                     /* or the page would scroll */
             held.add(e.code);
         });

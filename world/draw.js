@@ -24,30 +24,35 @@
    ============================================================ */
 
 (function (root, factory) {
-    if (typeof module === 'object' && module.exports) module.exports = factory();
-    else root.WorldDraw = factory();
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    if (typeof module === 'object' && module.exports) module.exports = factory(require('./zoom.js'));
+    else root.WorldDraw = factory(root.WorldZoom);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Zoom) {
     'use strict';
-
-    /* ---------- how big ---------- */
-
-    const LEAST = [360, 330];            /* so much of the town fits on every screen, in art pixels */
-
-    /* w, h: the window in CSS pixels; dpr: how many screen pixels make one of those.
-       pixel: how many screen pixels an art pixel gets; w, h: how many art pixels fit */
-    function zoom(w, h, dpr) {
-        const wide = w * dpr, high = h * dpr, pixel = Math.max(1, Math.floor(Math.min(wide / LEAST[0], high / LEAST[1])));
-        return { pixel: pixel, w: Math.ceil(wide / pixel), h: Math.ceil(high / pixel) };
-    }
 
     /* ---------- where the camera is ----------
        The whale stands in the middle and a bit lower, because the houses are above it. On a wide, low screen it
-       stands even lower, or you would never see their roofs. */
+       stands even lower, or you would never see their roofs. stand() says how low, as a part of the height of the
+       screen (1: at the bottom), from the h rows that the normal view shows. The other views keep that spot, so
+       that zooming never moves the whale. */
 
-    function camera(x, y, w, h, map) {
-        const feet = Math.floor(Math.max(h * 0.58 + 42, Math.min(h - 110, 400)));
-        const along = function (at, size, room) { return room <= size ? Math.floor((room - size) / 2) : Math.max(0, Math.min(room - size, at)); };
-        return { x: along(Math.round(x) - Math.floor(w / 2), w, map.w), y: along(Math.round(y) - feet, h, map.h) };
+    function stand(h) { return Math.floor(Math.max(h * 0.58 + 42, Math.min(h - 110, 400))) / h; }
+
+    /* the left upper corner of a view of w x h art pixels, not rounded yet; it never looks past the edge of the map */
+    function corner(x, y, w, h, map, low) {
+        const along = function (at, size, room) { return room <= size ? (room - size) / 2 : Math.max(0, Math.min(room - size, at)); };
+        return { x: along(Math.round(x) - w / 2, w, map.w), y: along(Math.round(y) - h * low, h, map.h) };
+    }
+
+    function camera(x, y, w, h, map, low) {
+        const c = corner(x, y, w, h, map, low || stand(h));
+        return { x: Math.round(c.x), y: Math.round(c.y) };
+    }
+
+    /* On the way from one view to the next the canvas shows a bit more than the window: where its left upper corner
+       is then. w, h: the window in CSS pixels; k: how many of those an art pixel gets; canvas: its w and h; cam: its camera. */
+    function place(x, y, w, h, k, canvas, cam, map, low) {
+        const c = corner(x, y, w / k, h / k, map, low);
+        return { left: Math.max(w - canvas.w * k, Math.min(0, (cam.x - c.x) * k)), top: Math.max(h - canvas.h * k, Math.min(0, (cam.y - c.y) * k)) };
     }
 
     /* ---------- who is in front ---------- */
@@ -149,13 +154,15 @@
 
     /* ---------- snowflakes ----------
        Each one keeps its own way down. near: the closer, the bigger and faster, and the
-       more it moves when the camera does. size: 1, 3 or 4 pixels across. */
+       more it moves when the camera does. size: 1, 3 or 4 pixels across.
+       A view with more than MANY of them gets fewer for its size, so that a phone keeps up when you look from far. */
 
     /* w: white, s: its shadow, so that you see it before white snow too */
+    const MANY = 400;
     const FLAKE = { 3: ['.w.', 'wws', '.s.'], 4: ['.ww.', 'wwws', 'wwss', '.ss.'] };
 
     function flakes(w, h, ms, calm, camX, camY) {
-        const n = Math.round(w * h / (calm ? 5200 : 1200)), slow = calm ? 0.45 : 1, list = [];
+        const full = w * h / (calm ? 5200 : 1200), n = Math.round(full > MANY ? Math.sqrt(full * MANY) : full), slow = calm ? 0.45 : 1, list = [];
         const mod = function (v, m) { v %= m; return v < 0 ? v + m : v; };
         for (let i = 0; i < n; i++) {
             const a = (i * 0.754877666 + 0.13) % 1, b = (i * 0.569840291 + 0.71) % 1, c = (i * 0.381966011 + 0.37) % 1;
@@ -181,7 +188,8 @@
     const SNOW = [[150, 170, 214], [178, 196, 230], [204, 218, 242], [224, 234, 249], [240, 246, 254], [255, 255, 255]];     /* the bank beside a way, from dark to light */
 
     const PIECE = 256;                   /* the ground is painted and kept in pieces of this size */
-    const KEEP = 40;                     /* so many of them at most */
+    const KEEP = 110;                    /* so many of them at most: twice the whole map */
+    const REST = 3;                      /* every so many pictures there is time to paint one more piece ahead */
     const INK = '#211823', SHADE = 'rgb(40,24,58)', BLUE = 'rgb(64,88,170)', MOON = [170, 184, 238];      /* SHADE: the colour of shadows, BLUE: on snow */
     const WHALE = [['oval', -21, 4, 42, 11, 0, 62]];      /* the room a whale takes, for its shadow */
     const BESIDE = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -191,16 +199,35 @@
         const extra = function (full) { const c = document.createElement('canvas'); return { canvas: c, ctx: c.getContext('2d', { alpha: !full }) }; };    /* full: no see-through parts */
         const light = extra(true), sky = extra(true), shine = extra(), mask = extra(), pale = extra(), core = extra(), white = extra();
         const pieces = new Map(), bridges = new Map(), shades = new Map(), balls = new Map(), seen = new Map();
-        const size = { pixel: 1, w: 1, h: 1, css: 1 };         /* css: how many CSS pixels an art pixel gets */
+        const size = { pixel: 0, w: 1, h: 1, css: 1, left: 0, top: 0 };      /* css: how many CSS pixels an art pixel gets; left, top: where the canvas begins */
+        const room = { w: 1, h: 1, dpr: 1, levels: null, low: 0.7 };         /* the window */
         let last = 0, skyOf = null;                            /* for which look the sky is painted */
+        let fresh = 0, rest = 0;                               /* pieces of the ground painted in this picture; pictures since one was painted ahead */
 
+        /* measures the window; gives the size of the pixels in each view */
         function resize() {
-            const dpr = window.devicePixelRatio || 1, z = zoom(window.innerWidth, window.innerHeight, dpr);
-            Object.assign(size, z, { css: z.pixel / dpr });
-            [canvas, shine.canvas, light.canvas, sky.canvas].forEach(function (c) { c.width = z.w; c.height = z.h; });
+            Object.assign(room, { w: window.innerWidth, h: window.innerHeight, dpr: window.devicePixelRatio || 1 });
+            room.levels = Zoom.levels(room.w, room.h, room.dpr, map);
+            room.low = stand(Zoom.fit(room.w, room.h, room.dpr, room.levels.normal).h);
+            size.pixel = 0;
+            return room.levels;
+        }
+
+        /* The canvas for this zoom. When it is not a whole number, the canvas is drawn a bit smaller, shows a bit more, and is
+           stretched until it fits: only for the short way from one view to the next. */
+        function cut(zoom) {
+            const whole = Math.max(1, Math.floor(zoom + 1e-6));
+            if (whole === size.pixel) return;
+            Object.assign(size, Zoom.fit(room.w, room.h, room.dpr, whole));
+            [canvas, shine.canvas, light.canvas, sky.canvas].forEach(function (c) { c.width = size.w; c.height = size.h; });
             skyOf = null;
-            canvas.style.width = z.w * z.pixel / dpr + 'px';
-            canvas.style.height = z.h * z.pixel / dpr + 'px';
+            canvas.style.width = size.w * whole / room.dpr + 'px';
+            canvas.style.height = size.h * whole / room.dpr + 'px';
+        }
+        function lay(zoom, me, cam) {
+            const k = zoom / room.dpr, still = zoom === size.pixel, at = still ? { left: 0, top: 0 } : place(me.x, me.y, room.w, room.h, k, size, cam, map, room.low);
+            Object.assign(size, at, { css: k });
+            canvas.style.transform = still ? '' : 'translate(' + at.left.toFixed(2) + 'px,' + at.top.toFixed(2) + 'px) scale(' + zoom / size.pixel + ')';
         }
 
         /* a picture, with the left upper corner of its thing on x, y */
@@ -326,11 +353,13 @@
             to.drawImage(white.canvas, x0, y0);
         }
 
+        const keyOf = function (px, py, look, snow) { return px + ',' + py + ',' + look + (snow ? ',snow' : ''); };
         function piece(px, py, look, snow) {
-            const key = px + ',' + py + ',' + look + (snow ? ',snow' : '');
+            const key = keyOf(px, py, look, snow);
             let one = pieces.get(key);
             if (one) { pieces.delete(key); pieces.set(key, one); return one; }
             const made = extra(), to = made.ctx, x = px * PIECE, y = py * PIECE;
+            fresh++;
             made.canvas.width = made.canvas.height = PIECE;
             to.translate(-x, -y);
             const here = function (r) { return meets(r, x, y, PIECE, PIECE); };
@@ -353,7 +382,20 @@
             ctx.fillRect(0, 0, size.w, size.h);
             const x0 = Math.max(0, Math.floor(cam.x / PIECE)), y0 = Math.max(0, Math.floor(cam.y / PIECE));
             const x1 = Math.min(Math.ceil(map.w / PIECE), Math.ceil((cam.x + size.w) / PIECE)), y1 = Math.min(Math.ceil(map.h / PIECE), Math.ceil((cam.y + size.h) / PIECE));
+            fresh = 0;
             for (let py = y0; py < y1; py++) for (let px = x0; px < x1; px++) ctx.drawImage(piece(px, py, look, snow), px * PIECE - cam.x, py * PIECE - cam.y);
+            if (!fresh && ++rest >= REST) { rest = 0; paintAhead(cam, look, snow); }
+        }
+
+        /* one more piece of the ground that you don't see yet, the closest first: so it is ready when you walk there or zoom out */
+        function paintAhead(cam, look, snow) {
+            const x = (cam.x + size.w / 2) / PIECE - 0.5, y = (cam.y + size.h / 2) / PIECE - 0.5;
+            let best = null, least = Infinity;
+            for (let py = 0; py * PIECE < map.h; py++) for (let px = 0; px * PIECE < map.w; px++) {
+                const far = Math.hypot(px - x, py - y);
+                if (far < least && !pieces.has(keyOf(px, py, look, snow))) { least = far; best = [px, py]; }
+            }
+            if (best) piece(best[0], best[1], look, snow);
         }
 
         /* the bridge, with the shadows of what stands on it */
@@ -596,13 +638,17 @@
         }
 
         /* ---------- one moment ----------
-           scene: { now: ms, look: 'day', 'sunset' or 'night', snow: yes or no, calm: less motion,
+           scene: { now: ms, look: 'day', 'sunset' or 'night', snow: yes or no, calm: less motion, zoom: from zoom.js,
                     me: the player, whales: everybody, prints: footprints, clock: { hour, minute },
                     birds: from game.js, pose: which picture a bird shows }
            a whale: { x, y, view, move, ms, whale: from whale-art.js } */
 
         function paint(scene) {
-            const look = LOOKS[scene.look], cam = camera(scene.me.x, scene.me.y, size.w, size.h, map), now = scene.now;
+            const zoom = scene.zoom || room.levels.normal, now = scene.now;
+            cut(zoom);
+            const look = LOOKS[scene.look], cam = camera(scene.me.x, scene.me.y, size.w, size.h, map, room.low);
+            lay(zoom, scene.me, cam);
+            view.cam = cam;
             const past = Math.max(0, Math.min(100, now - last));
             last = now;
             ctx.imageSmoothingEnabled = false;
@@ -759,8 +805,9 @@
             ctx.globalAlpha = 1;
         }
 
-        return { size: size, resize: resize, paint: paint };
+        const view = { size: size, cam: { x: 0, y: 0 }, resize: resize, paint: paint };
+        return view;
     }
 
-    return { LOOKS: LOOKS, zoom: zoom, camera: camera, order: order, fronts: fronts, sway: sway, hands: hands, rings: rings, shade: shade, flakes: flakes, town: town };
+    return { LOOKS: LOOKS, stand: stand, camera: camera, place: place, order: order, fronts: fronts, sway: sway, hands: hands, rings: rings, shade: shade, flakes: flakes, town: town };
 });

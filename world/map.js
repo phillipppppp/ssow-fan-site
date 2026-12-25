@@ -21,7 +21,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (Art) {
     'use strict';
 
-    const W = 1900, H = 1330;
+    const W = 1920, H = 1480;                         /* so wide and high that the far view of zoom.js fits in on every usual screen */
     const FOOT = 560;                                 /* where the houses in the north stand */
     const LOUNGE = 499, ARCADE = 1040;                /* the left sides of the lounge and the arcade ... */
     const HALL = { x: 1500, y: 1022 };                /* ... and the pool hall, which stands on its own in the east */
@@ -96,7 +96,7 @@
     const row = function (art, y, list) { return list.map(function (x) { return { art: art, x: x, y: y }; }); };
     const things = [].concat(
         /* the wall in the north, with the gate to the apartment street */
-        row('wall', NORTH, [0, 192, 384, 576, 661, 1007, 1199, 1391, 1583, 1708]), row('post', NORTH + 4, [851, 973]), [{ art: 'gate', x: 886, y: NORTH + 2 }, { art: 'signGate', x: 884, y: 160 }],
+        row('wall', NORTH, [0, 192, 384, 576, 661, 1007, 1199, 1391, 1583, 1728]), row('post', NORTH + 4, [851, 973]), [{ art: 'gate', x: 886, y: NORTH + 2 }, { art: 'signGate', x: 884, y: 160 }],
         /* the garden in the west */
         row('wall', FOOT - 27, [0, 32, 319]), row('bush', 510, [-30]), [
             { art: 'tree', x: 30, y: 470 }, { art: 'pine', x: 118, y: 400 }, { art: 'pine', x: 0, y: 300 }, { art: 'tree', x: 150, y: 290 }, { art: 'bush', x: 60, y: 190 }, { art: 'bush', x: 120, y: 505 }, { art: 'bush', x: 230, y: 160 },
@@ -107,7 +107,7 @@
             { art: 'tree', x: 1456, y: 349 }, { art: 'pine', x: 1506, y: 407 }, { art: 'bush', x: 1442, y: 214 }, { art: 'bush', x: 1452, y: 483 }, { art: 'bush', x: 1522, y: 491 }, { art: 'tree', x: 1740, y: 300 }, { art: 'pine', x: 1818, y: 372 },
             { art: 'pine', x: 1660, y: 214 }, { art: 'bush', x: 1708, y: 470 }, { art: 'bush', x: 1806, y: 484 }, { art: 'bench', x: 1616, y: 330 }, { art: 'topiary', x: 1572, y: 322 }, { art: 'lamp', x: 1720, y: 328 }, { art: 'bush', x: 1830, y: 190 },
             { art: 'pine', x: 1560, y: 190 }
-        ], row('wall', FOOT - 27, [1460, 1652, 1724]), [{ art: 'post', x: 1426, y: FOOT - 23 }],
+        ], row('wall', FOOT - 27, [1460, 1652, 1728]), [{ art: 'post', x: 1426, y: FOOT - 23 }],
         /* the houses, and in front of them */
         [
             { art: 'lounge', x: LOUNGE, y: FOOT }, { art: 'neighbour', x: 205, y: FOOT + 12 }, { art: 'arcade', x: ARCADE, y: FOOT + 2 }, { art: 'hall', x: HALL.x, y: HALL.y },
@@ -188,7 +188,7 @@
         if (list.length) t.solid = list.map(function (s) { return [t.x + s[0], t.y + s[1], s[2], s[3]]; });
     });
     const walls = [[-50, -50, W + 100, NORTH + 50], [-50, -50, 56, H + 100], [W - 6, -50, 56, H + 100]]
-        .concat([[-50, QUAY + 14, AXIS - 48 + 50, 300], [AXIS + 48, QUAY + 14, W, 300]])          /* the water, on both sides of the bridge */
+        .concat([[-50, QUAY + 14, AXIS - 48 + 50, H], [AXIS + 48, QUAY + 14, W, H]])          /* the water, on both sides of the bridge */
         .concat([[AXIS - 60, QUAY + 46, 120, H]])                                             /* the bridge behind the barrier */
         .concat([[400, 504, 100, 40], [6, 1000, 2, 6]])                                        /* gaps between bushes that nobody can get into */
         .concat(things.flatMap(function (t) { return t.solid || []; }));
@@ -214,10 +214,11 @@
     }
 
     /* ---------- doors: the area in front of them where the name shows ----------
-       Later they open: the lounge its poker tables, the arcade the page with all minigames. */
+       Where the sign with the name hangs, as rows on the map: with its lower edge on `low`, above the tallest hat, when
+       it fits into the `room` between there and the letters on the house. Otherwise on `high`, above those letters. */
 
-    const door = function (name, x, y, high) { return { name: name, x: x - 34, y: y, w: 68, h: 36, sign: { x: x, y: y - high } }; };
-    const doors = [door('Cigar Lounge', LOUNGE + 244, FOOT, 108), door('Whale Arcade', ARCADE + 190, FOOT + 2, 174), door('Pool Hall', HALL.x + 186, HALL.y, 108)];
+    const door = function (name, x, y, high, low, room) { return { name: name, x: x - 34, y: y, w: 68, h: 36, sign: { x: x, high: y - high, low: y - low, room: room } }; };
+    const doors = [door('Cigar Lounge', LOUNGE + 244, FOOT, 174, 108, 40), door('Whale Arcade', ARCADE + 190, FOOT + 2, 146, 146, 0), door('Pool Hall', HALL.x + 186, HALL.y, 180, 108, 42)];
 
     function doorAt(x, y) {
         return doors.find(function (d) { return x >= d.x && x < d.x + d.w && y >= d.y && y < d.y + d.h; }) || null;

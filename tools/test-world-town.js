@@ -522,23 +522,6 @@ test('the joystick grows steadily, without a jump', function () {
    What is drawn when
    ============================================================ */
 
-test('the pixels are always a whole number of screen pixels', function () {
-    [[390, 700, 3], [360, 640, 2], [412, 780, 2.625], [1536, 730, 1.25], [1920, 950, 1], [2560, 1300, 1], [844, 330, 3], [320, 480, 1]].forEach(function (s) {
-        const z = Draw.zoom(s[0], s[1], s[2]);
-        assert(Number.isInteger(z.pixel) && z.pixel >= 1, s + ': ' + z.pixel);
-        assert(z.w * z.pixel >= s[0] * s[2] - 1 && z.h * z.pixel >= s[1] * s[2] - 1, s + ' is not filled');
-        near(z.w * z.pixel, s[0] * s[2], z.pixel + 1); near(z.h * z.pixel, s[1] * s[2], z.pixel + 1);
-    });
-});
-
-test('on every screen you see enough of the town, and the whales are big enough', function () {
-    [[390, 700, 3, 'phone'], [360, 560, 2, 'small phone'], [412, 780, 2.625, 'phone'], [844, 330, 3, 'phone on its side'], [1536, 730, 1.25, 'laptop'], [1920, 950, 1, 'desktop']].forEach(function (s) {
-        const z = Draw.zoom(s[0], s[1], s[2]), whale = 85 * z.pixel / s[2];
-        assert(z.w >= 340 && z.h >= 260, s[3] + ' sees only ' + z.w + 'x' + z.h);
-        assert(whale >= 66, 'on a ' + s[3] + ' a whale is only ' + Math.round(whale) + ' high');
-    });
-});
-
 test('the camera follows the whale and stops at the edges', function () {
     const map = { w: 1000, h: 800 };
     const mid = Draw.camera(500, 500, 400, 300, map);
@@ -593,6 +576,14 @@ test('snowflakes: never outside the screen, fewer and slower with less motion', 
     const a = Draw.flakes(400, 300, 1000, false), b = Draw.flakes(400, 300, 1100, false), c = Draw.flakes(400, 300, 1000, true), d = Draw.flakes(400, 300, 1100, true);
     const fall = function (p, q) { const l = p.map(function (f, i) { return q[i].y - f.y; }).filter(function (v) { return v >= 0; }); return l.reduce(function (s, v) { return s + v; }, 0) / l.length; };
     assert(fall(a, b) > 1.5 && fall(c, d) < fall(a, b) * 0.7, fall(a, b) + ' and ' + fall(c, d));
+});
+
+test('the more of the town you see, the thinner the snow gets: a phone draws at most 620 flakes in the far view, a laptop 800', function () {
+    const n = function (w, h) { return Draw.flakes(w, h, 1000, false).length; };
+    assert.strictEqual(n(390, 664), 216, 'the normal view stays as it was approved');
+    assert(n(585, 996) > 1.7 * 216 && n(585, 996) < 486, 'phone, far: ' + n(585, 996));
+    assert(n(720, 1400) > n(585, 996) && n(720, 1400) <= 620, 'cheap long phone, far: ' + n(720, 1400));
+    assert(n(1920, 912) > n(720, 1400) && n(1920, 912) <= 800, 'laptop, far: ' + n(1920, 912));
 });
 
 test('snowflakes come in three sizes: the nearer, the bigger, the faster and the fewer', function () {

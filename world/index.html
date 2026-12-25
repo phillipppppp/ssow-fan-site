@@ -47,6 +47,12 @@
         </div>
     </header>
 
+    <div class="Zoom" role="group" aria-label="Zoom">
+        <button type="button" id="further" aria-label="Zoom out"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/></svg></button>
+        <kbd class="Zoom-key" title="The Z key goes to the next view">Z</kbd>
+        <button type="button" id="closer" aria-label="Zoom in"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M8 3v10"/></svg></button>
+    </div>
+
     <p class="Hint" id="hint" hidden>Walk with the arrow keys</p>
 
     <div class="Stick" id="stick" aria-hidden="true"><i></i></div>
@@ -63,6 +69,7 @@
     <script src="whale-art.js"></script>
     <script src="art/town.js"></script>
     <script src="map.js"></script>
+    <script src="zoom.js"></script>
     <script src="input.js"></script>
     <script src="game.js"></script>
     <script src="draw.js"></script>

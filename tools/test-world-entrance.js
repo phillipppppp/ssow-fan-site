@@ -212,7 +212,7 @@ async function names(gate) {
             const pass = (await b.gate({ action: 'admin_login', password: gate.password })).pass, row = (await b.gate({ action: 'admin_find', pass: pass, whale: 4203 })).rows[0];
             await b.gate({ action: 'admin_hide', pass: pass, wallet: row.wallet, hidden: true }); await b.eval('World.gate.beat()');
             assert.match(await b.menu(), /Other players see “Whale” instead of your name/); assert.strictEqual(await b.tag(), 'Whale');
-            await b.gate({ action: 'admin_reset', pass: pass, wallet: row.wallet }); await b.eval('World.gate.beat()');
+            await b.gate({ action: 'admin_reset', pass: pass, wallet: row.wallet, name: row.name }); await b.eval('World.gate.beat()');
             await b.says('Please pick a new name'); assert.strictEqual(await b.eval('World.scene.whales.length'), 0, 'out until there is a new one');
             await b.here(); await b.says('Please pick a new name');
             await b.name('Sir Splash'); await b.says('The name “Sir Splash” can’t be used here');

@@ -2,12 +2,12 @@
 
 A cosy 2D pixel harbour town at `/world/`, where SSoW holders walk around as their own Pixel Whale.
 
-**Status (2026-12-25): the town square is approved ("I love it") and pushed as a backup. New direction from the owner: the square goes live first, alone, and only for holders of an original whale (OG). For that there are two parts. [Part 1](#part-1-the-square-gets-ready-for-its-launch) (real doors, the sky by the player's own time, New Year, zoom) is built and waits for the owner to look at it. [Part 2](#part-2-the-gate-only-for-og-whale-holders) (the gate) is a plan and waits for the owner's OK. The harbour is paused.**
+**Status (2026-12-25): the town square is approved ("I love it") and pushed as a backup. New direction from the owner: the square goes live first, alone, and only for holders of an original whale (OG). For that there are two parts. [Part 1](#part-1-the-square-gets-ready-for-its-launch) (real doors, the sky by the player's own time, New Year, zoom) is built and waits for the owner to look at it. [Part 2](#part-2-the-gate-only-for-og-whale-holders) (the gate, now with [usernames](#usernames)) is being built, only on the owner's computer. The harbour is paused.**
 
 - **Branch:** `whale-world`, started from the live version of `main` (e4ec76a), in its own folder `Vibe-Athon-world`.
 - **Not published.** The branch is on GitHub as a backup, only when the owner asks for it: last on 2026-12-25, with the finished town square (a50200e). Part 1 is only committed on the owner's computer. Vercel makes a preview site of every pushed branch, so `vercel.json` switches that off for this one. It goes live only after "publish it".
 - **Off limits:** the live database, the game pages, and the owner's other folders. A Whale 2048 contest runs until about 1 January 2027. The gate may bring new tables of its own, but only after the OK, and only when it is released.
-- **Next step:** the owner's OK for Part 2. Then build the gate, test it with the owner's own wallet, let a reviewer agent attack it, and release it on "publish it", at best on 30 December 2026.
+- **Next step:** finish the gate with the usernames, test it with the owner's own wallet, let a reviewer agent attack it, and release it on "publish it", at best on 30 December 2026.
 - **To walk around:** `world/index.html`. "Test" at the top right turns the clock of the game, also to New Year. Pictures: `originals/world-look/index.html`, and of the entrance: `originals/world-look/gate.html`. The sketch of the big map: `originals/world-look/next.html`. The shines: `originals/whale-test/shines-check.html`. The 14 traits: `originals/whale-test/moves-check.html`. All on the owner's computer.
 - **On a phone, same Wi-Fi:** double-click `tools/play-on-phone.cmd` and type the address it shows. It only gives out the files of the game, only to devices at home, and stops when the window closes.
 
@@ -175,7 +175,7 @@ Pictures a second with 40 whales in snow, the computer slowed down 4 times (the 
 
 ## Part 2: the gate, only for OG whale holders
 
-**State: only a plan. It waits for the owner's OK. Nothing of it is built, and the live server has not been touched.** The numbers below were counted on 2026-12-25 from public data, reading only.
+**State: being built since 2026-12-25, together with the usernames, only on the owner's computer. The live server has not been touched.** The numbers below were counted on 2026-12-25 from public data, reading only.
 
 ### The owner's rules
 
@@ -241,6 +241,23 @@ This is the common standard for signing in (ERC-4361). Many wallets know it and 
 ### Without a whale
 
 The same living square is the preview, on New Year's Eve with the fireworks. Nobody has to connect a wallet to look at it. The link goes to the OG collection on OpenSea, the same page as on our home page.
+
+### Usernames
+
+The owner's rules (2026-12-25):
+
+- After signing in the first time, the player picks a username. It shows above their whale with the whale's number: "Deez · #5915".
+- One change every 7 days, for free: no fee, no tokens, no transaction. The page says when the next one is possible: "You can change this in 3 days". For the first hour after the very first name, typos can be fixed.
+- The name belongs to the wallet: the same on the phone, on the computer and with all their whales.
+- 2 to 16 characters. Every name only once, and capital letters don't make it different ("deez" = "Deez").
+- The same English and Filipino word filter as Whallion.
+- Names that pretend to be staff or the team are blocked (admin, mod, official, SSoW, Champ, Doc), also lookalikes such as "Ch4mp". It is only a short list, and the owner can edit it. Everyone else can pick any free name.
+- When a name can't be used, the page says why in a friendly way and suggests 3 free ones that are close.
+- After a change nobody else can take the old name for 30 days.
+- The 7 days are checked on our server, not on the player's device.
+- An admin page with its own password: find a player by whale number, hide or reset a bad name, and give a reserved name to the right wallet, with a small gold badge for team members.
+- Wallet addresses are never shown to other players.
+- If this had put 30 December at risk: first only the simple version (pick a name, change after 7 days, word filter). It does not, so the full version gets built.
 
 ### How the server makes sure
 
@@ -743,7 +760,7 @@ The tests are `tools/test-world-whales.js`, `tools/test-world-effects.js`, `tool
 | Step 2, batches B and C (done) | 14 more traits that move, and 2 more GIFs for Discord | Approved |
 | Map 1 (done) | First one picture of the whole **town square**, then the square itself | Approved |
 | **Part 1 (built)** | Real doors, the sky by the player's own time, New Year, zoom | Walk around, and turn the clock with "Test" |
-| **Part 2 (a plan, waits for the OK)** | The gate for OG holders: entrance, one signed message, ownership check | Test it with your own wallet |
+| **Part 2 (being built)** | The gate for OG holders: entrance, one signed message, ownership check. With usernames and an admin page | Test it with your own wallet |
 | **First release** | The reviewer agent, the site menu, the link, a rehearsal | **"Publish it", at best on 30 December** |
 | Map 2 (paused) | **Harbour** with Wreck Island, and the base for a big world: loading what is near, small map, big map, bells | Walk around it |
 | Map 3 | **Apartment street** | Walk around it |
@@ -837,6 +854,7 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 30. **New Year** from 31 December 18:00 to 1 January 23:59 local time: party lights, a big "2027" on the whale tail floor, a countdown of 10 seconds, then fireworks. The owner can test it early.
 31. **Zoom:** three views with Z, the mouse wheel, + and - buttons, and two fingers on a phone. Centred on the whale, sharp, nothing outside the map, remembered, smooth on a phone with 40 whales, otherwise less far.
 32. **The gate:** the rules at the top of Part 2. First the plan, then wait for the OK. "Don't publish until I say publish it."
+33. **Usernames, together with the gate:** the rules under "Usernames" in Part 2. If they had put 30 December at risk, the simple version would have come first.
 
 ## Log
 

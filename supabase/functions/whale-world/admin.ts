@@ -8,7 +8,7 @@
 //   admin_find      { whale } or { name } → players. For a whale also
 //                   its owner right now and who walks with it.
 //   admin_names     { offset? } → all names, the newest first
-//   admin_hide      { wallet, hidden }: others only see the number
+//   admin_hide      { wallet, hidden }: others see “Whale” instead
 //   admin_reset     { wallet }: the name is taken away for good, and
 //                   the player picks a new one
 //   admin_give      { wallet, whale?, name, badge }: also a reserved one

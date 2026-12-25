@@ -30,7 +30,7 @@ import { checkName } from '../whallion/names.ts';
 export type Reserved = { name: string; inside: boolean };
 export type Why = 'short' | 'long' | 'signs' | 'mixed' | 'letter' | 'rude' | 'reserved' | 'taken' | 'close' | 'resting' | 'banned' | 'early' | 'same' | 'many';
 export const WHYS: Why[] = ['short', 'long', 'signs', 'mixed', 'letter', 'rude', 'reserved', 'taken', 'close', 'resting', 'banned', 'early', 'same', 'many'];
-type About = { name?: string; other?: string; left?: number; whale?: number };
+type About = { name?: string; other?: string; left?: number };
 
 const LEAST = 2, MOST = 16;
 
@@ -233,6 +233,6 @@ export function says(why: Why, o: About): string {
         banned: 'The name ' + name + ' can’t be used here.',
         early: 'You can change your name again in ' + left + '.',
         same: 'That is your name already.',
-        many: 'Whale #' + (o.whale ?? 0) + ' has already brought 5 new names to town this month. Please try again later.'
+        many: 'This whale has already brought 5 new names to town this month. Please try again later.'
     }[why];
 }

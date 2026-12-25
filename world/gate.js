@@ -4,8 +4,9 @@
        const gate = WorldGate.start({ url, keep, last, forget, picture, fetch, arrive, leave, label })
 
    Shows one card at a time (#card): sign in with a wallet, choose one
-   of your whales, pick a name. Inside, the button with your whale
-   opens a small menu (#menu): your name, another whale, sign out.
+   of your whales, pick a name; without one nobody gets in. Inside, the
+   button with your name opens your profile (#menu): change your name,
+   choose your whale, sign out.
 
    Nothing is decided here. The gate on our server (supabase/functions/
    whale-world) looks up whose whale it is, who has which name and what
@@ -45,6 +46,8 @@
         sold: 'This whale has a new owner now.',
         taken_back: 'The cold wallet took its permission back.',
         gone: 'Please come in again.',
+        name_first: 'Please pick a name first.',
+        name_again: 'Your name can’t be used here any more. Please pick a new one.',
         trouble: 'We can’t look up your whale right now. Please try again in a few minutes.',
         slow_down: 'That was a lot at once. Please wait a moment.',
         broken: 'Something went wrong on our side. Please try again.',
@@ -57,6 +60,8 @@
         wallet: 'Your wallet didn’t answer. Please try again.'
     };
     const CALM_DOWN = ['offline', 'trouble', 'broken', 'slow_down', 'bad'];      /* on a walk these are no reason to stop */
+
+    const NAMELESS = ['name_first', 'name_again'];                               /* first a name, then the town */
 
     /* the same words as wait() on the server */
     function wait(ms) {
@@ -124,7 +129,7 @@
             if (back) (s.focus || card).focus({ preventScroll: true });       /* for who listens to the page or uses the keyboard */
         }
         function close() {
-            if (typing && you) o.label(you);
+            if (typing && you && ticket) o.label(you);
             door = typing = false;
             card.replaceChildren();
             gate.hidden = true;
@@ -273,7 +278,7 @@
 
         async function enter(number) {
             const me = ++turn, on = function () { return me === turn; };
-            show([title(o.inside() ? 'Whale #' + number : 'Welcome!'), busy('Whale #' + number + ' is on its way…')]);
+            show([title(o.inside() ? 'Your whale' : 'Welcome!'), busy('Your whale is on its way…')]);
             try {
                 await o.fetch(number).catch(function () { throw wrong('picture'); });
                 if (!on()) return;
@@ -282,9 +287,9 @@
                 o.arrive(number, you);
                 close();
                 fill();
-                if (!you.name) nameCard();
             } catch (e) {
                 if (!on()) return;
+                if (NAMELESS.includes(e.why)) { nameCard({ whale: number, again: e.why === 'name_again' }); return; }
                 if (e.why) problem(e.why, function () { enter(number); });
                 else { console.error(e); problem('broken', function () { enter(number); }); }
             }
@@ -336,8 +341,7 @@
             you = news;
             if (!typing) o.label(you);
             fill();
-            if (!you.name && had) nameCard(true);
-            else if (typing && had && you.name !== had) close();
+            if (typing && had && you.name !== had) close();
         }
         function goodbye(why) {
             const who = whale;
@@ -347,7 +351,8 @@
             o.leave();
             if (why === 'signed_out') { problem(why); return; }
             if (why === 'closed') { problem(why, function () { enter(who); }); return; }
-            show([title(why === 'elsewhere' ? 'You’re playing somewhere else' : 'Your walk with #' + who + ' is over'), line(WORDS[why] || WORDS.broken, 'Gate-lead'),
+            if (NAMELESS.includes(why)) { nameCard({ whale: who, again: true }); return; }
+            show([title(why === 'elsewhere' ? 'You’re playing somewhere else' : 'Your walk is over'), line(WORDS[why] || WORDS.broken, 'Gate-lead'),
                 why === 'elsewhere' ? button('Play here instead', function () { enter(who); }, 'is-gold') : null,
                 button('Choose another whale', function () { list = null; choose(); }, why === 'elsewhere' ? '' : 'is-gold'), links([small('Sign out', signOut)])]);
         }
@@ -371,16 +376,19 @@
 
         /* ---------- your name ---------- */
 
-        function nameCard(again) {
+        /* first: { whale, again } before you go in with that whale; again: your old name was taken away. Without it: a new name on a walk. */
+        function nameCard(first) {
             turn++;
             openMenu(false);
-            const had = you.name, typos = you.fix !== null;
+            const had = first ? null : you.name, again = first && first.again, typos = !first && you.fix !== null;
             const field = make('input', { id: 'name', maxLength: 16, autocomplete: 'off', spellcheck: false, value: had || '' }), send = make('button', { type: 'submit', className: 'Gate-btn is-gold', textContent: 'That’s me' });
-            const says = make('p', { className: 'Gate-note', role: 'alert', hidden: true }), ideas = make('div', { className: 'Gate-ideas', hidden: true }), skip = links([small('Continue without a name', close)]);
+            const says = make('p', { className: 'Gate-note', role: 'alert', hidden: true }), ideas = make('div', { className: 'Gate-ideas', hidden: true });
             field.setAttribute('autocapitalize', 'off');
             field.setAttribute('aria-label', 'Your name in Whale World');
-            skip.hidden = true;
-            const see = function () { o.label(you, field.value.trim()); };
+            /* before you go in: the picture of your whale, with the tag above it */
+            const sample = first ? Tags.tag() : null, preview = first ? make('div', { className: 'Gate-preview' }, [sample.element]) : null;
+            if (first) o.picture(first.whale).then(function (p) { p.setAttribute('aria-hidden', 'true'); preview.append(p); }, function () { /* the tag is enough */ });
+            const see = function () { const text = field.value.trim(); if (first) sample.set({ name: text || '…', badge: false }); else o.label(you, text); };
             field.addEventListener('input', see);
             const form = make('form', { className: 'Gate-name', noValidate: true }, [field, send]);
             form.addEventListener('submit', async function (e) {
@@ -388,21 +396,22 @@
                 if (send.disabled) return;
                 const me = turn, want = field.value;
                 send.disabled = true;
-                says.hidden = ideas.hidden = skip.hidden = true;
+                says.hidden = ideas.hidden = true;
                 try {
-                    const r = await call('name', { key: key, whale: whale, ticket: ticket, name: want });
+                    const r = await call('name', first ? { key: key, whale: first.whale, name: want } : { key: key, whale: whale, ticket: ticket, name: want });
+                    if (first) { if (me === turn) enter(first.whale); return; }
                     you = r.you;
                     fill();
                     if (me === turn && typing) { close(); chip.focus({ preventScroll: true }); chip.blur(); }
                     o.label(you);
                 } catch (e2) {
                     if (me !== turn) return;
-                    if (['signed_out', 'elsewhere', 'sold', 'taken_back', 'closed'].includes(e2.why)) { goodbye(e2.why); return; }
+                    if (first && ['signed_out', 'not_yours', 'closed'].includes(e2.why)) { problem(e2.why, function () { nameCard(first); }); return; }
+                    if (['signed_out', 'elsewhere', 'sold', 'taken_back', 'closed'].concat(NAMELESS).includes(e2.why)) { goodbye(e2.why); return; }
                     if (e2.why === 'gone') { beat(); }
                     const technical = CALM_DOWN.includes(e2.why) || e2.why === 'gone';
                     says.textContent = technical ? WORDS[e2.why === 'gone' ? 'broken' : e2.why] || WORDS.broken : e2.error || WORDS.broken;
                     says.hidden = false;
-                    skip.hidden = !technical || !!had;
                     ideas.replaceChildren.apply(ideas, (Array.isArray(e2.ideas) ? e2.ideas : []).slice(0, 3).map(function (name) {
                         const b = make('button', { type: 'button', textContent: name });
                         b.addEventListener('click', function () { field.value = name; see(); field.focus(); });
@@ -415,10 +424,12 @@
                 : again ? 'After that you can change it once every 7 days.' : 'You can change it once every 7 days. For the first hour you can still fix typos.';
             see();
             show([title(again ? 'Please pick a new name' : had ? 'Change your name' : 'What’s your name?'), again ? line('Your old one can’t be used here any more.') : null,
-                form, says, ideas, line('2 to 16 characters. ' + rule), had ? links([small('Not now', close)]) : skip], { typing: true, focus: window.matchMedia('(pointer: coarse)').matches ? null : field });
+                preview, form, says, ideas, line('2 to 16 characters. ' + rule),
+                links(first ? [small('Choose another whale', function () { choose(); }), small('Sign out', signOut)] : [small('Not now', close)])], { typing: !first, focus: window.matchMedia('(pointer: coarse)').matches ? null : field });
         }
 
-        /* ---------- the menu under the button with your whale ---------- */
+        /* ---------- your profile, under the button with your name ----------
+           The only place in town with the numbers of your whales. */
 
         function fill() {
             if (menu.hidden) return;
@@ -426,11 +437,12 @@
             const item = function (text, does) { const b = make('button', { type: 'button', textContent: text }); b.addEventListener('click', function () { openMenu(false); does(); }); return b; };
             const can = you && (you.next === null || you.next <= now()), typos = you && you.fix !== null && you.fix > now();
             const parts = !ticket ? [line('A test walk, without a wallet.')] : [
-                make('p', { className: 'Menu-name' }, [you.badge ? Tags.badge() : null, make('bdi', { textContent: you.name || 'No name yet' })]),
-                you.hidden ? line('Other players only see your whale’s number right now, not your name.') : null,
-                !you.name || can && !typos ? null : line(typos ? 'You can fix typos for ' + wait(you.fix - now()) + '.' : 'You can change this in ' + wait(you.next - now()) + '.'),
-                !you.name ? item('Pick a name', function () { nameCard(); }) : can || typos ? item('Change name', function () { nameCard(); }) : null,
-                item('Walk with another whale', function () { list = null; choose(); })
+                make('p', { className: 'Menu-name' }, [you.badge ? Tags.badge() : null, make('bdi', { textContent: you.name })]),
+                you.hidden ? line('Other players see “Whale” instead of your name right now.') : null,
+                can && !typos ? null : line(typos ? 'You can fix typos for ' + wait(you.fix - now()) + '.' : 'You can change this in ' + wait(you.next - now()) + '.'),
+                can || typos ? item('Change my name', function () { nameCard(); }) : null,
+                line('You walk with whale #' + whale + '. Only you see this number here.'),
+                item('Choose my whale', function () { list = null; choose(); })
             ];
             menu.replaceChildren.apply(menu, parts.concat(item(ticket ? 'Sign out' : 'To the entrance', signOut)).filter(Boolean));
             if (focus) { const same = Array.from(menu.querySelectorAll('button')).find(function (b) { return b.textContent === focus; }); if (same) same.focus(); }
@@ -444,7 +456,7 @@
         $('town').addEventListener('pointerdown', function () { openMenu(false); });
         window.addEventListener('keydown', function (e) {
             if (e.key !== 'Escape') return;
-            if (!menu.hidden) { openMenu(false); chip.focus(); } else if (typing && you.name) close();
+            if (!menu.hidden) { openMenu(false); chip.focus(); } else if (typing) close();
         });
 
         /* on a phone the keyboard lies over the page: the card moves up above it */

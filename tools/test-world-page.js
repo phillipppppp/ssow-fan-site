@@ -309,7 +309,7 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
             const before = await b.me(); await b.press('ArrowLeft', 200); assert.strictEqual((await b.me()).x, before.x, 'arrows in the number field must not walk');
             await b.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
             await b.eval('new Promise(function (ok) { let n = 0; (function look() { if (World.number === 6494 || ++n > 80) ok(); else setTimeout(look, 50); })(); })');
-            assert.strictEqual(await b.eval('World.number + " " + document.getElementById("who").textContent.trim()'), '6494 Whale #6494');
+            assert.strictEqual(await b.eval('World.number + " " + document.getElementById("who").textContent.trim()'), '6494 Test whale');
             await b.eval('document.activeElement.blur();0'); await b.click('#test');
             await b.down('ArrowRight'); await b.settle(); assert.strictEqual((await b.me()).move, 'walk', 'you can walk right away'); await b.up('ArrowRight');
         });

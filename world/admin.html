@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- private: linked from nowhere, and search engines are told not to list it -->
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="no-referrer">
+    <!-- only our own scripts, and only our own server hears anything -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:;
+        connect-src 'self' https://brinxceqiczxanmxvoph.supabase.co; base-uri 'none'; form-action 'none'">
+    <title>Whale World names | Secret Society of Whales</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="../images/favicon-32.png">
+    <script src="first.js"></script>
+    <link rel="stylesheet" href="../theme.css">
+    <link rel="stylesheet" href="../base.css">
+    <link rel="stylesheet" href="../whallion-admin.css">
+    <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+
+<header>
+    <nav class="Nav" aria-label="Main">
+        <a class="Nav-logo" href="../index.html" aria-label="Secret Society of Whales — home">
+            <img src="../images/OG_logo-nav.webp" alt="" width="46" height="39">
+            <span class="Nav-brand" aria-hidden="true">SSoW</span>
+        </a>
+        <button type="button" class="Theme-toggle" aria-label="Switch between dark and light mode" title="Dark or light mode"><span class="Theme-toggle-moon" aria-hidden="true">🌙</span><span class="Theme-toggle-sun" aria-hidden="true">☀️</span></button>
+    </nav>
+</header>
+
+<main>
+    <div class="Wa">
+        <section class="Intro Wa-intro">
+            <p class="Crumbs"><a href="./">&larr; Whale World</a></p>
+            <h1>Whale World admin</h1>
+        </section>
+
+        <!-- signing in: the password is sent once and never kept; the page keeps a 2-hour pass for this tab -->
+        <section class="Wa-card Wa-signin" id="signin" aria-labelledby="signTitle" hidden>
+            <h2 class="Wa-title" id="signTitle">Sign in</h2>
+            <form class="Wa-signform" id="signForm" novalidate>
+                <label class="Wa-label" for="pw">Password</label>
+                <input class="Wa-input" type="password" id="pw" autocomplete="current-password" spellcheck="false" autocapitalize="off">
+                <button type="submit" class="Btn Btn--primary" id="signBtn">Sign in</button>
+            </form>
+            <p class="Wa-say" id="signSay" role="status" aria-live="polite"></p>
+        </section>
+
+        <div class="Wa-admin" id="admin" hidden>
+            <div class="Wa-bar">
+                <div class="Wa-tabs" role="group" aria-label="Show">
+                    <button type="button" class="Wa-tab" id="tabPlayers" aria-pressed="true" aria-controls="players">Players</button>
+                    <button type="button" class="Wa-tab" id="tabList" aria-pressed="false" aria-controls="list">Reserved names</button>
+                    <button type="button" class="Wa-tab" id="tabTown" aria-pressed="false" aria-controls="town">Town</button>
+                </div>
+                <button type="button" class="Btn Wa-out" id="signOut">Sign out</button>
+            </div>
+            <p class="Wa-say" id="say" role="status" aria-live="polite"></p>
+
+            <section class="Wa-card" id="players" aria-label="Players">
+                <form class="Wa-signform" id="findForm" novalidate>
+                    <label class="Wa-label" for="find">Whale number or name</label>
+                    <div class="Wa-find">
+                        <input class="Wa-input" type="text" id="find" maxlength="40" autocomplete="off" spellcheck="false" autocapitalize="off">
+                        <button type="submit" class="Btn Btn--primary">Find</button>
+                    </div>
+                </form>
+                <p class="Wa-count" id="count" role="status" aria-live="polite"></p>
+                <ol class="Wa-list" id="people"></ol>
+                <button type="button" class="Btn Wa-more" id="more" hidden>Show more</button>
+                <button type="button" class="Btn Wa-more" id="all" hidden>Show all names</button>
+            </section>
+
+            <section class="Wa-card" id="list" aria-label="Reserved names" hidden>
+                <p class="Wa-note">Nobody can pick these names, also not in a lookalike spelling. You can still give one to a player: find them under Players.</p>
+                <form class="Wa-signform" id="wordForm" novalidate>
+                    <label class="Wa-label" for="word">New reserved name</label>
+                    <div class="Wa-find">
+                        <input class="Wa-input" type="text" id="word" maxlength="16" autocomplete="off" spellcheck="false">
+                        <button type="submit" class="Btn Btn--primary">Add</button>
+                    </div>
+                    <label class="Wa-check"><input type="checkbox" id="inside"><span>Also block it as a word in longer names, like Mod in “Mod Mike”</span></label>
+                </form>
+                <ol class="Wa-list" id="words"></ol>
+                <div id="bannedPart" hidden>
+                    <h2 class="Wa-title">Names you reset</h2>
+                    <p class="Wa-note">Nobody can pick these any more, until you allow them again.</p>
+                    <ol class="Wa-list" id="banned"></ol>
+                </div>
+            </section>
+
+            <section class="Wa-card" id="town" aria-label="Town" hidden></section>
+        </div>
+
+        <p class="Wa-card" id="framed" hidden><a href="admin.html" target="_top">Open the admin page</a></p>
+    </div>
+</main>
+
+<script src="../theme.js"></script>
+<script src="../game-config.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>

@@ -32,7 +32,7 @@ const TYPES = {
 };
 const FOLDERS = ['world', 'data', 'images'];                    /* like tools/build.js: these folders ... */
 const PAGES = /\.(html|js|css)$/;                               /* ... and the pages beside them */
-const NEVER = /^config\.|admin/;                                /* no settings, and no admin pages */
+const NEVER = /^config\.|admin.*\.(html|js)$/;                  /* no settings, and no admin pages */
 const PRIVATE = /^\/world\/admin\./;                             /* the one of the town: only on this computer itself */
 const PORT = 8080, GATE = 8790;
 const LONGEST = 16384;                                          /* a question for the gate: the gate itself takes even less */

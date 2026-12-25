@@ -7,9 +7,12 @@
 //   sign_in   { nonce, signature } → a key for this device, for 7 days
 //   whales    { key } → your whales, staked ones and cold wallets too
 //   enter     { key, whale, from? } → a ticket for the place of this
-//             whale. Whether it is yours is checked on Ethereum.
+//             whale. Whether it is yours is checked on Ethereum, and
+//             without a name nobody gets one.
 //   beat      { key, whale, ticket } → every 5 minutes: "still here"
-//   name      { key, whale, ticket, name } → pick or change the name
+//   name      { key, whale, ticket?, name } → pick or change the name.
+//             Before the first visit there is no ticket yet: then it
+//             is checked on Ethereum that the whale is yours.
 //   sign_out  { key }
 //   admin_*   the admin page: see admin.ts
 //
@@ -74,6 +77,8 @@ const WORDS: Record<string, string> = {
     sold: 'This whale has a new owner now.',
     taken_back: 'The cold wallet took its permission back.',
     gone: 'Please come in again.',
+    name_first: 'Please pick a name first.',
+    name_again: 'Your name can’t be used here any more. Please pick a new one.',
     trouble: 'We can’t look up your whale right now. Please try again in a few minutes.',
     slow_down: 'That was a lot at once. Please wait a moment.',
     broken: 'Something went wrong on our side. Please try again.'
@@ -244,6 +249,13 @@ export function createHandler(db: Any, deps: {
 
     const youOf = (wallet: string) => run('ww_you', { p_wallet: wallet, p_now: iso(now()) });
 
+    /* before you have a ticket: a whale that is yours */
+    async function owned(b: Any, visit: Visit): Promise<number> {
+        const whale = whaleOf(b.whale);
+        if (!await orTrouble(() => ownerFor(visit.wallet, whale))) throw new No(403, 'not_yours');
+        return whale;
+    }
+
     /* Is this ticket still the one that works? Also a sign of life, and from time to time the common check. */
     async function here(b: Any, visit: Visit): Promise<number> {
         const whale = whaleOf(b.whale), ticket = isSecret(b.ticket) ? await print(b.ticket) : null;
@@ -343,7 +355,7 @@ export function createHandler(db: Any, deps: {
             const visit = await visitOf(b);
             await isOpen();
             await limit('name', visit.wallet);
-            const whale = await here(b, visit), list: Names.Reserved[] = await run('ww_reserved_list'), raw = typeof b.name === 'string' ? b.name : '';
+            const whale = b.ticket === undefined ? await owned(b, visit) : await here(b, visit), list: Names.Reserved[] = await run('ww_reserved_list'), raw = typeof b.name === 'string' ? b.name : '';
             const no = async (status: number, why: Names.Why, says: string, more = {}) =>
                 new No(status, why, says, { ...(['early', 'same', 'many'].includes(why) ? {} : { ideas: await ideasFor(raw, visit.wallet, list) }), ...more });
             const good = Names.check(raw, list);
@@ -351,7 +363,7 @@ export function createHandler(db: Any, deps: {
             const k = Names.keys(good.name), r = await run('ww_name_set', { p_wallet: visit.wallet, p_whale: whale, p_name: good.name, p_read: k.read, p_look: k.look, p_now: iso(now()) });
             if (r.state !== 'ok') {
                 const left = Number(r.next ?? r.until ?? 0) - now();
-                throw await no(409, r.state, Names.says(r.state, { name: good.name, other: r.other, left, whale }), r.next ? { next: Number(r.next), now: now() } : {});
+                throw await no(409, r.state, Names.says(r.state, { name: good.name, other: r.other, left }), r.next ? { next: Number(r.next), now: now() } : {});
             }
             return { you: await youOf(visit.wallet), now: now() };
         },

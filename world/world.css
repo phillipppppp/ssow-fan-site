@@ -70,7 +70,7 @@ button { cursor: pointer; touch-action: none; }
     border: var(--line-thin) solid var(--ink);
 }
 
-.Chip { min-width: 56px; border-radius: var(--radius-sm); box-shadow: 3px 3px 0 var(--shadow-ink); }
+.Chip { min-width: 56px; max-width: min(60vw, 260px); overflow: hidden; text-overflow: ellipsis; border-radius: var(--radius-sm); box-shadow: 3px 3px 0 var(--shadow-ink); }
 
 .Bar button:hover { background: var(--paper-2); }
 
@@ -125,7 +125,8 @@ body:not(.is-inside) :is(.Me, .Zoom, .Hint, .Stick, .Door, .Count, .Wish) { disp
     background: rgba(29, 27, 32, 0.84);
     border-radius: 7px;
 }
-.Tags .Tag { position: absolute; top: 0; left: 0; transition: opacity 0.16s; }
+.Tags .Tag { position: absolute; top: 0; left: 0; z-index: 0; transition: opacity 0.16s; }
+.Tags .Tag.is-mine { z-index: 1; }
 .Tags .Tag.is-away { opacity: 0; }
 
 .Badge { flex: none; width: 17px; height: 17px; margin: 1px 5px 0 -3px; }
@@ -288,6 +289,10 @@ h2 + .Gate-lead { margin-top: 8px; }
 #find { width: min(100%, 220px); margin-top: 12px; text-align: center; }
 
 /* your name */
+/* your whale with its name, before you go in */
+.Gate-preview { display: grid; justify-items: center; gap: 5px; min-height: 124px; margin-top: 12px; }
+.Gate-preview canvas { width: 96px; height: 96px; background: var(--c-turquoise); border: var(--line-thin) solid var(--ink); border-radius: var(--radius-sm); image-rendering: pixelated; }
+
 .Gate-name { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 .Gate-name input { flex: 1 1 150px; height: 52px; font-size: 1.12rem; }
 .Gate-name .Gate-btn { flex: 0 0 auto; width: auto; min-height: 52px; margin: 0; padding: 6px 18px; font-size: 1.2rem; }
@@ -504,7 +509,6 @@ h2 + .Gate-lead { margin-top: 8px; }
     body { font-size: 0.88rem; }
     .Bar button { padding: 0 0.6rem; }
     .Bar { gap: 6px; }
-    .Chip-long { display: none; }
 }
 
 /* a phone on its side: a smaller joystick, so it hides less */

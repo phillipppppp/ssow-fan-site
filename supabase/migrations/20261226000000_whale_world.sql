@@ -85,7 +85,7 @@ create table if not exists public.ww_players (
     first_whale  integer,
     changed_at   timestamptz,
     fixes        integer not null default 0,       -- typos corrected in the first hour
-    hidden       boolean not null default false,   -- others only see the number
+    hidden       boolean not null default false,   -- others see "Whale" instead
     badge        boolean not null default false,   -- the gold badge of the team
     last_whale   integer,
     seen_at      timestamptz
@@ -275,7 +275,15 @@ $$;
 -- that works. A place is free 12 minutes after its last sign of life.
 -- ------------------------------------------------------------
 
-/* 'ok', or who is in the way: 'owner_here' or 'somebody_here' */
+/* no name, no place in town: null, or 'name_first', or 'name_again' when the owner took the name away */
+create or replace function public.ww_unnamed(p_wallet text)
+returns text
+language sql stable security definer set search_path = public as $$
+    select case when p.name is not null then null when p.first_at is not null then 'name_again' else 'name_first' end
+    from (select 1) one left join ww_players p on p.wallet = p_wallet;
+$$;
+
+/* 'ok', or who is in the way: 'owner_here' or 'somebody_here', or what ww_unnamed says */
 create or replace function public.ww_sit(p_whale integer, p_visit uuid, p_wallet text, p_owner text, p_ticket_hash text,
     p_from integer, p_from_ticket text, p_checked timestamptz, p_now timestamptz)
 returns text
@@ -283,6 +291,7 @@ language plpgsql security definer set search_path = public as $$
 declare
     s ww_seats;
 begin
+    if ww_unnamed(p_wallet) is not null then return ww_unnamed(p_wallet); end if;
     perform pg_advisory_xact_lock(hashtext('ww_seat'), p_whale);
     select * into s from ww_seats where whale = p_whale;
     if s.whale is not null and s.ended is null and s.beat_at > p_now - interval '12 minutes'
@@ -304,7 +313,7 @@ begin
 end $$;
 
 /* a sign of life. 'ok', 'elsewhere' (a newer ticket has the place), 'sold', 'taken_back', 'gone' (no place any more: come in
-   again), or 'unsure' (Ethereum has not answered for an hour) */
+   again), 'name_first' or 'name_again', or 'unsure' (Ethereum has not answered for an hour) */
 create or replace function public.ww_beat(p_whale integer, p_visit uuid, p_ticket_hash text, p_now timestamptz)
 returns text
 language plpgsql security definer set search_path = public as $$
@@ -316,6 +325,10 @@ begin
     if s.visit <> p_visit or s.ticket_hash <> p_ticket_hash then return 'elsewhere'; end if;
     if s.ended is not null then return s.ended; end if;
     if s.checked_at < p_now - interval '1 hour' then return 'unsure'; end if;
+    if ww_unnamed(s.wallet) is not null then                -- the name was taken away: out, until there is a new one
+        delete from ww_seats where whale = p_whale;
+        return ww_unnamed(s.wallet);
+    end if;
     update ww_seats set beat_at = p_now where whale = p_whale;
     update ww_players set seen_at = p_now where wallet = s.wallet;
     return 'ok';

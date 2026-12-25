@@ -80,7 +80,7 @@
         scene.zoom = zoom.step(past, scene.calm);
         World.view.paint(scene);
         atDoor(past);
-        names.step(scene.whales, World.view, shown && scene.me ? $('door').getBoundingClientRect() : null);
+        names.step(scene.whales, World.view, shown && scene.me ? $('door').getBoundingClientRect() : null, scene.me);
         if (me.move === 'walk') $('hint').hidden = true;
     }
 
@@ -113,7 +113,6 @@
     async function arrive(number, you) {
         me.whale = number === null ? Art.guest() : await Art.load(number);
         World.number = number;
-        $('who-number').textContent = number === null ? '?' : '#' + number;
         label(you);
         if (number !== null) Art.keep(number).catch(function () { /* then it is fetched again next time */ });
         if (scene.me) return;
@@ -133,9 +132,11 @@
         scene.whales.splice(scene.whales.indexOf(me), 1);
         document.body.classList.remove('is-inside');
     }
-    /* what the tag says: the same as the others would see. draft: the name while you type it */
+    /* The tag says what the others would see, only a name and never the number of the whale. The button says your own name. draft: the name while you type it */
     function label(you, draft) {
-        me.tag = World.number === null ? null : { name: draft || (you && !you.hidden ? you.name : null), number: World.number, badge: !!(you && you.badge) };
+        const name = you && you.name || 'Test whale';           /* without a name nobody gets in here but the tests */
+        me.tag = World.number === null ? null : { name: draft || (you && you.hidden ? 'Whale' : name), badge: !!(you && you.badge) };
+        $('who-name').textContent = name;
     }
     Object.assign(World, { arrive: arrive, leave: leave, label: label });
 

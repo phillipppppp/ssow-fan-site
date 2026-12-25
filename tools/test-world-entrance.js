@@ -71,9 +71,10 @@ async function visitor(base, o) {
         dev: function (does) { return b.eval('fetch("/dev", { method: "POST", body: ' + JSON.stringify(JSON.stringify(does)) + ' }).then(function (r) { return r.json(); }).then(JSON.stringify)').then(JSON.parse); },
         gate: function (q) { return b.eval('fetch("/gate", { method: "POST", body: ' + JSON.stringify(JSON.stringify(q)) + ' }).then(function (r) { return r.json(); }).then(JSON.stringify)').then(JSON.parse); },
         tag: function () { return b.eval('(function (t) { return t ? t.innerText.replace(/\\s+/g, " ").trim() : ""; })(document.querySelector("#tags .Tag"))'); },
+        sample: function () { return b.eval('document.querySelector(".Gate-preview .Tag").innerText.trim()'); },
         write: async function (text) { await b.eval('(function (f) { f.focus(); f.select(); })(document.getElementById("name"))'); await b.type(text); await b.settle(); },
         name: async function (text) { await b.write(text); await b.push('That’s me'); },
-        menu: async function () { if (await b.eval('document.getElementById("menu").hidden')) await b.push(await b.eval('document.getElementById("who").innerText.trim()')); return b.eval('document.getElementById("menu").innerText.replace(/\\s+/g, " ").trim()'); }
+        menu: async function () { if (await b.eval('document.getElementById("menu").hidden')) { await b.eval('document.getElementById("who").click();0'); await b.settle(); } return b.eval('document.getElementById("menu").innerText.replace(/\\s+/g, " ").trim()'); }
     });
     return b;
 }
@@ -126,20 +127,20 @@ async function names(gate) {
             assert.strictEqual(await b.eval('World.scene.whales.length'), 0);
             assert.deepStrictEqual(b.errors, []);
         });
-        await test('entrance: with one whale you walk right in, after one signature and nothing else', async function () {
+        await test('entrance: with one whale one signature is enough, and before you walk in you pick a name', async function () {
             await b.push('Enter with my whale');
-            await b.inside(4203);
+            await b.says('What’s your name?');
             assert.deepStrictEqual(await b.asked6(), ['eth_requestAccounts', 'personal_sign']);
             const text = await b.eval('new TextDecoder().decode(Uint8Array.from(pretend.asked[1].params[0].slice(2).match(/../g), function (x) { return parseInt(x, 16); }))');
             assert.match(text, /This is free\. It is not a transaction and gives nobody access to your wallet\./);
-            assert.strictEqual(await b.eval('document.getElementById("who").innerText.trim()'), 'Whale #4203');
-            assert.strictEqual(await b.eval('World.scene.whales.length + " " + (World.scene.me === World.me)'), '1 true');
+            assert.strictEqual(await b.eval('World.scene.whales.length + " " + document.body.classList.contains("is-inside")'), '0 false', 'nobody is in town without a name');
+            await b.press('ArrowRight', 150); assert.strictEqual(await b.eval('World.scene.whales.length'), 0);
+            assert.doesNotMatch(await b.card(), /without a name|Not now|#\d/, 'there is no way around it');
         });
-        await test('name: right after that you are asked for one, and see it above your whale while you type', async function () {
-            await b.says('What’s your name?');
-            assert.strictEqual(await b.tag(), '#4203');
+        await test('name: you see it above your whale while you type', async function () {
+            await b.wait('!!document.querySelector(".Gate-preview canvas")', 'the picture of the whale');
             await b.write('Deez');
-            assert.strictEqual(await b.tag(), 'Deez · #4203');
+            assert.strictEqual(await b.sample(), 'Deez');
             await b.write('A name that is much too long');
             assert.strictEqual(await b.eval('document.getElementById("name").value'), 'A name that is m', 'the field takes 16 characters');
         });
@@ -150,24 +151,34 @@ async function names(gate) {
             assert.strictEqual(ideas.length, 3, ideas.join());
             await b.push(ideas[1]);
             assert.strictEqual(await b.eval('document.getElementById("name").value'), ideas[1]);
-            await b.eval('0'); await b.settle(); assert.strictEqual(await b.tag(), ideas[1] + ' · #4203');
+            await b.eval('0'); await b.settle(); assert.strictEqual(await b.sample(), ideas[1]);
         });
         await test('name: a free one is yours, and for an hour you can fix typos', async function () {
-            await b.name('Deez');
-            await b.wait('!document.getElementById("card").innerText.trim()', 'the card is gone');
-            assert.strictEqual(await b.tag(), 'Deez · #4203');
+            await b.name('Deez'); await b.inside(4203);
+            assert.strictEqual(await b.card(), ''); assert.strictEqual(await b.tag(), 'Deez');
+            assert.strictEqual(await b.eval('World.scene.whales.length + " " + (World.scene.me === World.me)'), '1 true');
             const menu = await b.menu();
-            assert.match(menu, /Deez/); assert.match(menu, /You can fix typos for (60 minutes|1 hour)\b/); assert.match(menu, /Change name/);
-            await b.push('Change name'); await b.name('Deezz');
+            assert.match(menu, /Deez/); assert.match(menu, /You can fix typos for (60 minutes|1 hour)\b/); assert.match(menu, /Change my name/);
+            await b.push('Change my name'); await b.name('Deezz');
             await b.wait('document.querySelector(".Tag").innerText.includes("Deezz")');
-            await b.menu(); await b.push('Change name'); await b.name('Deez'); await b.wait('!document.querySelector(".Tag").innerText.includes("Deezz")');
+            await b.menu(); await b.push('Change my name'); await b.name('Deez'); await b.wait('!document.querySelector(".Tag").innerText.includes("Deezz")');
         });
         await test('name: typing never walks, and Escape closes the card when you have a name already', async function () {
-            await b.menu(); await b.push('Change name'); await b.says('16');
+            await b.menu(); await b.push('Change my name'); await b.says('16');
             const x = (await b.me()).x; await b.eval('document.getElementById("name").focus();0'); await b.press('KeyD', 200); assert.strictEqual((await b.me()).x, x);
             await b.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
             await b.wait('!document.getElementById("card").innerText.trim()', 'the card is gone');
-            assert.strictEqual(await b.tag(), 'Deez · #4203');
+            assert.strictEqual(await b.tag(), 'Deez');
+        });
+        await test('profile: the button says your name, and only behind it you see the number of your whale', async function () {
+            const chip = function () { return b.eval('document.getElementById("who").innerText.trim()'); };
+            assert.strictEqual(await chip(), 'Deez');
+            if (!await b.eval('document.getElementById("menu").hidden')) await b.eval('document.getElementById("who").click();0');
+            const all = function () { return b.eval('document.body.innerText + " " + document.title + " " + location.href + " " + Array.from(document.querySelectorAll("*")).flatMap(function (e) { return Array.from(e.attributes); }).map(function (a) { return a.value; }).join(" ")'); };
+            assert.doesNotMatch((await all()).replace(/World\.\w+/g, ''), /4203/, 'the number is somewhere on the page');
+            const menu = await b.menu();
+            assert.match(menu, /#4203/); assert.match(menu, /Change my name/); assert.match(menu, /Choose my whale/);
+            await b.push('Deez'); assert.ok(await b.eval('document.getElementById("menu").hidden'));
         });
         await test('entrance: next time you are in at once, with your name and without the wallet', async function () {
             await b.here(); await b.inside(4203);
@@ -178,7 +189,7 @@ async function names(gate) {
         await test('name: after the hour it says when you can change it next, by the clock of the server', async function () {
             await b.dev({ does: 'clock', set: 2 * HOUR }); await b.eval('World.gate.beat()');
             assert.match(await b.menu(), /You can change this in 7 days/);
-            assert.doesNotMatch(await b.menu(), /Change name/);
+            assert.doesNotMatch(await b.menu(), /Change my name/);
             await b.dev({ does: 'clock', set: 4 * DAY + HOUR }); await b.eval('World.gate.beat()');
             assert.match(await b.menu(), /You can change this in 3 days/);
             /* a device whose own clock is wrong changes nothing */
@@ -192,19 +203,20 @@ async function names(gate) {
             await b.says('sign in again');
             assert.strictEqual(await b.eval('World.scene.whales.length + " " + document.body.classList.contains("is-inside")'), '0 false');
             await b.push('Enter with my whale'); await b.inside(4203);
-            assert.match(await b.menu(), /Change name/);
-            await b.push('Change name'); assert.match(await b.says('7 days'), /7 days/);
+            assert.match(await b.menu(), /Change my name/);
+            await b.push('Change my name'); assert.match(await b.says('7 days'), /7 days/);
             await b.name('Sir Splash'); await b.wait('document.querySelector(".Tag").innerText.includes("Sir Splash")');
             assert.match(await b.menu(), /You can change this in 7 days/);
         });
         await test('name: when the owner takes a bad name away, the player is asked for a new one', async function () {
             const pass = (await b.gate({ action: 'admin_login', password: gate.password })).pass, row = (await b.gate({ action: 'admin_find', pass: pass, whale: 4203 })).rows[0];
             await b.gate({ action: 'admin_hide', pass: pass, wallet: row.wallet, hidden: true }); await b.eval('World.gate.beat()');
-            assert.match(await b.menu(), /only see your whale’s number/);
+            assert.match(await b.menu(), /Other players see “Whale” instead of your name/); assert.strictEqual(await b.tag(), 'Whale');
             await b.gate({ action: 'admin_reset', pass: pass, wallet: row.wallet }); await b.eval('World.gate.beat()');
-            await b.says('Please pick a new name');
-            await b.name('Sir Splash'); await b.says('can’t be used here');
-            await b.name('Bubbles'); await b.wait('document.querySelector(".Tag").innerText.includes("Bubbles")');
+            await b.says('Please pick a new name'); assert.strictEqual(await b.eval('World.scene.whales.length'), 0, 'out until there is a new one');
+            await b.here(); await b.says('Please pick a new name');
+            await b.name('Sir Splash'); await b.says('The name “Sir Splash” can’t be used here');
+            await b.name('Bubbles'); await b.inside(4203); await b.wait('document.querySelector(".Tag").innerText.includes("Bubbles")');
             /* and a given one comes with the gold badge */
             await b.gate({ action: 'admin_give', pass: pass, wallet: row.wallet, whale: 4203, name: 'Sir Champ', badge: true }); await b.eval('World.gate.beat()');
             await b.wait('document.querySelector(".Tag").innerText.includes("Sir Champ") && !!document.querySelector(".Tag .Badge")');
@@ -239,13 +251,14 @@ async function whales(at) {
             await b.push('Show more'); assert.strictEqual((await seen()).length, 24);
             await b.eval('document.getElementById("find").focus();0'); await b.type('5714'); await b.settle();
             assert.deepStrictEqual(await seen(), ['#5714']);
-            await b.push('#5714'); await b.inside(5714);
+            await b.push('#5714'); await b.says('What’s your name?');
+            await b.push('Choose another whale'); await b.says('Who goes for a walk?'); await b.eval('document.getElementById("find").focus();0'); await b.type('5714'); await b.settle(); await b.push('#5714');
         });
         await test('whales: walk with another one, and the last one stands first next time', async function () {
-            await b.says('What’s your name?'); await b.name('Biggie'); await b.wait('!document.getElementById("card").innerText.trim()');
-            await b.menu(); await b.push('Walk with another whale'); await b.says('Who goes for a walk?');
+            await b.says('What’s your name?'); await b.name('Biggie'); await b.inside(5714);
+            await b.menu(); await b.push('Choose my whale'); await b.says('Who goes for a walk?');
             assert.strictEqual(await b.eval('document.querySelector(".Gate-own button").innerText.replace(/\\s+/g, " ").trim()'), '#5714 with you now');
-            await b.eval('document.getElementById("find").focus();0'); await b.type('7790'); await b.settle(); await b.push('#7790'); await b.inside(7790); assert.strictEqual(await b.tag(), 'Biggie · #7790');
+            await b.eval('document.getElementById("find").focus();0'); await b.type('7790'); await b.settle(); await b.push('#7790'); await b.inside(7790); assert.strictEqual(await b.tag(), 'Biggie');
             assert.strictEqual(await b.eval('World.scene.whales.length'), 1);
         });
         await test('whales: the same whale in a second browser says goodbye to the first one', async function () {
@@ -297,7 +310,7 @@ async function wallets(at) {
             await b.push('Enter with my whale'); await b.says('Who goes for a walk?');
             const seen = JSON.parse(await b.eval('JSON.stringify(Array.from(document.querySelectorAll(".Gate-own button")).map(function (e) { return e.innerText.replace(/\\s+/g, " ").trim(); }))'));
             assert.deepStrictEqual(seen, ['#450 staked', '#559 staked', '#4032 cold wallet', '#8541']);
-            await b.push('#4032'); await b.inside(4032);
+            await b.push('#4032'); await b.says('What’s your name?'); await b.name('Mixer'); await b.inside(4032);
         });
         await test('wallet: nobody sees an address on the page, and the browser keeps none', async function () {
             const all = await b.eval('document.documentElement.outerHTML + JSON.stringify(localStorage) + JSON.stringify(sessionStorage)');
@@ -344,16 +357,18 @@ async function phones(at) {
             await fits('entrance');
             await b.push('My whale is in a cold wallet'); await b.says('delegate.xyz'); await fits('cold wallet'); await b.push('Back');
             await b.eval(WALLET('mixed')); await b.push('Enter with my whale'); await b.says('Who goes for a walk?'); await fits('whales');
-            await b.push('#8541'); await b.inside(8541); await b.says('What’s your name?'); await fits('name');
+            await b.push('#8541'); await b.says('What’s your name?'); await b.wait('!!document.querySelector(".Gate-preview canvas")'); await fits('first name');
             assert.ok(await b.eval('parseFloat(getComputedStyle(document.getElementById("name")).fontSize)') >= 16, 'an iPhone zooms in on smaller letters');
         });
-        await test('phone: while you pick a name you see your whale and its tag above the card', async function () {
+        await test('phone: while you change your name you see your whale and its tag above the card', async function () {
+            await b.name('Tester'); await b.inside(8541); await sleep(1100); await b.menu(); await b.push('Change my name'); await b.says('Change your name'); await fits('name');
             for (const s of [[390, 700, 3], [430, 850, 3], [360, 640, 2], [1280, 720, 1]]) {
                 await b.size(s[0], s[1], s[2], true);
                 for (const v of ['far', 'normal', 'close']) {
                     await b.view(v); await sleep(450);
+                    /* at the lower end of the town the camera can't go further: then only the feet are behind the card */
                     const r = JSON.parse(await b.eval('(function (s, c, t) { return JSON.stringify({ feet: Math.round(s.top + (World.me.y - c.y) * s.css), tag: Math.round(t.getBoundingClientRect().top), card: Math.round(document.getElementById("card").getBoundingClientRect().top) }); })(World.view.size, World.view.cam, document.querySelector(".Tag"))'));
-                    assert.ok(r.tag >= 0 && (r.feet <= r.card || r.tag < 40), s.join('x') + ' ' + v + ': ' + JSON.stringify(r));
+                    assert.ok(r.tag >= 0 && (r.feet <= r.card + 12 || r.tag < 40), s.join('x') + ' ' + v + ': ' + JSON.stringify(r));
                 }
             }
             await b.size(390, 700, 3, true); await b.view('normal');
@@ -370,6 +385,29 @@ async function phones(at) {
                 assert.strictEqual(await b.eval('(function (t, d) { t = document.querySelector(".Tag"); d = document.getElementById("door").getBoundingClientRect(); const r = t.getBoundingClientRect(); return getComputedStyle(t).opacity === "0" || r.top >= d.bottom || r.bottom <= d.top; })()'), true, v + ': the tag lies on the sign of the door');
             }
             assert.strictEqual(sizes.size, 1, Array.from(sizes).join());
+        });
+        /* standing whales around yours, each with a name. dx, dy: how far away, in the town's own pixels */
+        const friends = function (list) { return b.eval('(function () { World.scene.whales = [World.me]; ' + JSON.stringify(list) + '.forEach(function (f) { const w = WorldGame.whale(World.me.x + f[0], World.me.y + f[1]); w.whale = World.me.whale; w.tag = { name: f[2], badge: !!f[3] }; World.scene.whales.push(w); }); })();0'); };
+        const boxes = function () { return b.eval('JSON.stringify(Array.from(document.querySelectorAll("#tags .Tag")).map(function (t) { const r = t.getBoundingClientRect(); return { name: t.innerText.trim(), l: r.left, r: r.right, t: r.top, b: r.bottom, o: Number(getComputedStyle(t).opacity), z: Number(getComputedStyle(t).zIndex) || 0 }; }))').then(JSON.parse); };
+        await test('phone: names that would lie on each other make room, and yours stays right above your whale', async function () {
+            await b.put(930, 900); await friends([]); await sleep(300);
+            const alone = (await boxes())[0];
+            for (const v of ['far', 'normal', 'close']) {
+                await b.view(v); await friends([]); await sleep(300); const mine = (await boxes())[0];
+                await friends([[4, 2, 'Tita Tide'], [-6, 1, 'Kuya Balyena', true], [3, -5, 'Bubbles'], [-2, 6, 'Captain Finn']]); await sleep(700);
+                const all = await boxes(), me = all.find(function (x) { return x.name === alone.name; });
+                assert.strictEqual(all.length, 5); all.forEach(function (x) { assert.strictEqual(x.o, 1, v + ': ' + x.name + ' can’t be seen'); });
+                assert.ok(Math.abs(me.t - mine.t) < 2 && Math.abs(me.l - mine.l) < 2, v + ': your name moved away'); all.forEach(function (x) { if (x !== me) assert.ok(me.z > x.z, 'yours is on top'); });
+                all.forEach(function (p, i) { all.slice(i + 1).forEach(function (q) { assert.ok(p.r <= q.l || q.r <= p.l || p.b <= q.t || q.b <= p.t, v + ': ' + p.name + ' lies on ' + q.name + ' ' + JSON.stringify([p, q])); }); });
+            }
+            await b.view('normal');
+        });
+        await test('phone: in a big crowd too many names at one spot are not piled up, and no name lies on another', async function () {
+            await friends(Array.from({ length: 24 }, function (_, i) { return [i % 5 * 3 - 6, i % 4 * 2 - 3, 'Whale friend ' + i]; })); await sleep(900);
+            const all = (await boxes()).filter(function (x) { return x.o === 1; });
+            assert.ok(all.length >= 4 && all.length < 12, 'you see ' + all.length); assert.ok(all.some(function (x) { return x.name === 'Tester' || x.name === 'Mixer'; }), 'yours is there');
+            all.forEach(function (p, i) { all.slice(i + 1).forEach(function (q) { assert.ok(p.r <= q.l || q.r <= p.l || p.b <= q.t || q.b <= p.t, p.name + ' lies on ' + q.name); }); });
+            await friends([]);
         });
         await test('phone: no errors', async function () { assert.deepStrictEqual(b.errors, []); });
     } finally { await b.close(); }
@@ -404,11 +442,11 @@ async function others(at) {
 
 (async function () {
     setTimeout(function () { console.log('FAIL  the tests take longer than 100 seconds'); process.exit(1); }, 100000).unref();
-    const begin = Date.now(), gates = await Promise.all([Phone.gate({ pretend: true, quiet: true }), Phone.gate({ pretend: true, quiet: true })]), at = await site(gates[1]);
+    const begin = Date.now(), gates = await Promise.all([1, 2, 3].map(function () { return Phone.gate({ pretend: true, quiet: true }); })), at = await site(gates[1]), at2 = await site(gates[2]);
     const safe = function (name, job) { return job.catch(function (e) { failed++; console.log('FAIL  ' + name + ' stopped: ' + e.message); }); };
     await scan();
-    await Promise.all([safe('names', names(gates[0])), safe('whales', whales(at)), safe('wallets', wallets(at)), safe('phones', phones(at)), safe('others', others(at))]);
-    at.close();
+    await Promise.all([safe('names', names(gates[0])), safe('whales', whales(at)), safe('wallets', wallets(at)), safe('phones', phones(at2)), safe('others', others(at))]);
+    at.close(); at2.close();
     await Promise.all(gates.map(function (g) { return g.stop(); }));
     console.log('\n' + passed + ' passed, ' + failed + ' failed   (' + Math.round((Date.now() - begin) / 1000) + ' s)');
     setTimeout(function () { process.exit(failed ? 1 : 0); }, 1400);

@@ -69,7 +69,7 @@
 
     /* ---------- many whales ---------- */
 
-    const others = [], NAMES = ['Deez', 'Salty Anchor', 'Bubbles', null, 'Captain Finn', 'Kuya Balyena', 'mo', 'Moonlit Harbour', 'Sir Splash', 'Tita Tide'];      /* made up */
+    const others = [], NAMES = ['Deez', 'Salty Anchor', 'Bubbles', 'Bibingka', 'Captain Finn', 'Kuya Balyena', 'mo', 'Moonlit Harbour', 'Sir Splash', 'Tita Tide'];      /* made up */
     let last = 0, pictures = 0, since = 0;
     async function crowd() {
         const art = await Promise.all(WHO.map(function (n) { return Art.load(n).catch(function () { return Art.guest(); }); }));
@@ -80,7 +80,7 @@
             w.whale = art[others.length % art.length];
             w.wish = { x: 0, y: 0 };
             w.left = 0;
-            w.tag = { name: NAMES[others.length % NAMES.length], number: 100 + others.length * 241, badge: others.length % 13 === 5 };
+            w.tag = { name: NAMES[others.length % NAMES.length], badge: others.length % 13 === 5 };
             others.push(w);
             World.scene.whales.push(w);
         }

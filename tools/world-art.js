@@ -1,7 +1,8 @@
 /* ============================================================
    Whale World — draws the town's own art.
 
-       node tools/world-art.js                  writes world/art/town.png, square.png and town.js
+       node tools/world-art.js                  writes world/art/town.png, square.png and town.js,
+                                                and party.png and party.js for New Year
        node tools/world-art.js --look <folder>  saves every picture on its own instead, to look at
 
    Everything is drawn with code, on the same pixels as the whales:
@@ -9,7 +10,8 @@
    the street in world-street.js, trees and the harbour in
    world-things.js, the ground in world-ground.js, and everything that
    only stands on the town square in world-fountain.js, world-arcade.js,
-   world-poolhall.js and world-square.js, with the tools of world-paint.js. The only pictures that come from somewhere else are
+   world-poolhall.js and world-square.js, with the tools of world-paint.js.
+   What the square wears for New Year comes from world-party.js. The only pictures that come from somewhere else are
    the site owner's own decorations (OWN, below): they are read from
    originals/, which git ignores.
 
@@ -37,6 +39,7 @@ const Ground = require('./world-ground.js');
 const Fountain = require('./world-fountain.js');
 const Square = require('./world-square.js');
 const Signs = require('./world-signs.js');
+const Party = require('./world-party.js');
 
 const OWNER = path.join(__dirname, '..', 'originals', 'whale-test', 'decorations');
 
@@ -102,6 +105,9 @@ const SHINES = ['lights', 'fountain', 'jet', 'arcade'];      /* what moves on th
 const SWAY = { tree: 0.78, pine: 0.9, bush: 0.9 };       /* what moves in the wind, and how much of it, from the top down */
 const AIR = 0x6f80b4;                    /* the thin line round snow that ends in the air */
 
+/* one line per picture or thing: "'lamp': [44, 151]," */
+const lines = function (o) { return Object.keys(o).map(function (k) { return "        '" + k + "': " + JSON.stringify(o[k]).replace(/"(\w+)":/g, '$1: ').replace(/"/g, '\'').replace(/,/g, ', '); }).join(',\n'); };
+
 /* { png: { town, square }, js }: all pictures on two sheets, and a script that says where each one is */
 function files() {
     const all = things(), flat = ground(), pics = {}, size = {}, solids = {}, moves = {}, sway = {}, clocks = {}, where = {}, png = {};
@@ -128,7 +134,6 @@ function files() {
         Object.keys(sheet.where).forEach(function (k) { where[k] = sheet.where[k].concat(n); });
         png[name] = Paint.toPng(sheet.pic);
     });
-    const line = function (o) { return Object.keys(o).map(function (k) { return "        '" + k + "': " + JSON.stringify(o[k]).replace(/"(\w+)":/g, '$1: ').replace(/"/g, '\'').replace(/,/g, ', '); }).join(',\n'); };
     const js = `/* ============================================================
    Whale World — where each picture is in town.png and square.png.
 
@@ -158,29 +163,79 @@ function files() {
     sheets: ${JSON.stringify(Object.keys(SHEETS)).replace(/"/g, '\'').replace(',', ', ')},
     waves: ${WAVES},
     at: {
-${line(where)}
+${lines(where)}
     },
     size: {
-${line(size)}
+${lines(size)}
     },
     solids: {
-${line(solids)}
+${lines(solids)}
     },
     moves: {
-${line(moves)}
+${lines(moves)}
     },
     sway: {
-${line(sway)}
+${lines(sway)}
     },
     clocks: {
-${line(clocks)}
+${lines(clocks)}
     }
 });
 `;
     return { png: png, js: js };
 }
 
-module.exports = { things: things, ground: ground, files: files, ready: ready, OWN: OWN, WAVES: WAVES };
+/* { png, js }: what the square wears for New Year, on a small sheet of its own that is only fetched when it is needed */
+function party() {
+    const all = Party.party(), own = { tree: Things.tree().base, pine: Things.pine().base }, pics = {}, size = {}, solids = {}, moves = {}, sway = {}, where = {}, n = Object.keys(SHEETS).length;
+    Object.keys(all).forEach(function (name) {
+        const t = all[name], like = Party.LIKE[name];
+        size[name] = [t.base.w, t.base.h];
+        pics[name] = t.base;
+        if (t.solids) solids[name] = t.solids;
+        if (t.lit) pics[name + '.lit'] = t.lit;
+        if (t.snow) pics[name + '.snow'] = Paint.rimmed(t.snow, t.base, AIR);
+        t.moves.forEach(function (m, i) { pics[name + '.' + (i + 1)] = m; });
+        moves[name] = Object.assign({ n: t.moves.length + 1, ms: t.ms, lit: 1 }, t.swap ? { swap: 1 } : {});
+        if (like) sway[name] = Math.round(own[like].h * SWAY[like]);
+    });
+    const sheet = Paint.pack(pics, 768);
+    Object.keys(sheet.where).forEach(function (k) { where[k] = sheet.where[k].concat(n); });
+    const js = `/* ============================================================
+   Whale World — where each picture is in party.png: the 2027 and the
+   lights of New Year, see world/party.js. The same lists as in town.js,
+   and these come on top of them.
+
+   Made by tools/world-art.js. Don't change it by hand: change the
+   drawing (tools/world-party.js) and run the tool again.
+   ============================================================ */
+
+(function (root, art) {
+    if (typeof module === 'object' && module.exports) module.exports = art;
+    else root.PartyArt = art;
+})(typeof globalThis !== 'undefined' ? globalThis : this, {
+    sheets: ['party'],
+    at: {
+${lines(where)}
+    },
+    size: {
+${lines(size)}
+    },
+    solids: {
+${lines(solids)}
+    },
+    moves: {
+${lines(moves)}
+    },
+    sway: {
+${lines(sway)}
+    }
+});
+`;
+    return { png: Paint.toPng(sheet.pic), js: js };
+}
+
+module.exports = { things: things, ground: ground, files: files, party: party, partyThings: Party.party, ready: ready, OWN: OWN, WAVES: WAVES };
 
 if (require.main === module) {
     const at = process.argv.indexOf('--look');
@@ -195,6 +250,9 @@ if (require.main === module) {
         fs.mkdirSync(dir, { recursive: true });
         Object.keys(made.png).forEach(function (name) { fs.writeFileSync(path.join(dir, name + '.png'), made.png[name]); });
         fs.writeFileSync(path.join(dir, 'town.js'), made.js);
-        console.log(Object.keys(made.png).map(function (name) { return name + '.png ' + Math.round(made.png[name].length / 1024) + ' KB, '; }).join('') + 'town.js ' + Math.round(made.js.length / 1024) + ' KB');
+        const more = party();
+        fs.writeFileSync(path.join(dir, 'party.png'), more.png);
+        fs.writeFileSync(path.join(dir, 'party.js'), more.js);
+        console.log(Object.keys(made.png).map(function (name) { return name + '.png ' + Math.round(made.png[name].length / 1024) + ' KB, '; }).join('') + 'town.js ' + Math.round(made.js.length / 1024) + ' KB, party.png ' + Math.round(more.png.length / 1024) + ' KB');
     }
 }

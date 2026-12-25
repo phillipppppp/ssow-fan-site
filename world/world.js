@@ -3,7 +3,8 @@
 
    map.js says what is where, game.js walks, input.js reads the keys
    and the joystick, zoom.js knows the three views, sky.js the light of
-   every hour, draw.js draws, whale-art.js brings the whales.
+   every hour, party.js what happens at New Year, draw.js draws,
+   whale-art.js brings the whales.
    This file starts them, keeps the clock and works the buttons.
 
    window.World is for the tests, for the test panel (try.js) and for
@@ -14,7 +15,7 @@
 (function () {
     'use strict';
 
-    const Art = window.WhaleArt, Town = window.WorldMap, Game = window.WorldGame, Draw = window.WorldDraw, Zoom = window.WorldZoom, Sky = window.WorldSky;
+    const Art = window.WhaleArt, Town = window.WorldMap, Game = window.WorldGame, Draw = window.WorldDraw, Zoom = window.WorldZoom, Sky = window.WorldSky, Party = window.WorldParty;
     const $ = function (id) { return document.getElementById(id); };
 
     const FIRST = 2804;                  /* who walks here before you say which whale is yours: one with a cigar */
@@ -37,13 +38,14 @@
     const me = Game.whale(from.x, from.y), prints = Game.prints();
     me.up = Town.up(me.x, me.y);
     me.whale = Art.guest();              /* until yours is here */
-    const scene = { now: 0, look: 'day', snow: false, calm: false, me: me, whales: [me], prints: prints, clock: { hour: 0, minute: 0 }, birds: [], pose: Game.pose };
+    const scene = { now: 0, look: 'day', snow: false, calm: false, party: null, me: me, whales: [me], prints: prints, clock: { hour: 0, minute: 0 }, birds: [], pose: Game.pose };
     const flock = Game.birds(Town.birds);
     scene.birds = flock.list;
     const zoom = Zoom.start(keep.get('zoom'));
     const now = function () { return new Date(); };
-    /* time: what the clock on the square shows; soon: see sky.js; snow: yes or no, null: by the date. Only tests change these. */
-    const World = window.World = { me: me, scene: scene, zoom: zoom, number: null, view: null, ready: null, now: now, time: now, soon: 0, snow: null };
+    /* town: the map, at New Year the one of the party. time: what the clock on the square shows; soon: see sky.js; snow: yes
+       or no, null: by the date. Only tests change these three. */
+    const World = window.World = { me: me, scene: scene, zoom: zoom, town: Town, number: null, view: null, ready: null, now: now, time: now, soon: 0, snow: null };
 
     const less = window.matchMedia('(prefers-reduced-motion: reduce)'), setCalm = function () { scene.calm = less.matches; };
     setCalm();
@@ -57,11 +59,12 @@
         if (past < HURRY) return;
         last = now;
         const time = World.time();
+        celebrate(time);
         scene.clock.hour = time.getHours();
         scene.clock.minute = time.getMinutes();
         scene.look = Sky.light(time, World.soon);
         scene.snow = World.snow === null ? Sky.snow(time) : World.snow;
-        Game.step(me, input.way(), Math.min(past, 1000), Town);
+        Game.step(me, input.way(), Math.min(past, 1000), World.town);
         me.view = me.whale.turn(me.way, me.view);
         prints.walk(me, now, scene.snow && Town.snowy(me.x, me.y));
         flock.step(scene.whales, Math.min(past, 1000));
@@ -103,6 +106,48 @@
     });
     /* a button that was clicked gives the keys back to the game */
     window.addEventListener('click', function (e) { const on = document.activeElement; if (e.detail && on && on.tagName === 'BUTTON') on.blur(); });
+
+    /* ---------- New Year ----------
+       The party has a map and pictures of its own: when it is over, everything is as before. */
+
+    const RETRY = 30000;                 /* ms: when its pictures did not arrive */
+    const HEAD = 90;                     /* art pixels from the feet of a whale to the top of its head */
+    let plain = [], extra = null, fetching = false, dressed = null, told = '';      /* plain, extra: the pictures of the town and of the party */
+
+    function fetchParty() {
+        fetching = true;
+        return picture('party').then(function (p) { extra = [p]; }, function () { setTimeout(function () { fetching = false; }, RETRY); });
+    }
+
+    function show(town, art, pictures) {
+        World.town = town;
+        World.view = Draw.town($('town'), pictures, art, town);
+        measure();
+    }
+    function measure() { zoom.set(World.view.resize()); viewed(); }
+
+    function celebrate(time) {
+        const party = Party.at(time), on = !!(party && extra);
+        if (Party.near(time) && !fetching) fetchParty();
+        if (on !== (World.town !== Town)) {
+            if (on && !dressed) { const art = Party.art(window.TownArt, window.PartyArt); dressed = { art: art, town: Party.dress(Town, art) }; }
+            if (on) show(dressed.town, dressed.art, plain.concat(extra)); else show(Town, window.TownArt, plain);
+            scene.whales.forEach(function (w) { Object.assign(w, Party.aside(World.town, w.x, w.y)); });      /* nobody stands inside the big numbers */
+        }
+        scene.party = on ? party : null;
+        const now = !party ? '' : party.count || (party.wish ? 'Happy New Year ' + Party.YEAR + '!' : '');
+        if (now === told) return;
+        told = now;
+        $('count').hidden = !party || !party.count;
+        $('wish').hidden = !party || !party.wish;
+        if (party && party.count) {
+            /* only as big as there is room above the head of your whale, and a new element for every number, so that each one jumps in */
+            const size = World.view.size;
+            $('count').style.setProperty('--room', Math.round(size.top + (me.y - HEAD - World.view.cam.y) * size.css) + 'px');
+            $('count').replaceChildren(Object.assign(document.createElement('span'), { textContent: now }));
+        }
+        if (party && party.wish) $('wish').textContent = now;
+    }
 
     /* ---------- how close you look ---------- */
 
@@ -169,10 +214,10 @@
     /* ---------- start ---------- */
 
     const picture = function (name) { return new Promise(function (ok, no) { const p = new Image(); p.onload = function () { ok(p); }; p.onerror = no; p.src = 'art/' + name + '.png'; }); };
-    World.ready = Promise.all(window.TownArt.sheets.map(picture)).then(function (pictures) {
-        World.view = Draw.town($('town'), pictures, window.TownArt, Town);
-        const measure = function () { zoom.set(World.view.resize()); viewed(); };
-        measure();
+    World.ready = Promise.all(window.TownArt.sheets.map(picture).concat(Party.near(World.time()) ? fetchParty() : [])).then(function (all) {
+        plain = all.slice(0, window.TownArt.sheets.length);
+        celebrate(World.time());
+        if (!World.view) show(Town, window.TownArt, plain);
         window.addEventListener('resize', measure);
         input = window.WorldInput.listen({ stick: $('stick') });
         Zoom.listen({ zoom: zoom, town: $('town'), closer: $('closer'), further: $('further'), scrolls: '.Pick', changed: viewed });

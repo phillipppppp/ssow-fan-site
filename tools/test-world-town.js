@@ -55,7 +55,7 @@ test('the files in world/art are exactly what the tool draws', function () {
 }, Make.ready());
 
 test('world/art holds our own art and nothing else', function () {
-    assert.deepStrictEqual(fs.readdirSync(path.join(WORLD, 'art')).sort(), ['square.png', 'town.js', 'town.png']);
+    assert.deepStrictEqual(fs.readdirSync(path.join(WORLD, 'art')).sort(), ['party.js', 'party.png', 'square.png', 'town.js', 'town.png']);
 });
 
 test('only decorations 1 to 8 are used', function () {
@@ -65,7 +65,8 @@ test('only decorations 1 to 8 are used', function () {
 
 test('everything the first visit loads is far below 1 MB', function () {
     let size = 0;
-    const add = function (dir) { fs.readdirSync(dir, { withFileTypes: true }).forEach(function (f) { if (f.isDirectory()) add(path.join(dir, f.name)); else size += fs.statSync(path.join(dir, f.name)).size; }); };
+    /* not the owner's test panel, and not the pictures that only come at New Year */
+    const add = function (dir) { fs.readdirSync(dir, { withFileTypes: true }).forEach(function (f) { if (['try.js', 'party.png'].includes(f.name)) return; if (f.isDirectory()) add(path.join(dir, f.name)); else size += fs.statSync(path.join(dir, f.name)).size; }); };
     add(WORLD);
     assert(size < 600000, Math.round(size / 1024) + ' KB');
 });

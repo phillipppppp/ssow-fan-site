@@ -257,13 +257,13 @@
         return (LIGHTS[t.art] || []).map(function (l) { return { x: t.x + l[0], y: t.y + l[1], rx: l[2], ry: l[3], colour: l[4], strength: l[5], glow: l[6] }; });
     });
 
-    /* on the water: the lamps that shine back, [x, first row, width, how far down], and where the sun or the moon glitters */
+    /* on the water: the lamps that shine back, [x, first row, width, how far down, its two colours when it is no lamp], and where the sun or the moon glitters */
     const mirrors = [[172, WATER + 6, 13, 62], [483, WATER + 62, 9, 44], [398, WATER + 64, 7, 30], [420, WATER + 64, 7, 30]];
     const glitter = { night: { x: 1250, wide: 95 }, dawn: { x: 610, wide: 80 }, sunrise: { x: 610, wide: 150 }, sunset: { x: 700, wide: 150 } };
 
-    /* where smoke comes out, each in its own time, and the strings of lights that hang in winter */
+    /* where smoke comes out, each in its own time, and the strings of lights; `winter`: they only hang when there is snow */
     const chimneys = [{ x: LOUNGE + 265, y: FOOT - 371, on: FOOT + 1, late: 0 }, { x: LOUNGE + 282, y: FOOT - 371, on: FOOT + 1, late: 0.45 }, { x: 397, y: WATER - 55, on: WATER + 66, late: 0.2 }];
-    const garlands = [{ art: 'lights', x: LOUNGE + 20, y: FOOT - 202, on: FOOT }];
+    const garlands = [{ art: 'lights', x: LOUNGE + 20, y: FOOT - 202, on: FOOT, winter: true }];
 
     return {
         w: W, h: H, start: { x: AXIS, y: MIDDLE + 152 }, open: open, ground: ground, floors: floors, decks: decks, water: water, snow: snow, shovelled: shovelled, drifts: drifts, mirrors: mirrors, glitter: glitter, things: things, tops: tops, marks: marks, birds: birds, garlands: garlands,

@@ -116,17 +116,17 @@ async function open(o) {
             if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception && r.exceptionDetails.exception.description || r.exceptionDetails.text);
             return r.result.value;
         },
-        /* opens the game, on a summer day at noon: what tests the time sets its own */
-        go: async function (address) {
+        /* opens the game, on a summer day at noon: what tests the time sets its own; own: leave the clock of the page as it is */
+        go: async function (address, own) {
             const done = new Promise(function (ok) { loaded = ok; });
             await send('Page.navigate', { url: (address || base) + 'world/' });
             await done;
             await b.eval('World.ready.then(function () {})');
-            await b.when(12, 0);
+            if (!own) await b.when(12, 0);
             await sleep(120);
         },
         /* the clock of the player; the date: a day in June, or [year, month, day] with January as 0 */
-        when: async function (hour, minute, date) { const d = (date || [2026, 5, 15]).concat(hour, minute || 0); await b.eval('World.time = function () { return new Date(' + d.join() + '); };0'); await b.settle(); },
+        when: async function (hour, minute, date, second, ms) { const d = (date || [2026, 5, 15]).concat(hour, minute || 0, second || 0, ms || 0); await b.eval('World.time = function () { return new Date(' + d.join() + '); };0'); await b.settle(); },
         snow: async function (yes) { await b.eval('World.snow = ' + yes + ';0'); await b.settle(); },
         size: function (w, h, dpr, phone) { return send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: !!phone }); },
         /* waits until the page has painted a few new pictures, however busy the computer is */
@@ -722,8 +722,100 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
         } finally { await b.close(); }
     }
 
+    /* New Year. eve: a time on 31 December, day: one on 1 January */
+    async function newYear() {
+        const b = await open({ w: 1280, h: 720, dpr: 1 });
+        const eve = function (h, m, s, ms) { return b.when(h, m, [2026, 11, 31], s, ms); }, day = function (h, m, s, ms) { return b.when(h, m, [2027, 0, 1], s, ms); };
+        const dressed = async function () { for (let i = 0; i < 100; i++) { if (await b.eval('!!World.scene.party && World.town !== WorldMap')) return; await sleep(30); } throw new Error('no party after 3 seconds'); };
+        const shows = async function () { return JSON.parse(await b.eval('JSON.stringify(["count", "wish"].map(function (id) { const e = document.getElementById(id); return e.hidden ? "" : e.textContent; }))')); };
+        const fetched = function () { return b.eval('performance.getEntriesByType("resource").some(function (r) { return /party\\.png/.test(r.name); })'); };
+        const S = { x: Map_.open.x, y: Map_.open.y - 58 };           /* the foot of the 2027, in the middle */
+        try {
+            await b.go(); await b.eval(FREEZE);
+            await test('new year: on every other day there is nothing of it, and nothing of it is fetched', browser, async function () {
+                assert.strictEqual(await fetched(), false); assert.strictEqual(await b.eval('World.scene.party'), null); assert.strictEqual(await b.eval('World.town === WorldMap'), true);
+                assert.deepStrictEqual(await shows(), ['', '']);
+            });
+            await test('new year: on the evening of 31 December 2027 stands on the round floor and shines, and you walk round it', browser, async function () {
+                await b.put(S.x, S.y - 4);
+                const light = 'shot({ look: "night", snow: true, me: { x: ' + S.x + ', y: ' + (S.y + 60) + ' } }, ' + (S.x - 160) + ', ' + (S.y - 110) + ', 320, 100).reduce(function (n, v, i, d) { return n + (i % 4 === 0 && v > 200 && d[i + 1] > 120 ? 1 : 0); }, 0)';
+                const before = await b.eval(light);
+                await eve(20, 0); await dressed(); await b.settle();
+                const me = await b.me();
+                assert.ok(me.y > S.y + 1 && me.y < S.y + 30 && Math.abs(me.x - S.x) < 2, 'who stood there is now at ' + me.x + ',' + me.y);
+                assert.ok(await b.eval(light) > before + 4000, 'only ' + (await b.eval(light) - before) + ' bright spots more');
+                await b.press('ArrowUp', 500);
+                assert.ok((await b.me()).y > S.y, 'it walks through the numbers');
+                await b.put(S.x, S.y + 100); await b.press('ArrowDown', 300); assert.ok((await b.me()).y > S.y + 115, 'it cannot walk away');
+            });
+            await test('new year: the countdown runs from 10 to 1, and at midnight comes the wish', browser, async function () {
+                await eve(23, 59, 49, 900); assert.deepStrictEqual(await shows(), ['', '']);
+                for (const n of [10, 9, 5, 2, 1]) { await eve(23, 59, 60 - n, 300); assert.deepStrictEqual(await shows(), [String(n), '']); }
+                await day(0, 0, 0, 40); assert.deepStrictEqual(await shows(), ['', 'Happy New Year 2027!']);
+                await day(0, 0, 9); assert.deepStrictEqual(await shows(), ['', 'Happy New Year 2027!']);
+                await day(0, 0, 30); assert.deepStrictEqual(await shows(), ['', '']);
+            });
+            await test('new year: neither the countdown nor the wish hides your whale or a button, on every screen and in every view', browser, async function () {
+                for (const s of [[1280, 720, 1], [1920, 950, 1], [390, 664, 3], [360, 560, 2], [430, 800, 3], [844, 330, 3], [667, 300, 2]]) {
+                    await b.size(s[0], s[1], s[2], s[0] < 900); await b.eval('document.body.classList.toggle("has-touch", ' + (s[0] < 900) + ');0'); await b.put(Map_.start.x, Map_.start.y);
+                    for (const v of ['far', 'normal', 'close']) {
+                        await b.view(v);
+                        for (const t of [[() => eve(23, 59, 50, 500), 'count'], [() => day(0, 0, 3), 'wish']]) {
+                            await t[0](); await sleep(260);
+                            const r = JSON.parse(await b.eval('(function () { const s = World.view.size, c = World.view.cam, e = document.getElementById("' + t[1] + '"), g = document.createRange(); g.selectNodeContents(e); const box = function (r) { return [r.left, r.top, r.right, r.bottom].map(Math.round); }, wide = g.getBoundingClientRect(), high = e.getBoundingClientRect(); return JSON.stringify({ at: box({ left: wide.left, right: wide.right, top: high.top, bottom: high.bottom }), whale: Math.round(s.left + (World.me.x - c.x) * s.css), half: 24 * s.css, head: Math.round(s.top + (World.me.y - 86 - c.y) * s.css), size: parseFloat(getComputedStyle(e).fontSize), others: ["who", "test", "closer", "further", "stick"].filter(function (id) { return document.getElementById(id); }).map(function (id) { return [id].concat(box(document.getElementById(id).getBoundingClientRect())); }) }); })()'));
+                            const what = s.join('x') + ' ' + v + ' ' + t[1] + ' ' + JSON.stringify(r.at);
+                            assert.ok(r.at[0] >= 0 && r.at[2] <= s[0] && r.at[1] >= 0, what + ' is not on the screen');
+                            assert.ok(r.at[3] <= r.head + 4 || r.at[2] <= r.whale - r.half || r.at[0] >= r.whale + r.half, what + ' lies on the whale, whose head begins at ' + r.head);
+                            r.others.forEach(function (o) { assert.ok(r.at[2] <= o[1] || o[3] <= r.at[0] || r.at[3] <= o[2] || o[4] <= r.at[1], what + ' lies on ' + o); });
+                            assert.ok(r.size >= (t[1] === 'count' ? 56 : 26), what + ' is only ' + r.size + ' high');
+                        }
+                    }
+                }
+                await b.size(1280, 720, 1); await b.eval('document.body.classList.remove("has-touch");0'); await b.view('normal');
+            });
+            await test('new year: after midnight there are fireworks over the square, before it there are none', browser, async function () {
+                /* what is different on the picture when the party has got to that moment */
+                const other = function (ms) { return b.eval('(function () { const at = { look: "night", snow: false, me: { x: 930, y: 1032 } }, a = shot(Object.assign({ party: null }, at), 700, 700, 460, 380), c = shot(Object.assign({ party: { ms: ' + ms + ' } }, at), 700, 700, 460, 380); let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - c[i]) + Math.abs(a[i + 1] - c[i + 1]) + Math.abs(a[i + 2] - c[i + 2]) > 150) n++; return n; })()'); };
+                assert.strictEqual(await other(-3000), 0);
+                let most = 0;
+                for (let ms = 20000; ms < 26000; ms += 500) most = Math.max(most, await other(ms));
+                assert.ok(most > 120, 'only ' + most + ' spots');
+            });
+            await test('new year: on 2 January everything is as before', browser, async function () {
+                await b.when(0, 1, [2027, 0, 2]); await b.settle();
+                assert.strictEqual(await b.eval('World.scene.party'), null); assert.strictEqual(await b.eval('World.town === WorldMap'), true);
+                await b.put(S.x, S.y + 30); await b.press('ArrowUp', 700); assert.ok((await b.me()).y < S.y - 12, 'something invisible is still there');
+            });
+            await test('new year: the test panel has a button for every moment of it', browser, async function () {
+                await b.click('#test');
+                const press = async function (name) { await b.eval('[...document.querySelectorAll("#test-panel button")].find(function (x) { return x.textContent === ' + JSON.stringify(name) + '; }).click();0'); await b.settle(); return b.eval('World.time().getDate() + "." + (World.time().getMonth() + 1) + ". " + World.time().getHours() + ":" + World.time().getMinutes() + ":" + World.time().getSeconds()'); };
+                assert.match(await press('31 Dec, evening'), /^31\.12\. 20:/);
+                assert.match(await press('15 seconds to midnight'), /^31\.12\. 23:59:4[56]/); await dressed();
+                assert.match(await press('Just after midnight'), /^1\.1\. 0:0:/); assert.strictEqual((await shows())[1], 'Happy New Year 2027!');
+                assert.match(await press('1 Jan, evening'), /^1\.1\. (18|19|20|21|22):/);
+                assert.strictEqual(await b.eval('[...document.querySelectorAll("#test-panel button[aria-pressed=true]")].map(function (x) { return x.textContent; }).join()'), '1 Jan, evening,Snow by date,Only me');
+                await press('Real time'); assert.strictEqual(await b.eval('World.time === World.now'), true);
+                await b.click('#test');
+            });
+            await test('new year: who opens the page that evening sees the lights from the first picture on', browser, async function () {
+                const s = await b.send('Page.addScriptToEvaluateOnNewDocument', { source: '(function () { const Real = Date, more = new Real(2026, 11, 31, 21, 0).getTime() - Real.now(); window.Date = class extends Real { constructor() { if (arguments.length) super(...arguments); else super(Real.now() + more); } static now() { return Real.now() + more; } }; })();' });
+                await b.go(base, true);
+                assert.strictEqual(await b.eval('!!World.scene.party && World.town !== WorldMap'), true); assert.strictEqual(await fetched(), true);
+                await b.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: s.identifier });
+            });
+            await test('new year: when its picture does not arrive the game goes on, with the countdown', browser, async function () {
+                await b.send('Network.enable'); await b.send('Network.setCacheDisabled', { cacheDisabled: true }); await b.send('Network.setBlockedURLs', { urls: ['*party.png*'] });
+                await b.go(); await eve(23, 59, 57, 500); await sleep(300);
+                assert.deepStrictEqual(await shows(), ['3', '']); assert.strictEqual(await b.eval('World.town === WorldMap'), true);
+                await b.put(STREET.x, STREET.y); await b.press('ArrowRight', 200); assert.ok((await b.me()).x > STREET.x + 5);
+                await b.send('Network.setBlockedURLs', { urls: [] });
+            });
+            await test('new year: no errors', browser, async function () { assert.deepStrictEqual(b.errors, []); });
+        } finally { await b.close(); }
+    }
+
     setTimeout(function () { console.log('FAIL  the tests take longer than 100 seconds'); process.exit(1); }, 100000).unref();
-    if (browser) await Promise.all([computer(), phone(), onSite(), throughDoors()]);
+    if (browser) await Promise.all([computer(), phone(), onSite(), throughDoors(), newYear()]);
     console.log('\n' + passed + ' passed, ' + failed + ' failed' + (skipped ? ', ' + skipped + ' skipped' : ''));
     server.close();
     setTimeout(function () { process.exit(failed ? 1 : 0); }, 1400);

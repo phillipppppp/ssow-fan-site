@@ -17,16 +17,17 @@
      4. the light: the whole picture gets the colour of the evening or
         the night, except where lamps and windows light it up
      5. what shines by itself, and a soft glow around it
-     6. falling snow
+     6. at New Year the fireworks
+     7. falling snow
 
    The rules at the top (how big, where the camera is, who is in front,
    where shadows fall) are plain sums, for tools/test-world-town.js.
    ============================================================ */
 
 (function (root, factory) {
-    if (typeof module === 'object' && module.exports) module.exports = factory(require('./zoom.js'));
-    else root.WorldDraw = factory(root.WorldZoom);
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Zoom) {
+    if (typeof module === 'object' && module.exports) module.exports = factory(require('./zoom.js'), require('./party.js'));
+    else root.WorldDraw = factory(root.WorldZoom, root.WorldParty);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Zoom, Party) {
     'use strict';
 
     /* ---------- where the camera is ----------
@@ -75,7 +76,7 @@
     /* ---------- wind ----------
        How far to the side a row of a tree is now: a lot at the top, nothing from row `high` down, where the trunk is.
        x: where it stands, because the wind runs over the square. */
-    const BEND = { tree: 2.4, pine: 2.4, bush: 1.3 };
+    const BEND = { tree: 2.4, pine: 2.4, bush: 1.3, treeLights: 2.4, pineLights: 2.4 };
     function sway(name, high, row, now, x, calm) {
         if (calm || row >= high) return 0;
         const wind = 0.62 * Math.sin(now / 1500 - x * 0.011) + 0.38 * Math.sin(now / 640 - x * 0.023);
@@ -226,6 +227,8 @@
     const INK = '#211823', SHADE = 'rgb(40,24,58)', BLUE = 'rgb(64,88,170)', MOON = [170, 184, 238];      /* SHADE: the colour of shadows, BLUE: on snow */
     const WHALE = [['oval', -21, 4, 42, 11, 0, 62]];      /* the room a whale takes, for its shadow */
     const BESIDE = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];
+    const LAMP = ['#ffd98c', '#f0a04f'];                  /* a lamp in the water, near and far; other lights bring their own two colours */
+    const FIRE = Party.COLOURS.map(function (c) { return [1, 3, 5].map(function (i) { return parseInt(c[1].slice(i, i + 2), 16); }); });
 
     function town(canvas, sheets, index, map) {
         const ctx = canvas.getContext('2d', { alpha: false });
@@ -512,9 +515,9 @@
             if (!perches.has(b)) perches.set(b, b.on > b.y ? sits({ art: name, x: b.home, y: b.y, on: b.on }).host : undefined);
             return { bird: b, art: name, x: left, y: b.on + 2 * b.high, foot: Math.round(b.y - b.high), box: box, host: b.state === 'sit' ? perches.get(b) : undefined };
         }
-        const winter = map.garlands.map(function (g) { return Object.assign(sits(g), { shines: true }); });
+        const strings = map.garlands.map(function (g) { return Object.assign(sits(g), { shines: true, winter: g.winter }); });
 
-        const FLOATS = ['boat', 'rowboat'];              /* the water lifts them */
+        const FLOATS = ['boat', 'rowboat', 'boatLights'];              /* the water lifts them */
         const footOf = function (t) { return t.foot === undefined ? t.y : t.foot; };
         function whereTop(t, now, calm) { return footOf(t) - t.box[1] + (FLOATS.includes(t.art) && !calm ? Math.round(Math.sin(now / 1300 + t.x)) : 0); }
 
@@ -666,12 +669,21 @@
             skyOf = look;
         }
 
-        function paintLight(cam, look, whales) {
+        /* where a light is now: some wander round, l.roam: [how far to the sides, up and down, ms for one round, where it begins] */
+        function spotOf(l, now, calm) {
+            if (!l.roam) return l;
+            const turn = 2 * Math.PI * ((calm ? 0 : now / l.roam[2]) + l.roam[3]);
+            return { x: l.x + l.roam[0] * Math.sin(turn), y: l.y + l.roam[1] * Math.sin(2 * turn + 1) };
+        }
+
+        function paintLight(cam, look, whales, scene, fire) {
             const to = light.ctx;
             if (skyOf !== look) paintSky(look);
             to.drawImage(sky.canvas, 0, 0);
             if (look.soft) whales.forEach(function (o) { shed(to, cam, MOON, o.whale.x, feet(o.whale) - 34, 58, 66, look.soft, true); });
-            map.lights.forEach(function (l) { shed(to, cam, l.colour, l.x, l.y, l.rx, l.ry, l.strength * look.dark, true); });
+            map.lights.forEach(function (l) { const p = spotOf(l, scene.now, scene.calm); shed(to, cam, l.colour, p.x, p.y, l.rx, l.ry, l.strength * look.dark, true); });
+            /* fireworks light up the ground below them */
+            fire.forEach(function (b) { shed(to, cam, FIRE[b.colour], b.x, b.y + 60, 230, 160, 0.75 * Party.glow(b) * look.dark, true); });
             /* fire, halos and lasers: around themselves, and on the ground below */
             whales.forEach(function (o) {
                 o.lights.forEach(function (l) {
@@ -688,7 +700,7 @@
         /* ---------- one moment ----------
            scene: { now: ms, look: from sky.js or just a name like 'day', snow: yes or no, calm: less motion, zoom: from zoom.js,
                     me: the player, whales: everybody, prints: footprints, clock: { hour, minute },
-                    birds: from game.js, pose: which picture a bird shows }
+                    birds: from game.js, pose: which picture a bird shows, party: from party.js, or null }
            a whale: { x, y, view, move, ms, whale: from whale-art.js } */
 
         /* the light of this moment: all numbers from mix(), and the shadows and the glitter of one or two looks with how
@@ -702,6 +714,22 @@
             }
             light0.next = l.next ? LOOKS[l.next].sun : null;
             return light0;
+        }
+
+        function paintFire(cam, fire, calm) {
+            let colour = '';
+            ctx.globalCompositeOperation = 'lighter';
+            fire.forEach(function (b) { shed(ctx, cam, FIRE[b.colour], b.x, b.y, 120, 120, 0.42 * Party.glow(b), true); });
+            ctx.globalCompositeOperation = 'source-over';
+            fire.forEach(function (b) {
+                Party.fly(b, calm, function (x, y, wide, dark, which, strength) {
+                    const c = Party.COLOURS[which][dark];
+                    if (c !== colour) { ctx.fillStyle = c; colour = c; }
+                    ctx.globalAlpha = strength;
+                    ctx.fillRect(Math.round(x) - cam.x, Math.round(y) - cam.y, wide, wide);
+                }, fire.length);
+            });
+            ctx.globalAlpha = 1;
         }
 
         function paint(scene) {
@@ -747,7 +775,7 @@
             /* who is on the screen, from the back to the front */
             const seenNow = function (o) { return meets(around(o), cam.x, cam.y, size.w, size.h); };
             const smoke = map.chimneys.filter(function (c) { return meets({ x: c.x - 20, y: c.y - 70, w: 80, h: 80 }, cam.x, cam.y, size.w, size.h); });
-            const list = together(order(still.filter(seenNow).concat(scene.snow ? winter.filter(seenNow) : [], birds.filter(seenNow), scene.whales.map(function (w) { return { whale: w, y: w.y }; }).filter(seenNow), smoke.map(function (c) { return { smoke: c, y: c.on }; }))));
+            const list = together(order(still.filter(seenNow).concat(strings.filter(function (s) { return (scene.snow || !s.winter) && seenNow(s); }), birds.filter(seenNow), scene.whales.map(function (w) { return { whale: w, y: w.y }; }).filter(seenNow), smoke.map(function (c) { return { smoke: c, y: c.on }; }))));
 
             /* something big in front of the player gets see-through */
             const me = scene.me, done = new Map();
@@ -782,12 +810,15 @@
                 ctx.globalAlpha = 1;
             });
 
+            const fire = scene.party ? Party.bursts(scene.party.ms, { x: cam.x, y: cam.y, w: size.w, h: size.h }, scene.calm) : [];
             if (look.dark) {
                 const whales = list.filter(function (o) { return o.whale; });
                 whales.forEach(function (o) { const w = o.whale; o.lights = w.whale.lights(w.view, w.move, w.ms, Math.round(w.x), feet(w), now); });
-                paintLight(cam, look, whales);
+                paintLight(cam, look, whales, scene, fire);
                 paintShine(list, cam, look, scene, each, whales);
             }
+
+            if (fire.length) paintFire(cam, fire, scene.calm);
 
             if (scene.snow) {
                 const colours = look.dark ? ['#eef2ff', '#aebde8'] : ['#ffffff', '#a3b8e2'];
@@ -815,10 +846,11 @@
                 });
             });
             map.mirrors.forEach(function (m, k) {
+                if (m[0] + 20 < cam.x || m[0] - 20 > cam.x + size.w) return;
                 for (let y = 0; y < m[3]; y += 2) {
                     const far = y / m[3], sway = Math.sin(y * 0.55 - step * 0.5 + k), wide = Math.round(m[2] * (1 - 0.45 * far) * (0.72 + 0.28 * Math.sin(y * 1.7 + step * 0.37 + k)));
                     to.globalAlpha = 0.85 * (1 - far) * look.dark;
-                    to.fillStyle = far < 0.35 ? '#ffd98c' : '#f0a04f';
+                    to.fillStyle = (m[4] || LAMP)[far < 0.35 ? 0 : 1];
                     to.fillRect(Math.round(m[0] + sway * (1.5 + 4 * far) - wide / 2) - cam.x, m[1] + y - cam.y, wide, 1);
                 }
             });

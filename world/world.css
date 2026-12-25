@@ -171,6 +171,47 @@ button { cursor: pointer; touch-action: none; }
 }
 
 /* ------------------------------------------------------------
+   New Year: big golden numbers and the wish, at the top in the middle.
+   --room: what is free there above the head of your whale (world.js).
+   ------------------------------------------------------------ */
+
+.Count, .Wish {
+    --o: 0.045em;                                     /* the dark edge around the letters */
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: var(--font-display);
+    font-weight: 400;
+    line-height: 1;
+    text-align: center;
+    color: #ffce61;
+    text-shadow:
+        var(--o) 0 #211823, calc(var(--o) * -1) 0 #211823, 0 var(--o) #211823, 0 calc(var(--o) * -1) #211823,
+        calc(var(--o) * 0.7) calc(var(--o) * 0.7) #211823, calc(var(--o) * -0.7) calc(var(--o) * 0.7) #211823, calc(var(--o) * 0.7) calc(var(--o) * -0.7) #211823, calc(var(--o) * -0.7) calc(var(--o) * -0.7) #211823,
+        0 calc(var(--o) * 2.6) #211823;
+    pointer-events: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.Count { top: calc(8px + env(safe-area-inset-top)); font-size: clamp(3.5rem, min(26vh, var(--room, 12rem) - 14px), 13rem); }
+.Count span { display: block; }
+
+.Wish { top: calc(max(5vh, 66px) + env(safe-area-inset-top)); width: min(94vw, 60rem); font-size: clamp(2.2rem, 7.4vw, 5rem); text-wrap: balance; }
+
+/* a phone on its side: the numbers beside your whale, the wish between the two buttons at the top */
+@media (max-height: 420px) {
+    .Count { top: 52px; left: 28%; font-size: 5rem; }
+    .Wish { top: 12px; width: auto; font-size: 1.9rem; white-space: nowrap; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .Count span { animation: jump 0.32s cubic-bezier(0.2, 1.6, 0.4, 1); }
+    .Wish:not([hidden]) { animation: jump 0.5s cubic-bezier(0.2, 1.5, 0.4, 1); }
+    @keyframes jump { from { opacity: 0; scale: 0.6; } }
+}
+
+/* ------------------------------------------------------------
    Closer and further away: in the lower right corner, where no whale
    can stand in any view (below the quay there is only water)
    ------------------------------------------------------------ */

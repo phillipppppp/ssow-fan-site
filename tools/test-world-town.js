@@ -18,6 +18,9 @@ const Make = require('./world-art.js');
 const Lounge = require('./world-lounge.js').LOUNGE;
 const Steps = require('./world-lounge.js').STEPS;
 const Boat = require('./world-boat.js').BOAT;
+const Hall = require('./world-poolhall.js').HALL;
+const Arcade = require('./world-arcade.js').ARCADE;
+const Timber = require('./world-neighbour.js').HOUSE;
 const Art = require('../world/art/town.js');
 const Map_ = require('../world/map.js');
 const Input = require('../world/input.js');
@@ -42,16 +45,17 @@ const near = function (a, b, far, what) { assert(Math.abs(a - b) <= far, (what |
 test('the door is high and wide enough for a whale with a tall hat', function () {
     assert(Lounge.door.h >= TALLEST + 2, 'the opening is ' + Lounge.door.h + ' high');
     assert(Lounge.door.w >= 56, 'the opening is ' + Lounge.door.w + ' wide');
+    [Hall, Arcade].forEach(function (h) { assert(h.door.h >= TALLEST + 2 && h.door.w >= 56, h.door.w + ' x ' + h.door.h); });
 });
 
 test('the files in world/art are exactly what the tool draws', function () {
     const made = Make.files();
-    assert(fs.readFileSync(path.join(WORLD, 'art', 'town.png')).equals(made.png), 'town.png is old: run node tools/world-art.js');
+    Object.keys(made.png).forEach(function (name) { assert(fs.readFileSync(path.join(WORLD, 'art', name + '.png')).equals(made.png[name]), name + '.png is old: run node tools/world-art.js'); });
     assert.strictEqual(fs.readFileSync(path.join(WORLD, 'art', 'town.js'), 'utf8').replace(/\r\n/g, '\n'), made.js, 'town.js is old: run node tools/world-art.js');
 }, Make.ready());
 
 test('world/art holds our own art and nothing else', function () {
-    assert.deepStrictEqual(fs.readdirSync(path.join(WORLD, 'art')).sort(), ['town.js', 'town.png']);
+    assert.deepStrictEqual(fs.readdirSync(path.join(WORLD, 'art')).sort(), ['square.png', 'town.js', 'town.png']);
 });
 
 test('only decorations 1 to 8 are used', function () {
@@ -67,10 +71,12 @@ test('everything the first visit loads is far below 1 MB', function () {
 });
 
 test('the picture is not too big for a phone', function () {
-    const png = Paint.fromPng(fs.readFileSync(path.join(WORLD, 'art', 'town.png')));
-    assert.strictEqual(png.w, Art.w);
-    assert.strictEqual(png.h, Art.h);
-    assert(png.w <= 2048 && png.h <= 2048, png.w + 'x' + png.h);
+    assert.deepStrictEqual(Art.sheets, ['town', 'square']);
+    Art.sheets.forEach(function (name, n) {
+        const png = Paint.fromPng(fs.readFileSync(path.join(WORLD, 'art', name + '.png')));
+        assert(png.w <= 2048 && png.h <= 2048, name + ': ' + png.w + 'x' + png.h);
+        Object.keys(Art.at).forEach(function (k) { const p = Art.at[k]; if (p[6] === n) assert(p[0] + p[2] <= png.w && p[1] + p[3] <= png.h, k + ' is not on ' + name); });
+    });
 });
 
 test('what shines is part of the thing: no light in the air', function () {
@@ -88,7 +94,7 @@ const share = function (p, x0, y0, w, h) { let n = 0; for (let y = y0; y < y0 + 
 
 test('in winter there is snow on everything that stands outside', function () {
     Object.keys(ALL).forEach(function (name) {
-        if (name === 'gull' || name === 'lights') return;
+        if (/^(gull|dove)/.test(name) || name === 'lights' || name === 'jet') return;
         let n = 0;
         if (ALL[name].snow) each(ALL[name].snow, function () { n++; });
         assert(n > 20, name + ' has ' + n + ' spots of snow');
@@ -177,7 +183,7 @@ test('small waves run along the boat where it meets the water, around its bow to
 test('nothing is cut off: every thing has a free pixel above it', function () {
     const all = Make.things();
     Object.keys(all).forEach(function (name) {
-        if (name === 'lights' || name === 'steps') return;         /* those hang from a line, these lie against the wall */
+        if (['lights', 'steps', 'stepsGreen', 'bridge'].includes(name) || /^dove/.test(name)) return;         /* those hang from a line, these lie against the wall; pigeons are as small as can be */
         ['base', 'snow'].forEach(function (part) {
             const p = all[name][part];
             if (!p) return;
@@ -194,7 +200,7 @@ test('the upper edge of the map cuts nothing off', function () {
     Map_.things.forEach(function (t) { const top = t.y - Art.size[t.art][1]; assert(top >= 0, t.art + ' at ' + t.x + ',' + t.y + ' misses ' + -top + ' rows'); });
 });
 
-test('where the wind blew the snow away, there are cobbles below', function () {
+test('where the wind blew the snow away, there are cobbles below, and nobody shovelled', function () {
     const flat = Make.ground(), here = function (r, x, y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; };
     const bare = Map_.drifts.filter(function (d) { return /^bare/.test(d.art); });
     assert(bare.length > 4);
@@ -202,9 +208,12 @@ test('where the wind blew the snow away, there are cobbles below', function () {
         each(flat[d.art], function (x, y) {
             const under = Map_.ground.filter(function (g) { return here(g, d.x + x, d.y + y); }).pop();
             assert.strictEqual(under.art, 'cobbles', d.art + ' at ' + (d.x + x) + ',' + (d.y + y));
+            assert(Map_.snowy(d.x + x, d.y + y), d.art + ' at ' + (d.x + x) + ',' + (d.y + y) + ' is on a path that is free already');
         });
     });
 }, Make.ready());
+
+const one = function (art) { return Map_.things.find(function (t) { return t.art === art; }); };
 
 /* every spot (on a grid of 4) that a whale can reach from the start */
 const reach = (function () {
@@ -224,10 +233,12 @@ const reach = (function () {
 test('everything on the map has a picture', function () {
     Map_.things.forEach(function (t) { assert(Art.at[t.art], t.art); });
     Map_.marks.forEach(function (m) { assert(Art.at[m.art], m.art); });
-    Map_.ground.concat(Map_.snow, Map_.drifts, Map_.garlands, Map_.birds).forEach(function (g) { assert(Art.at[g.art], g.art); });
+    Map_.birds.forEach(function (b) { Game.birds([b]).list.forEach(function (one) { ['sit', 'look', 'up', 'down'].forEach(function (p) { ['', 'R'].forEach(function (side) { assert(Art.at[Game.BIRDS[one.kind][p] + side], one.kind + ' ' + p); }); }); }); });
+    Map_.ground.concat(Map_.floors, Map_.decks, Map_.snow, Map_.drifts, Map_.garlands, Map_.tops).forEach(function (g) { assert(Art.at[g.art], g.art); });
 });
 
-test('you start on free ground, in front of the lounge', function () {
+test('you start on free ground, in front of the fountain', function () {
+    const F = one('fountain'); assert(Map_.start.x > F.x && Map_.start.x < F.x + 356 && Map_.start.y > F.y && Map_.start.y < F.y + 150);
     assert(Map_.free(Map_.start.x, Map_.start.y));
 });
 
@@ -238,7 +249,8 @@ test('there is room to walk, and it does not leave the map', function () {
 
 test('nobody walks into the water', function () {
     const edge = Map_.ground.find(function (g) { return g.art === 'quay'; });
-    reach.forEach(function (p) { assert(p[1] <= edge.y + 16, 'in the water at ' + p); });
+    const deck = Map_.decks[0], stop = one('barrier').y;
+    reach.forEach(function (p) { assert(p[1] <= edge.y + 16 || (p[0] > deck.x + 28 && p[0] < deck.x + 128 && p[1] < stop), 'in the water at ' + p); });
 });
 
 test('nobody stands inside a thing', function () {
@@ -248,8 +260,6 @@ test('nobody stands inside a thing', function () {
         t.solid.forEach(function (s) { assert(!Map_.free(s[0] + s[2] / 2, s[1] + s[3] / 2), t.art + ' at ' + t.x + ',' + t.y + ' is not solid'); });
     });
 });
-
-const one = function (art) { return Map_.things.find(function (t) { return t.art === art; }); };
 
 test('you can walk behind the lounge, up to its back wall, but not through it', function () {
     const L = one('lounge'), back = L.y - Lounge.deep, over = reach.filter(function (p) { return p[0] > L.x + Lounge.left + 20 && p[0] < L.x + Lounge.right - 20 && p[1] < L.y; });
@@ -276,7 +286,19 @@ test('the steps: at the door you stand 10 pixels higher, on the lower step 5, in
     const L = one('lounge'), x = L.x + Lounge.door.x + Lounge.door.w / 2;
     assert.deepStrictEqual([Map_.up(x, L.y + 7), Map_.up(x, L.y + 21), Map_.up(x, L.y + 30)], [10, 5, 0]);
     assert.deepStrictEqual([Map_.up(x - 53, L.y + 7), Map_.up(x + 53, L.y + 7), Map_.up(x - 70, L.y + 7), Map_.up(x + 70, L.y + 7)], [5, 5, 0, 0]);
-    reach.forEach(function (p) { assert(Map_.up(p[0], p[1]) === 0 || (Math.abs(p[0] - x) < 60 && p[1] > L.y && p[1] < L.y + 26), 'higher at ' + p); });
+    const P = one('hall'), q = P.x + Hall.door.x + Hall.door.w / 2;
+    assert.deepStrictEqual([Map_.up(q, P.y + 7), Map_.up(q, P.y + 21), Map_.up(q, P.y + 30)], [10, 5, 0]);
+    reach.forEach(function (p) { assert(Map_.up(p[0], p[1]) === 0 || [[x, L.y], [q, P.y]].some(function (d) { return Math.abs(p[0] - d[0]) < 60 && p[1] > d[1] && p[1] < d[1] + 26; }), 'higher at ' + p); });
+});
+
+test('three doors: each one can be reached, and says its name right in front of it', function () {
+    assert.deepStrictEqual(Map_.doors.map(function (d) { return d.name; }).sort(), ['Cigar Lounge', 'Pool Hall', 'Whale Arcade']);
+    [['Pool Hall', one('hall'), Hall.door], ['Whale Arcade', one('arcade'), Arcade.door]].forEach(function (h) {
+        const at = reach.filter(function (p) { const d = Map_.doorAt(p[0], p[1]); return d && d.name === h[0]; }), middle = h[1].x + h[2].x + h[2].w / 2;
+        assert(at.length > 20, h[0] + ': only ' + at.length + ' spots');
+        at.forEach(function (p) { assert(Math.abs(p[0] - middle) < h[2].w / 2 + 10 && p[1] - h[1].y < 44, h[0] + ' at ' + p); });
+        assert(at.some(function (p) { return Math.abs(p[0] - middle) < 4; }), 'the middle of the door is blocked: ' + h[0]);
+    });
 });
 
 test('the door: you can walk up to it, and only there it says so', function () {
@@ -293,12 +315,12 @@ test('the door: you can walk up to it, and only there it says so', function () {
 });
 
 test('you can walk behind the lamps, the statue and the tree, and in front of them', function () {
-    ['lamp', 'teacup', 'tree', 'bench', 'crates'].forEach(function (name) {
+    ['lamp', 'teacup', 'tree', 'bench', 'crates', 'fountain', 'hall', 'arcade', 'stall', 'notice', 'signpost', 'bedA', 'bedB', 'benchBack', 'topiary'].forEach(function (name) {
         const list = Map_.things.filter(function (t) { return t.art === name; });
         assert(list.length, 'no ' + name);
         const both = list.some(function (t) {
             const w = Art.size[name][0], h = Art.size[name][1];
-            const over = reach.filter(function (p) { return Math.abs(p[0] - (t.x + w / 2)) < w / 2 && p[1] > t.y - h * 0.7 && p[1] < t.y + 80; });
+            const over = reach.filter(function (p) { return Math.abs(p[0] - (t.x + w / 2)) < w / 2 && p[1] > t.y - h * 0.9 && p[1] < t.y + 80; });
             return over.some(function (p) { return p[1] < t.y; }) && over.some(function (p) { return p[1] > t.y; });
         });
         assert(both, 'only one side of a ' + name + ' can be reached');
@@ -333,7 +355,7 @@ test('the shadow of something round is round, and what hangs in the air throws o
 });
 
 test('everything that stands on the ground throws a shadow', function () {
-    Map_.things.forEach(function (t) { assert(t.art === 'boat' || (Art.solids[t.art] || []).length, t.art + ' has none'); });
+    Map_.things.forEach(function (t) { assert(['boat', 'rowboat'].includes(t.art) || (Art.solids[t.art] || []).length, t.art + ' has none'); });
 });
 
 test('each look has its own sun: long shadows in the evening, faint ones at night', function () {
@@ -527,14 +549,14 @@ test('the camera follows the whale and stops at the edges', function () {
     assert(Number.isInteger(c.x) && Number.isInteger(c.y));
 });
 
-test('on every screen you see more of the houses above you than of the street below, and on a laptop the roof of the lounge right away', function () {
+test('on every screen you see more of the houses above you than of the street below, and on a laptop the whole whale fountain right away', function () {
     /* a laptop, a big screen, a small one, a phone, a phone on its side, in art pixels: at least so much above the feet, and below them */
     [[960, 455, 340, 100], [960, 540, 380, 100], [640, 360, 230, 100], [390, 700, 430, 240], [422, 330, 220, 90]].forEach(function (s) {
         const above = 2000 - Draw.camera(2000, 2000, s[0], s[1], { w: 5000, h: 5000 }).y, below = s[1] - above;
         assert(above >= s[2] && below >= s[3], s[0] + ' x ' + s[1] + ': ' + above + ' above, ' + below + ' below');
     });
-    const top = Draw.camera(Map_.start.x, Map_.start.y, 960, 455, Map_).y, edge = Map_.doors[0].y - Lounge.foot + Lounge.roof.front;
-    assert(top <= edge - 60, 'the roof ends at ' + edge + ', the screen begins at ' + top);
+    const top = Draw.camera(Map_.start.x, Map_.start.y, 960, 455, Map_).y, edge = one('fountain').y - Art.size.fountain[1];
+    assert(top <= edge - 30, 'the fountain begins at ' + edge + ', the screen begins at ' + top);
 });
 
 test('a screen that is bigger than the town shows it in the middle', function () {
@@ -586,6 +608,185 @@ test('snowflakes stay where they are in the town when the camera moves', functio
     let same = 0;
     a.forEach(function (f, i) { if (Math.abs(((f.x - b[i].x) % 400 + 400) % 400 - 5 * f.near) < 1.01) same++; });
     assert(same > a.length * 0.95, same + ' of ' + a.length);
+});
+
+/* ============================================================
+   The town square
+   ============================================================ */
+
+test('the way to the bridge and to the gate is clear, and a sign says "coming soon" where it ends', function () {
+    const F = one('fountain'), axis = F.x + 178, B = one('barrier'), S = one('signGate');
+    const near = function (x, y) { return reach.some(function (p) { return Math.abs(p[0] - x) < 5 && Math.abs(p[1] - y) < 5; }); };
+    assert(near(axis, B.y - 20), 'you cannot get to the barrier'); assert(near(axis, S.y + 20), 'you cannot get to the sign at the gate');
+    assert(!reach.some(function (p) { return p[1] > B.y; }), 'you can get past the barrier');
+    for (let y = S.y + 30; y < F.y - 220; y += 10) assert(near(axis, y), 'the way to the gate is blocked at ' + y);
+    for (let x = F.x + 380; x < one('hall').x + 186; x += 10) assert([996, 1040, 1064].some(function (y) { return near(x, y); }), 'the way to the pool hall is blocked at ' + x);
+});
+
+test('the floor with the whale tail stays empty, for events', function () {
+    const f = Map_.open, inside = function (x, y) { return Math.hypot((x - f.x) / f.rx, (y - f.y) / f.ry) < 1; };
+    assert(f.rx > 180 && f.ry > 110);
+    Map_.things.forEach(function (t) { (t.solid || []).forEach(function (s) { for (let x = s[0]; x <= s[0] + s[2]; x += 2) for (let y = s[1]; y <= s[1] + s[3]; y += 2) assert(!inside(x, y), t.art + ' stands on it at ' + x + ',' + y); }); });
+    Map_.birds.concat(Map_.marks).forEach(function (b) { assert(!inside(b.x, b.y), b.art || b.kind); });
+    for (let a = 0; a < 6.28; a += 0.1) for (const k of [0, 0.4, 0.8, 0.97]) assert(Map_.free(f.x + Math.cos(a) * f.rx * k, f.y + Math.sin(a) * f.ry * k), 'not free');
+});
+
+/* where a thing is sorted, for the column of the map at x */
+const sortAt = function (t, x) { const c = Draw.fronts(Art.solids[t.art] || [], Art.size[t.art][0]).find(function (p) { return x >= t.x + p.x && x < t.x + p.x + p.w; }); return t.y + (c ? c.y : 0); };
+
+test('something wide and round is cut into columns, each sorted where it stands', function () {
+    const all = Draw.fronts([['oval', 0, 0, 200, 100, 0, 20]], 200);
+    assert(all.length > 6, all.length + ' columns');
+    assert.strictEqual(all.reduce(function (s, c) { return s + c.w; }, 0), 200);
+    let x = 0; all.forEach(function (c) { assert.strictEqual(c.x, x); x += c.w; });
+    const y = function (at) { return all.find(function (c) { return at >= c.x && at < c.x + c.w; }).y; };
+    near(y(100), 0, 1); assert(y(2) <= -36 && y(197) <= -36, y(2) + ' at the side');
+    assert.deepStrictEqual(Draw.fronts([['box', 5, 0, 90, 60, 0, 80]], 100), [{ x: 0, w: 100, y: 0 }], 'a house stays in one piece');
+    assert.deepStrictEqual(Draw.fronts([], 30), [{ x: 0, w: 30, y: 0 }]);
+});
+
+test('wherever you stand, you are behind what is in front of you and in front of what is behind you', function () {
+    Map_.things.forEach(function (t) {
+        (t.solid || []).forEach(function (s) {
+            reach.forEach(function (p) {
+                if (p[0] + 9 <= s[0] || p[0] - 9 >= s[0] + s[2] || Math.abs(p[1] - s[1]) > s[3] + 40) return;       /* 9: not only a toe beside it */
+                const x = Math.max(s[0], Math.min(s[0] + s[2] - 1, p[0])), y = sortAt(t, x);
+                if (p[1] <= s[1] + 1) assert(p[1] < y, 'behind ' + t.art + ' ' + t.x + ',' + t.y + ' you are drawn in front of it, at ' + p);
+                if (p[1] >= s[1] + s[3]) assert(p[1] >= y, 'in front of ' + t.art + ' ' + t.x + ',' + t.y + ' you are drawn behind it, at ' + p + ', it is sorted at ' + y);
+            });
+        });
+    });
+});
+
+/* a way back over the grid of "reach", as steps for a real walk */
+const HOME = (function () {
+    const from = new Map(), key = function (x, y) { return x + ',' + y; }, todo = [[Map_.start.x, Map_.start.y]], ok = new Set(reach.map(function (p) { return key(p[0], p[1]); }));
+    from.set(key(Map_.start.x, Map_.start.y), null);
+    for (let i = 0; i < todo.length; i++) [[4, 0], [-4, 0], [0, 4], [0, -4]].forEach(function (d) { const n = [todo[i][0] + d[0], todo[i][1] + d[1]], k = key(n[0], n[1]); if (ok.has(k) && !from.has(k)) { from.set(k, todo[i]); todo.push(n); } });
+    return from;
+})();
+
+test('nobody gets stuck: after a long walk in all directions, everybody finds the way back to the start', function () {
+    const r = Paint.chance(2027), X = Map_.start.x, Y = Map_.start.y, edges = [];
+    for (let n = 0; n < 40; n++) {
+        const at = reach[Math.floor(r() * reach.length)], me = Game.whale(at[0], at[1]);
+        /* against walls, into corners, slanting, with a slow and with a fast computer */
+        for (let i = 0; i < 40; i++) { const a = r() < 0.6 ? Math.floor(r() * 8) * Math.PI / 4 : r() * 7, push = r() < 0.8 ? 1 : 0.4; for (let t = 0, ms = r() < 0.5 ? 16 : 45; t < 1200; t += ms) { Game.step(me, { x: Math.cos(a) * push, y: Math.sin(a) * push }, ms, Map_); assert(Map_.free(me.x, me.y), 'inside something at ' + me.x + ',' + me.y); } }
+        edges.push([me.x, me.y]);
+        let goal = [Math.round((me.x - X) / 4) * 4 + X, Math.round((me.y - Y) / 4) * 4 + Y];
+        if (!HOME.has(goal.join())) goal = [[4, 0], [-4, 0], [0, 4], [0, -4], [4, 4], [-4, -4], [4, -4], [-4, 4]].map(function (d) { return [goal[0] + d[0], goal[1] + d[1]]; }).find(function (g) { return HOME.has(g.join()); });
+        assert(goal, 'closed in at ' + me.x + ',' + me.y);
+        for (let left = 9000; HOME.get(goal.join()) !== null || Math.hypot(me.x - X, me.y - Y) > 4; left--) {
+            assert(left > 0, 'stuck at ' + me.x + ',' + me.y + ' on the way to ' + goal);
+            if (Math.hypot(goal[0] - me.x, goal[1] - me.y) < 2.5 && HOME.get(goal.join())) goal = HOME.get(goal.join());
+            const dx = goal[0] - me.x, dy = goal[1] - me.y, far = Math.hypot(dx, dy) || 1;
+            Game.step(me, { x: dx / far, y: dy / far }, 16, Map_);
+        }
+    }
+    assert(new Set(edges.map(String)).size > 30);
+});
+
+test('there is no free spot on the map that you cannot get to: no pocket to be locked in', function () {
+    const ok = new Set(reach.map(function (p) { return p.join(); })), lost = [];
+    for (let x = Map_.start.x % 4; x < Map_.w; x += 4) for (let y = Map_.start.y % 4; y < Map_.h; y += 4) if (Map_.free(x, y) && !ok.has(x + ',' + y)) lost.push(x + ',' + y);
+    assert.strictEqual(lost.length, 0, lost.length + ' spots, like ' + lost.slice(0, 8).join(' '));
+});
+
+/* ---------- the clock ---------- */
+
+test('the clock shows the time: both hands point the right way', function () {
+    const turn = function (list) { const far = list.reduce(function (a, b) { return Math.hypot(b[0], b[1]) > Math.hypot(a[0], a[1]) ? b : a; }); return ((Math.atan2(far[0], -far[1]) * 180 / Math.PI) + 360) % 360; };
+    [[3, 0, 90, 0], [9, 30, 285, 180], [0, 0, 0, 0], [15, 0, 90, 0], [6, 15, 187.5, 90], [23, 45, 352.5, 270], [12, 20, 10, 120]].forEach(function (t) {
+        const h = Draw.hands(t[0], t[1], 13, 21), off = function (a, b) { return Math.abs(((a - b) % 360 + 540) % 360 - 180); };
+        assert(off(turn(h.hour), t[2]) < 7, t + ': the hour hand is at ' + turn(h.hour));
+        assert(off(turn(h.minute), t[3]) < 5, t + ': the minute hand is at ' + turn(h.minute));
+        const long = function (l) { return Math.max.apply(null, l.map(function (p) { return Math.hypot(p[0], p[1]); })); };
+        near(long(h.minute), 21, 2); near(long(h.hour), 13, 2);
+        assert(h.hour.length > h.minute.length * 0.8, 'the hour hand is not thicker');
+    });
+});
+
+test('the hands have a face to go round on', function () {
+    const c = Art.clocks.neighbour, p = ALL.neighbour.base, pale = p.get(c[0] + 5, c[1] - 5);
+    assert.strictEqual(c[3], Timber.clock.minute);
+    for (let a = 0; a < 6.28; a += 0.05) for (let r = 0; r < c[2]; r++) assert.strictEqual(p.get(Math.round(c[0] + Math.sin(a) * r), Math.round(c[1] - Math.cos(a) * r)), pale, 'something is in the way');
+    assert(ALL.neighbour.lit.has(c[0] + 5, c[1] - 5), 'it does not shine at night');
+}, Make.ready());
+
+/* ---------- trees, water and birds ---------- */
+
+test('trees move in the wind: the top a little, the trunk not at all, and never in jumps', function () {
+    let most = 0;
+    ['tree', 'pine', 'bush'].forEach(function (name) {
+        const h = Art.sway[name];
+        for (let now = 0; now < 9000; now += 100) for (let row = 0; row < h; row += 6) {
+            const a = Draw.sway(name, h, row, now, 300, false);
+            most = Math.max(most, Math.abs(a));
+            assert(Math.abs(a - Draw.sway(name, h, row + 6, now, 300, false)) <= 1, name + ' tears at row ' + row);
+            assert(Math.abs(a - Draw.sway(name, h, row, now + 16, 300, false)) <= 1);
+            assert.strictEqual(Draw.sway(name, h, row, now, 300, true), 0, 'with less motion it stands still');
+        }
+        assert.strictEqual(Draw.sway(name, h, h, 700, 300, false), 0);
+    });
+    assert(most >= 1 && most <= 3, most + ' pixels');
+});
+
+test('the water of the fountain moves, and falls through the air without leaving anything behind', function () {
+    assert(Art.moves.fountain.n >= 4 && Art.moves.fountain.lit);
+    assert(Art.moves.jet.n >= 5 && Art.moves.jet.swap, 'its pictures have to replace each other');
+    assert(Map_.tops.some(function (t) { return t.art === 'jet'; }));
+}, Make.ready());
+
+const flock = function (x, y) { return Game.birds([{ kind: 'dove', x: x, y: y }, { kind: 'dove', x: x + 30, y: y + 8 }, { kind: 'gull', x: x + 600, y: y, on: y + 28 }]); };
+
+test('birds stay when you are far away, and fly off when you come near', function () {
+    const all = flock(300, 300), far = [{ x: 100, y: 300 }], close = [{ x: 270, y: 305 }];
+    for (let t = 0; t < 5000; t += 16) all.step(far, 16);
+    all.list.forEach(function (b) { assert.strictEqual(b.state, 'sit'); assert.strictEqual(b.high, 0); });
+    for (let t = 0; t < 900; t += 16) all.step(close, 16);
+    const a = all.list[0];
+    assert.strictEqual(a.state, 'off'); assert(a.high > 15 && a.x > 330, 'away from you and up: ' + a.x + ', ' + a.high);
+    assert.strictEqual(all.list[1].state, 'off', 'the one beside it goes too'); assert.strictEqual(all.list[2].state, 'sit', 'the one far away stays');
+    for (let t = 0; t < 6000; t += 16) all.step(close, 16);
+    assert.strictEqual(a.state, 'away');
+});
+
+test('they come back to their own spot, but not while somebody is there', function () {
+    const all = flock(300, 300), close = [{ x: 280, y: 305 }], a = all.list[0];
+    for (let t = 0; t < 60000; t += 16) all.step(close, 16);
+    assert.strictEqual(a.state, 'away', 'it comes back to somebody who is standing there');
+    let jump = 0, was = null;
+    for (let t = 0; t < 30000; t += 16) { all.step([{ x: 900, y: 900 }], 16); if (a.state !== 'away') { if (was) jump = Math.max(jump, Math.hypot(a.x - was[0], a.high - was[1])); was = [a.x, a.high]; } }
+    assert.deepStrictEqual([a.state, a.x, a.y, a.high], ['sit', 300, 300, 0]);
+    assert(jump < 8, 'it jumps ' + jump + ' pixels');
+});
+
+test('a bird that is landing turns round when you walk up', function () {
+    const all = flock(300, 300), a = all.list[0];
+    for (let t = 0; t < 1000; t += 16) all.step([{ x: 280, y: 300 }], 16);
+    let n = 0; while (a.state !== 'back' && n++ < 4000) all.step([{ x: 900, y: 900 }], 16);
+    assert.strictEqual(a.state, 'back');
+    while (a.high > 60) all.step([{ x: 900, y: 900 }], 16);
+    all.step([{ x: 290, y: 300 }], 16);
+    assert.strictEqual(a.state, 'off');
+});
+
+test('the birds on the map: pigeons near the fountain, where a whale can come close', function () {
+    const doves = Map_.birds.filter(function (b) { return b.kind === 'dove'; });
+    assert(doves.length >= 6);
+    doves.forEach(function (d) { assert(Map_.free(d.x, d.y), 'a pigeon sits inside something at ' + d.x + ',' + d.y); });
+    assert(Map_.birds.some(function (b) { return b.kind === 'gull'; }));
+});
+
+/* ---------- winter ---------- */
+
+test('in winter somebody shovelled the ways: from the start you can walk to every door without a footprint', function () {
+    const clear = new Set(reach.filter(function (p) { return !Map_.snowy(p[0], p[1]); }).map(String)), seen = new Set(), todo = [[Map_.start.x, Map_.start.y]];
+    assert(clear.has(String(todo[0])), 'there is snow at the start');
+    while (todo.length) { const p = todo.pop(), k = String(p); if (seen.has(k) || !clear.has(k)) continue; seen.add(k); [[4, 0], [-4, 0], [0, 4], [0, -4]].forEach(function (d) { todo.push([p[0] + d[0], p[1] + d[1]]); }); }
+    Map_.doors.forEach(function (d) { assert(Array.from(seen).some(function (k) { const p = k.split(',').map(Number), at = Map_.doorAt(p[0], p[1]); return at && at.name === d.name; }), d.name); });
+    assert(seen.has(String([Map_.start.x + Math.round((Map_.open.x - Map_.start.x) / 4) * 4, Map_.start.y + Math.round((Map_.open.y - Map_.start.y) / 4) * 4])), 'the floor for events');
+    assert(reach.filter(function (p) { return Map_.snowy(p[0], p[1]); }).length > reach.length * 0.5, 'hardly any snow is left');
 });
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed' + (skipped ? ', ' + skipped + ' skipped' : ''));

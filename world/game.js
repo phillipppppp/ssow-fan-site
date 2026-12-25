@@ -9,6 +9,8 @@
    far as the map lets it: along walls it slides, round small things it
    finds its own way.
 
+   The birds of the square live here too: birds() below.
+
    No page and no drawing in here: world.js puts the game together, and
    tools/test-world-town.js checks these rules.
    ============================================================ */
@@ -96,5 +98,64 @@
         };
     }
 
-    return { SPEED: SPEED, FADE: FADE, whale: whale, step: step, prints: prints };
+    /* ---------- birds ----------
+       They sit, look round and peck. When a whale comes close they fly off, away from it, until they are far off the
+       screen. After a while they come back to their own spot, but only when nobody is near it.
+
+           const flock = WorldGame.birds(map.birds);
+           flock.step(whales, 16);           one moment later
+           flock.list                        { kind, x, y, high, left, on, state } of each bird: high above y, looking to the left?
+
+       What sits high above the street, on a roof, stays there. */
+
+    /* the names of their pictures: they look to the left, with an R behind the name to the right */
+    const BIRDS = { dove: { sit: 'dove', look: 'dovePeck', up: 'doveUp', down: 'doveDown' }, gull: { sit: 'gull', look: 'gullLook', up: 'gullUp', down: 'gullDown' } };
+    const SHY = 62, ALONE = 160;         /* closer than this and it flies; it comes back when nobody is this close */
+    const FLIGHT = 4200, REST = 6000;    /* ms in the air, and at least so long away */
+    const FAR = 700, HIGH = 380;         /* so far to the side and so high it is gone */
+    const SAFE = 100;                    /* on something as high as this nobody comes close */
+
+    function birds(spots) {
+        const list = spots.map(function (s, i) {
+            return { kind: s.kind, x: s.x, y: s.y, high: 0, left: !s.right, on: s.on === undefined ? s.y : s.on, home: s.x, state: 'sit', ms: i * 1370, side: 1, from: null };
+        });
+        const near = function (b, x, far, whales) { return whales.some(function (w) { return Math.hypot(w.x - x, w.y - b.on) < far; }); };
+
+        function one(b, whales, ms, i) {
+            b.ms += ms;
+            /* in the air it looks at the spot where it wants to land */
+            const spot = b.state === 'back' ? b.home : b.x;
+            if ((b.state === 'sit' || b.state === 'back') && b.on - b.y < SAFE && near(b, spot, SHY, whales)) {
+                const who = whales.find(function (w) { return Math.hypot(w.x - spot, w.y - b.on) < SHY; });
+                b.side = b.x < who.x ? -1 : 1;
+                b.left = b.side < 0;
+                b.from = { x: b.x, high: b.high };
+                b.state = 'off';
+                b.ms = 0;
+            }
+            if (b.state === 'off') {
+                const k = Math.min(1, b.ms / FLIGHT);
+                b.x = b.from.x + b.side * FAR * Math.pow(k, 1.3);
+                b.high = b.from.high + HIGH * Math.pow(k, 1.1);
+                if (k === 1) { b.state = 'away'; b.ms = 0; }
+            } else if (b.state === 'away') {
+                if (b.ms > REST + i % 5 * 900 && !near(b, b.home, ALONE, whales)) { b.state = 'back'; b.ms = 0; b.left = b.side > 0; }
+            }
+            if (b.state === 'back') {
+                const k = Math.max(0, 1 - b.ms / FLIGHT);
+                b.x = b.home + b.side * FAR * Math.pow(k, 1.3);
+                b.high = HIGH * Math.pow(k, 1.4);
+                if (!k) { b.state = 'sit'; b.x = b.home; b.high = 0; b.ms = i * 1370; }
+            }
+        }
+        return { list: list, step: function (whales, ms) { list.forEach(function (b, i) { one(b, whales, ms, i); }); } };
+    }
+
+    /* which picture a bird shows now */
+    function pose(b) {
+        const p = BIRDS[b.kind], now = b.state === 'sit' ? (Math.floor(b.ms / 420) % 11 < (b.kind === 'dove' ? 3 : 2) ? (b.kind === 'gull' || Math.floor(b.ms / 210) % 2 ? 'look' : 'sit') : 'sit') : Math.floor(b.ms / 105) % 2 ? 'down' : 'up';
+        return p[now] + (b.left ? '' : 'R');
+    }
+
+    return { SPEED: SPEED, FADE: FADE, BIRDS: BIRDS, whale: whale, step: step, prints: prints, birds: birds, pose: pose };
 });

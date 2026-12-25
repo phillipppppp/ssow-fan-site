@@ -25,8 +25,10 @@
 
     const me = Game.whale(Town.start.x, Town.start.y), prints = Game.prints();
     me.whale = Art.guest();              /* until yours is here */
-    const scene = { now: 0, look: 'day', snow: false, calm: false, me: me, whales: [me], prints: prints };
-    const World = window.World = { me: me, scene: scene, number: null, view: null, ready: null };
+    const scene = { now: 0, look: 'day', snow: false, calm: false, me: me, whales: [me], prints: prints, clock: { hour: 0, minute: 0 }, birds: [], pose: Game.pose };
+    const flock = Game.birds(Town.birds);
+    scene.birds = flock.list;
+    const World = window.World = { me: me, scene: scene, number: null, view: null, ready: null, time: function () { return new Date(); } };      /* time: what the clock on the square shows */
 
     const less = window.matchMedia('(prefers-reduced-motion: reduce)'), setCalm = function () { scene.calm = less.matches; };
     setCalm();
@@ -42,6 +44,10 @@
         Game.step(me, input.way(), Math.min(past, 1000), Town);
         me.view = me.whale.turn(me.way, me.view);
         prints.walk(me, now, scene.snow && Town.snowy(me.x, me.y));
+        flock.step(scene.whales, Math.min(past, 1000));
+        const time = World.time();
+        scene.clock.hour = time.getHours();
+        scene.clock.minute = time.getMinutes();
         scene.now = now;
         atDoor(World.view.paint(scene));
         if (me.move === 'walk') $('hint').hidden = true;
@@ -128,16 +134,15 @@
 
     /* ---------- start ---------- */
 
-    const picture = new Image();
-    World.ready = new Promise(function (ok, no) { picture.onload = ok; picture.onerror = no; }).then(function () {
-        World.view = Draw.town($('town'), picture, window.TownArt, Town);
+    const picture = function (name) { return new Promise(function (ok, no) { const p = new Image(); p.onload = function () { ok(p); }; p.onerror = no; p.src = 'art/' + name + '.png'; }); };
+    World.ready = Promise.all(window.TownArt.sheets.map(picture)).then(function (pictures) {
+        World.view = Draw.town($('town'), pictures, window.TownArt, Town);
         World.view.resize();
         window.addEventListener('resize', World.view.resize);
         input = window.WorldInput.listen({ stick: $('stick') });
         last = performance.now() - 16;
         requestAnimationFrame(moment);
     });
-    picture.src = 'art/town.png';
     const mine = Art.last();
     bring(mine === null ? FIRST : mine);
 })();

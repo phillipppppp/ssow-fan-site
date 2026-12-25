@@ -231,7 +231,7 @@ function jets() {
         spout(at(CALF, 66, 17), 26, 17, 1.8, 22);
         pics.push(jet.outline(faded(0x35808b, 190)));
     }
-    return { base: pics[0], moves: pics.slice(1), ms: F.ms, swap: true, glows: true };
+    return { base: pics[0], moves: pics.slice(1), ms: F.ms, swap: true };
 }
 
 module.exports = { fountain: fountain, jets: jets, whale: whale, F: F };

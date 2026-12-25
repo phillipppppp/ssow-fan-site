@@ -1,7 +1,7 @@
 /* ============================================================
    Whale World — draws the town.
 
-       const view = WorldDraw.town(canvas, picture, TownArt, WorldMap);
+       const view = WorldDraw.town(canvas, pictures, TownArt, WorldMap);
        view.resize();                    when the window changes
        view.paint(scene);                one moment, see paint() below
 
@@ -10,10 +10,10 @@
    equally big and sharp, and there is little to draw on a phone.
 
    In this order:
-     1. the ground with the shadows of all things on it, painted once per
-        piece and kept
-     2. water, footprints and the shadows of the whales
-     3. things and whales, from the back to the front
+     1. the ground with the ways, the snow and the shadows of all things on
+        it, painted once per piece and kept
+     2. water, the bridge over it, footprints and the shadows of the whales
+     3. things, birds and whales, from the back to the front
      4. the light: the whole picture gets the colour of the evening or
         the night, except where lamps and windows light it up
      5. what shines by itself, and a soft glow around it
@@ -53,6 +53,57 @@
     /* ---------- who is in front ---------- */
 
     function order(list) { return list.slice().sort(function (a, b) { return a.y - b.y || (a.whale ? 1 : 0) - (b.whale ? 1 : 0); }); }
+
+    /* Something wide and round, like the fountain, has no single row where it stands: its sides are further back than
+       its middle. So it is cut into columns, each with the row of its own front edge: [{ x, w, y }], y from its foot. */
+    const COLUMN = 8;
+    function fronts(solids, wide) {
+        const s = solids[0], out = [];
+        if (!s || s[0] !== 'oval' || s[3] < 100 || s[5] > 0) return [{ x: 0, w: wide, y: 0 }];
+        for (let x = 0; x < wide; x += COLUMN) {
+            const w = Math.min(COLUMN, wide - x), k = Math.min(1, Math.abs(x + w / 2 - s[1] - s[3] / 2) / (s[3] / 2));
+            out.push({ x: x, w: w, y: Math.round(s[2] - s[4] / 2 + s[4] / 2 * Math.sqrt(1 - k * k)) });
+        }
+        return out;
+    }
+
+    /* ---------- wind ----------
+       How far to the side a row of a tree is now: a lot at the top, nothing from row `high` down, where the trunk is.
+       x: where it stands, because the wind runs over the square. */
+    const BEND = { tree: 2.4, pine: 2.4, bush: 1.3 };
+    function sway(name, high, row, now, x, calm) {
+        if (calm || row >= high) return 0;
+        const wind = 0.62 * Math.sin(now / 1500 - x * 0.011) + 0.38 * Math.sin(now / 640 - x * 0.023);
+        return Math.round(BEND[name] * Math.pow(1 - row / high, 1.2) * wind) || 0;
+    }
+
+    /* ---------- the clock ----------
+       The spots of its two hands, [x, y] from its middle. */
+    function hands(hour, minute, short, long) {
+        const spots = function (turn, far, half) {
+            const u = Math.sin(turn), v = -Math.cos(turn), seen = new Set(), out = [];
+            for (let r = 0; r <= far; r += 0.5) for (let s = -half; s <= half; s += 0.5) {
+                if (Math.abs(s) > far - r) continue;                /* it ends in a point */
+                const x = Math.round(u * r - v * s), y = Math.round(v * r + u * s), key = x + ',' + y;
+                if (!seen.has(key)) { seen.add(key); out.push([x, y]); }
+            }
+            return out;
+        };
+        return { hour: spots((hour % 12 + minute / 60) * Math.PI / 6, short, 1.5), minute: spots(minute * Math.PI / 30, long, 0.5) };
+    }
+
+    /* ---------- rings on the water ----------
+       Now and then something moves below: a ring that grows and fades. [{ x, y, r, strength }] */
+    function rings(now, water, calm) {
+        const out = [], n = Math.round(water.w * water.h / (calm ? 60000 : 24000)), LIFE = 2600;
+        for (let i = 0; i < n; i++) {
+            const all = LIFE + 1500 + i * 370, time = now + i * 1711, turn = Math.floor(time / all), age = time % all / LIFE;
+            if (age >= 1) continue;
+            const a = ((i + turn * 7) * 0.754877666 + 0.31) % 1, b = ((i * 3 + turn) * 0.569840291 + 0.17) % 1;
+            out.push({ x: Math.round(water.x + 24 + a * (water.w - 48)), y: Math.round(water.y + 16 + b * (water.h - 32)), r: 2 + 16 * age, strength: 1 - age });
+        }
+        return out;
+    }
 
     /* ---------- shadows ----------
        One sun for the whole town. It stands to the left and a bit in front of the houses, so every shadow falls to
@@ -119,17 +170,25 @@
 
     /* ---------- the town on a canvas ---------- */
 
+    const NOISE = function (x, y) { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return v - Math.floor(v); };
+    /* soft hills from 0 to 1, `wide` pixels across */
+    const hills = function (x, y, wide) {
+        const a = Math.floor(x / wide), b = Math.floor(y / wide), u = x / wide - a, v = y / wide - b, s = u * u * (3 - 2 * u), t = v * v * (3 - 2 * v);
+        return (NOISE(a, b) * (1 - s) + NOISE(a + 1, b) * s) * (1 - t) + (NOISE(a, b + 1) * (1 - s) + NOISE(a + 1, b + 1) * s) * t;
+    };
+    const SNOW = [[150, 170, 214], [178, 196, 230], [204, 218, 242], [224, 234, 249], [240, 246, 254], [255, 255, 255]];     /* the bank beside a way, from dark to light */
+
     const PIECE = 256;                   /* the ground is painted and kept in pieces of this size */
     const KEEP = 40;                     /* so many of them at most */
     const INK = '#211823', SHADE = 'rgb(40,24,58)', BLUE = 'rgb(64,88,170)', MOON = [170, 184, 238];      /* SHADE: the colour of shadows, BLUE: on snow */
     const WHALE = [['oval', -21, 4, 42, 11, 0, 62]];      /* the room a whale takes, for its shadow */
     const BESIDE = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];
 
-    function town(canvas, art, index, map) {
+    function town(canvas, sheets, index, map) {
         const ctx = canvas.getContext('2d', { alpha: false });
         const extra = function (full) { const c = document.createElement('canvas'); return { canvas: c, ctx: c.getContext('2d', { alpha: !full }) }; };    /* full: no see-through parts */
-        const light = extra(true), sky = extra(true), shine = extra(), mask = extra(), pale = extra(), core = extra();
-        const pieces = new Map(), shades = new Map(), balls = new Map(), seen = new Map();
+        const light = extra(true), sky = extra(true), shine = extra(), mask = extra(), pale = extra(), core = extra(), white = extra();
+        const pieces = new Map(), bridges = new Map(), shades = new Map(), balls = new Map(), seen = new Map();
         const size = { pixel: 1, w: 1, h: 1, css: 1 };         /* css: how many CSS pixels an art pixel gets */
         let last = 0, skyOf = null;                            /* for which look the sky is painted */
 
@@ -142,10 +201,17 @@
             canvas.style.height = z.h * z.pixel / dpr + 'px';
         }
 
-        /* a picture of town.png, with the left upper corner of its thing on x, y */
+        /* a picture, with the left upper corner of its thing on x, y */
         function put(to, name, x, y) {
             const p = index.at[name];
-            if (p) to.drawImage(art, p[0], p[1], p[2], p[3], x + p[4], y + p[5], p[2], p[3]);
+            if (p) to.drawImage(sheets[p[6]], p[0], p[1], p[2], p[3], x + p[4], y + p[5], p[2], p[3]);
+        }
+        /* only a part of it: from column x0 to x1 and from row y0 to y1 of the thing */
+        function part(to, name, x, y, x0, x1, y0, y1) {
+            const p = index.at[name];
+            if (!p) return;
+            const a = Math.max(x0, p[4]), b = Math.min(x1, p[4] + p[2]), c = Math.max(y0, p[5]), d = Math.min(y1, p[5] + p[3]);
+            if (a < b && c < d) to.drawImage(sheets[p[6]], p[0] + a - p[4], p[1] + c - p[5], b - a, d - c, x + a, y + c, b - a, d - c);
         }
 
         /* ---------- the ground ---------- */
@@ -159,7 +225,7 @@
             to.rect(r.x, r.y, r.w, r.h);
             to.clip();
             for (let y = top + Math.floor((r.y - top) / p[3]) * p[3]; y < r.y + r.h; y += p[3]) {
-                for (let x = Math.floor(r.x / p[2]) * p[2]; x < r.x + r.w; x += p[2]) to.drawImage(art, p[0], p[1], p[2], p[3], x, y, p[2], p[3]);
+                for (let x = Math.floor(r.x / p[2]) * p[2]; x < r.x + r.w; x += p[2]) to.drawImage(sheets[p[6]], p[0], p[1], p[2], p[3], x, y, p[2], p[3]);
             }
             to.restore();
         }
@@ -209,6 +275,48 @@
             return balls.get(key);
         }
 
+        /* the shadows of all things that fall on this area */
+        function paintShades(to, x, y, w, h, look, snow) {
+            soften(to, x, y, w, h, look, snow, function (m) {
+                map.things.forEach(function (t) {
+                    if (!index.solids[t.art]) return;
+                    const s = shadeOf(t.art, index.solids[t.art], look);
+                    if (meets({ x: t.x + s.x, y: t.y + s.y, w: s.w, h: s.h }, x, y, w, h)) s.rows.forEach(function (r) { m.fillRect(t.x + r[0], t.y + r[1], r[2], 1); });
+                });
+            });
+        }
+
+        /* Snow on a piece of the ground, except on the ways that somebody shovelled (map.shovelled). Beside them lies a
+           bank: high and light on top, and dark where it goes down to the way in front of it. */
+        function paintSnow(to, x0, y0, areas) {
+            const N = PIECE, WAVE = 9, c = white.ctx;
+            white.canvas.width = white.canvas.height = N;
+            c.translate(-x0, -y0);
+            areas.forEach(function (r) { fill(c, r.art, r); });
+            c.setTransform(1, 0, 0, 1, 0, 0);
+            const cut = c.createImageData(N, N), bank = c.createImageData(N, N), high = new Float32Array(N * (N + 4));
+            let ways = false;
+            for (let y = 0; y < N + 4; y++) for (let x = 0; x < N; x++) {      /* how high the bank is here; below 0: the way */
+                const d = map.shovelled(x0 + x, y0 + y);
+                const v = d > WAVE + 1 ? -99 : d < -14 ? 99 : hills(x0 + x, y0 + y, 12) * 7 + hills(x0 + x + 50, y0 + y, 5) * 2 - 2 - d;
+                high[y * N + x] = v;
+                if (v < 8) ways = true;
+            }
+            if (ways) {
+                const dot = function (d, i, s, a) { d.data[i * 4] = s[0]; d.data[i * 4 + 1] = s[1]; d.data[i * 4 + 2] = s[2]; d.data[i * 4 + 3] = a; };
+                for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+                    const i = y * N + x, v = high[i];
+                    if (v < 0) { dot(cut, i, SNOW[0], 255); if ((y > 1 && high[i - 2 * N] >= 0) || (x && high[i - 1] >= 0)) dot(bank, i, SNOW[0], 130); continue; }
+                    if (v > 8 || (v > 6.5 && NOISE(x0 + x >> 1, y0 + y >> 1) < 0.6)) continue;
+                    dot(bank, i, SNOW[high[i + N] < 0 ? 1 : high[i + 3 * N] < 0 ? 2 : v > 2 && v < 5 ? 5 : 4], 255);
+                }
+                const lay = function (d, how) { mask.canvas.width = mask.canvas.height = N; mask.ctx.putImageData(d, 0, 0); c.globalCompositeOperation = how; c.drawImage(mask.canvas, 0, 0); };
+                lay(cut, 'destination-out');
+                lay(bank, 'source-over');
+            }
+            to.drawImage(white.canvas, x0, y0);
+        }
+
         function piece(px, py, look, snow) {
             const key = px + ',' + py + ',' + look + (snow ? ',snow' : '');
             let one = pieces.get(key);
@@ -218,19 +326,14 @@
             to.translate(-x, -y);
             const here = function (r) { return meets(r, x, y, PIECE, PIECE); };
             map.ground.filter(here).forEach(function (g) { fill(to, g.art, g); });
-            if (snow) map.snow.filter(here).forEach(function (r) { fill(to, r.art, r); });
+            map.floors.filter(here).forEach(function (f) { part(to, f.art, f.x, f.y, 0, f.w, 0, f.h); });
+            if (snow) paintSnow(to, x, y, map.snow.filter(here));
             (snow ? map.drifts : []).concat(map.marks).forEach(function (m) {
                 if (snow && m.wild) return;
                 put(to, m.art, m.x, m.y);
                 if (snow) put(to, m.art + '.snow', m.x, m.y);
             });
-            soften(to, x - 2, y - 2, PIECE + 4, PIECE + 4, look, snow, function (m) {
-                map.things.forEach(function (t) {
-                    if (!index.solids[t.art]) return;
-                    const s = shadeOf(t.art, index.solids[t.art], look);
-                    if (meets({ x: t.x + s.x, y: t.y + s.y, w: s.w, h: s.h }, x - 2, y - 2, PIECE + 4, PIECE + 4)) s.rows.forEach(function (r) { m.fillRect(t.x + r[0], t.y + r[1], r[2], 1); });
-                });
-            });
+            paintShades(to, x - 2, y - 2, PIECE + 4, PIECE + 4, look, snow);
             pieces.set(key, made.canvas);
             if (pieces.size > KEEP) pieces.delete(pieces.keys().next().value);
             return made.canvas;
@@ -244,28 +347,77 @@
             for (let py = y0; py < y1; py++) for (let px = x0; px < x1; px++) ctx.drawImage(piece(px, py, look, snow), px * PIECE - cam.x, py * PIECE - cam.y);
         }
 
+        /* the bridge, with the shadows of what stands on it */
+        function paintDecks(cam, look, snow) {
+            map.decks.forEach(function (d, i) {
+                if (!meets(d, cam.x, cam.y, size.w, size.h)) return;
+                const key = i + look + snow;
+                if (!bridges.has(key)) {
+                    const made = extra(), over = extra();
+                    [made, over].forEach(function (m) { m.canvas.width = d.w; m.canvas.height = d.h; m.ctx.translate(-d.x, -d.y); });
+                    put(made.ctx, d.art, d.x, d.y);
+                    if (snow) put(made.ctx, d.art + '.snow', d.x, d.y);
+                    paintShades(over.ctx, d.x, d.y, d.w, d.h, look, snow);
+                    made.ctx.globalCompositeOperation = 'source-atop';
+                    made.ctx.drawImage(over.canvas, d.x, d.y);
+                    bridges.set(key, made.canvas);
+                }
+                ctx.drawImage(bridges.get(key), d.x - cam.x, d.y - cam.y);
+            });
+        }
+
+        function paintRings(cam, now, calm) {
+            rings(now, map.water, calm).forEach(function (r) {
+                const rows = Math.max(1, Math.round(r.r * 0.42));
+                if (!meets({ x: r.x - 20, y: r.y - 9, w: 40, h: 18 }, cam.x, cam.y, size.w, size.h)) return;
+                ctx.globalAlpha = 0.75 * r.strength;
+                ctx.fillStyle = '#9fdad6';
+                for (let y = -rows; y <= rows; y++) {
+                    const out = Math.round(r.r * Math.sqrt(1 - y * y / (rows + 0.5) / (rows + 0.5))), next = Math.abs(y) === rows ? 0 : Math.round(r.r * Math.sqrt(1 - (Math.abs(y) + 1) * (Math.abs(y) + 1) / (rows + 0.5) / (rows + 0.5)));
+                    const w = Math.max(1, out - next);
+                    ctx.fillRect(r.x - out - cam.x, r.y + y - cam.y, w, 1);
+                    ctx.fillRect(r.x + out - w - cam.x, r.y + y - cam.y, w, 1);
+                }
+            });
+            ctx.globalAlpha = 1;
+        }
+
         function paintWater(cam, now) {
             const r = map.water, top = r.y - cam.y, p = index.at['water' + Math.floor(now / 170) % index.waves];
             if (top >= size.h) return;
             for (let y = top; y < Math.min(size.h, top + r.h); y += p[3]) {
                 const high = Math.min(p[3], top + r.h - y);
-                for (let x = Math.floor(cam.x / p[2]) * p[2] - cam.x; x < size.w; x += p[2]) ctx.drawImage(art, p[0], p[1], p[2], high, x, y, p[2], high);
+                for (let x = Math.floor(cam.x / p[2]) * p[2] - cam.x; x < size.w; x += p[2]) ctx.drawImage(sheets[p[6]], p[0], p[1], p[2], high, x, y, p[2], high);
             }
         }
 
         /* ---------- things and whales ---------- */
 
-        const things = map.things.map(function (t, i) { return Object.assign({ key: i, box: index.size[t.art] }, t); });
-        /* Birds and strings of lights sit on one of those things, right in front of it. host: which one, because they get see-through together with it. */
+        /* parts: what is wide and round comes in columns, see fronts(). with: what is drawn right on top of it */
+        const things = map.things.map(function (t, i) {
+            const box = index.size[t.art], cut = fronts(index.solids[t.art] || [], box[0]), over = map.tops.filter(function (o) { return o.x === t.x && o.on === t.y; });
+            return Object.assign({ key: i, box: box, parts: cut.length > 1 ? cut : null, with: over, tall: over.reduce(function (h, o) { return Math.max(h, index.size[o.art][1]); }, box[1]) }, t);
+        });
+        /* Strings of lights hang on one of those things, right in front of it, and birds sit on them. host: which one, because they get see-through together with it. */
         const sits = function (s) {
             const host = things.find(function (t) { return s.on - t.y >= 0 && s.on - t.y < 3 && s.x >= t.x && s.x < t.x + t.box[0] && s.y > t.y - t.box[1] - 3; });
             return { art: s.art, x: s.x, y: s.on, foot: s.y, box: index.size[s.art], host: host && host.key };
         };
-        const still = things.concat(map.birds.map(function (b, i) { return Object.assign(sits(b), { bird: i + 1 }); }));
+        const still = things.flatMap(function (t) { return t.parts ? t.parts.map(function (p) { return Object.assign({}, t, { y: t.y + p.y, foot: t.y, spans: [[p.x, p.x + p.w]] }); }) : [t]; });
+
+        /* A bird of this moment. In the air it gets more and more in front of everything. Its height above the ground
+           goes into its row, its shadow stays below. */
+        const perches = new Map();
+        function birdOf(b, pose) {
+            const name = pose(b), box = index.size[name.replace(/R$/, '')], left = Math.round(b.x - box[0] / 2);
+            if (!perches.has(b)) perches.set(b, b.on > b.y ? sits({ art: name, x: b.home, y: b.y, on: b.on }).host : undefined);
+            return { bird: b, art: name, x: left, y: b.on + 2 * b.high, foot: Math.round(b.y - b.high), box: box, host: b.state === 'sit' ? perches.get(b) : undefined };
+        }
         const winter = map.garlands.map(function (g) { return Object.assign(sits(g), { shines: true }); });
 
+        const FLOATS = ['boat', 'rowboat'];              /* the water lifts them */
         const footOf = function (t) { return t.foot === undefined ? t.y : t.foot; };
-        function whereTop(t, now, calm) { return footOf(t) - t.box[1] + (t.art === 'boat' && !calm ? Math.round(Math.sin(now / 1300)) : 0); }
+        function whereTop(t, now, calm) { return footOf(t) - t.box[1] + (FLOATS.includes(t.art) && !calm ? Math.round(Math.sin(now / 1300 + t.x)) : 0); }
 
         /* the row where the feet of a whale are drawn: on steps it stands higher */
         const feet = function (w) { return Math.round(w.y - (w.up || 0)); };
@@ -273,24 +425,86 @@
         /* the room something takes up on the map */
         function around(o) {
             if (o.whale) return { x: o.whale.x - 60, y: feet(o.whale) - 110, w: 120, h: 116 };
-            return { x: o.x, y: footOf(o) - o.box[1] - 2, w: o.box[0], h: o.box[1] + 4 };
+            const high = o.tall || o.box[1], s = o.spans, x0 = s ? s[0][0] : 0, x1 = s ? s[s.length - 1][1] : o.box[0];
+            return { x: o.x + x0 - 3, y: footOf(o) - high - 2, w: x1 - x0 + 6, h: high + 4 };
         }
 
+        /* the name of the picture that a thing shows on top of itself now, or with "swap" instead of itself */
         function moving(t, now, calm) {
             const m = index.moves[t.art];
             if (!m) return '';
-            if (t.bird) return Math.floor(now / 1100 + t.bird * 3.3) % 5 < 2 ? '.1' : '';
             const n = calm ? 0 : Math.floor(now / m.ms) % m.n;
             return n ? t.art + '.' + n : '';
         }
 
-        function drawThing(to, t, cam, scene, part) {
-            const x = t.x - cam.x, y = whereTop(t, scene.now, scene.calm) - cam.y;
-            const other = moving(t, scene.now, scene.calm);
-            if (part === 'lit' && !t.shines) { put(to, t.art + '.lit', x, y); return; }
-            if (t.bird && other) put(to, t.art + other, x, y);
-            else { put(to, t.art, x, y); if (other) put(to, other, x, y); }
-            if (scene.snow) put(to, t.art + '.snow', x, y);
+        function drawThing(to, t, cam, scene, lit) {
+            const x = t.x - cam.x, y = whereTop(t, scene.now, scene.calm) - cam.y, m = index.moves[t.art] || {};
+            const other = moving(t, scene.now, scene.calm), night = lit && !t.shines;
+            const lay = function (name) { layer(to, t, name, x, y, scene); };
+            if (night) { lay(t.art + '.lit'); if (other && m.lit) lay(other); }
+            else {
+                if (!other || !m.swap) lay(t.art);
+                if (other) lay(other);
+                if (scene.snow) lay(t.art + '.snow');
+            }
+            if (index.clocks[t.art] && scene.clock) drawClock(to, index.clocks[t.art], x, y, scene.clock);
+            if (t.with) t.with.forEach(function (o) {
+                const its = moving(o, scene.now, scene.calm) || o.art;
+                layer(to, t, its, x, footOf(t) - index.size[o.art][1] - cam.y, scene);
+            });
+        }
+
+        /* one picture of a thing: whole, only some columns of it, or with its rows bent by the wind */
+        function layer(to, t, name, x, y, scene) {
+            const high = index.sway[t.art];
+            if (!index.at[name]) return;
+            if (t.spans) { t.spans.forEach(function (s) { part(to, name, x, y, s[0], s[1], 0, 9999); }); return; }
+            if (!high || scene.calm) { put(to, name, x, y); return; }
+            let from = 0, bend = sway(t.art, high, 0, scene.now, t.x, false);
+            for (let r = 4; r < high; r += 4) {
+                const b = sway(t.art, high, r, scene.now, t.x, false);
+                if (b === bend) continue;
+                part(to, name, x + bend, y, -99, 9999, from, r);
+                from = r;
+                bend = b;
+            }
+            part(to, name, x + bend, y, -99, 9999, from, bend ? high : 9999);
+            if (bend) part(to, name, x, y, -99, 9999, high, 9999);
+        }
+
+        /* the hands of a clock on its face, drawn again every minute */
+        let dial = null, time = '';
+        function drawClock(to, c, x, y, clock) {
+            const N = c[3] + 2;
+            if (time !== clock.hour + ':' + clock.minute) {
+                time = clock.hour + ':' + clock.minute;
+                dial = extra();
+                dial.canvas.width = dial.canvas.height = 2 * N + 1;
+                const h = hands(clock.hour, clock.minute, c[2], c[3]);
+                dial.ctx.fillStyle = INK;
+                h.hour.concat(h.minute).forEach(function (p) { dial.ctx.fillRect(N + p[0], N + p[1], 1, 1); });
+                dial.ctx.fillRect(N - 2, N - 1, 5, 3);
+                dial.ctx.fillRect(N - 1, N - 2, 3, 5);
+                dial.ctx.fillStyle = '#e0b04e';
+                dial.ctx.fillRect(N - 1, N - 1, 2, 2);
+            }
+            to.drawImage(dial.canvas, x + c[0] - N, y + c[1] - N);
+        }
+
+        /* columns of one thing with nothing between them are drawn at once */
+        function together(list) {
+            const out = [];
+            list.forEach(function (o) {
+                const last = out[out.length - 1];
+                if (!o.spans || !last || !last.spans || last.key !== o.key) { out.push(o.spans ? Object.assign({}, o, { spans: o.spans.slice() }) : o); return; }
+                last.spans.push(o.spans[0]);
+            });
+            out.forEach(function (o) {
+                if (!o.spans) return;
+                o.spans.sort(function (a, b) { return a[0] - b[0]; });
+                o.spans = o.spans.reduce(function (l, s) { const e = l[l.length - 1]; if (e && e[1] === s[0]) e[1] = s[1]; else l.push([s[0], s[1]]); return l; }, []);
+            });
+            return out;
         }
 
         /* the smoke of a chimney: puffs that rise, drift away and grow thin */
@@ -299,7 +513,7 @@
                 const age = ((now * (calm ? 0.5 : 1) / 5400 + i / 6 + c.late) % 1), k = Math.min(3, Math.floor(age * 5));
                 const p = index.at['puff' + k], x = c.x + 26 * age * age + 3 * Math.sin(age * 7 + i), y = c.y - 46 * age;
                 to.globalAlpha = Math.min(1, (1 - age) * 1.3);
-                to.drawImage(art, p[0], p[1], p[2], p[3], Math.round(x - p[2] / 2) - cam.x, Math.round(y - p[3]) - cam.y, p[2], p[3]);
+                to.drawImage(sheets[p[6]], p[0], p[1], p[2], p[3], Math.round(x - p[2] / 2) - cam.x, Math.round(y - p[3]) - cam.y, p[2], p[3]);
             }
             to.globalAlpha = 1;
         }
@@ -374,7 +588,8 @@
 
         /* ---------- one moment ----------
            scene: { now: ms, look: 'day', 'sunset' or 'night', snow: yes or no, calm: less motion,
-                    me: the player, whales: everybody, prints: footprints }
+                    me: the player, whales: everybody, prints: footprints, clock: { hour, minute },
+                    birds: from game.js, pose: which picture a bird shows }
            a whale: { x, y, view, move, ms, whale: from whale-art.js } */
 
         function paint(scene) {
@@ -384,6 +599,8 @@
             ctx.imageSmoothingEnabled = false;
             paintGround(cam, scene.look, scene.snow);
             paintWater(cam, now);
+            paintRings(cam, now, scene.calm);
+            paintDecks(cam, scene.look, scene.snow);
 
             if (scene.snow) {
                 scene.prints.list.forEach(function (p) {
@@ -395,19 +612,33 @@
             const under = whaleShade(scene.look, scene.snow);
             scene.whales.forEach(function (w) { ctx.drawImage(under.canvas, Math.round(w.x) + under.x - cam.x, feet(w) + under.y - cam.y); });
 
+            const birds = scene.birds.filter(function (b) { return b.state !== 'away'; }).map(function (b) { return birdOf(b, scene.pose); });
+            /* a pigeon on the ground has a small shadow, that stays there when it flies up */
+            ctx.fillStyle = scene.snow ? BLUE : SHADE;
+            birds.forEach(function (o) {
+                const b = o.bird, half = b.high ? 4 : 6;
+                if (b.on > b.y || b.high > 60) return;
+                ctx.globalAlpha = LOOKS[scene.look].sun.strength * (1 - b.high / 60);
+                ctx.fillRect(Math.round(b.x) - half + 1 - cam.x, b.y - 2 - cam.y, 2 * half, 1);
+                ctx.fillRect(Math.round(b.x) - half + 2 - cam.x, b.y - 1 - cam.y, 2 * half, 1);
+            });
+            ctx.globalAlpha = 1;
+
             /* who is on the screen, from the back to the front */
-            const list = order(still.concat(scene.snow ? winter : [], scene.whales.map(function (w) { return { whale: w, y: w.y }; }))
-                .filter(function (o) { return meets(around(o), cam.x, cam.y, size.w, size.h); })
-                .concat(map.chimneys.map(function (c) { return { smoke: c, y: c.on }; })));
+            const seenNow = function (o) { return meets(around(o), cam.x, cam.y, size.w, size.h); };
+            const smoke = map.chimneys.filter(function (c) { return meets({ x: c.x - 20, y: c.y - 70, w: 80, h: 80 }, cam.x, cam.y, size.w, size.h); });
+            const list = together(order(still.filter(seenNow).concat(scene.snow ? winter.filter(seenNow) : [], birds.filter(seenNow), scene.whales.map(function (w) { return { whale: w, y: w.y }; }).filter(seenNow), smoke.map(function (c) { return { smoke: c, y: c.on }; }))));
 
             /* something big in front of the player gets see-through */
-            const me = scene.me;
+            const me = scene.me, done = new Map();
             const through = function (t) {
+                if (done.has(t.key)) return done.get(t.key);              /* the other columns of the same thing */
                 if (t.key === undefined) return seen.has(t.host) ? seen.get(t.host) : 1;
                 if (t.box[0] < 100) return 1;
-                const hides = t.y > me.y && t.art !== 'boat' && me.x > t.x + 14 && me.x < t.x + t.box[0] - 14 && me.y - 50 > t.y - t.box[1];
+                const hides = footOf(t) > me.y && !FLOATS.includes(t.art) && me.x > t.x + 14 && me.x < t.x + t.box[0] - 14 && me.y - 50 > footOf(t) - t.box[1];
                 const was = seen.has(t.key) ? seen.get(t.key) : 1, is = hides ? Math.max(0.5, was - past / 400) : Math.min(1, was + past / 400);
                 seen.set(t.key, is);
+                done.set(t.key, is);
                 return is;
             };
 
@@ -481,6 +712,9 @@
             to.clearRect(0, 0, size.w, size.h);
             to.imageSmoothingEnabled = false;
             paintGlitter(to, cam, look, map.glitter[scene.look], scene.now);
+            to.globalCompositeOperation = 'destination-out';
+            map.decks.forEach(function (d) { put(to, d.art, d.x - cam.x, d.y - cam.y); });
+            to.globalCompositeOperation = 'source-over';
             list.forEach(function (o) {
                 if (o.smoke) return;
                 const r = around(o), cut = hides(r);
@@ -519,5 +753,5 @@
         return { size: size, resize: resize, paint: paint };
     }
 
-    return { LOOKS: LOOKS, zoom: zoom, camera: camera, order: order, shade: shade, flakes: flakes, town: town };
+    return { LOOKS: LOOKS, zoom: zoom, camera: camera, order: order, fronts: fronts, sway: sway, hands: hands, rings: rings, shade: shade, flakes: flakes, town: town };
 });

@@ -108,7 +108,7 @@
     function isZ(e) { return String(e.key).toLowerCase() === 'z' && e.code !== 'KeyW' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e); }
 
     /* ---------- on the page ----------
-       o: { zoom, town: the canvas, closer, further: the two buttons, scrolls: what may scroll by itself, changed: called after every new view } */
+       o: { zoom, town: the canvas, closer, further: the two buttons, scrolls: what may scroll by itself, as a selector, changed: called after every new view } */
     function listen(o) {
         const zoom = o.zoom, turn = wheel(), fingers = new Map();
         const done = function (yes) { if (yes !== false) o.changed(); };
@@ -121,7 +121,7 @@
 
         /* With Ctrl held down, or two fingers on a touchpad, the browser would make the whole page bigger. */
         window.addEventListener('wheel', function (e) {
-            if (!e.ctrlKey && o.scrolls.contains(e.target)) return;
+            if (!e.ctrlKey && e.target.closest && e.target.closest(o.scrolls)) return;
             e.preventDefault();
             const way = turn(e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1) * (e.ctrlKey ? 4 : 1), performance.now());
             if (way) done(zoom.by(way));

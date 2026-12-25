@@ -1,9 +1,9 @@
 /* ============================================================
    Whale World — the page around the town
 
-   The town fills the whole window. On top of it lie a small bar with
-   your whale and the time of day, the sign at a door, and on a phone
-   the joystick. Colours and fonts come from ../theme.css.
+   The town fills the whole window. On top of it lie a button with your
+   whale, the sign at a door, + and - for zooming, and on a phone the
+   joystick. Colours and fonts come from ../theme.css.
    ============================================================ */
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -43,7 +43,7 @@ button { cursor: pointer; touch-action: none; }
 }
 
 /* ------------------------------------------------------------
-   The bar: your whale on the left, the time of day on the right
+   The bar: your whale on the left (the test panel sits on the right)
    ------------------------------------------------------------ */
 
 .Bar {
@@ -55,6 +55,7 @@ button { cursor: pointer; touch-action: none; }
     justify-content: space-between;
     align-items: flex-start;
     gap: 8px;
+    z-index: 1;                                       /* what opens here lies over the joystick */
     pointer-events: none;
 }
 
@@ -69,21 +70,12 @@ button { cursor: pointer; touch-action: none; }
     border: var(--line-thin) solid var(--ink);
 }
 
-.Chip, .Looks-time { border-radius: var(--radius-sm); box-shadow: 3px 3px 0 var(--shadow-ink); }
-.Chip { min-width: 56px; }
+.Chip { min-width: 56px; border-radius: var(--radius-sm); box-shadow: 3px 3px 0 var(--shadow-ink); }
 
 .Bar button:hover { background: var(--paper-2); }
 
-.Bar button[aria-pressed="true"], .Pick [type="submit"] { color: var(--c-ink); background: var(--gold); }
+.Pick [type="submit"] { color: var(--c-ink); background: var(--gold); }
 .Pick [type="submit"]:hover { background: var(--gold-bright); }
-
-.Looks { display: flex; gap: 8px; }
-
-.Looks-time { display: flex; }
-.Looks-time button + button { margin-left: calc(-1 * var(--line-thin)); }
-.Looks-time button:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
-.Looks-time button:last-child { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
-.Looks-time button:focus-visible { position: relative; z-index: 1; }
 
 /* ------------------------------------------------------------
    Which whale: opens below its button
@@ -133,31 +125,44 @@ button { cursor: pointer; touch-action: none; }
 .Bar .Pick-try button:hover { background: var(--bg-turquoise); }
 
 /* ------------------------------------------------------------
-   The sign at a door: like the board of the lounge itself.
-   world.js puts it above the door.
+   The sign at a door: like the board of the lounge itself, and a
+   link to the game behind it. world.js puts it above the door.
    ------------------------------------------------------------ */
 
-.Door {
-    position: fixed;
-    top: 0;
-    left: 0;
+.Door { position: fixed; top: 0; left: 0; }
+
+.Door a {
+    display: block;
+    position: relative;
     padding: 0.42rem 0.95rem 0.5rem;
     font-family: var(--font-display);
     font-size: 1.05rem;
     font-weight: 400;
     letter-spacing: 0.02em;
     white-space: nowrap;
+    text-decoration: none;
     color: #ffe9a8;
     background: #17343c;
     border: 3px solid #bf8124;
     border-radius: 8px;
     box-shadow: 0 0 0 2px #211823, 0 5px 0 2px rgba(33, 24, 35, 0.45);
-    pointer-events: none;
+    -webkit-user-select: none;
+    user-select: none;
 }
+
+.Door a:hover { background: #1f4650; }
+.Door a:focus-visible { outline-color: #ffe9a8; }
+
+/* room for a finger around it */
+.Door a::before { content: ''; position: absolute; inset: -9px -7px; }
+
+/* the key that opens it, for who has a keyboard */
+.Door a::after { content: '\21B5'; content: '\21B5' / ''; margin-left: 0.5rem; font-family: var(--font-body); font-size: 1.25em; font-weight: 900; line-height: 0; opacity: 0.8; }
+.has-touch .Door a::after { content: none; }
 
 /* where the town is small, the sign has to fit between the letters above the door and a tall hat */
 @media (max-width: 720px), (max-height: 660px) {
-    .Door { padding: 0.26rem 0.85rem 0.32rem; font-size: 1rem; }
+    .Door a { padding: 0.26rem 0.85rem 0.32rem; font-size: 1rem; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -271,12 +276,8 @@ button { cursor: pointer; touch-action: none; }
 @media (max-width: 520px) {
     body { font-size: 0.88rem; }
     .Bar button { padding: 0 0.6rem; }
-    .Bar, .Looks { gap: 6px; }
+    .Bar { gap: 6px; }
     .Chip-long { display: none; }
-}
-
-@media (max-width: 350px) {
-    .Bar { flex-wrap: wrap; }
 }
 
 /* a phone on its side: a smaller joystick, so it hides less */

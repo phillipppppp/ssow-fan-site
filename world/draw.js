@@ -110,6 +110,21 @@
         return out;
     }
 
+    /* ---------- glitter ----------
+       The sun or the moon on the small waves around spot.x, a new picture every BLINK ms: [{ x, y, w, tone: which of
+       its three colours, strength }] */
+    const BLINK = 130;
+    function sparks(now, water, spot) {
+        const out = [], n = Math.round(water.h * 0.91), step = Math.floor(now / BLINK);
+        for (let i = 0; i < n; i++) {
+            const a = (i * 0.754877666 + 0.2) % 1, b = (i * 0.569840291 + 0.6) % 1, life = Math.sin(step * 0.33 + i * 2.4);
+            if (life < 0.1) continue;
+            const aside = (a - 0.5) * 2, wide = Math.max(1, Math.round((3 + 9 * (1 - Math.abs(aside)) * (0.4 + b)) * life));
+            out.push({ x: Math.round(spot.x + aside * Math.abs(aside) * spot.wide * (0.6 + 0.5 * b) - wide / 2), y: Math.round(water.y + 3 + b * (water.h - 4)), w: wide, tone: life > 0.75 ? 0 : i % 3 ? 1 : 2, strength: 0.9 - 0.5 * Math.abs(aside) });
+        }
+        return out;
+    }
+
     /* ---------- shadows ----------
        One sun for the whole town. It stands to the left and a bit in front of the houses, so every shadow falls to
        the right and a little to the back. How far belongs to the look: sun.right and sun.back pixels for every
@@ -142,15 +157,32 @@
 
     /* ---------- the light of the day ----------
        ambient, far: its colour in the upper left and in the lower right corner; dark: how much lamps count.
-       sun: where shadows fall, see above, and how dark they are.
+       sun: where shadows fall, see above, and how dark they are. haze, mist: a glow over the picture, and how strong.
        So that dark whales are easy to see at night: soft: how much light every whale has around it, line: how
        strong the pale line around it is, body: how much of its own colours the dark leaves alone */
 
-    const LOOKS = {
-        day: { ambient: [255, 255, 255], far: [255, 255, 255], dark: 0, sun: { right: 0.42, back: 0.12, strength: 0.3 } },
-        sunset: { ambient: [255, 212, 166], far: [220, 158, 196], dark: 0.55, sun: { right: 0.62, back: 0.12, strength: 0.32 }, haze: [255, 140, 60], glitter: ['#ffe3a6', '#ffb46b', '#ff8d6e'] },
-        night: { ambient: [84, 94, 164], far: [62, 70, 138], dark: 1, sun: { right: 0.42, back: 0.12, strength: 0.24 }, glitter: ['#dfe8ff', '#9fb4ea', '#7d93d6'], soft: 0.5, line: 0.6, body: 0.25 }
+    const SUNS = {
+        high: { name: 'high', right: 0.42, back: 0.12, strength: 0.3 }, low: { name: 'low', right: 0.62, back: 0.12, strength: 0.32 },
+        rise: { name: 'rise', right: 0.62, back: 0.12, strength: 0.26 }, moon: { name: 'moon', right: 0.42, back: 0.12, strength: 0.24 }
     };
+    const LOOKS = {
+        night: { ambient: [84, 94, 164], far: [62, 70, 138], dark: 1, sun: SUNS.moon, glitter: ['#dfe8ff', '#9fb4ea', '#7d93d6'], soft: 0.5, line: 0.6, body: 0.25 },
+        dawn: { ambient: [148, 140, 204], far: [122, 112, 178], dark: 0.8, sun: SUNS.moon, haze: [255, 150, 190], mist: 0.08, glitter: ['#efe2ff', '#c3b2ee', '#9a8ed6'], soft: 0.3, line: 0.4, body: 0.18 },
+        sunrise: { ambient: [255, 220, 222], far: [240, 188, 212], dark: 0.4, sun: SUNS.rise, haze: [255, 150, 190], mist: 0.16, glitter: ['#ffe6ee', '#ffa9c4', '#ff84ab'] },
+        day: { ambient: [255, 255, 255], far: [255, 255, 255], dark: 0, sun: SUNS.high },
+        sunset: { ambient: [255, 212, 166], far: [220, 158, 196], dark: 0.55, sun: SUNS.low, haze: [255, 140, 60], mist: 0.2, glitter: ['#ffe3a6', '#ffb46b', '#ff8d6e'] }
+    };
+
+    /* the light between two looks: with k 0 it is all the first one, with k 1 all the second one */
+    function mix(from, to, k) {
+        const a = LOOKS[from], b = LOOKS[to], out = {};
+        const number = function (name) { const v = a[name] || 0, w = b[name] || 0; return v + (w - v) * k; };
+        const colour = function (v, w) { return v.map(function (c, i) { return Math.round(c + (w[i] - c) * k); }); };
+        ['dark', 'soft', 'line', 'body', 'mist'].forEach(function (name) { out[name] = number(name); });
+        ['ambient', 'far'].forEach(function (name) { out[name] = colour(a[name], b[name]); });
+        out.haze = a.haze && b.haze ? colour(a.haze, b.haze) : a.haze || b.haze;
+        return out;
+    }
 
     /* ---------- snowflakes ----------
        Each one keeps its own way down. near: the closer, the bigger and faster, and the
@@ -188,8 +220,9 @@
     const SNOW = [[150, 170, 214], [178, 196, 230], [204, 218, 242], [224, 234, 249], [240, 246, 254], [255, 255, 255]];     /* the bank beside a way, from dark to light */
 
     const PIECE = 256;                   /* the ground is painted and kept in pieces of this size */
-    const KEEP = 110;                    /* so many of them at most: twice the whole map */
+    const KEEP = 150;                    /* so many of them at most: three times the whole map */
     const REST = 3;                      /* every so many pictures there is time to paint one more piece ahead */
+    const FINE = 512;                    /* in so many steps one light turns into the next */
     const INK = '#211823', SHADE = 'rgb(40,24,58)', BLUE = 'rgb(64,88,170)', MOON = [170, 184, 238];      /* SHADE: the colour of shadows, BLUE: on snow */
     const WHALE = [['oval', -21, 4, 42, 11, 0, 62]];      /* the room a whale takes, for its shadow */
     const BESIDE = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -201,7 +234,7 @@
         const pieces = new Map(), bridges = new Map(), shades = new Map(), balls = new Map(), seen = new Map();
         const size = { pixel: 0, w: 1, h: 1, css: 1, left: 0, top: 0 };      /* css: how many CSS pixels an art pixel gets; left, top: where the canvas begins */
         const room = { w: 1, h: 1, dpr: 1, levels: null, low: 0.7 };         /* the window */
-        let last = 0, skyOf = null;                            /* for which look the sky is painted */
+        let last = 0, skyOf = null, light0 = { key: '' };      /* for which light the sky is painted; the light of this moment */
         let fresh = 0, rest = 0;                               /* pieces of the ground painted in this picture; pictures since one was painted ahead */
 
         /* measures the window; gives the size of the pixels in each view */
@@ -262,11 +295,11 @@
 
         const meets = function (r, x, y, w, h) { return r.x < x + w && r.x + r.w > x && r.y < y + h && r.y + r.h > y; };
 
-        /* the shadow of a thing in this look: its rows, and the room they take */
-        function shadeOf(name, solids, look) {
-            const key = name + ',' + look;
+        /* the shadow of a thing under this sun: its rows, and the room they take */
+        function shadeOf(name, solids, sun) {
+            const key = name + ',' + sun.name;
             if (!shades.has(key)) {
-                const rows = shade(solids, LOOKS[look].sun);
+                const rows = shade(solids, sun);
                 let x = Infinity, y = Infinity, right = -Infinity, low = -Infinity;
                 rows.forEach(function (r) { x = Math.min(x, r[0]); y = Math.min(y, r[1]); right = Math.max(right, r[0] + r[2]); low = Math.max(low, r[1] + 1); });
                 shades.set(key, { rows: rows, x: x, y: y, w: right - x, h: low - y });
@@ -276,8 +309,8 @@
 
         /* Paints shadows on an area of w x h: all of them together first, so that two are never darker than one. Then
            with a soft edge: a pale one that is a pixel wider and a dark one that is a pixel narrower on every side. */
-        function soften(to, x, y, w, h, look, snow, paint) {
-            const strong = LOOKS[look].sun.strength, edge = strong * 0.53;
+        function soften(to, x, y, w, h, sun, snow, paint) {
+            const strong = sun.strength, edge = strong * 0.53;
             [mask, pale, core].forEach(function (c) { c.canvas.width = w; c.canvas.height = h; });
             mask.ctx.fillStyle = snow ? BLUE : SHADE;
             mask.ctx.translate(-x, -y);
@@ -292,25 +325,25 @@
             to.globalAlpha = 1;
         }
 
-        function whaleShade(look, snow) {
-            const key = 'whale,' + look + ',' + snow;
+        function whaleShade(sun, snow) {
+            const key = 'whale,' + sun.name + ',' + snow;
             if (!balls.has(key)) {
-                const s = shadeOf('whale', WHALE, look), made = extra();
+                const s = shadeOf('whale', WHALE, sun), made = extra();
                 made.canvas.width = s.w + 4;
                 made.canvas.height = s.h + 4;
                 made.ctx.translate(2 - s.x, 2 - s.y);
-                soften(made.ctx, s.x - 2, s.y - 2, s.w + 4, s.h + 4, look, snow, function (m) { s.rows.forEach(function (r) { m.fillRect(r[0], r[1], r[2], 1); }); });
+                soften(made.ctx, s.x - 2, s.y - 2, s.w + 4, s.h + 4, sun, snow, function (m) { s.rows.forEach(function (r) { m.fillRect(r[0], r[1], r[2], 1); }); });
                 balls.set(key, { canvas: made.canvas, x: s.x - 2, y: s.y - 2 });
             }
             return balls.get(key);
         }
 
         /* the shadows of all things that fall on this area */
-        function paintShades(to, x, y, w, h, look, snow) {
-            soften(to, x, y, w, h, look, snow, function (m) {
+        function paintShades(to, x, y, w, h, sun, snow) {
+            soften(to, x, y, w, h, sun, snow, function (m) {
                 map.things.forEach(function (t) {
                     if (!index.solids[t.art]) return;
-                    const s = shadeOf(t.art, index.solids[t.art], look);
+                    const s = shadeOf(t.art, index.solids[t.art], sun);
                     if (meets({ x: t.x + s.x, y: t.y + s.y, w: s.w, h: s.h }, x, y, w, h)) s.rows.forEach(function (r) { m.fillRect(t.x + r[0], t.y + r[1], r[2], 1); });
                 });
             });
@@ -353,9 +386,9 @@
             to.drawImage(white.canvas, x0, y0);
         }
 
-        const keyOf = function (px, py, look, snow) { return px + ',' + py + ',' + look + (snow ? ',snow' : ''); };
-        function piece(px, py, look, snow) {
-            const key = keyOf(px, py, look, snow);
+        const setOf = function (sun, snow) { return sun.name + (snow ? ' snow ' : ' '); }, keyOf = function (px, py, sun, snow) { return setOf(sun, snow) + px + ',' + py; };
+        function piece(px, py, sun, snow) {
+            const key = keyOf(px, py, sun, snow);
             let one = pieces.get(key);
             if (one) { pieces.delete(key); pieces.set(key, one); return one; }
             const made = extra(), to = made.ctx, x = px * PIECE, y = py * PIECE;
@@ -371,50 +404,65 @@
                 put(to, m.art, m.x, m.y);
                 if (snow) put(to, m.art + '.snow', m.x, m.y);
             });
-            paintShades(to, x - 2, y - 2, PIECE + 4, PIECE + 4, look, snow);
+            paintShades(to, x - 2, y - 2, PIECE + 4, PIECE + 4, sun, snow);
             pieces.set(key, made.canvas);
             if (pieces.size > KEEP) pieces.delete(pieces.keys().next().value);
             return made.canvas;
         }
 
-        function paintGround(cam, look, snow) {
+        /* suns: [[sun, how much of it there is], ...]. The second one lies over the first: its pieces may come one by one as long as you hardly see them. */
+        function paintGround(cam, suns, next, snow) {
             ctx.fillStyle = INK;
             ctx.fillRect(0, 0, size.w, size.h);
             const x0 = Math.max(0, Math.floor(cam.x / PIECE)), y0 = Math.max(0, Math.floor(cam.y / PIECE));
             const x1 = Math.min(Math.ceil(map.w / PIECE), Math.ceil((cam.x + size.w) / PIECE)), y1 = Math.min(Math.ceil(map.h / PIECE), Math.ceil((cam.y + size.h) / PIECE));
             fresh = 0;
-            for (let py = y0; py < y1; py++) for (let px = x0; px < x1; px++) ctx.drawImage(piece(px, py, look, snow), px * PIECE - cam.x, py * PIECE - cam.y);
-            if (!fresh && ++rest >= REST) { rest = 0; paintAhead(cam, look, snow); }
+            suns.forEach(function (s, i) {
+                ctx.globalAlpha = i ? s[1] : 1;
+                for (let py = y0; py < y1; py++) for (let px = x0; px < x1; px++) {
+                    if (i && s[1] < 0.25 && fresh && !pieces.has(keyOf(px, py, s[0], snow))) continue;
+                    ctx.drawImage(piece(px, py, s[0], snow), px * PIECE - cam.x, py * PIECE - cam.y);
+                }
+            });
+            ctx.globalAlpha = 1;
+            if (!fresh && ++rest >= REST) { rest = 0; paintAhead(cam, suns.map(function (s) { return s[0]; }).concat(next || []), snow); }
         }
 
-        /* one more piece of the ground that you don't see yet, the closest first: so it is ready when you walk there or zoom out */
-        function paintAhead(cam, look, snow) {
+        /* One more piece of the ground that you don't see yet, the closest first: so it is ready when you walk there, zoom
+           out or when the sun moves on. When all are there, those of the last sun can go. */
+        function paintAhead(cam, suns, snow) {
             const x = (cam.x + size.w / 2) / PIECE - 0.5, y = (cam.y + size.h / 2) / PIECE - 0.5;
-            let best = null, least = Infinity;
-            for (let py = 0; py * PIECE < map.h; py++) for (let px = 0; px * PIECE < map.w; px++) {
-                const far = Math.hypot(px - x, py - y);
-                if (far < least && !pieces.has(keyOf(px, py, look, snow))) { least = far; best = [px, py]; }
-            }
-            if (best) piece(best[0], best[1], look, snow);
+            const missing = suns.some(function (sun) {
+                let best = null, least = Infinity;
+                for (let py = 0; py * PIECE < map.h; py++) for (let px = 0; px * PIECE < map.w; px++) {
+                    const far = Math.hypot(px - x, py - y);
+                    if (far < least && !pieces.has(keyOf(px, py, sun, snow))) { least = far; best = [px, py]; }
+                }
+                if (best) piece(best[0], best[1], sun, snow);
+                return best;
+            });
+            if (missing) return;
+            pieces.forEach(function (one, key) { if (!suns.some(function (sun) { return key.replace(/\d.*/, '') === setOf(sun, snow); })) pieces.delete(key); });
         }
 
         /* the bridge, with the shadows of what stands on it */
-        function paintDecks(cam, look, snow) {
-            map.decks.forEach(function (d, i) {
-                if (!meets(d, cam.x, cam.y, size.w, size.h)) return;
-                const key = i + look + snow;
+        function paintDecks(cam, suns, snow) {
+            map.decks.forEach(function (d, i) { if (meets(d, cam.x, cam.y, size.w, size.h)) suns.forEach(function (s, n) {
+                const key = i + s[0].name + snow;
                 if (!bridges.has(key)) {
                     const made = extra(), over = extra();
                     [made, over].forEach(function (m) { m.canvas.width = d.w; m.canvas.height = d.h; m.ctx.translate(-d.x, -d.y); });
                     put(made.ctx, d.art, d.x, d.y);
                     if (snow) put(made.ctx, d.art + '.snow', d.x, d.y);
-                    paintShades(over.ctx, d.x, d.y, d.w, d.h, look, snow);
+                    paintShades(over.ctx, d.x, d.y, d.w, d.h, s[0], snow);
                     made.ctx.globalCompositeOperation = 'source-atop';
                     made.ctx.drawImage(over.canvas, d.x, d.y);
                     bridges.set(key, made.canvas);
                 }
+                ctx.globalAlpha = n ? s[1] : 1;
                 ctx.drawImage(bridges.get(key), d.x - cam.x, d.y - cam.y);
-            });
+            }); });
+            ctx.globalAlpha = 1;
         }
 
         function paintRings(cam, now, calm) {
@@ -638,24 +686,37 @@
         }
 
         /* ---------- one moment ----------
-           scene: { now: ms, look: 'day', 'sunset' or 'night', snow: yes or no, calm: less motion, zoom: from zoom.js,
+           scene: { now: ms, look: from sky.js or just a name like 'day', snow: yes or no, calm: less motion, zoom: from zoom.js,
                     me: the player, whales: everybody, prints: footprints, clock: { hour, minute },
                     birds: from game.js, pose: which picture a bird shows }
            a whale: { x, y, view, move, ms, whale: from whale-art.js } */
 
+        /* the light of this moment: all numbers from mix(), and the shadows and the glitter of one or two looks with how
+           much there is of each: suns and glitters, [[what, 0 to 1], ...] */
+        function lightOf(look) {
+            const l = typeof look === 'string' ? { from: look, to: look, k: 0 } : look, k = Math.round(l.k * FINE) / FINE, key = l.from + ' ' + l.to + ' ' + k;
+            if (light0.key !== key) {
+                const a = LOOKS[l.from], b = LOOKS[l.to], both = k > 0 && k < 1;
+                const two = function (of) { const v = of(a, l.from), w = of(b, l.to); return both && v !== w ? [[v, 1 - k], [w, k]] : [[k < 1 ? v : w, 1]]; };
+                light0 = Object.assign(mix(l.from, l.to, k), { key: key, suns: two(function (one) { return one.sun; }), glitters: two(function (one, name) { return name; }) });
+            }
+            light0.next = l.next ? LOOKS[l.next].sun : null;
+            return light0;
+        }
+
         function paint(scene) {
             const zoom = scene.zoom || room.levels.normal, now = scene.now;
             cut(zoom);
-            const look = LOOKS[scene.look], cam = camera(scene.me.x, scene.me.y, size.w, size.h, map, room.low);
+            const look = lightOf(scene.look), cam = camera(scene.me.x, scene.me.y, size.w, size.h, map, room.low);
             lay(zoom, scene.me, cam);
             view.cam = cam;
             const past = Math.max(0, Math.min(100, now - last));
             last = now;
             ctx.imageSmoothingEnabled = false;
-            paintGround(cam, scene.look, scene.snow);
+            paintGround(cam, look.suns, look.next, scene.snow);
             paintWater(cam, now);
             paintRings(cam, now, scene.calm);
-            paintDecks(cam, scene.look, scene.snow);
+            paintDecks(cam, look.suns, scene.snow);
 
             if (scene.snow) {
                 scene.prints.list.forEach(function (p) {
@@ -664,16 +725,20 @@
                 });
                 ctx.globalAlpha = 1;
             }
-            const under = whaleShade(scene.look, scene.snow);
-            scene.whales.forEach(function (w) { ctx.drawImage(under.canvas, Math.round(w.x) + under.x - cam.x, feet(w) + under.y - cam.y); });
+            look.suns.forEach(function (s) {
+                const under = whaleShade(s[0], scene.snow);
+                ctx.globalAlpha = s[1];
+                scene.whales.forEach(function (w) { ctx.drawImage(under.canvas, Math.round(w.x) + under.x - cam.x, feet(w) + under.y - cam.y); });
+            });
 
             const birds = scene.birds.filter(function (b) { return b.state !== 'away'; }).map(function (b) { return birdOf(b, scene.pose); });
             /* a pigeon on the ground has a small shadow, that stays there when it flies up */
+            const strength = look.suns.reduce(function (sum, s) { return sum + s[0].strength * s[1]; }, 0);
             ctx.fillStyle = scene.snow ? BLUE : SHADE;
             birds.forEach(function (o) {
                 const b = o.bird, half = b.high ? 4 : 6;
                 if (b.on > b.y || b.high > 60) return;
-                ctx.globalAlpha = LOOKS[scene.look].sun.strength * (1 - b.high / 60);
+                ctx.globalAlpha = strength * (1 - b.high / 60);
                 ctx.fillRect(Math.round(b.x) - half + 1 - cam.x, b.y - 2 - cam.y, 2 * half, 1);
                 ctx.fillRect(Math.round(b.x) - half + 2 - cam.x, b.y - 1 - cam.y, 2 * half, 1);
             });
@@ -737,17 +802,18 @@
         }
 
         /* the sun or the moon on the small waves, and lamps that shine back from the water */
-        function paintGlitter(to, cam, look, spot, now) {
-            const top = map.water.y + 3, high = map.water.h - 4, step = Math.floor(now / 130);
+        function paintGlitter(to, cam, look, now) {
+            const step = Math.floor(now / BLINK);
             if (map.water.y - cam.y >= size.h) return;
-            for (let i = 0; i < 120; i++) {
-                const a = (i * 0.754877666 + 0.2) % 1, b = (i * 0.569840291 + 0.6) % 1, life = Math.sin(step * 0.33 + i * 2.4);
-                if (life < 0.1) continue;
-                const aside = (a - 0.5) * 2, wide = Math.max(1, Math.round((3 + 9 * (1 - Math.abs(aside)) * (0.4 + b)) * life));
-                to.fillStyle = look.glitter[life > 0.75 ? 0 : i % 3 ? 1 : 2];
-                to.globalAlpha = 0.9 - 0.5 * Math.abs(aside);
-                to.fillRect(Math.round(spot.x + aside * Math.abs(aside) * spot.wide * (0.6 + 0.5 * b) - wide / 2) - cam.x, Math.round(top + b * high) - cam.y, wide, 1);
-            }
+            look.glitters.forEach(function (g) {
+                const spot = map.glitter[g[0]];
+                if (!spot || spot.x + 1.1 * spot.wide < cam.x || spot.x - 1.1 * spot.wide > cam.x + size.w) return;
+                sparks(now, map.water, spot).forEach(function (s) {
+                    to.fillStyle = LOOKS[g[0]].glitter[s.tone];
+                    to.globalAlpha = s.strength * g[1];
+                    to.fillRect(s.x - cam.x, s.y - cam.y, s.w, 1);
+                });
+            });
             map.mirrors.forEach(function (m, k) {
                 for (let y = 0; y < m[3]; y += 2) {
                     const far = y / m[3], sway = Math.sin(y * 0.55 - step * 0.5 + k), wide = Math.round(m[2] * (1 - 0.45 * far) * (0.72 + 0.28 * Math.sin(y * 1.7 + step * 0.37 + k)));
@@ -766,7 +832,7 @@
             const hides = function (r) { return lit.some(function (l) { return meets(l, r.x, r.y, r.w, r.h); }); };
             to.clearRect(0, 0, size.w, size.h);
             to.imageSmoothingEnabled = false;
-            paintGlitter(to, cam, look, map.glitter[scene.look], scene.now);
+            paintGlitter(to, cam, look, scene.now);
             to.globalCompositeOperation = 'destination-out';
             map.decks.forEach(function (d) { put(to, d.art, d.x - cam.x, d.y - cam.y); });
             to.globalCompositeOperation = 'source-over';
@@ -795,8 +861,8 @@
             ctx.globalAlpha = Math.min(1, look.dark * 1.6);
             ctx.drawImage(shine.canvas, 0, 0);
             ctx.globalCompositeOperation = 'lighter';
-            if (look.haze) {
-                ctx.globalAlpha = 0.2;
+            if (look.mist) {
+                ctx.globalAlpha = look.mist;
                 ctx.drawImage(ball(look.haze, 64, 64), -size.w * 0.7, -size.h * 0.8, size.w * 1.5, size.h * 1.6);
             }
             map.lights.forEach(function (l) { if (l.glow) shed(ctx, cam, l.colour, l.x, l.y, l.rx, l.ry, l.glow * 0.4 * look.dark, true); });
@@ -809,5 +875,5 @@
         return view;
     }
 
-    return { LOOKS: LOOKS, stand: stand, camera: camera, place: place, order: order, fronts: fronts, sway: sway, hands: hands, rings: rings, shade: shade, flakes: flakes, town: town };
+    return { LOOKS: LOOKS, mix: mix, stand: stand, camera: camera, place: place, order: order, fronts: fronts, sway: sway, hands: hands, rings: rings, sparks: sparks, shade: shade, flakes: flakes, town: town };
 });

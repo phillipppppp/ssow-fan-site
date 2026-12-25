@@ -214,11 +214,12 @@
     }
 
     /* ---------- doors: the area in front of them where the name shows ----------
+       page: the page of the site behind it; back: where you stand when you come back from there.
        Where the sign with the name hangs, as rows on the map: with its lower edge on `low`, above the tallest hat, when
        it fits into the `room` between there and the letters on the house. Otherwise on `high`, above those letters. */
 
-    const door = function (name, x, y, high, low, room) { return { name: name, x: x - 34, y: y, w: 68, h: 36, sign: { x: x, high: y - high, low: y - low, room: room } }; };
-    const doors = [door('Cigar Lounge', LOUNGE + 244, FOOT, 174, 108, 40), door('Whale Arcade', ARCADE + 190, FOOT + 2, 146, 146, 0), door('Pool Hall', HALL.x + 186, HALL.y, 180, 108, 42)];
+    const door = function (name, page, x, y, high, low, room) { return { name: name, page: page, x: x - 34, y: y, w: 68, h: 36, back: { x: x, y: y + 9 }, sign: { x: x, high: y - high, low: y - low, room: room } }; };
+    const doors = [door('Cigar Lounge', 'poker.html', LOUNGE + 244, FOOT, 174, 108, 40), door('Whale Arcade', 'minigames.html', ARCADE + 190, FOOT + 2, 146, 146, 0), door('Pool Hall', 'whale-pool.html', HALL.x + 186, HALL.y, 180, 108, 42)];
 
     function doorAt(x, y) {
         return doors.find(function (d) { return x >= d.x && x < d.x + d.w && y >= d.y && y < d.y + d.h; }) || null;
@@ -258,7 +259,7 @@
 
     /* on the water: the lamps that shine back, [x, first row, width, how far down], and where the sun or the moon glitters */
     const mirrors = [[172, WATER + 6, 13, 62], [483, WATER + 62, 9, 44], [398, WATER + 64, 7, 30], [420, WATER + 64, 7, 30]];
-    const glitter = { sunset: { x: 700, wide: 150 }, night: { x: 1250, wide: 95 } };
+    const glitter = { night: { x: 1250, wide: 95 }, dawn: { x: 610, wide: 80 }, sunrise: { x: 610, wide: 150 }, sunset: { x: 700, wide: 150 } };
 
     /* where smoke comes out, each in its own time, and the strings of lights that hang in winter */
     const chimneys = [{ x: LOUNGE + 265, y: FOOT - 371, on: FOOT + 1, late: 0 }, { x: LOUNGE + 282, y: FOOT - 371, on: FOOT + 1, late: 0.45 }, { x: 397, y: WATER - 55, on: WATER + 66, late: 0.2 }];

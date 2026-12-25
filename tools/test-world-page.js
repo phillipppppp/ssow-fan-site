@@ -49,7 +49,7 @@ const server = http.createServer(function (req, res) {
     res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'text/plain' });
     res.end(fs.readFileSync(file));
 });
-let base = '';
+let base = '', AWAY = '';                /* AWAY: the same server under a name like that of a real site */
 
 /* what the page asks from outside: whales 5969 and 6494 are there, nothing else is */
 function outside(url) {
@@ -62,10 +62,10 @@ function outside(url) {
 }
 
 /* ---------- a browser without a window ----------
-   o: { w, h, dpr, phone, calm } */
+   o: { w, h, dpr, phone, calm, flags } */
 async function open(o) {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-page-')), portFile = path.join(home, 'DevToolsActivePort');
-    const edge = spawn(EDGE, ['--headless=new', '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--user-data-dir=' + home, 'about:blank'], { stdio: 'ignore' });
+    const edge = spawn(EDGE, ['--headless=new', '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--user-data-dir=' + home].concat(o.flags || [], 'about:blank'), { stdio: 'ignore' });
     for (let i = 0; i < 150 && !fs.existsSync(portFile); i++) await sleep(60);
     await sleep(60);
     const port = Number(fs.readFileSync(portFile, 'utf8').split('\n')[0]);
@@ -90,7 +90,7 @@ async function open(o) {
         if (d.method === 'Page.loadEventFired' && loaded) loaded();
         if (d.method === 'Fetch.requestPaused') {
             const url = d.params.request.url;
-            if (url.startsWith(base) || url.startsWith('data:')) { send('Fetch.continueRequest', { requestId: d.params.requestId }).catch(function () {}); return; }
+            if (url.startsWith(base) || url.startsWith(AWAY) || url.startsWith('data:')) { send('Fetch.continueRequest', { requestId: d.params.requestId }).catch(function () {}); return; }
             asked.push(url);
             const a = outside(url);
             send('Fetch.fulfillRequest', {
@@ -116,13 +116,18 @@ async function open(o) {
             if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception && r.exceptionDetails.exception.description || r.exceptionDetails.text);
             return r.result.value;
         },
-        go: async function () {
+        /* opens the game, on a summer day at noon: what tests the time sets its own */
+        go: async function (address) {
             const done = new Promise(function (ok) { loaded = ok; });
-            await send('Page.navigate', { url: base + 'world/' });
+            await send('Page.navigate', { url: (address || base) + 'world/' });
             await done;
             await b.eval('World.ready.then(function () {})');
+            await b.when(12, 0);
             await sleep(120);
         },
+        /* the clock of the player; the date: a day in June, or [year, month, day] with January as 0 */
+        when: async function (hour, minute, date) { const d = (date || [2026, 5, 15]).concat(hour, minute || 0); await b.eval('World.time = function () { return new Date(' + d.join() + '); };0'); await b.settle(); },
+        snow: async function (yes) { await b.eval('World.snow = ' + yes + ';0'); await b.settle(); },
         size: function (w, h, dpr, phone) { return send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: !!phone }); },
         /* waits until the page has painted a few new pictures, however busy the computer is */
         settle: function () { return b.eval('new Promise(function (ok) { let n = 0; (function next() { if (++n > 5) ok(); else requestAnimationFrame(next); })(); })'); },
@@ -167,6 +172,7 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
 (async function () {
     await new Promise(function (ok) { server.listen(0, '127.0.0.1', ok); });
     base = 'http://127.0.0.1:' + server.address().port + '/';
+    AWAY = base.replace('127.0.0.1', 'whales.example');
     const browser = !!EDGE, haveFull = browser && [5969, 6494].every(function (id) { return P.have(id) && fs.existsSync(path.join(FULL, id + '.png')); }), black = browser && P.have(1665);
 
     /* everything on a computer with one browser, everything on a phone with another, at the same time */
@@ -227,15 +233,45 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
             await b.press('ArrowDown', 700);
             assert.strictEqual(await sign(), '');
         });
-        await test('the buttons switch between day, sunset and night, and snow goes with each of them', browser, async function () {
-            const state = function () { return b.eval('World.scene.look + (World.scene.snow ? " snow" : "") + " " + Array.from(document.querySelectorAll(".Bar [aria-pressed=true]")).map(function (e) { return e.textContent.trim(); }).join("+")'); };
-            assert.strictEqual(await state(), 'day Day');
-            await b.click('[data-look=sunset]'); assert.strictEqual(await state(), 'sunset Sunset');
-            await b.click('[data-look=night]'); assert.strictEqual(await state(), 'night Night');
-            await b.click('#snow'); assert.strictEqual(await state(), 'night snow Night+Snow');
-            await b.click('[data-look=day]'); assert.strictEqual(await state(), 'day snow Day+Snow');
-            await b.click('#snow'); assert.strictEqual(await state(), 'day Day');
+        await test('the light and the snow follow the time and the date where the player is', browser, async function () {
+            const state = function () { return b.eval('(function (l) { return (l.k === 0 ? l.from : l.k === 1 ? l.to : l.from + ">" + l.to) + (World.scene.snow ? " snow" : ""); })(World.scene.look)'); };
+            for (const t of [[5, 30, 'dawn'], [6, 5, 'sunrise'], [6, 40, 'sunrise>day'], [12, 0, 'day'], [17, 30, 'day>sunset'], [18, 5, 'sunset'], [18, 40, 'sunset>night'], [23, 59, 'night'], [0, 0, 'night'], [4, 59, 'night']]) { await b.when(t[0], t[1]); assert.strictEqual(await state(), t[2], t[0] + ':' + t[1]); }
+            await b.when(12, 0, [2026, 11, 26]); assert.strictEqual(await state(), 'day snow');
+            await b.when(22, 0, [2027, 0, 31]); assert.strictEqual(await state(), 'night snow');
+            await b.when(12, 0, [2027, 1, 1]); assert.strictEqual(await state(), 'day');
+            /* and without a test clock it is the time of this computer */
+            const same = await b.eval('(async function () { const now = new Date(); World.time = World.now; await new Promise(function (ok) { setTimeout(ok, 200); }); const want = WorldSky.light(now), have = World.scene.look; return want.from === have.from && Math.abs(want.k - have.k) < 0.01 && World.scene.snow === WorldSky.snow(now); })()');
+            assert.strictEqual(same, true);
+            await b.when(12, 0);
+        });
+        await test('dawn is violet and dim, sunrise is soft pink, and the light has no jump on the way to the day', browser, async function () {
+            const where = [DOOR + 32, FOOT + 84, 56, 32], look = async function (hour, minute) { await b.when(hour, minute); return JSON.parse(await b.eval('(function (l) { return JSON.stringify(Array.from(shot({ look: l, snow: true, now: 6000, me: { x: ' + (DOOR - 30) + ', y: ' + (FOOT + 100) + ' } }, ' + where.join() + '))); })(World.scene.look)')).reduce(function (sum, v, i) { if (i % 4 < 3) sum[i % 4] += v / (56 * 32); return sum; }, [0, 0, 0]).map(Math.round); };
+            await b.eval(FREEZE);
+            const night = await look(4, 0), dawn = await look(5, 30), pink = await look(6, 5), day = await look(12, 0), all = [];
+            assert.ok(dawn[2] > dawn[0] && dawn[0] > dawn[1] && dawn[0] > night[0] + 25 && dawn[0] < pink[0] - 40, 'dawn ' + dawn + ', night ' + night);
+            assert.ok(pink[0] > pink[1] + 18 && pink[2] > pink[1] && pink[0] > 215, 'sunrise ' + pink);
+            assert.ok(day[1] > pink[1] + 20, 'day ' + day);
+            for (let m = 0; m <= 45; m++) all.push(await look(6, 15 + m));
+            for (let i = 1; i < all.length; i++) all[i].forEach(function (v, k) { assert.ok(Math.abs(v - all[i - 1][k]) <= 4, 'a jump from ' + all[i - 1] + ' to ' + all[i]); });
+            await b.when(12, 0);
+        });
+        await test('the test panel: every time of the day, a day in a minute, and snow', browser, async function () {
+            await b.click('#test'); assert.strictEqual(await b.eval('document.getElementById("test-panel").hidden'), false);
+            const press = async function (text) { await b.eval('(function (x) { if (!x) throw new Error("no button ' + text + '"); x.click(); })(Array.from(document.querySelectorAll("#test-panel button")).find(function (x) { return x.textContent.trim() === "' + text + '"; }))'); await b.settle(); };
+            const from = function () { return b.eval('World.scene.look.from'); };
+            for (const t of [['Dawn', 'dawn'], ['Sunrise', 'sunrise'], ['Day', 'day'], ['Sunset', 'sunset'], ['Night', 'night']]) { await press(t[0]); assert.strictEqual(await from(), t[1]); }
+            await press('Snow on'); assert.strictEqual(await b.eval('World.scene.snow'), true);
+            await press('Snow off'); assert.strictEqual(await b.eval('World.scene.snow'), false);
+            await press('Snow by date'); assert.strictEqual(await b.eval('World.scene.snow === WorldSky.snow(World.time())'), true);
+            await press('A day in a minute');
+            const seen = new Set(), clock = [];
+            for (let i = 0; i < 12; i++) { seen.add(await from()); clock.push(await b.eval('World.scene.clock.hour * 60 + World.scene.clock.minute')); await sleep(400); }
+            assert.ok(['night', 'dawn', 'sunrise'].every(function (n) { return seen.has(n); }), Array.from(seen).join());
+            const past = (clock[11] - clock[0] + 1440) % 1440; assert.ok(past > 80 && past < 240, 'in 4.4 seconds ' + past + ' minutes went by');
+            await press('Real time'); assert.strictEqual(await b.eval('Math.abs(World.time() - new Date()) < 1000'), true);
+            await b.click('#test'); assert.strictEqual(await b.eval('document.getElementById("test-panel").hidden'), true);
             await b.down('ArrowRight'); await b.settle(); assert.strictEqual((await b.me()).move, 'walk', 'the keys still walk after a click'); await b.up('ArrowRight');
+            await b.when(12, 0); await b.snow(null);
         });
         await b.eval(FREEZE);
         const bright = async function (set, x, y, w, h) { const d = await b.eval('shot(' + JSON.stringify(set) + ',' + [x, y, w, h].join() + ')'); let sum = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) sum[k] += d[i + k]; return sum.map(function (v) { return Math.round(v / (d.length / 4)); }); };
@@ -357,11 +393,12 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
             await b.put(STREET.x, STREET.y);
         });
         await test('the big clock shows the real time where the player is', browser, async function () {
+            await b.eval('World.time = World.now;0'); await b.settle();
             const now = await b.eval('(function (d) { return JSON.stringify([World.scene.clock, d.getHours(), d.getMinutes()]); })(new Date())').then(JSON.parse);
             assert.ok(Math.abs(now[0].hour * 60 + now[0].minute - now[1] * 60 - now[2]) <= 1, JSON.stringify(now));
-            await b.eval('World.time = function () { return new Date(2027, 0, 1, 15, 45); };0'); await b.settle();
+            await b.when(15, 45, [2027, 0, 1]);
             assert.deepStrictEqual(JSON.parse(await b.eval('JSON.stringify(World.scene.clock)')), { hour: 15, minute: 45 });
-            await b.eval('World.time = function () { return new Date(); };0');
+            await b.when(12, 0);
             /* at three the short hand lies on the right, at nine on the left: by day dark on the pale face, and at night too */
             const c = Art.clocks.neighbour, house = Map_.things.find(function (t) { return t.art === 'neighbour'; }), x = house.x + c[0], y = house.y - Art.size.neighbour[1] + c[1];
             for (const look of ['day', 'night']) {
@@ -381,13 +418,13 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
         });
         await test('walking in the snow leaves footprints, on the stones it does not', browser, async function () {
             const from = { x: 230, y: 1090 }, where = [from.x, from.y - 8, 100, 14];
-            await b.click('#snow'); await b.put(from.x, from.y);
+            await b.snow(true); await b.put(from.x, from.y);
             const away = { me: { x: 430, y: 1100 } }, clean = await bright(away, ...where);
             await b.press('ArrowRight', 1100);
             const count = await b.eval('World.scene.prints.list.length'), steps = await bright(away, ...where);
             assert.ok(count >= 4, count + ' prints');
             assert.ok(total(steps) < total(clean) - 1.5, 'you cannot see them: ' + steps + ', before ' + clean);
-            await b.click('#snow'); await b.eval('World.scene.prints.list.length = 0'); await b.press('ArrowLeft', 500);
+            await b.snow(null); await b.eval('World.scene.prints.list.length = 0'); await b.press('ArrowLeft', 500);
             assert.strictEqual(await b.eval('World.scene.prints.list.length'), 0);
         });
         await test('your own whale comes by its number', haveFull, async function () {
@@ -564,9 +601,19 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
             assert.ok(at[2] + RING <= at[3] + 1, 'the sign ends at ' + at[2] + ', a tall hat begins at ' + at[3]);
         });
         await test('phone: the buttons work with a finger', browser, async function () {
-            const at = JSON.parse(await b.eval('(function (r) { return JSON.stringify([r.left + r.width / 2, r.top + r.height / 2]); })(document.querySelector("[data-look=night]").getBoundingClientRect())'));
-            await b.touch('touchStart', at[0], at[1]); await b.touch('touchEnd'); await b.settle();
-            assert.strictEqual(await b.eval('World.scene.look'), 'night');
+            const at = JSON.parse(await b.eval('(function (r) { return JSON.stringify([r.left + r.width / 2, r.top + r.height / 2]); })(document.getElementById("who").getBoundingClientRect())'));
+            for (const open of [true, false]) { await b.touch('touchStart', at[0], at[1]); await b.touch('touchEnd'); await b.settle(); assert.strictEqual(await b.eval('!document.getElementById("pick").hidden'), open); }
+        });
+        await test('phone: a tap opens the door, and the sign is big enough for a finger', browser, async function () {
+            await b.put(DOOR, FOOT + 9); await sleep(400);
+            /* so far around its middle a finger still hits it */
+            const hit = await b.eval('(function (r) { const x = r.left + r.width / 2, y = r.top + r.height / 2; return [[0, 0], [0, -21], [0, 21], [-60, 0], [60, 0]].every(function (d) { const e = document.elementFromPoint(x + d[0], y + d[1]); return e && e.id === "enter"; }); })(document.getElementById("door").getBoundingClientRect())');
+            assert.strictEqual(hit, true, 'the area for a finger is lower than 42');
+            assert.strictEqual(await b.eval('document.getElementById("enter").href.split("/").pop()'), 'poker.html');
+            await b.eval('document.getElementById("enter").addEventListener("click", function (e) { window.tapped = true; e.preventDefault(); }, { once: true });0');
+            const at = JSON.parse(await b.eval('(function (r) { return JSON.stringify([r.left + r.width / 2, r.top + r.height / 2]); })(document.getElementById("door").getBoundingClientRect())'));
+            await b.touch('touchStart', at[0], at[1]); await b.touch('touchEnd'); await b.settle(); assert.strictEqual(await b.eval('window.tapped'), true);
+            await b.put(STREET.x, STREET.y);
         });
         await test('phone: less motion is respected', browser, async function () { assert.strictEqual(await b.eval('World.scene.calm'), true); });
         await test('phone: all buttons are big enough for a finger, on every phone and on its side', browser, async function () {
@@ -620,8 +667,63 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
         await test('phone: no errors', browser, async function () { assert.deepStrictEqual(b.errors, []); });
     }
 
+    /* as visitors get it: under a name that is not of a home network */
+    async function onSite() {
+        const b = await open({ w: 1280, h: 720, dpr: 1, flags: ['--host-resolver-rules=MAP whales.example 127.0.0.1'] });
+        try {
+            await b.go(AWAY);
+            await test('visitors of the real site get no test panel, and their browser does not even ask for it', browser, async function () {
+                assert.strictEqual(await b.eval('location.hostname'), 'whales.example'); await sleep(300);
+                assert.strictEqual(await b.eval('!!document.getElementById("test") + " " + performance.getEntriesByType("resource").some(function (r) { return /try\\.js/.test(r.name); })'), 'false false');
+                assert.deepStrictEqual(b.errors, []);
+            });
+        } finally { await b.close(); }
+    }
+
+    /* The doors open real pages of the site. They ask the internet for a lot, and all of it is answered here: nothing leaves this computer. */
+    async function throughDoors() {
+        const b = await open({ w: 1280, h: 720, dpr: 1 });
+        const where = async function (name) { for (let i = 0; i < 100; i++) { if ((await b.eval('location.pathname').catch(function () { return ''; })) === name) return; await sleep(50); } throw new Error('not on ' + name + ' but on ' + await b.eval('location.pathname')); };
+        const back = async function () { await b.eval('history.back();0'); await where('/world/'); await b.eval('World.ready.then(function () {})'); await b.settle(); };
+        const enter = function () { return b.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }); };
+        const spot = function (d) { return { x: d.back.x, y: d.back.y }; };
+        const sign = function () { return b.eval('document.getElementById("door").hidden ? "" : document.getElementById("door").textContent.trim()'); };
+        try {
+            await b.go();
+            await test('doors: Enter opens the real game, and when you come back you stand at the same door', browser, async function () {
+                for (const d of Map_.doors) {
+                    await b.put(d.back.x, d.back.y); assert.strictEqual(await sign(), 'Enter ' + d.name);
+                    await enter(); await where('/' + d.page); await back();
+                    let me = await b.me(); assert.deepStrictEqual({ x: me.x, y: me.y }, spot(d), d.name); assert.strictEqual(await sign(), 'Enter ' + d.name);
+                    /* also when the browser has to load the game again */
+                    await b.go(); me = await b.me(); assert.deepStrictEqual({ x: me.x, y: me.y }, spot(d), d.name + ' after loading again'); assert.strictEqual(me.up, Map_.up(d.back.x, d.back.y));
+                }
+            });
+            await test('doors: a click on the sign opens it too, and the keys do not walk on by themselves afterwards', browser, async function () {
+                const d = Map_.doors[2]; await b.put(d.back.x, d.back.y);
+                await b.down('ArrowDown'); await b.eval('World.me.x = ' + d.back.x + '; World.me.y = ' + d.back.y + ';0');
+                await b.click('#enter').catch(function () {}); await where('/' + d.page); await b.up('ArrowDown'); await back();
+                const a = await b.me(); await sleep(250); assert.deepStrictEqual(await b.me().then(function (m) { return [m.x, m.y, m.move]; }), [a.x, a.y, 'idle']);
+            });
+            await test('doors: walk away, and next time you start in front of the fountain again', browser, async function () {
+                await b.go(); assert.strictEqual((await b.me()).x, Map_.doors[2].back.x);
+                await b.press('ArrowDown', 700); assert.strictEqual(await sign(), '');
+                await b.go(); const me = await b.me(); assert.deepStrictEqual([me.x, me.y], [Map_.start.x, Map_.start.y]);
+            });
+            await test('doors: Enter away from a door, in the number field or on a button opens nothing, but after a click on a button it does', browser, async function () {
+                const d = Map_.doors[0];
+                await enter(); await b.settle(); assert.strictEqual(await b.eval('location.pathname'), '/world/');
+                await b.put(d.back.x, d.back.y); await b.click('#who'); await b.eval('document.getElementById("number").value = "";0');
+                await enter(); await sleep(200); assert.strictEqual(await b.eval('location.pathname'), '/world/', 'while typing a number');
+                await b.eval('document.getElementById("pick").hidden = true; document.getElementById("closer").focus();0');
+                await enter(); await sleep(200); assert.strictEqual(await b.eval('location.pathname'), '/world/', 'with the keyboard on the + button');
+                await b.view('normal'); await b.click('#closer'); await b.still(); await enter(); await where('/' + d.page);
+            });
+        } finally { await b.close(); }
+    }
+
     setTimeout(function () { console.log('FAIL  the tests take longer than 100 seconds'); process.exit(1); }, 100000).unref();
-    if (browser) await Promise.all([computer(), phone()]);
+    if (browser) await Promise.all([computer(), phone(), onSite(), throughDoors()]);
     console.log('\n' + passed + ' passed, ' + failed + ' failed' + (skipped ? ', ' + skipped + ' skipped' : ''));
     server.close();
     setTimeout(function () { process.exit(failed ? 1 : 0); }, 1400);

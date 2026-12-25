@@ -2,20 +2,20 @@
    Whale World — puts the game together on the page.
 
    map.js says what is where, game.js walks, input.js reads the keys
-   and the joystick, zoom.js knows the three views, draw.js draws,
-   whale-art.js brings the whales.
+   and the joystick, zoom.js knows the three views, sky.js the light of
+   every hour, draw.js draws, whale-art.js brings the whales.
    This file starts them, keeps the clock and works the buttons.
 
-   window.World is for the tests and for looking around in the browser's
-   console: World.me is your whale, World.scene what is being drawn.
+   window.World is for the tests, for the test panel (try.js) and for
+   looking around in the browser's console: World.me is your whale,
+   World.scene what is being drawn, World.time the clock of the game.
    ============================================================ */
 
 (function () {
     'use strict';
 
-    const Art = window.WhaleArt, Town = window.WorldMap, Game = window.WorldGame, Draw = window.WorldDraw, Zoom = window.WorldZoom;
+    const Art = window.WhaleArt, Town = window.WorldMap, Game = window.WorldGame, Draw = window.WorldDraw, Zoom = window.WorldZoom, Sky = window.WorldSky;
     const $ = function (id) { return document.getElementById(id); };
-    const all = function (what) { return Array.from(document.querySelectorAll(what)); };
 
     const FIRST = 2804;                  /* who walks here before you say which whale is yours: one with a cigar */
     const LAST = 9999;
@@ -26,18 +26,24 @@
     /* what this browser remembers; with cookies switched off it remembers nothing, and the game goes on */
     const keep = {
         get: function (name) { try { return localStorage.getItem('ssow-world:' + name); } catch (e) { return null; } },
-        set: function (name, value) { try { localStorage.setItem('ssow-world:' + name, value); } catch (e) { /* next time it starts as new */ } }
+        set: function (name, value) { try { localStorage.setItem('ssow-world:' + name, value); } catch (e) { /* next time it starts as new */ } },
+        forget: function (name) { try { localStorage.removeItem('ssow-world:' + name); } catch (e) { /* there was nothing */ } }
     };
 
     /* ---------- the game ---------- */
 
-    const me = Game.whale(Town.start.x, Town.start.y), prints = Game.prints();
+    /* back from a game: in front of the door it went through */
+    const came = Town.doors.find(function (d) { return d.name === keep.get('door'); }), from = came ? came.back : Town.start;
+    const me = Game.whale(from.x, from.y), prints = Game.prints();
+    me.up = Town.up(me.x, me.y);
     me.whale = Art.guest();              /* until yours is here */
     const scene = { now: 0, look: 'day', snow: false, calm: false, me: me, whales: [me], prints: prints, clock: { hour: 0, minute: 0 }, birds: [], pose: Game.pose };
     const flock = Game.birds(Town.birds);
     scene.birds = flock.list;
     const zoom = Zoom.start(keep.get('zoom'));
-    const World = window.World = { me: me, scene: scene, zoom: zoom, number: null, view: null, ready: null, time: function () { return new Date(); } };      /* time: what the clock on the square shows */
+    const now = function () { return new Date(); };
+    /* time: what the clock on the square shows; soon: see sky.js; snow: yes or no, null: by the date. Only tests change these. */
+    const World = window.World = { me: me, scene: scene, zoom: zoom, number: null, view: null, ready: null, now: now, time: now, soon: 0, snow: null };
 
     const less = window.matchMedia('(prefers-reduced-motion: reduce)'), setCalm = function () { scene.calm = less.matches; };
     setCalm();
@@ -50,13 +56,15 @@
         const past = now - last;
         if (past < HURRY) return;
         last = now;
+        const time = World.time();
+        scene.clock.hour = time.getHours();
+        scene.clock.minute = time.getMinutes();
+        scene.look = Sky.light(time, World.soon);
+        scene.snow = World.snow === null ? Sky.snow(time) : World.snow;
         Game.step(me, input.way(), Math.min(past, 1000), Town);
         me.view = me.whale.turn(me.way, me.view);
         prints.walk(me, now, scene.snow && Town.snowy(me.x, me.y));
         flock.step(scene.whales, Math.min(past, 1000));
-        const time = World.time();
-        scene.clock.hour = time.getHours();
-        scene.clock.minute = time.getMinutes();
         scene.now = now;
         scene.zoom = zoom.step(past, scene.calm);
         World.view.paint(scene);
@@ -64,7 +72,8 @@
         if (me.move === 'walk') $('hint').hidden = true;
     }
 
-    /* ---------- the sign at the door ---------- */
+    /* ---------- the doors ----------
+       In front of one its sign shows: a link to the game behind it. Click it, tap it or press Enter. */
 
     let shown = null, raised = 0;        /* raised: 0 when the sign hangs below the letters of the house, 1 above them */
     function atDoor(past) {
@@ -72,7 +81,8 @@
         if (door !== shown) {
             shown = door;
             sign.hidden = !door;
-            sign.textContent = door ? 'Enter ' + door.name : '';
+            if (door) { $('enter').textContent = 'Enter ' + door.name; $('enter').href = '../' + door.page; }
+            else keep.forget('door');
         }
         if (!door) return;
         /* The sign always has the same size. In the far view there is no room for it between the letters and a tall hat. */
@@ -84,6 +94,16 @@
         sign.style.transform = 'translate(' + Math.round(Math.max(wide, Math.min(window.innerWidth - wide, x))) + 'px,' + Math.round(Math.max(high + RING, y)) + 'px) translate(-50%,-100%)';
     }
 
+    $('enter').addEventListener('click', function () { keep.set('door', shown.name); });
+    window.addEventListener('keydown', function (e) {
+        /* on a button or in a field Enter has its own work to do */
+        if (e.key !== 'Enter' || e.repeat || !shown || e.ctrlKey || e.metaKey || e.altKey || Zoom.typing(e) || (e.target.closest && e.target.closest('button, a'))) return;
+        e.preventDefault();
+        $('enter').click();
+    });
+    /* a button that was clicked gives the keys back to the game */
+    window.addEventListener('click', function (e) { const on = document.activeElement; if (e.detail && on && on.tagName === 'BUTTON') on.blur(); });
+
     /* ---------- how close you look ---------- */
 
     function viewed() {
@@ -91,16 +111,6 @@
         $('closer').disabled = !zoom.can(1);
         $('further').disabled = !zoom.can(-1);
     }
-
-    /* ---------- the time of day, and snow ---------- */
-
-    function press() {
-        all('[data-look]').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.look === scene.look); });
-        $('snow').setAttribute('aria-pressed', scene.snow);
-    }
-    all('[data-look]').forEach(function (b) { b.addEventListener('click', function () { scene.look = b.dataset.look; press(); }); });
-    $('snow').addEventListener('click', function () { scene.snow = !scene.snow; press(); });
-    press();
 
     /* ---------- which whale ---------- */
 
@@ -165,10 +175,16 @@
         measure();
         window.addEventListener('resize', measure);
         input = window.WorldInput.listen({ stick: $('stick') });
-        Zoom.listen({ zoom: zoom, town: $('town'), closer: $('closer'), further: $('further'), scrolls: $('pick'), changed: viewed });
+        Zoom.listen({ zoom: zoom, town: $('town'), closer: $('closer'), further: $('further'), scrolls: '.Pick', changed: viewed });
         last = performance.now() - 16;
         requestAnimationFrame(moment);
     });
+    /* The panel to try every time of the day: only on the owner's computer (also in its Wi-Fi), never on the site. */
+    if (location.protocol === 'file:' || /^(localhost|127(\.\d+){3}|10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2})$/.test(location.hostname)) {
+        const panel = document.createElement('script');
+        panel.src = 'try.js';
+        document.body.append(panel);
+    }
     const mine = Art.last();
     bring(mine === null ? FIRST : mine);
 })();

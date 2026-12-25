@@ -563,10 +563,12 @@ test('at the same height the thing comes first and the whale in front of it', fu
     assert.deepStrictEqual(list.map(function (t) { return t.n; }), ['lamp', 'whale']);
 });
 
-test('four looks: day, sunset, night, and snow that goes with each of them', function () {
-    assert.deepStrictEqual(Object.keys(Draw.LOOKS), ['day', 'sunset', 'night']);
-    assert(Draw.LOOKS.day.dark < Draw.LOOKS.sunset.dark && Draw.LOOKS.sunset.dark < Draw.LOOKS.night.dark);
-    Object.keys(Draw.LOOKS).forEach(function (name) { Draw.LOOKS[name].ambient.forEach(function (v) { assert(v >= 0 && v <= 255); }); });
+test('the sun and the moon glitter as thickly on the water as approved, however big the water is, and never beside it', function () {
+    const small = { x: 0, y: 1198, w: 1900, h: 132 }, big = { x: 0, y: 1198, w: 1920, h: 282 }, spot = { x: 700, wide: 150 };
+    const count = function (water) { let n = 0; for (let t = 0; t < 40; t++) n += Draw.sparks(t * 310, water, spot).length; return n / 40; };
+    assert(count(small) > 45 && count(small) < 75, count(small) + ' at a time');
+    assert(Math.abs(count(big) / count(small) - 282 / 132) < 0.15, count(big) + ' and ' + count(small));
+    Draw.sparks(4321, big, spot).forEach(function (s) { assert(s.y >= big.y && s.y < big.y + big.h && s.w >= 1 && [0, 1, 2].includes(s.tone) && s.strength > 0 && s.strength <= 1 && Math.abs(s.x + s.w / 2 - spot.x) <= spot.wide * 1.1 + 1, JSON.stringify(s)); });
 });
 
 test('snowflakes: never outside the screen, fewer and slower with less motion', function () {
@@ -604,6 +606,19 @@ test('snowflakes stay where they are in the town when the camera moves', functio
 /* ============================================================
    The town square
    ============================================================ */
+
+test('behind every door is a real page of the site: poker, Whale Pool and all minigames', function () {
+    assert.deepStrictEqual(Map_.doors.map(function (d) { return [d.name, d.page]; }), [['Cigar Lounge', 'poker.html'], ['Whale Arcade', 'minigames.html'], ['Pool Hall', 'whale-pool.html']]);
+    Map_.doors.forEach(function (d) { assert(fs.existsSync(path.join(__dirname, '..', d.page)), d.page); });
+});
+
+test('who comes back from a game has room to stand in front of its door', function () {
+    Map_.doors.forEach(function (d) {
+        assert(Map_.free(d.back.x, d.back.y), d.name + ': nobody can stand at ' + d.back.x + ',' + d.back.y);
+        assert.strictEqual(Map_.doorAt(d.back.x, d.back.y), d);
+        assert.strictEqual(d.back.x, d.sign.x, 'right in front of it');
+    });
+});
 
 test('the way to the bridge and to the gate is clear, and a sign says "coming soon" where it ends', function () {
     const F = one('fountain'), axis = F.x + 178, B = one('barrier'), S = one('signGate');

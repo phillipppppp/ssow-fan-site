@@ -1,6 +1,7 @@
 /* ============================================================
-   Whale World — tests for tools/world-phone.js: the game on a phone
-   over the same Wi-Fi, and nothing else from this computer.
+   Whale World — tests for tools/world-phone.js: the game and the pages
+   behind its doors on a phone over the same Wi-Fi, and nothing else
+   from this computer.
 
        node tools/test-world-phone.js
    ============================================================ */
@@ -12,6 +13,7 @@ const fs = require('fs');
 const http = require('http');
 const path = require('path');
 const Phone = require('./world-phone.js');
+const Map_ = require('../world/map.js');
 
 const ROOT = path.join(__dirname, '..');
 let passed = 0, failed = 0;
@@ -53,8 +55,20 @@ async function test(name, run) {
             assert.ok(r.body.equals(fs.readFileSync(path.join(ROOT, 'world', file))), file);
         }
     });
-    await test('nothing else is: no private files, no other pages, no way out of the folder', async function () {
-        const no = ['/.env', '/.env.local', '/.git/config', '/WORLD-PLAN.md', '/index.html', '/poker.html', '/package.json', '/vercel.json', '/tools/world-phone.js', '/originals/whale-test/walk-reference.gif',
+    await test('the pages behind the doors are there too, with everything they ask for', async function () {
+        for (const door of Map_.doors) {
+            const page = await ask('/' + door.page), files = [];
+            assert.strictEqual(page.code, 200, door.page);
+            page.body.toString('utf8').replace(/(?:src|href)="([^"#?]+)[^"]*"/g, function (all, file) { if (!/^(https?:|mailto:|data:)/.test(file)) files.push(file); return all; });
+            assert.ok(files.length > 10, door.page + ' asks for ' + files.length + ' files');
+            for (const file of files) assert.strictEqual((await ask(new URL(file, 'http://x/').pathname)).code, 200, door.page + ' asks for ' + file);
+        }
+        const picture = await ask('/images/' + fs.readdirSync(path.join(ROOT, 'images')).find(function (f) { return f.endsWith('.webp'); }));
+        assert.strictEqual(picture.code, 200); assert.strictEqual(picture.head['content-type'], 'image/webp');
+    });
+    await test('nothing else is: no private files, no admin pages, no way out of the folder', async function () {
+        assert.ok(fs.existsSync(path.join(ROOT, 'config.example.js')) && fs.existsSync(path.join(ROOT, 'whallion-admin.html')) && fs.existsSync(path.join(ROOT, 'supabase', 'functions', 'poker', 'handler.ts')), 'these must exist, or the test says nothing');
+        const no = ['/.env', '/.env.local', '/.git/config', '/WORLD-PLAN.md', '/config.js', '/config.example.js', '/whale-2048-admin.html', '/whallion-admin.html', '/supabase/functions/poker/handler.ts', '/package.json', '/vercel.json', '/tools/world-phone.js', '/tools/build.js', '/originals/whale-test/walk-reference.gif',
             '/world/../.env', '/world/..%2f.env', '/world/%2e%2e/.git/config', '/world/..\\.env', '/world/..%5c.git%5cconfig', '//world/', '/world//index.html', '/world/art/', '/world/none.js', '/world/%', '/world/C:/Windows/win.ini', '/images/logo.png'];
         for (const file of no) assert.strictEqual((await ask(file)).code, 404, file);
     });

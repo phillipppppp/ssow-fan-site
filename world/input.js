@@ -47,6 +47,7 @@
         window.addEventListener('keyup', function (e) { held.delete(e.code); });
         const letGo = function () { held.clear(); release(); };
         window.addEventListener('blur', letGo);
+        window.addEventListener('pagehide', letGo);                 /* through a door: the browser may keep this page as it is now */
         document.addEventListener('visibilitychange', function () { if (document.hidden) letGo(); });
 
         const knob = o.stick && o.stick.firstElementChild;

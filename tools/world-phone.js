@@ -5,8 +5,11 @@
 
    Prints an address to type on the phone. It works as long as the
    window is open and this computer is on. Nothing is published: only
-   devices in your own network can open it, and they only get the
-   files of the game listed here, nothing else of this folder.
+   devices in your own network can open it, and they only get what the
+   site itself shows to everybody, nothing else of this folder.
+
+   The doors of the town open real pages: poker, Whale Pool and the
+   minigames play on the real servers there, like on the site.
    ============================================================ */
 
 'use strict';
@@ -17,19 +20,27 @@ const http = require('http');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png' };
-const FOLDERS = ['world', 'world/art'];                         /* the files in these, not the folders in them */
-const FILES = ['theme.css', 'images/favicon-32.png'];           /* what the game takes from the rest of the site */
+const TYPES = {
+    '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8',
+    '.png': 'image/png', '.webp': 'image/webp', '.avif': 'image/avif', '.svg': 'image/svg+xml'
+};
+const FOLDERS = ['world', 'data', 'images'];                    /* like tools/build.js: these folders ... */
+const PAGES = /\.(html|js|css)$/;                               /* ... and the pages beside them */
+const NEVER = /^config\.|admin/;                                /* no settings, and no admin pages */
 const PORT = 8080;
 
 /* '/world/map.js' -> the file on this computer: made fresh at every visit, so only names that are on the list can be asked for */
 function files() {
     const list = new Map();
     const add = function (name) { if (TYPES[path.extname(name)]) list.set('/' + name, path.join(ROOT, name)); };
-    FOLDERS.forEach(function (folder) {
-        fs.readdirSync(path.join(ROOT, folder), { withFileTypes: true }).forEach(function (one) { if (one.isFile()) add(folder + '/' + one.name); });
-    });
-    FILES.forEach(add);
+    const all = function (folder) {
+        fs.readdirSync(path.join(ROOT, folder), { withFileTypes: true }).forEach(function (one) {
+            const name = folder + '/' + one.name;
+            if (one.isDirectory()) all(name); else if (one.isFile()) add(name);
+        });
+    };
+    FOLDERS.forEach(all);
+    fs.readdirSync(ROOT, { withFileTypes: true }).forEach(function (one) { if (one.isFile() && PAGES.test(one.name) && !NEVER.test(one.name)) add(one.name); });
     list.set('/world/', path.join(ROOT, 'world', 'index.html'));
     return list;
 }

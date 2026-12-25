@@ -23,7 +23,7 @@
 <body>
     <canvas class="Town" id="town" role="img" aria-label="A town square by the water, with a whale fountain, the Cigar Lounge, the Whale Arcade and the Pool Hall. Your whale walks around in it."></canvas>
 
-    <p class="Door" id="door" role="status" hidden></p>
+    <div class="Door" id="door" role="status" hidden><a id="enter" href="../minigames.html"></a></div>
 
     <header class="Bar">
         <div class="Me">
@@ -38,12 +38,6 @@
                 <p class="Pick-or" id="try-label">Or try one of these</p>
                 <div class="Pick-try" id="try" role="group" aria-labelledby="try-label"></div>
             </form>
-        </div>
-        <div class="Looks">
-            <div class="Looks-time" role="group" aria-label="Time of day">
-                <button type="button" data-look="day">Day</button><button type="button" data-look="sunset">Sunset</button><button type="button" data-look="night">Night</button>
-            </div>
-            <button class="Chip" id="snow" type="button">Snow</button>
         </div>
     </header>
 
@@ -70,6 +64,7 @@
     <script src="art/town.js"></script>
     <script src="map.js"></script>
     <script src="zoom.js"></script>
+    <script src="sky.js"></script>
     <script src="input.js"></script>
     <script src="game.js"></script>
     <script src="draw.js"></script>

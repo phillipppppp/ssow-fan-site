@@ -439,3 +439,8 @@ verify_jwt = false
 # Whallion: players are checked by their own browser key.
 [functions.whallion]
 verify_jwt = false
+
+# Whale World: players prove their wallet with a signature, and the
+# function checks everything itself.
+[functions.whale-world]
+verify_jwt = false

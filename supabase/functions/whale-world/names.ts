@@ -41,38 +41,47 @@ export const START: Reserved[] = [
 
 /* ---------- letters ---------- */
 
-/* What may stand in a name, by alphabet. Not in it: letters that only imitate others (small capitals, Lisu, Cherokee), blanks
-   that count as letters, and signs. Marks only where an alphabet needs them. */
+/* What may stand in a name, by alphabet. Not in it: letters that only imitate others (small capitals, Lisu, Cherokee, Cyrillic
+   letters nobody writes today, the Asian zero and single strokes), blanks that count as letters, and signs. Marks only where an
+   alphabet needs them. Every letter here is one unit long, so 16 letters are 16 for the word filter too. */
 const ALPHABETS: [string, RegExp][] = [
     ['latin', /[A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u017e\u01a0\u01a1\u01af\u01b0\u0218-\u021b\u1e00-\u1ef9]/u],
-    ['cyrillic', /[\u0400-\u0481\u048a-\u04ff]/u],
+    ['cyrillic', /[\u0400-\u045f\u0490-\u0493\u049a\u049b\u04a2\u04a3\u04ae-\u04b3\u04b6\u04b7\u04ba\u04bb\u04c0\u04cf\u04d8\u04d9\u04e2\u04e3\u04e8\u04e9\u04ee\u04ef]/u],
     ['greek', /[\u0386\u0388-\u03ce\u1f00-\u1fbc\u1fc2-\u1fcc\u1fd0-\u1fdb\u1fe0-\u1fec\u1ff2-\u1ffc]/u],
-    ['asian', /[\p{Script=Han}\u3041-\u3096\u30a1-\u30fa\u30fc\uac00-\ud7a3]/u],
+    ['asian', /[\u3400-\u4dbf\u4e00-\u4e27\u4e29-\u4e35\u4e37-\u4e3e\u4e42-\u4e84\u4e86-\u9fff\u3041-\u3096\u30a1-\u30fa\u30fc\uac00-\ud7a3]/u],
     ['thai', /[\u0e01-\u0e3a\u0e40-\u0e4e]/u],
     ['arabic', /[\u0621-\u063a\u0641-\u0652\u067e\u0686\u0698\u06a9\u06af\u06cc]/u],
     ['hebrew', /[\u05d0-\u05ea]/u],
     ['hindi', /[\u0901-\u0939\u093e-\u094d]/u]
 ];
+/* a mark needs its letter, only one each; the long Japanese ー needs a kana before it */
+const LOOSE = /(?<!\p{L})\p{M}|\p{M}{2}|(?<![\u3041-\u3096\u30a1-\u30fc])\u30fc/u;
 const OTHER = /[0-9 _.\-]/, GAPS = /[ _.\-]+/g, MARKED = /([\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}])\p{M}+/gu;
 
 /* letters that look like ours */
-const TWINS = new Map<string, string>(('АA аa ВB вb ЕE еe З3 з3 ІI іi ЈJ јj КK кk МM мm НH нh ОO оo РP рp СC сc ТT тt УY уy ХX хx ЅS ѕs ЬB ьb гr пn иu бb ҺH һh ӀI ӏl ҮY үy ЄE єe '
+const TWINS = new Map<string, string>(('АA аa ВB вb ЕE еe З3 з3 ІI іi ЈJ јj КK кk МM мm НH нh ОO оo РP рp СC сc ТT тt УY уy ХX хx ЅS ѕs ЬB ьb гr пn иu бb ҺH һh ӀI ӏl ҮY үy ЄE єe ҚK қk ҢH ңh ҰY ұy ҲX ҳx ӨO өo ҒF ғf '
     + 'ΑA αa ΒB βb ΕE εe ΖZ ζz ΗH ηn ΙI ιi ΚK κk ΜM μu ΝN νv ΟO οo ΡP ρp ΤT τt ΥY υu ΧX χx ωw ςs σo '
     + 'ŁL łl ĐD đd ÐD ðd ØO øo ĦH ħh ŦT ŧt ıi ĸk ŊN ŋn ÞP þp').split(' ').map((p) => [[...p][0], [...p][1]]));
-const DOUBLE: Record<string, string> = { 'ß': 'ss', 'Æ': 'AE', 'æ': 'ae', 'Œ': 'OE', 'œ': 'oe' };
+const DOUBLE: Record<string, string> = { 'ß': 'ss', 'ẞ': 'SS', 'Æ': 'AE', 'æ': 'ae', 'Œ': 'OE', 'œ': 'oe' };
 const DIGIT: Record<string, string> = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '8': 'b', '9': 'g' };
 
 /* the name in plain letters, capitals kept */
 function plain(name: string): string {
     return Array.from(name.normalize('NFKD').replace(MARKED, '$1').normalize('NFC'), (c) => TWINS.get(c) ?? DOUBLE[c] ?? c).join('');
 }
+/* and those that look alike without looking like ours: kana and kanji, two kinds of ye, a letter typed in two pieces */
+const PAIRS: [RegExp, string][] = [['ヘへ', 'ベべ', 'ペぺ', 'ニ二', 'ロ口', 'カ力', 'タ夕', 'エ工', 'ト卜', 'ハ八', 'ー一', 'یي', 'ىي', 'کك'].map((p): [RegExp, string] => [new RegExp(p[0], 'g'), p[1]]),
+    [['เเ', 'แ'], ['अा', 'आ'], ['अो', 'ओ'], ['अौ', 'औ'], ['एे', 'ऐ']].map(([two, one]): [RegExp, string] => [new RegExp(two, 'g'), one])].flat();
+const paired = (s: string) => PAIRS.reduce((t, [from, to]) => t.replace(from, to), s);
+/* two letters that look like one */
+const joined = (s: string) => s.replace(/rn/g, 'm').replace(/vv/g, 'w').replace(/VV/g, 'W').replace(/c[lI1]/g, 'd');
 const digits = (s: string) => s.replace(/[013457-9]/g, (d) => DIGIT[d]);
 
 export function keys(name: string): { read: string; look: string } {
-    const all = plain(name).replace(GAPS, '');
+    const bare = paired(name.replace(GAPS, '')), small = plain(bare.toLowerCase().replace(/ς/g, 'σ'));      // small letters first: then Ν and ν are one, whatever they look like
     return {
-        read: digits(all.toLowerCase()),
-        look: Array.from(all, (c) => ('Il1'.includes(c) ? 'l' : c === 'L' ? 'L' : digits(c.toLowerCase()))).join('')
+        read: digits(small),
+        look: Array.from(joined(plain(bare)), (c) => ('Il1'.includes(c) ? 'l' : c === 'L' ? 'L' : digits(c.toLowerCase()))).join('')
     };
 }
 
@@ -85,10 +94,16 @@ function tidy(raw: unknown): string {
 const SMALL = ['the', 'real', 'sir', 'mr', 'mrs', 'ms', 'its', 'im', 'iam', 'true', 'original', 'actual', 'legit', 'verified'];
 
 /* as it looks at a quick glance: i, l and 1 are one sign, rn is an m, vv is a w */
-const glance = (s: string) => digits(plain(s).toLowerCase().replace(GAPS, '')).replace(/l/g, 'i').replace(/rn/g, 'm').replace(/vv/g, 'w');
+const glance = (s: string) => digits(plain(s).replace(GAPS, '').toLowerCase()).replace(/l/g, 'i').replace(/rn/g, 'm').replace(/vv/g, 'w');
 const squeeze = (s: string) => s.replace(/(.)\1+/gu, '$1');
 const noNumbers = (s: string) => s.replace(/^[\d _.\-]+(?=.*\p{L})|(?<=\p{L}.*)[\d _.\-]+$/gu, '');
-const wordsOf = (name: string) => name.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').split(GAPS).filter(Boolean);
+/* The words of a name. Two can be written as one: ModMike, ADMINMike, ADMINmike, Admin7Mike, Mod鯨. Capitals before small letters
+   can be cut in two ways, so there are two lists. */
+function splits(name: string): string[][] {
+    const apart = name.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').replace(/(?<=\p{Script=Latin})(?=[^\p{Script=Latin}\d _.\-])|(?<=[^\p{Script=Latin}\d _.\-])(?=\p{Script=Latin})/gu, ' ')
+        .replace(/(?<=\p{L})(?:\d{2,}(?=\p{L})|\d(?=\p{Lu}))/gu, ' ');
+    return [apart.replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, '$1 $2'), apart.replace(/(\p{Lu}{3,})(\p{Ll})/gu, '$1 $2')].map((s) => s.split(GAPS).filter(Boolean));
+}
 
 /* the same, or the same with stretched letters */
 function meets(word: string, entry: string): boolean {
@@ -113,10 +128,12 @@ function madeOf(text: string, list: Reserved[], how: (s: string) => string): Res
     return upTo[text.length] ?? null;
 }
 
-export function reserved(name: string, list: Reserved[]): Reserved | null {
-    const words = wordsOf(name), whole = list.find((r) => meets(name, r.name)) ?? list.find((r) => r.inside && words.some((w) => meets(w, r.name)));
+/* cl can be meant as a d (aclmin) */
+export const reserved = (name: string, list: Reserved[]): Reserved | null => reservedIn(name, list) ?? (name.includes('cl') ? reservedIn(name.replace(/cl/g, 'd'), list) : null);
+function reservedIn(name: string, list: Reserved[]): Reserved | null {
+    const ways = splits(name), whole = list.find((r) => meets(name, r.name)) ?? list.find((r) => r.inside && [...name.split(GAPS), ...ways.flat()].some((w) => w && meets(w, r.name)));
     if (whole) return whole;
-    for (const text of [glance(name), glance(noNumbers(name)), glance(words.map(noNumbers).join(''))]) {
+    for (const text of [glance(name), glance(noNumbers(name)), ...ways.map((words) => glance(words.map(noNumbers).join('')))]) {
         const r = madeOf(text, list, (s) => s) ?? madeOf(squeeze(text), list, squeeze);
         if (r) return r;
     }
@@ -125,7 +142,15 @@ export function reserved(name: string, list: Reserved[]): Reserved | null {
 
 /* ---------- is it fine? ---------- */
 
-const isRude = (name: string) => [name, plain(name)].some((n) => checkName(n).error === 'Pick a friendlier name.');
+/* The filter only reads 16 letters, and some letters are two in plain ones (æ): then piece by piece. Also with i for l and the
+   other way round (Shlt). */
+function isRude(name: string): boolean {
+    const p = plain(name);
+    return [...new Set([name, p, p.replace(/(?<![iIl])l(?![iIl])/g, 'i'), p.replace(/I/g, 'l')])].some((n) => {
+        for (let i = 0; i === 0 || i + MOST <= n.length; i++) if (checkName(n.slice(i, i + MOST)).error === 'Pick a friendlier name.') return true;
+        return false;
+    });
+}
 
 /* `free`: a name the owner gives by hand. Only its form is checked. */
 export function check(raw: unknown, list: Reserved[], free = false): { name: string } | { why: Why; says: string } {
@@ -140,7 +165,7 @@ export function check(raw: unknown, list: Reserved[], free = false): { name: str
     if (letters.length > MOST) return no('long');
     if (!used.size) return no('letter');
     if (used.size > 1 && !(used.size === 2 && used.has('latin') && used.has('asian'))) return no('mixed');
-    if (/\p{M}{2}/u.test(name)) return no('signs');
+    if (LOOSE.test(name)) return no('signs');
     if (free) return { name };
     if (isRude(name)) return no('rude');
     const r = reserved(name, list);
@@ -181,8 +206,8 @@ export function ideas(raw: unknown, list: Reserved[]): string[] {
     const kept = odd ? clean(given) : given, one = reserved(kept, list);
     let base = kept, all: string[] = [];
     if (one) {
-        base = wordsOf(kept).filter((w) => !list.some((r) => meets(w, r.name)) && !SMALL.includes(w.toLowerCase())).join(' ');
-        if ([...base].length < LEAST || reserved(base, list)) { base = ''; all = playful(one.name); }
+        base = splits(kept).map((words) => words.filter((w) => !list.some((r) => meets(w, r.name)) && !SMALL.includes(w.toLowerCase())).join(' ')).find((b) => [...b].length >= LEAST && !reserved(b, list)) ?? '';
+        if (!base) all = playful(one.name);
     }
     if (isRude(base)) base = base.split(GAPS).filter((w) => w.length > 1 && !isRude(w)).join(' ');
     const bare = Array.from(base).filter((c) => ALPHABETS.some((a) => a[1].test(c)));

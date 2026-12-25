@@ -372,6 +372,23 @@ await test('names: the same word filter as Whallion, in English and Filipino', (
     same(whyOf('Whallion'), 'ok Whallion', 'only our own list is reserved here');
 });
 
+await test('names: a rude word can not hide behind the length, or behind l and i', () => {
+    for (const bad of ['Đick ææææææ', 'Đildo King æææ', 'ææææææ fuck æææ', 'ßßßßßß dick ßß', 'Shlt', 'Bltch', 'Nlgger', 'Dlck', 'big dlck', 'SIut', 'AsshoIe', 'BIowjob']) same(whyOf(bad), 'rude', bad);
+    for (const good of ['Æææææææææææææææ', 'Little Bill', 'Lola', 'Bella', 'Phil', 'Turtle', 'Bottle', 'Lilly Pilly', 'Clip Clop', 'Atlas', 'Tilt', 'Title', 'Coldplay', 'Paul', 'Kill Bill', 'KISS', 'Lolo', 'Isla', 'Filipino', 'Luntian']) same(whyOf(good), 'ok ' + good, good);
+});
+
+await test('names: signs that only look like a letter are no letters', () => {
+    for (const bad of ['SS\u3007W', 'M\u3007D', '\u3007fficial', 'Adm\u4e28n', 'Adm\u3021n', 'Champ\u4e36', 'Admin\u30fcSSoW', 'Team\u30fc', 'Tita T\u4e28de', '\u3007\u3007\u3007', '854\u4e28', '\u4e36\u4e36', '\u30fc\u30fc', 'Deez \u{20000}', '\u{201a2}\u{201a2}',
+        '\u0421\u041d\u0410\u041c\u048e', '\u0421\u041d\u0410\u04cd\u0420', '\u04aa\u041d\u0410\u041c\u0420', '\u04ac\u0415\u0410\u041c', '\u0405\u0405\u043e\u0461',
+        '\u0650 \u0650', '\u0652.\u0652', '. \u0650', '\u0e3a \u0e3a', '9\u0650']) same(whyOf(bad), 'signs', JSON.stringify(bad));
+    for (const good of ['ラーメン', 'スーパー', 'らーめん', '鯨一', 'Қайрат', 'Ґанок', 'Ўзбек', 'Јован', 'ปลาวาฬ', 'مُحَمد', 'सागर']) same(whyOf(good), 'ok ' + good.normalize('NFKC'), good);
+});
+
+await test('names: a staff word is found in every way of writing two words as one', () => {
+    for (const bad of ['MODmike', 'ADMINmike', 'STAFFdeez', 'OFFICIALwhale', 'ADMINMike', 'Admin7Mike', 'Mod1Deez', 'Staff24Deez', 'Staff24deez', 'xXAdminXx', 'Mod鯨', '鯨Admin', 'aclmin', 'Moclerator', 'Mod Aclmin']) same(whyOf(bad), 'reserved', bad);
+    for (const good of ['Modern', 'Mod3rn', 'MODERN', 'Modesto', 'Moddy', 'McDonald', 'DeLorean', 'Komodo', 'Staffan', 'Clock', 'Docker', 'Teammate', 'Champion', 'Commodore', 'Nomad 24', 'XXL Whale', 'DJ Whale', 'KingWhale2804', 'WHALEking']) same(whyOf(good), 'ok ' + good, good);
+});
+
 await test('names: who pretends to be staff or the team is stopped', () => {
     const no = ['admin', 'ADMIN', 'Adm1n', '4dmin', 'a d m i n', 'A.d.m.i.n', 'admin2', '_admin_', 'Admin Deez', 'DeezAdmin', 'Deez the Mod', 'mod', 'M0D', 'Mod Mike', 'ModMike', 'moderator', 'Official', '0ff1c1al', 'Officia1', 'offlcial', 'Official Whale', 'Staff', 'st4ff', 'Staaaff',
         'SSoW', 'ssow', '5S0W', 'S.S.o.W', 'SSoVV', 'SSoW Team', 'ssowteam', 'Team', 'Support', 'SSoW Support', 'Champ', 'Ch4mp', 'CHAMP', 'Chaamp', 'Champ1', 'Champ 01', 'Champ_', 'The Champ', 'The Real Champ', 'therealchamp', 'realchamp', 'Sir Champ', 'sirchamp', 'S1rChamp', 'ChampOfficial', 'Doc', 'D0C', 'Mr Doc', 'Dooc', 'СНАМР', 'ΤΕΑΜ', 'adrnin', 'Whale World', 'deeznutsron'];
@@ -392,8 +409,11 @@ await test('names: the owner can edit the list', () => {
 
 await test('names: which names count as the same', () => {
     const like = (a: string, b: string) => { const x = Names.keys(a), y = Names.keys(b); return x.read === y.read || x.look === y.look; };
-    for (const [a, b] of [['Deez', 'deez'], ['Deez', 'DEEZ'], ['Deez', 'D33z'], ['Deez', 'Dééz'], ['Deez', 'De_ez'], ['Deez', 'De ez'], ['Deez', '.Deez.'], ['Ian', 'lan'], ['Ian', '1an'], ['Brian', 'Br1an'], ['Bill', 'BiII'], ['Bill', 'Bi11'], ['Bob', 'B0b'], ['СОВА', 'COBA'], ['Łukasz', 'Lukasz']]) yes(like(a, b), a + ' and ' + b);
-    for (const [a, b] of [['Deez', 'Dez'], ['Deez', 'Deezy'], ['Deez', 'Deez 2'], ['Lia', 'Ila'], ['Mail', 'Mali'], ['Ali', 'All'], ['Ian', 'Lan'], ['Barn', 'Bam'], ['くじら', 'クジラ'], ['鯨', '鮫'], ['Кит', 'Кот'], ['حوت', 'حب']]) yes(!like(a, b), a + ' and ' + b + ' are different');
+    for (const [a, b] of [['Deez', 'deez'], ['Deez', 'DEEZ'], ['Deez', 'D33z'], ['Deez', 'Dééz'], ['Deez', 'De_ez'], ['Deez', 'De ez'], ['Deez', '.Deez.'], ['Ian', 'lan'], ['Ian', '1an'], ['Brian', 'Br1an'], ['Bill', 'BiII'], ['Bill', 'Bi11'], ['Bob', 'B0b'], ['СОВА', 'COBA'], ['Łukasz', 'Lukasz'],
+        ['Mermaid', 'Merrnaid'], ['Sammy', 'Sarnmy'], ['Wave Rider', 'VVave Rider'], ['Wave', 'vvave'], ['Deez', 'cleez'], ['Bude', 'Bucle'],
+        ['Иван', 'иван'], ['ПЕТЯ', 'петя'], ['Борис', 'БОРИС'], ['ΝΙΚΟΣ', 'νικος'], ['ΜΑΡΙΑ', 'μαρια'], ['GROẞ', 'groß'], ['Groß', 'GROSS'], ['İpek', 'ipek'],
+        ['علی', 'على'], ['แมว', 'เเมว'], ['カニ', '力二'], ['へのへの', 'ヘのヘの'], ['आम', 'अाम'], ['Қайрат', 'Кайрат']]) yes(like(a, b), a + ' and ' + b);
+    for (const [a, b] of [['Deez', 'Dez'], ['Deez', 'Deezy'], ['Deez', 'Deez 2'], ['Lia', 'Ila'], ['Mail', 'Mali'], ['Ali', 'All'], ['Ian', 'Lan'], ['くじら', 'クジラ'], ['鯨', '鮫'], ['Кит', 'Кот'], ['حوت', 'حب'], ['Clan', 'Dan'], ['Kai', 'Kal'], ['Cloud', 'Doud']]) yes(!like(a, b), a + ' and ' + b + ' are different');
 });
 
 const TRIES = ['Deez', 'deez', 'Champ', 'Ch4mp', 'admin', 'administrator', 'Mod Mike', 'SSoW', 'fuck', 'Fuck Whale', 'D', '', 'The Greatest Whale Of All', 'Supercalifragilistic', 'Deez!!', 'Ch@d', '\u{1F40B}', 'Dе' + 'ez', '5915', 'Кит', '鯨の歌', 'Sixteen letters!', 'Captain Splashes', 'The Real Champ', '\u3164\u3164', 'x'.repeat(4000), '!'.repeat(4000), 'a b '.repeat(1500), 'Deez Whale '.repeat(700), null];

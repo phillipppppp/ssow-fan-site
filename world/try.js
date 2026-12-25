@@ -5,6 +5,10 @@
    (tools/world-phone.js), never on the real site. It turns the clock
    of the game to any time, also to New Year, lets snow fall, and fills
    the square with whales to see how fast your phone is.
+
+   It can also walk any whale past the entrance, on this page only (the
+   gate on the server lets nobody through), and it brings test wallets
+   and a clock for the gate that runs on this computer (tools/dev-world.ts).
    ============================================================ */
 
 (function () {
@@ -28,9 +32,44 @@
     const NEW_YEAR = new Date(window.WorldParty.YEAR, 0, 1).getTime();
     const newYear = function (ms) { return function () { turnTo(new Date(NEW_YEAR + ms)); }; };      /* ms: from midnight, below 0 before it */
 
+    /* ---------- any whale, without a wallet ---------- */
+
+    World.visit = async function (number, name) {
+        await World.arrive(number, { name: name || null, hidden: false, badge: false });
+        World.gate.close();
+    };
+    async function walkAs(number) {
+        if (!Number.isInteger(number) || number < 0 || number > 9999) { said('Whale numbers go from 0 to 9999.'); return; }
+        said('Whale #' + number + ' is on its way…');
+        try { await World.visit(number); said(''); tidy(); } catch (e) { said('Whale #' + number + ' didn’t arrive. Check your internet and try again.'); }
+    }
+    const TRY = [[3, 'Tall hat'], [9435, 'All black'], [2804, 'Cigar'], [2837, 'Pipe'], [2076, 'Laser eyes'], [9789, 'Green lasers'], [5172, 'Flames'], [4890, 'Halo'], [8429, 'Hologram']];
+
+    /* ---------- the gate on this computer ---------- */
+
+    const dev = function (does, more) {
+        return fetch('/dev', { method: 'POST', body: JSON.stringify(Object.assign({ does: does }, more)) }).then(function (r) { return r.json().then(function (b) { if (!r.ok) throw new Error(b.error); return b; }); })
+            .catch(function (e) { said('The gate says: ' + e.message + '. Start the game with play-whale-world.cmd for this.'); throw e; });
+    };
+    /* wallets of their own, that show up beside the real ones. They sign without asking. */
+    async function testWallets() {
+        const all = await dev('wallets');
+        try { localStorage.setItem('ssow-world:test-wallets', '1'); } catch (e) { /* next time again */ }
+        all.forEach(function (w) {
+            const provider = { request: async function (q) { return q.method === 'eth_requestAccounts' ? [w.address] : q.method === 'personal_sign' ? dev('sign', { wallet: w.address, text: q.params[0] }) : null; } };
+            window.dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail: { info: { uuid: 'test-' + w.id, name: 'Test: ' + w.name }, provider: provider } }));
+        });
+        said('Now press “Enter with my whale” and choose a test wallet.');
+    }
+    async function realWallets() { try { localStorage.removeItem('ssow-world:test-wallets'); } catch (e) { /* nothing was kept */ } location.reload(); }
+    const later = function (ms) { return async function () { await dev('clock', { add: ms }); await World.gate.beat(); said('The gate thinks it is ' + (ms / HOUR < 24 ? ms / HOUR + ' hours' : ms / HOUR / 24 + ' days') + ' later.'); }; };
+    async function sold() { if (World.number === null) { said('Come in with a test wallet first.'); return; } await dev('sell', { whale: World.number }); await dev('clock', { add: 11 * MINUTE }); await World.gate.beat(); }
+    async function again() { await dev('clock', { set: 0 }); await dev('back'); await dev('ethereum', { down: false }); said('Everything is as before.'); }
+    async function noAnswer() { await dev('ethereum', { down: true }); said('Now nobody can look up whales. Try to come in.'); }
+
     /* ---------- many whales ---------- */
 
-    const others = [];
+    const others = [], NAMES = ['Deez', 'Salty Anchor', 'Bubbles', null, 'Captain Finn', 'Kuya Balyena', 'mo', 'Moonlit Harbour', 'Sir Splash', 'Tita Tide'];      /* made up */
     let last = 0, pictures = 0, since = 0;
     async function crowd() {
         const art = await Promise.all(WHO.map(function (n) { return Art.load(n).catch(function () { return Art.guest(); }); }));
@@ -41,11 +80,12 @@
             w.whale = art[others.length % art.length];
             w.wish = { x: 0, y: 0 };
             w.left = 0;
+            w.tag = { name: NAMES[others.length % NAMES.length], number: 100 + others.length * 241, badge: others.length % 13 === 5 };
             others.push(w);
             World.scene.whales.push(w);
         }
     }
-    function alone() { others.length = 0; World.scene.whales.splice(0, World.scene.whales.length, World.me); }
+    function alone() { others.length = 0; World.scene.whales = World.scene.whales.filter(function (w) { return w === World.me; }); }
 
     /* they walk a bit, stand a bit, and go somewhere else */
     function step(now) {
@@ -67,8 +107,10 @@
     const $ = function (id) { return document.getElementById(id); };
     const make = function (tag, set, inside) { const e = Object.assign(document.createElement(tag), set || {}); (inside || []).forEach(function (one) { e.append(one); }); return e; };
 
-    /* [title, buttons, does it belong to the row above? Then only one button of both can be on] */
+    /* [title, buttons, does it belong to the row above? Then only one button of both can be on. 'does': they only do something, none is on] */
     const ROWS = [
+        ['Gate', [['Test wallets', testWallets], ['Only real wallets', realWallets], ['1 hour later', later(HOUR)], ['3 days later', later(72 * HOUR)], ['7 days later', later(168 * HOUR)], ['My test whale is sold', sold], ['Ethereum doesn’t answer', noAnswer], ['Put it all back', again]], 'does'],
+        ['Walk as any whale', TRY.map(function (t) { return [t[1], function () { return walkAs(t[0]); }]; }), 'does'],
         ['Time of day', [
             ['Real time', real],
             ['Dawn', function () { turnTo(today(5, 30)); }], ['Sunrise', function () { turnTo(today(6, 2)); }], ['Day', function () { turnTo(today(12)); }],
@@ -88,24 +130,38 @@
         + '.Test h2 { margin: 0.7rem 0 0.35rem; font-size: 0.95rem; font-weight: 900; }'
         + '.Test-row { display: flex; flex-wrap: wrap; gap: 6px; }'
         + '.Bar .Test-row button { padding: 0 0.7rem; font-weight: 800; background: var(--paper-2); border-radius: var(--radius-sm); }'
-        + '.Bar .Test-row button[aria-pressed="true"] { color: var(--c-ink); background: var(--gold); }';
+        + '.Bar .Test-row button[aria-pressed="true"] { color: var(--c-ink); background: var(--gold); }'
+        + '.Test .Pick-note:empty { display: none; } .Test form { display: flex; gap: 6px; margin-top: 6px; } .Test input { flex: 1; } .Bar .Test form button { background: var(--gold); color: var(--c-ink); border-radius: var(--radius-sm); }'
+        + '.Bar { z-index: 4; } .Test { margin-left: auto; }';                              /* also at the entrance, over its card */
 
     const panel = make('div', { id: 'test-panel', className: 'Pick', hidden: true }, [make('p', { textContent: 'Only you see this panel. Visitors of the site never do.' })]);
+    const note = make('p', { id: 'test-note', className: 'Pick-note' });
+    note.setAttribute('role', 'status');
+    const said = function (text) { note.textContent = text; };
+    const tidy = function () { if (window.innerWidth < 720) open(false); };        /* on a phone the panel would hide what you want to see */
+    panel.append(note);
     let group = [];                      /* the buttons of which only one is on */
     ROWS.forEach(function (row) {
-        const mine = group = row[2] ? group : [];
+        const does = row[2] === 'does', mine = does ? [] : group = row[2] ? group : [];
         const buttons = row[1].map(function (one, i) {
             const b = make('button', { type: 'button', textContent: one[0] });
+            if (does) { b.addEventListener('click', function () { Promise.resolve(one[1]()).catch(function () { /* said() has told it */ }); }); return b; }
             b.setAttribute('aria-pressed', i === 0 && !row[2]);
             b.addEventListener('click', function () {
                 one[1]();
                 mine.forEach(function (o) { o.setAttribute('aria-pressed', o === b); });
-                if (window.innerWidth < 720) open(false);           /* on a phone the panel would hide what you want to see */
+                tidy();
             });
             mine.push(b);
             return b;
         });
         panel.append(make('h2', { textContent: row[0] }), make('div', { className: 'Test-row' }, buttons));
+        if (row[0] === 'Walk as any whale') {
+            const field = make('input', { id: 'number', inputMode: 'numeric', maxLength: 5, autocomplete: 'off', placeholder: '0 to 9999' }), form = make('form', { id: 'pick' }, [field, make('button', { type: 'submit', textContent: 'Walk' })]);
+            field.setAttribute('aria-label', 'Number of a whale');
+            form.addEventListener('submit', function (e) { e.preventDefault(); const text = field.value.trim().replace(/^#/, ''); walkAs(/^\d+$/.test(text) ? Number(text) : -1); });
+            panel.append(form);
+        }
     });
     panel.append(make('p', { id: 'test-speed', className: 'Pick-note' }));
 
@@ -118,4 +174,7 @@
     document.head.append(make('style', { textContent: STYLE }));
     document.querySelector('.Bar').append(make('div', { className: 'Test' }, [chip, panel]));
     World.ready.then(function () { requestAnimationFrame(step); });
+    let wanted = null;
+    try { wanted = localStorage.getItem('ssow-world:test-wallets'); } catch (e) { /* only real ones */ }
+    if (wanted) testWallets().then(function () { said(''); }, function () { /* no gate here */ });
 })();

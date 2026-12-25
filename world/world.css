@@ -1,9 +1,9 @@
 /* ============================================================
    Whale World — the page around the town
 
-   The town fills the whole window. On top of it lie a button with your
-   whale, the sign at a door, + and - for zooming, and on a phone the
-   joystick. Colours and fonts come from ../theme.css.
+   The town fills the whole window. On top of it lie the names of the
+   whales, a button with your whale, the sign at a door, + and - for
+   zooming, on a phone the joystick, and at first the entrance. Colours and fonts come from ../theme.css.
    ============================================================ */
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -59,7 +59,7 @@ button { cursor: pointer; touch-action: none; }
     pointer-events: none;
 }
 
-.Bar button, .Pick { pointer-events: auto; }
+.Bar button, .Menu, .Pick { pointer-events: auto; }
 
 .Bar button {
     min-height: 44px;
@@ -74,21 +74,19 @@ button { cursor: pointer; touch-action: none; }
 
 .Bar button:hover { background: var(--paper-2); }
 
-.Pick [type="submit"] { color: var(--c-ink); background: var(--gold); }
-.Pick [type="submit"]:hover { background: var(--gold-bright); }
-
 /* ------------------------------------------------------------
-   Which whale: opens below its button
+   What opens below a button of the bar: the menu of your whale, and
+   the test panel (Pick)
    ------------------------------------------------------------ */
 
 .Me { position: relative; }
 
-.Pick {
+.Menu, .Pick {
     position: absolute;
     top: calc(100% + 10px);
     left: 0;
     z-index: 2;
-    width: min(300px, calc(100vw - 20px));
+    width: min(290px, calc(100vw - 20px));
     max-height: calc(100vh - 84px);
     overflow-y: auto;
     touch-action: pan-y;
@@ -99,30 +97,218 @@ button { cursor: pointer; touch-action: none; }
     box-shadow: var(--pop);
 }
 
-.Pick-row { display: flex; gap: 8px; margin-top: 0.4rem; }
+.Menu { display: grid; gap: 8px; }
+.Bar .Menu button { width: 100%; padding: 0 0.9rem; text-align: left; border-radius: var(--radius-sm); }
+.Menu .Gate-small { margin: 0 0 2px; }
+.Menu-name { display: flex; align-items: center; gap: 7px; font-size: 1.15rem; font-weight: 900; overflow-wrap: anywhere; }
 
-.Pick input {
-    flex: 1;
+.Pick-note { min-height: 1.2em; margin-top: 0.5rem; font-weight: 700; color: var(--text-2); }
+
+/* at the entrance there is nobody to steer */
+body:not(.is-inside) :is(.Me, .Zoom, .Hint, .Stick, .Door, .Count, .Wish) { display: none; }
+
+/* ------------------------------------------------------------
+   The names above the whales: always the same size, see tags.js
+   ------------------------------------------------------------ */
+
+.Tags { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+
+.Tag {
+    display: flex;
+    align-items: center;
+    padding: 0.1rem 0.55rem 0.15rem;
+    font-size: 0.875rem;
+    font-weight: 800;
+    line-height: 1.25;
+    white-space: pre;
+    color: #fffaf1;
+    background: rgba(29, 27, 32, 0.84);
+    border-radius: 7px;
+}
+.Tags .Tag { position: absolute; top: 0; left: 0; transition: opacity 0.16s; }
+.Tags .Tag.is-away { opacity: 0; }
+
+.Badge { flex: none; width: 17px; height: 17px; margin: 1px 5px 0 -3px; }
+.Menu-name .Badge { width: 22px; height: 22px; margin: 0; }
+
+/* ------------------------------------------------------------
+   The entrance (gate.js): the name of the town over the square, and
+   one card. On a phone the card is a sheet at the bottom.
+   --keys: how much the keyboard of a phone covers.
+   ------------------------------------------------------------ */
+
+.Gate {
+    position: fixed;
+    inset: 0;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow: hidden auto;
+    touch-action: pan-y;
+    padding: calc(26px + env(safe-area-inset-top)) 20px calc(26px + env(safe-area-inset-bottom) + var(--keys, 0px));
+}
+
+/* on the square the card leaves the rest of the screen to the game */
+.is-inside .Gate { pointer-events: none; }
+.is-inside .Gate-title { visibility: hidden; }
+
+.Gate-title {
+    --o: 0.045em;
+    margin-bottom: auto;
+    padding-bottom: 20px;
+    font-family: var(--font-display);
+    font-size: clamp(3.2rem, min(8.7vw, 16vh), 6.5rem);
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: 0.01em;
+    text-align: center;
+    color: #ffce61;
+    text-shadow:
+        var(--o) 0 #211823, calc(var(--o) * -1) 0 #211823, 0 var(--o) #211823, 0 calc(var(--o) * -1) #211823,
+        calc(var(--o) * 0.7) calc(var(--o) * 0.7) #211823, calc(var(--o) * -0.7) calc(var(--o) * 0.7) #211823, calc(var(--o) * 0.7) calc(var(--o) * -0.7) #211823, calc(var(--o) * -0.7) calc(var(--o) * -0.7) #211823,
+        0 calc(var(--o) * 2.6) #211823;
+}
+
+.Gate-card {
+    flex: none;
+    width: min(100%, 500px);
+    padding: 20px 24px 16px;
+    font-size: 1rem;
+    line-height: 1.35;
+    text-align: center;
+    color: var(--text);
+    background: var(--paper);
+    border: 3px solid var(--ink);
+    border-radius: 20px;
+    box-shadow: 5px 5px 0 var(--shadow-ink);
+    pointer-events: auto;
+}
+.Gate-card:focus { outline: none; }
+.Gate-card.is-wide { width: min(100%, 640px); }
+.Gate-noscript { position: fixed; left: 20px; bottom: 26px; }
+
+.Gate-card h2 { font-family: var(--font-display); font-size: 1.65rem; font-weight: 400; line-height: 1.15; text-wrap: balance; }
+.Gate-lead { font-size: 1.12rem; font-weight: 800; text-wrap: balance; }
+h2 + .Gate-lead { margin-top: 8px; }
+.Gate-small { margin-top: 9px; font-size: 0.94rem; font-weight: 700; color: var(--text-2); text-wrap: pretty; }
+.Gate-small.is-how { margin-top: 14px; font-weight: 900; color: var(--text); }
+.Gate-note { margin-top: 10px; padding: 8px 12px; font-size: 0.95rem; font-weight: 800; color: var(--text); background: var(--paper-2); border: var(--line-thin) solid var(--error); border-radius: var(--radius-sm); }
+
+.Gate-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 48px;
+    margin-top: 11px;
+    padding: 8px 14px;
+    font-size: 1rem;
+    font-weight: 900;
+    line-height: 1.2;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+    color: var(--text);
+    background: var(--paper);
+    border: 3px solid var(--ink);
+    border-radius: 13px;
+    box-shadow: 3px 3px 0 var(--shadow-ink);
+    touch-action: manipulation;
+}
+.Gate-btn:hover { background: var(--paper-2); }
+.Gate-btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--shadow-ink); }
+.Gate-btn.is-gold { min-height: 56px; margin-top: 14px; font-family: var(--font-display); font-size: 1.4rem; font-weight: 400; color: var(--c-ink); background: var(--gold); }
+.Gate-btn.is-gold:hover { background: var(--gold-bright); }
+.Gate-btn:disabled { cursor: default; opacity: 0.6; }
+.Gate-btn img, .Gate-dot { width: 28px; height: 28px; border-radius: 7px; }
+.Gate-dot { background: var(--c-turquoise); border: var(--line-thin) solid var(--c-ink); }
+
+.Gate-more { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 22px; margin-top: 10px; }
+.Gate-link {
+    min-height: 44px;
+    padding: 10px 2px;
+    font-size: 0.94rem;
+    font-weight: 900;
+    color: var(--text);
+    background: none;
+    border: 0;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+    touch-action: manipulation;
+}
+.Gate-link:hover { text-decoration-thickness: 3px; }
+
+.Gate-apps { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; margin-top: 11px; }
+.Gate-apps .Gate-btn { margin: 0; }
+
+.Gate-steps { display: grid; gap: 5px; margin: 11px 0 2px; padding-left: 1.4em; font-size: 0.97rem; font-weight: 800; text-align: left; }
+
+/* it takes a moment */
+.Gate-busy { display: flex; align-items: center; justify-content: center; gap: 11px; margin: 12px 0 6px; font-weight: 800; }
+.Gate-busy i { flex: none; width: 22px; height: 22px; border: 4px solid var(--paper-2); border-top-color: var(--c-turquoise); border-right-color: var(--c-turquoise); border-radius: 50%; animation: turn 0.9s linear infinite; }
+@keyframes turn { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .Gate-busy i { animation-duration: 4s; } }
+
+/* your whales */
+.Gate-own { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; margin-top: 14px; }
+.Gate-own button {
+    padding: 0 0 6px;
+    font-size: 0.97rem;
+    font-weight: 900;
+    line-height: 1.15;
+    color: var(--text);
+    background: var(--paper-2);
+    border: 3px solid var(--ink);
+    border-radius: 13px;
+    box-shadow: 3px 3px 0 var(--shadow-ink);
+    overflow: hidden;
+    touch-action: pan-y;
+}
+.Gate-own :is(canvas, i) { display: block; width: 100%; aspect-ratio: 1; margin-bottom: 5px; background: var(--c-turquoise); border-bottom: 3px solid var(--ink); image-rendering: pixelated; }
+.Gate-own small { display: block; min-height: 1.15em; font-size: 0.8rem; font-weight: 800; color: var(--text-2); }
+.Gate-own button:hover { background: var(--paper); }
+.Gate-own .is-last { color: var(--c-ink); background: var(--gold); }
+.Gate-own .is-last:hover { background: var(--gold-bright); }
+.Gate-own .is-last small { color: var(--c-ink); }
+.Gate-own .Gate-small { grid-column: 1 / -1; }
+
+.Gate-card input, .Pick input {
     min-width: 0;
-    height: 44px;
-    padding: 0 0.7rem;
+    height: 48px;
+    padding: 0 0.8rem;
     font-size: 1rem;                                  /* smaller text makes an iPhone zoom in */
+    font-weight: 800;
     background: var(--c-white);
     color: var(--c-ink);
     border: var(--line-thin) solid var(--ink);
     border-radius: var(--radius-sm);
 }
+#find { width: min(100%, 220px); margin-top: 12px; text-align: center; }
 
-.Pick [type="submit"], .Pick-try button { border-radius: var(--radius-sm); }
+/* your name */
+.Gate-name { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.Gate-name input { flex: 1 1 150px; height: 52px; font-size: 1.12rem; }
+.Gate-name .Gate-btn { flex: 0 0 auto; width: auto; min-height: 52px; margin: 0; padding: 6px 18px; font-size: 1.2rem; }
+.Gate-ideas { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 10px; }
+.Gate-ideas button { min-height: 44px; padding: 0 0.85rem; font-weight: 900; color: var(--text); background: var(--bg-turquoise); border: var(--line-thin) solid var(--ink); border-radius: 999px; touch-action: manipulation; }
+.Gate-ideas button:hover { background: var(--paper-2); }
 
-.Pick-note { min-height: 1.2em; margin-top: 0.5rem; font-weight: 700; color: var(--text-2); }
-.Pick-note.is-wrong { color: var(--error); }
+@media (max-width: 520px) {
+    .Gate { padding: calc(24px + env(safe-area-inset-top)) 0 var(--keys, 0px); }
+    .Gate-title { font-size: clamp(2.8rem, 16vw, 4.2rem); }
+    .Gate-card, .Gate-card.is-wide { width: 100%; padding: 18px 16px calc(14px + env(safe-area-inset-bottom)); border-width: 3px 0 0; border-radius: 24px 24px 0 0; box-shadow: none; }
+    .Gate-more { gap: 0 18px; }
+    .Gate-own { grid-template-columns: repeat(3, 1fr); }
+}
 
-.Pick-or { margin-top: 0.5rem; }
-
-.Pick-try { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 0.4rem; }
-.Bar .Pick-try button { padding: 0 0.7rem; font-weight: 800; background: var(--paper-2); }
-.Bar .Pick-try button:hover { background: var(--bg-turquoise); }
+/* a phone on its side */
+@media (max-height: 420px) {
+    .Gate { padding-top: 10px; padding-bottom: calc(10px + var(--keys, 0px)); }
+    .Gate-title { padding-bottom: 8px; font-size: 2.6rem; }
+    .Gate-card { padding: 12px 20px 8px; }
+}
 
 /* ------------------------------------------------------------
    The sign at a door: like the board of the lounge itself, and a

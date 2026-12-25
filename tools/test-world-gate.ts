@@ -17,6 +17,7 @@ import { createIndexer } from '../supabase/functions/whale-world/indexer.ts';
 import * as Names from '../supabase/functions/whale-world/names.ts';
 import { checkName as whallion } from '../supabase/functions/whallion/names.ts';
 import { createHandler } from '../supabase/functions/whale-world/handler.ts';
+import { createRequire } from 'node:module';
 import { makeLocalDb } from './dev-backend.ts';
 import { pretendEthereum } from './world-ethereum.ts';
 
@@ -1128,6 +1129,37 @@ await test('no answer to a player ever has a wallet address in it, only their ow
 });
 
 await pg.close();
+
+/* ---------- the page's own copy of the words (world/wallet.js and world/gate.js) ---------- */
+
+const page = createRequire(import.meta.url);
+
+await test('page: only the exact message for this page and this wallet gets to the wallet', () => {
+    const { fits } = page('../world/wallet.js'), w = wallet('A').address, at = Date.UTC(2026, 11, 30, 12), here = { host: 'ssow-fan-site.vercel.app', uri: 'https://ssow-fan-site.vercel.app/world/' };
+    const make = (more = {}) => Message.text({ ...here, wallet: w, nonce: Message.nonce(), at, until: at + 300000, ...more }), good = make();
+    same(fits(good, { ...here, wallet: w }), /Nonce: (.*)/.exec(good)![1], 'it gives the number of the message');
+    same(fits(good, { ...here, wallet: Message.checksum(w) }), /Nonce: (.*)/.exec(good)![1]);
+    const wrong: [string, string][] = [
+        ['another wallet', make({ wallet: B })], ['another site', make({ host: 'evil.example' })], ['another page', make({ uri: 'https://ssow-fan-site.vercel.app/poker.html' })],
+        ['something behind it', good + '\nI also give away my whales.'], ['a line in the middle', good.replace('Version: 1', 'Version: 1\nResources: x')], ['another word', good.replace('free', 'nice')],
+        ['another chain', good.replace('Chain ID: 1', 'Chain ID: 10')], ['no number', good.replace(/Nonce: .*/, 'Nonce: ')], ['a strange number', good.replace(/Nonce: .*/, 'Nonce: a b')], ['no date', good.replace(/Issued At: .*/, 'Issued At: today')],
+        ['a line at the start', '\n' + good], ['valid for a year', make({ until: at + 365 * 86400000 })], ['nothing', '']
+    ];
+    for (const [what, text] of wrong) same(fits(text, { ...here, wallet: w }), null, what);
+    for (const odd of [null, undefined, 5, {}]) same(fits(odd, { ...here, wallet: w }), null);
+});
+
+await test('page: it counts days, hours and minutes in the same words as the server', () => {
+    const { wait } = page('../world/gate.js');
+    for (const ms of [0, 1, 59999, 60000, 60001, 3599999, 3600000, 3600001, 7200000, 86399999, 86400000, 86400001, 3 * 86400000, 604800000]) same(wait(ms), Names.wait(ms), String(ms));
+});
+
+await test('page: it has friendly words for every refusal', () => {
+    const { WORDS } = page('../world/gate.js'), code = Deno.readTextFileSync(new URL('../supabase/functions/whale-world/handler.ts', import.meta.url));
+    const whys = [...code.slice(code.indexOf('const WORDS'), code.indexOf('export function createHandler')).matchAll(/^    (\w+): '/gm)].map((m) => m[1]);
+    yes(whys.length > 12, 'found only ' + whys);
+    for (const why of whys) yes(typeof WORDS[why] === 'string' && WORDS[why].length > 10, why);
+});
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) Deno.exit(1);

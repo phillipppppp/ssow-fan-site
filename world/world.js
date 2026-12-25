@@ -4,23 +4,27 @@
    map.js says what is where, game.js walks, input.js reads the keys
    and the joystick, zoom.js knows the three views, sky.js the light of
    every hour, party.js what happens at New Year, draw.js draws,
-   whale-art.js brings the whales.
-   This file starts them, keeps the clock and works the buttons.
+   whale-art.js brings the whales, tags.js the names above them and
+   gate.js lets you in: until then the camera wanders over the square and
+   nobody walks. This file starts them, keeps the clock and works the
+   buttons.
 
-   window.World is for the tests, for the test panel (try.js) and for
-   looking around in the browser's console: World.me is your whale,
+   window.World is for the tests and for the test panel (try.js), so it
+   is only there on the owner's own computer: World.me is your whale,
    World.scene what is being drawn, World.time the clock of the game.
    ============================================================ */
 
 (function () {
     'use strict';
 
-    const Art = window.WhaleArt, Town = window.WorldMap, Game = window.WorldGame, Draw = window.WorldDraw, Zoom = window.WorldZoom, Sky = window.WorldSky, Party = window.WorldParty;
+    const Art = window.WhaleArt, Town = window.WorldMap, Game = window.WorldGame, Draw = window.WorldDraw, Zoom = window.WorldZoom, Sky = window.WorldSky, Party = window.WorldParty, Tags = window.WorldTags;
     const $ = function (id) { return document.getElementById(id); };
 
-    const FIRST = 2804;                  /* who walks here before you say which whale is yours: one with a cigar */
-    const LAST = 9999;
-    const TRY = [[3, 'Tall hat'], [9435, 'All black'], [2804, 'Cigar'], [2837, 'Pipe'], [2076, 'Laser eyes'], [9789, 'Green lasers'], [5172, 'Flames'], [4890, 'Halo'], [8429, 'Hologram']];
+    /* only on the owner's computer (also in its Wi-Fi), never on the site */
+    const LOCAL = location.protocol === 'file:' || /^(localhost|127(\.\d+){3}|10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2})$/.test(location.hostname);
+    const CLOUD = ((window.WHALE_ROAD_CONFIG || {}).supabaseUrl || '').replace(/\/+$/, '') + '/functions/v1/whale-world?forceFunctionRegion=ap-northeast-1';      /* next to the database (Tokyo) */
+    const WANDER = 80000, GLIDE = 900;   /* ms: once around the square at the entrance; from there to your whale */
+    const NAME = 26;                     /* CSS pixels: the tag above a whale */
     const HURRY = 9.5;                   /* ms: screens that are quicker than this get every second picture */
     const RING = 4;                      /* CSS pixels: the dark edge around the sign at a door, and a little air */
 
@@ -38,14 +42,15 @@
     const me = Game.whale(from.x, from.y), prints = Game.prints();
     me.up = Town.up(me.x, me.y);
     me.whale = Art.guest();              /* until yours is here */
-    const scene = { now: 0, look: 'day', snow: false, calm: false, party: null, me: me, whales: [me], prints: prints, clock: { hour: 0, minute: 0 }, birds: [], pose: Game.pose };
+    const scene = { now: 0, look: 'day', snow: false, calm: false, party: null, me: null, eye: { x: from.x, y: from.y }, whales: [], prints: prints, clock: { hour: 0, minute: 0 }, birds: [], pose: Game.pose };
     const flock = Game.birds(Town.birds);
     scene.birds = flock.list;
     const zoom = Zoom.start(keep.get('zoom'));
     const now = function () { return new Date(); };
     /* town: the map, at New Year the one of the party. time: what the clock on the square shows; soon: see sky.js; snow: yes
-       or no, null: by the date. Only tests change these three. */
-    const World = window.World = { me: me, scene: scene, zoom: zoom, town: Town, number: null, view: null, ready: null, now: now, time: now, soon: 0, snow: null };
+       or no, null: by the date. Only tests change these three.
+       gate: gate.js; arrive and leave: your whale comes and goes. */
+    const World = { me: me, scene: scene, zoom: zoom, town: Town, number: null, view: null, ready: null, now: now, time: now, soon: 0, snow: null };
 
     const less = window.matchMedia('(prefers-reduced-motion: reduce)'), setCalm = function () { scene.calm = less.matches; };
     setCalm();
@@ -64,28 +69,87 @@
         scene.clock.minute = time.getMinutes();
         scene.look = Sky.light(time, World.soon);
         scene.snow = World.snow === null ? Sky.snow(time) : World.snow;
-        Game.step(me, input.way(), Math.min(past, 1000), World.town);
-        me.view = me.whale.turn(me.way, me.view);
-        prints.walk(me, now, scene.snow && Town.snowy(me.x, me.y));
+        if (scene.me) {
+            Game.step(me, input.way(), Math.min(past, 1000), World.town);
+            me.view = me.whale.turn(me.way, me.view);
+            prints.walk(me, now, scene.snow && Town.snowy(me.x, me.y));
+        }
+        look(now, past);
         flock.step(scene.whales, Math.min(past, 1000));
         scene.now = now;
         scene.zoom = zoom.step(past, scene.calm);
         World.view.paint(scene);
         atDoor(past);
+        names.step(scene.whales, World.view, shown && scene.me ? $('door').getBoundingClientRect() : null);
         if (me.move === 'walk') $('hint').hidden = true;
     }
+
+    /* ---------- in and out ----------
+       At the entrance the camera wanders slowly over the square. When you come in it glides to your whale. */
+
+    const names = Tags.start($('tags'));
+    let glide = null;                    /* the way to your whale: { x, y: from where, ms } */
+
+    function look(now, past) {
+        if (scene.me) {
+            /* a card lies over the lower part of the town: the whale moves up until it stands above it, but its name stays on the screen */
+            const css = World.view.size.css, feet = World.view.low() * window.innerHeight, up = Math.max(0, Math.min(feet - me.whale.high * css - NAME - 14, covered ? feet + 12 - (window.innerHeight - covered) : 0));
+            lifted = scene.calm || Math.abs(up - lifted) < 1 ? up : lifted + (up - lifted) * Math.min(1, past / 110);
+            const to = { x: me.x, y: me.y + lifted / css };
+            if (glide) glide.ms += past;
+            const k = !glide || scene.calm ? 1 : Math.min(1, glide.ms / GLIDE), soft = k * k * (3 - 2 * k);
+            scene.eye = k < 1 ? { x: glide.x + (to.x - glide.x) * soft, y: glide.y + (to.y - glide.y) * soft } : lifted ? to : null;
+            if (k === 1) glide = null;
+        } else if (!waits && !scene.calm) {
+            const a = now / WANDER * 2 * Math.PI, to = { x: Town.start.x + 340 * Math.sin(a), y: Town.start.y - 70 + 90 * Math.cos(2 * a) }, k = Math.min(1, past / 900);
+            scene.eye = { x: scene.eye.x + (to.x - scene.eye.x) * k, y: scene.eye.y + (to.y - scene.eye.y) * k };
+        }
+    }
+    let covered = 0, lifted = 0;         /* CSS pixels: how much a card hides of the town, and how far the whale has moved up for it */
+    function cover(high) { covered = high; }
+    let waits = false;                   /* you are on the way in already: the camera stays where you will stand */
+
+    /* number: your whale, already fetched; null: the guest, only for tests. you: from the gate, { name, hidden, badge, ... } */
+    async function arrive(number, you) {
+        me.whale = number === null ? Art.guest() : await Art.load(number);
+        World.number = number;
+        $('who-number').textContent = number === null ? '?' : '#' + number;
+        label(you);
+        if (number !== null) Art.keep(number).catch(function () { /* then it is fetched again next time */ });
+        if (scene.me) return;
+        Object.assign(me, Party.aside(World.town, me.x, me.y), { move: 'idle' });
+        glide = { x: scene.eye.x, y: scene.eye.y, ms: 0 };
+        scene.me = me;
+        scene.whales.unshift(me);
+        $('hint').hidden = false;
+        document.body.classList.add('is-inside');
+        if (document.activeElement) document.activeElement.blur();      /* so the arrow keys walk */
+    }
+    function leave() {
+        waits = false;
+        if (!scene.me) return;
+        scene.eye = { x: me.x, y: me.y };
+        scene.me = glide = null;
+        scene.whales.splice(scene.whales.indexOf(me), 1);
+        document.body.classList.remove('is-inside');
+    }
+    /* what the tag says: the same as the others would see. draft: the name while you type it */
+    function label(you, draft) {
+        me.tag = World.number === null ? null : { name: draft || (you && !you.hidden ? you.name : null), number: World.number, badge: !!(you && you.badge) };
+    }
+    Object.assign(World, { arrive: arrive, leave: leave, label: label });
 
     /* ---------- the doors ----------
        In front of one its sign shows: a link to the game behind it. Click it, tap it or press Enter. */
 
     let shown = null, raised = 0;        /* raised: 0 when the sign hangs below the letters of the house, 1 above them */
     function atDoor(past) {
-        const door = Town.doorAt(me.x, me.y), sign = $('door'), before = shown;
+        const door = scene.me ? Town.doorAt(me.x, me.y) : null, sign = $('door'), before = shown;
         if (door !== shown) {
             shown = door;
             sign.hidden = !door;
             if (door) { $('enter').textContent = 'Enter ' + door.name; $('enter').href = '../' + door.page; }
-            else keep.forget('door');
+            else if (scene.me) keep.forget('door');
         }
         if (!door) return;
         /* The sign always has the same size. In the far view there is no room for it between the letters and a tall hat. */
@@ -143,7 +207,7 @@
         if (party && party.count) {
             /* only as big as there is room above the head of your whale, and a new element for every number, so that each one jumps in */
             const size = World.view.size;
-            $('count').style.setProperty('--room', Math.round(size.top + (me.y - HEAD - World.view.cam.y) * size.css) + 'px');
+            $('count').style.setProperty('--room', Math.round(size.top + (me.y - HEAD - World.view.cam.y) * size.css - NAME) + 'px');
             $('count').replaceChildren(Object.assign(document.createElement('span'), { textContent: now }));
         }
         if (party && party.wish) $('wish').textContent = now;
@@ -157,59 +221,11 @@
         $('further').disabled = !zoom.can(-1);
     }
 
-    /* ---------- which whale ---------- */
-
-    function say(text, wrong) { $('note').textContent = text; $('note').classList.toggle('is-wrong', !!wrong); }
-
-    function openPick(yes) {
-        $('pick').hidden = !yes;
-        $('who').setAttribute('aria-expanded', yes);
-        if (!yes) return;
-        if (!$('note').classList.contains('is-wrong')) say('');
-        $('number').focus();
-        $('number').select();
-    }
-
-    let asked = null;
-    async function bring(number) {
-        asked = number;
-        say('Whale #' + number + ' is on its way…');
-        try {
-            const whale = await Art.load(number);
-            if (asked !== number) return;                          /* you asked for another one in the meantime */
-            me.whale = whale;
-            World.number = number;
-            $('who-number').textContent = '#' + number;
-            openPick(false);
-            if (document.activeElement) document.activeElement.blur();      /* so the arrow keys walk again */
-        } catch (e) {
-            if (asked === number) say('Whale #' + number + ' didn\'t arrive. Check your internet and try again.', true);
-        }
-    }
-
-    $('who').addEventListener('click', function () { openPick($('pick').hidden); });
-    $('pick').addEventListener('submit', function (e) {
-        e.preventDefault();
-        const text = $('number').value.trim().replace(/^#/, ''), number = Number(text);
-        if (!/^\d+$/.test(text) || number > LAST) { say('Whale numbers go from 0 to 9999.', true); return; }
-        bring(number);
-    });
-    TRY.forEach(function (t) {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.textContent = t[1];
-        b.addEventListener('click', function () { $('number').value = t[0]; bring(t[0]); });
-        $('try').appendChild(b);
-    });
-    window.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('pick').hidden) { openPick(false); $('who').focus(); } });
-    $('town').addEventListener('pointerdown', function () { openPick(false); });
-
     /* ---------- phone or computer ---------- */
 
     const touch = function () { document.body.classList.add('has-touch'); };
     if (window.matchMedia('(pointer: coarse)').matches) touch();
     window.addEventListener('touchstart', touch, { once: true, passive: true });
-    $('hint').hidden = false;
 
     /* ---------- start ---------- */
 
@@ -220,16 +236,24 @@
         if (!World.view) show(Town, window.TownArt, plain);
         window.addEventListener('resize', measure);
         input = window.WorldInput.listen({ stick: $('stick') });
-        Zoom.listen({ zoom: zoom, town: $('town'), closer: $('closer'), further: $('further'), scrolls: '.Pick', changed: viewed });
+        Zoom.listen({ zoom: zoom, town: $('town'), closer: $('closer'), further: $('further'), scrolls: '.Pick, .Menu, .Gate', changed: viewed });
         last = performance.now() - 16;
         requestAnimationFrame(moment);
     });
-    /* The panel to try every time of the day: only on the owner's computer (also in its Wi-Fi), never on the site. */
-    if (location.protocol === 'file:' || /^(localhost|127(\.\d+){3}|10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2})$/.test(location.hostname)) {
+
+    /* ---------- the entrance ---------- */
+
+    World.gate = window.WorldGate.start({
+        url: LOCAL ? '/gate' : CLOUD, keep: keep, last: Art.last, picture: Art.picture, fetch: Art.load,
+        forget: function () { Art.forget(); keep.forget('door'); },
+        inside: function () { return !!scene.me; }, arrive: arrive, leave: leave, label: label, cover: cover
+    });
+    waits = World.gate.back;
+
+    if (LOCAL) {
+        window.World = World;
         const panel = document.createElement('script');
         panel.src = 'try.js';
         document.body.append(panel);
     }
-    const mine = Art.last();
-    bring(mine === null ? FIRST : mine);
 })();

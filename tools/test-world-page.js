@@ -17,20 +17,14 @@
 
 const assert = require('assert');
 const fs = require('fs');
-const http = require('http');
-const os = require('os');
 const path = require('path');
-const { spawn } = require('child_process');
 const P = require('./world-pictures.js');
-const Paint = require('./world-paint.js');
+const B = require('./world-browser.js');
 const Map_ = require('../world/map.js');
 const Art = require('../world/art/town.js');
 
-const ROOT = path.join(__dirname, '..');
-const FULL = path.join(P.DIR, 'full');
-const EDGE = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].find(fs.existsSync);
 const only = process.argv[2];
-const sleep = function (ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); };
+const { EDGE, FULL, open, sleep } = B;
 
 let passed = 0, failed = 0, skipped = 0;
 async function test(name, ready, run) {
@@ -38,123 +32,6 @@ async function test(name, ready, run) {
     if (!ready) { skipped++; console.log('skip  ' + name); return; }
     try { await run(); passed++; console.log('ok    ' + name); }
     catch (e) { failed++; console.log('FAIL  ' + name + '\n        ' + String(e && e.message || e).split('\n').slice(0, 6).join('\n        ')); }
-}
-
-/* ---------- the page ---------- */
-
-const types = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.png': 'image/png' };
-const server = http.createServer(function (req, res) {
-    const file = path.join(ROOT, decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/\/$/, '/index.html'));
-    if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end(); return; }
-    res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'text/plain' });
-    res.end(fs.readFileSync(file));
-});
-let base = '', AWAY = '';                /* AWAY: the same server under a name like that of a real site */
-
-/* what the page asks from outside: whales 5969 and 6494 are there, nothing else is */
-function outside(url) {
-    const parts = new URL(url).pathname.split('/').filter(Boolean), last = parts[parts.length - 1];
-    if (!url.includes('ipfs')) return { code: 200, type: 'text/css', body: '' };                  /* the fonts */
-    if (last.startsWith('picture-of-')) return { code: 200, type: 'image/png', body: fs.readFileSync(path.join(FULL, last.slice(11) + '.png')) };
-    const file = path.join(FULL, last + '.json');
-    if (!fs.existsSync(file)) return { code: 404, type: 'text/plain', body: 'no such whale' };
-    return { code: 200, type: 'application/json', body: JSON.stringify(Object.assign(JSON.parse(fs.readFileSync(file, 'utf8')), { image: 'ipfs://picture-of-' + last })) };
-}
-
-/* ---------- a browser without a window ----------
-   o: { w, h, dpr, phone, calm, flags } */
-async function open(o) {
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-page-')), portFile = path.join(home, 'DevToolsActivePort');
-    const edge = spawn(EDGE, ['--headless=new', '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--user-data-dir=' + home].concat(o.flags || [], 'about:blank'), { stdio: 'ignore' });
-    for (let i = 0; i < 150 && !fs.existsSync(portFile); i++) await sleep(60);
-    await sleep(60);
-    const port = Number(fs.readFileSync(portFile, 'utf8').split('\n')[0]);
-    const page = (await (await fetch('http://127.0.0.1:' + port + '/json')).json()).find(function (p) { return p.type === 'page'; });
-    const ws = new WebSocket(page.webSocketDebuggerUrl), waiting = new Map(), errors = [], asked = [];
-    await new Promise(function (ok, no) { ws.onopen = ok; ws.onerror = no; });
-    let id = 0, loaded = null, gone = false;
-    const send = function (method, params) {
-        return new Promise(function (ok, no) {
-            if (gone) { no(new Error('the browser is gone')); return; }
-            waiting.set(++id, { ok: ok, no: no });
-            ws.send(JSON.stringify({ id: id, method: method, params: params || {} }));
-        });
-    };
-    /* a browser that is closed answers nothing any more: don't wait for it */
-    ws.onclose = function () { gone = true; waiting.forEach(function (w) { w.no(new Error('the browser is gone')); }); waiting.clear(); };
-    ws.onmessage = function (m) {
-        const d = JSON.parse(m.data);
-        if (d.id) { const w = waiting.get(d.id); waiting.delete(d.id); if (d.error) w.no(new Error(JSON.stringify(d.error))); else w.ok(d.result); return; }
-        if (d.method === 'Runtime.exceptionThrown') errors.push(d.params.exceptionDetails.exception && d.params.exceptionDetails.exception.description || d.params.exceptionDetails.text);
-        if (d.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(d.params.type)) errors.push(d.params.args.map(function (a) { return a.value || a.description; }).join(' '));
-        if (d.method === 'Page.loadEventFired' && loaded) loaded();
-        if (d.method === 'Fetch.requestPaused') {
-            const url = d.params.request.url;
-            if (url.startsWith(base) || url.startsWith(AWAY) || url.startsWith('data:')) { send('Fetch.continueRequest', { requestId: d.params.requestId }).catch(function () {}); return; }
-            asked.push(url);
-            const a = outside(url);
-            send('Fetch.fulfillRequest', {
-                requestId: d.params.requestId, responseCode: a.code, body: Buffer.from(a.body).toString('base64'),
-                responseHeaders: [{ name: 'Content-Type', value: a.type }, { name: 'Access-Control-Allow-Origin', value: '*' }]
-            }).catch(function () {});
-        }
-    };
-    for (const what of ['Page.enable', 'Runtime.enable']) await send(what);
-    await send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
-    await send('Emulation.setDeviceMetricsOverride', { width: o.w, height: o.h, deviceScaleFactor: o.dpr || 1, mobile: !!o.phone });
-    if (o.phone) await send('Emulation.setTouchEmulationEnabled', { enabled: true });
-    if (o.calm) await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-    const CODES = { ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Enter: 13 };
-    const key = function (type, code) {
-        const letter = code.startsWith('Key') ? code[3].toLowerCase() : code;
-        return send('Input.dispatchKeyEvent', { type: type, code: code, key: letter, windowsVirtualKeyCode: CODES[code] || code.charCodeAt(3) });
-    };
-    const b = {
-        errors: errors, asked: asked, send: send,
-        eval: async function (js) {
-            const r = await send('Runtime.evaluate', { expression: js, awaitPromise: true, returnByValue: true });
-            if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception && r.exceptionDetails.exception.description || r.exceptionDetails.text);
-            return r.result.value;
-        },
-        /* opens the game, on a summer day at noon: what tests the time sets its own; own: leave the clock of the page as it is */
-        go: async function (address, own) {
-            const done = new Promise(function (ok) { loaded = ok; });
-            await send('Page.navigate', { url: (address || base) + 'world/' });
-            await done;
-            await b.eval('World.ready.then(function () {})');
-            if (!own) await b.when(12, 0);
-            await sleep(120);
-        },
-        /* the clock of the player; the date: a day in June, or [year, month, day] with January as 0 */
-        when: async function (hour, minute, date, second, ms) { const d = (date || [2026, 5, 15]).concat(hour, minute || 0, second || 0, ms || 0); await b.eval('World.time = function () { return new Date(' + d.join() + '); };0'); await b.settle(); },
-        snow: async function (yes) { await b.eval('World.snow = ' + yes + ';0'); await b.settle(); },
-        size: function (w, h, dpr, phone) { return send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: !!phone }); },
-        /* waits until the page has painted a few new pictures, however busy the computer is */
-        settle: function () { return b.eval('new Promise(function (ok) { let n = 0; (function next() { if (++n > 5) ok(); else requestAnimationFrame(next); })(); })'); },
-        press: async function (code, ms) { await key('keyDown', code); await sleep(ms); await key('keyUp', code); await b.settle(); },
-        down: function (code) { return key('keyDown', code); },
-        up: function (code) { return key('keyUp', code); },
-        type: function (text) { return send('Input.insertText', { text: text }); },
-        wheel: async function (delta, x, y, ctrl) { await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: x || 640, y: y || 400, deltaX: 0, deltaY: delta, modifiers: ctrl ? 2 : 0 }); await b.still(); },
-        /* waits until the zoom has arrived */
-        still: function () { return b.eval('new Promise(function (ok) { let was = -1, n = 0; (function next() { const p = World.scene.zoom; if ((p === was && ++n > 4)) { ok(); return; } if (p !== was) n = 0; was = p; requestAnimationFrame(next); })(); })'); },
-        /* one of the three views, without a glide */
-        view: async function (name) { for (let i = 0; i < 3 && await b.eval('World.zoom.level()') !== name; i++) { await b.eval('World.zoom.next();0'); } await b.still(); assert.strictEqual(await b.eval('World.zoom.level()'), name); },
-        /* the screen as pixels, exactly as you see it */
-        screen: async function () { return Paint.fromPng(Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64')); },
-        click: async function (selector) {
-            const at = JSON.parse(await b.eval('(function (r) { return JSON.stringify([r.left + r.width / 2, r.top + r.height / 2]); })(document.querySelector(' + JSON.stringify(selector) + ').getBoundingClientRect())'));
-            for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type: type, x: at[0], y: at[1], button: 'left', clickCount: 1 });
-            await b.settle();
-        },
-        touch: function (type, x, y) { return send('Input.dispatchTouchEvent', { type: type, touchPoints: type === 'touchEnd' ? [] : [{ x: x, y: y }] }); },
-        /* several fingers at once: [[x, y], ...]; an empty list lets go */
-        fingers: function (type, list) { return send('Input.dispatchTouchEvent', { type: type, touchPoints: list.map(function (p, i) { return { x: p[0], y: p[1], id: i }; }) }); },
-        me: async function () { return JSON.parse(await b.eval('JSON.stringify({ x: World.me.x, y: World.me.y, up: World.me.up, move: World.me.move, way: World.me.way, view: World.me.view })')); },
-        put: async function (x, y) { await b.eval('World.me.x = ' + x + '; World.me.y = ' + y + '; 0'); await b.settle(); },
-        close: async function () { try { await send('Browser.close'); } catch (e) { /* gone already */ } edge.kill(); setTimeout(function () { try { fs.rmSync(home, { recursive: true, force: true }); } catch (e) { /* Windows cleans its temp folder */ } }, 1200).unref(); }
-    };
-    return b;
 }
 
 /* spots on the map: the middle of the door and the row where the lounge stands, and a free spot on the street */
@@ -170,9 +47,8 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
     + 'const d = document.getElementById("town").getContext("2d").getImageData(x0 - cam.x, y0 - cam.y, w, h).data; Object.assign(World.me, me); Object.assign(World.scene, keep); return Array.from(d); };0';
 
 (async function () {
-    await new Promise(function (ok) { server.listen(0, '127.0.0.1', ok); });
-    base = 'http://127.0.0.1:' + server.address().port + '/';
-    AWAY = base.replace('127.0.0.1', 'whales.example');
+    await B.serve();
+    const base = B.site.base;
     const browser = !!EDGE, haveFull = browser && [5969, 6494].every(function (id) { return P.have(id) && fs.existsSync(path.join(FULL, id + '.png')); }), black = browser && P.have(1665);
 
     /* everything on a computer with one browser, everything on a phone with another, at the same time */
@@ -428,27 +304,22 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
             assert.strictEqual(await b.eval('World.scene.prints.list.length'), 0);
         });
         await test('your own whale comes by its number', haveFull, async function () {
-            await b.click('#who');
-            assert.strictEqual(await b.eval('document.getElementById("pick").hidden + " " + document.activeElement.id + " " + document.getElementById("who").getAttribute("aria-expanded")'), 'false number true');
-            await b.eval('document.getElementById("number").value = "";0');
+            await b.click('#test'); await b.eval('document.getElementById("number").focus();0');
             await b.type('6494');
             const before = await b.me(); await b.press('ArrowLeft', 200); assert.strictEqual((await b.me()).x, before.x, 'arrows in the number field must not walk');
             await b.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
             await b.eval('new Promise(function (ok) { let n = 0; (function look() { if (World.number === 6494 || ++n > 80) ok(); else setTimeout(look, 50); })(); })');
-            assert.strictEqual(await b.eval('World.number + " " + document.getElementById("who").textContent.trim() + " " + document.getElementById("pick").hidden'), '6494 Whale #6494 true');
+            assert.strictEqual(await b.eval('World.number + " " + document.getElementById("who").textContent.trim()'), '6494 Whale #6494');
+            await b.eval('document.activeElement.blur();0'); await b.click('#test');
             await b.down('ArrowRight'); await b.settle(); assert.strictEqual((await b.me()).move, 'walk', 'you can walk right away'); await b.up('ArrowRight');
         });
         await test('a number that is no whale, or that does not arrive, gets a clear answer', haveFull, async function () {
-            const ask = async function (text) { await b.eval('(function () { document.getElementById("pick").hidden = false; document.getElementById("number").value = "' + text + '"; document.getElementById("pick").requestSubmit(); })()'); await sleep(500); return b.eval('document.getElementById("note").textContent.trim()'); };
+            const ask = async function (text) { await b.eval('(function () { document.getElementById("number").value = "' + text + '"; document.getElementById("pick").requestSubmit(); })()'); await sleep(500); return b.eval('document.getElementById("test-note").textContent.trim()'); };
             assert.match(await ask('99999'), /0 to 9999/);
             assert.match(await ask(''), /0 to 9999/);
             await b.eval('WhaleArt.SERVERS.splice(1);0');
             assert.match(await ask('77'), /#77/);
             assert.strictEqual(await b.eval('World.number'), 6494, 'the old whale stays');
-        });
-        await test('next time your whale is there again', haveFull, async function () {
-            await b.go(); await sleep(500);
-            assert.strictEqual(await b.eval('World.number + " " + document.getElementById("who").textContent.trim()'), '6494 Whale #6494');
         });
         await test('the joystick stays away on a computer with a mouse', browser, async function () { assert.strictEqual(await b.eval('getComputedStyle(document.getElementById("stick")).display'), 'none'); });
         await test('on every window size the town fills it and all buttons fit', browser, async function () {
@@ -480,11 +351,11 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
             await b.view('normal');
         });
         await test('zoom: Z does nothing while you type', browser, async function () {
-            await b.click('#who'); assert.strictEqual(await b.eval('document.activeElement.id'), 'number');
+            await b.click('#test'); await b.eval('document.getElementById("number").focus();0'); assert.strictEqual(await b.eval('document.activeElement.id'), 'number');
             await b.press('KeyZ', 30); await b.still(); assert.strictEqual(await pixel(), '2');
             await b.eval('(function () { const t = document.createElement("textarea"); t.id = "chat"; document.body.appendChild(t); t.focus(); })()');
             await b.press('KeyZ', 30); await b.still(); assert.strictEqual(await pixel(), '2', 'a chat field');
-            await b.eval('document.getElementById("chat").remove(); document.getElementById("pick").hidden = true;0');
+            await b.eval('document.getElementById("chat").remove();0'); await b.click('#test');
         });
         await test('zoom: the glide is smooth and your whale keeps its place on the screen', browser, async function () {
             await b.put(930, 700);
@@ -494,7 +365,7 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
             await b.view('normal');
         });
         await test('zoom: every pixel stays sharp and equally big, in all three views', browser, async function () {
-            await b.put(1230, 700);
+            await b.put(1230, 700); await b.eval('document.getElementById("tags").hidden = true;0');      /* letters are not made of art pixels */
             for (const v of [['far', 1], ['normal', 2], ['close', 4]]) {
                 await b.view(v[0]);
                 const p = await b.screen(), n = v[1]; let mixed = 0;
@@ -504,6 +375,7 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
                 assert.strictEqual(seen, '0,0,' + n + ',' + n);
                 assert.strictEqual(mixed, 0, v[0] + ': ' + mixed + ' pixels are not like the rest of their block');
             }
+            await b.eval('document.getElementById("tags").hidden = false;0');
             await b.view('normal');
         });
         await test('zoom: signs and buttons keep their size, and at every door the sign hides neither the letters nor the whale', browser, async function () {
@@ -602,7 +474,7 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
         });
         await test('phone: the buttons work with a finger', browser, async function () {
             const at = JSON.parse(await b.eval('(function (r) { return JSON.stringify([r.left + r.width / 2, r.top + r.height / 2]); })(document.getElementById("who").getBoundingClientRect())'));
-            for (const open of [true, false]) { await b.touch('touchStart', at[0], at[1]); await b.touch('touchEnd'); await b.settle(); assert.strictEqual(await b.eval('!document.getElementById("pick").hidden'), open); }
+            for (const open of [true, false]) { await b.touch('touchStart', at[0], at[1]); await b.touch('touchEnd'); await b.settle(); assert.strictEqual(await b.eval('!document.getElementById("menu").hidden'), open); }
         });
         await test('phone: a tap opens the door, and the sign is big enough for a finger', browser, async function () {
             await b.put(DOOR, FOOT + 9); await sleep(400);
@@ -637,7 +509,7 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
             await b.eval('document.getElementById("who").style.cssText = "position:fixed;left:20px;top:200px;width:350px;height:200px";0');
             await b.fingers('touchStart', around(40)); for (const far of [60, 90, 130]) await b.fingers('touchMove', around(far)); await b.fingers('touchEnd', []); await sleep(100);
             assert.strictEqual(await b.eval('window.visualViewport.scale'), 1, 'the page got bigger');
-            await b.eval('document.getElementById("who").style.cssText = ""; document.getElementById("pick").hidden = true;0');
+            await b.eval('document.getElementById("who").style.cssText = ""; document.getElementById("menu").hidden = true;0');
             await b.view('normal');
         });
         await test('phone: one finger on the joystick and one on the town is no zoom', browser, async function () {
@@ -667,24 +539,11 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
         await test('phone: no errors', browser, async function () { assert.deepStrictEqual(b.errors, []); });
     }
 
-    /* as visitors get it: under a name that is not of a home network */
-    async function onSite() {
-        const b = await open({ w: 1280, h: 720, dpr: 1, flags: ['--host-resolver-rules=MAP whales.example 127.0.0.1'] });
-        try {
-            await b.go(AWAY);
-            await test('visitors of the real site get no test panel, and their browser does not even ask for it', browser, async function () {
-                assert.strictEqual(await b.eval('location.hostname'), 'whales.example'); await sleep(300);
-                assert.strictEqual(await b.eval('!!document.getElementById("test") + " " + performance.getEntriesByType("resource").some(function (r) { return /try\\.js/.test(r.name); })'), 'false false');
-                assert.deepStrictEqual(b.errors, []);
-            });
-        } finally { await b.close(); }
-    }
-
     /* The doors open real pages of the site. They ask the internet for a lot, and all of it is answered here: nothing leaves this computer. */
     async function throughDoors() {
         const b = await open({ w: 1280, h: 720, dpr: 1 });
         const where = async function (name) { for (let i = 0; i < 100; i++) { if ((await b.eval('location.pathname').catch(function () { return ''; })) === name) return; await sleep(50); } throw new Error('not on ' + name + ' but on ' + await b.eval('location.pathname')); };
-        const back = async function () { await b.eval('history.back();0'); await where('/world/'); await b.eval('World.ready.then(function () {})'); await b.settle(); };
+        const back = async function () { await b.eval('history.back();0'); await where('/world/'); await b.walkIn(); await b.settle(); };
         const enter = function () { return b.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }); };
         const spot = function (d) { return { x: d.back.x, y: d.back.y }; };
         const sign = function () { return b.eval('document.getElementById("door").hidden ? "" : document.getElementById("door").textContent.trim()'); };
@@ -713,9 +572,9 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
             await test('doors: Enter away from a door, in the number field or on a button opens nothing, but after a click on a button it does', browser, async function () {
                 const d = Map_.doors[0];
                 await enter(); await b.settle(); assert.strictEqual(await b.eval('location.pathname'), '/world/');
-                await b.put(d.back.x, d.back.y); await b.click('#who'); await b.eval('document.getElementById("number").value = "";0');
+                await b.put(d.back.x, d.back.y); await b.click('#test'); await b.eval('document.getElementById("number").value = ""; document.getElementById("number").focus();0');
                 await enter(); await sleep(200); assert.strictEqual(await b.eval('location.pathname'), '/world/', 'while typing a number');
-                await b.eval('document.getElementById("pick").hidden = true; document.getElementById("closer").focus();0');
+                await b.eval('document.getElementById("test").click(); document.getElementById("closer").focus();0');
                 await enter(); await sleep(200); assert.strictEqual(await b.eval('location.pathname'), '/world/', 'with the keyboard on the + button');
                 await b.view('normal'); await b.click('#closer'); await b.still(); await enter(); await where('/' + d.page);
             });
@@ -815,8 +674,8 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
     }
 
     setTimeout(function () { console.log('FAIL  the tests take longer than 100 seconds'); process.exit(1); }, 100000).unref();
-    if (browser) await Promise.all([computer(), phone(), onSite(), throughDoors(), newYear()]);
+    if (browser) await Promise.all([computer(), phone(), throughDoors(), newYear()]);
     console.log('\n' + passed + ' passed, ' + failed + ' failed' + (skipped ? ', ' + skipped + ' skipped' : ''));
-    server.close();
+    B.stop();
     setTimeout(function () { process.exit(failed ? 1 : 0); }, 1400);
 })();

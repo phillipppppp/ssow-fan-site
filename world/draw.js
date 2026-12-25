@@ -699,7 +699,8 @@
 
         /* ---------- one moment ----------
            scene: { now: ms, look: from sky.js or just a name like 'day', snow: yes or no, calm: less motion, zoom: from zoom.js,
-                    me: the player, whales: everybody, prints: footprints, clock: { hour, minute },
+                    me: the player, or null at the entrance, eye: where the camera looks when that is not at the player,
+                    whales: everybody, prints: footprints, clock: { hour, minute },
                     birds: from game.js, pose: which picture a bird shows, party: from party.js, or null }
            a whale: { x, y, view, move, ms, whale: from whale-art.js } */
 
@@ -735,8 +736,8 @@
         function paint(scene) {
             const zoom = scene.zoom || room.levels.normal, now = scene.now;
             cut(zoom);
-            const look = lightOf(scene.look), cam = camera(scene.me.x, scene.me.y, size.w, size.h, map, room.low);
-            lay(zoom, scene.me, cam);
+            const eye = scene.eye || scene.me, look = lightOf(scene.look), cam = camera(eye.x, eye.y, size.w, size.h, map, room.low);
+            lay(zoom, eye, cam);
             view.cam = cam;
             const past = Math.max(0, Math.min(100, now - last));
             last = now;
@@ -782,7 +783,7 @@
             const through = function (t) {
                 if (done.has(t.key)) return done.get(t.key);              /* the other columns of the same thing */
                 if (t.key === undefined) return seen.has(t.host) ? seen.get(t.host) : 1;
-                if (t.box[0] < 100) return 1;
+                if (t.box[0] < 100 || !me) return 1;
                 const hides = footOf(t) > me.y && !FLOATS.includes(t.art) && me.x > t.x + 14 && me.x < t.x + t.box[0] - 14 && me.y - 50 > footOf(t) - t.box[1];
                 const was = seen.has(t.key) ? seen.get(t.key) : 1, is = hides ? Math.max(0.5, was - past / 400) : Math.min(1, was + past / 400);
                 seen.set(t.key, is);
@@ -903,7 +904,8 @@
             ctx.globalAlpha = 1;
         }
 
-        const view = { size: size, cam: { x: 0, y: 0 }, resize: resize, paint: paint };
+        /* low(): how low the player stands, as a part of the height of the window */
+        const view = { size: size, cam: { x: 0, y: 0 }, low: function () { return room.low; }, resize: resize, paint: paint };
         return view;
     }
 

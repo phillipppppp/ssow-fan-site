@@ -3,12 +3,14 @@
 
        const moment = require('./world-moment.js');
        moment.of({ set, layers }, 'right', 'walk', ms, clock)
+       moment.loop({ set, layers })     how many ms until all of it repeats
 
    The game lets the browser put a whale together (whale-art.js).
    This does the same without a browser: for the tests, for looking
    at a whale enlarged, and later for GIFs. One GIF of a whale is
-   every 50 ms from clock 0 to 3600; pictures that stay the same can
-   be one longer frame.
+   every 50 ms from clock 0 to loop(whale): 3.6 seconds, or 7.2 with
+   ears, a wing, a blink or a tear. Pictures that stay the same can be
+   one longer frame.
    ============================================================ */
 
 'use strict';
@@ -19,7 +21,7 @@ const Effects = require('../world/whale-effects.js');
    or walks; clock: the time that everything else follows. Gives RGBA pixels, set.w by set.h. */
 function of(whale, view, move, ms, clock, calm) {
     const set = whale.set, frames = set[move][view], n = Math.floor(ms / set[move].ms) % frames.length;
-    const out = frames[n].slice(), step = Math.floor(clock % Effects.LOOP / Effects.STEP);
+    const out = frames[n].slice(), step = Math.floor(clock / Effects.STEP);
     whale.layers.forEach(function (l) {
         const p = Effects.now(l, set, view, move, n, step, calm), picture = p && p.picture;
         if (!p) return;
@@ -37,4 +39,8 @@ function of(whale, view, move, ms, clock, calm) {
     return out;
 }
 
-module.exports = { of: of };
+function loop(whale) {
+    return Math.max.apply(null, [Effects.LOOP].concat(whale.layers.map(function (l) { return (l.poses ? l.poses.idle[0] : l).show.length * Effects.STEP; })));
+}
+
+module.exports = { of: of, loop: loop };

@@ -28,7 +28,8 @@ const assert = require('assert');
 const P = require('./world-pictures.js');
 const Walk = require('../world/whale-walk.js');
 const Effects = require('../world/whale-effects.js');
-const Shines = require('../world/whale-shines.js');
+const Whole = require('../world/whale-whole.js');
+const Moves = require('../world/whale-moves.js');
 const moment = require('./world-moment.js');
 
 const groups = {};
@@ -65,8 +66,8 @@ function hex(p, i) { return (p[i] << 16 | p[i + 1] << 8 | p[i + 2]).toString(16)
 const made = new Map();
 function make(id) { if (!made.has(id)) made.set(id, build(P.whale(id))); return made.get(id); }
 function build(w) {
-    const all = Shines.whole(w.art, w.traits), fx = Effects.of(w.art, w.traits);
-    return { id: w.id, art: w.art, traits: w.traits, set: all.set, layers: all.layers, fx: fx, shines: all.layers.filter(function (l) { return l.of; }) };
+    const all = Whole.whole(w.art, w.traits), fx = Effects.of(w.art, w.traits);
+    return { id: w.id, art: w.art, traits: w.traits, set: all.set, layers: all.layers, fx: fx, shines: all.layers.filter(function (l) { return NAMES.includes(l.of); }) };
 }
 function run(w, name) { return w.shines.find(function (l) { return l.of === name && l.name === 'shine'; }); }
 function star(w, name) { return w.shines.find(function (l) { return l.of === name && l.name === 'star'; }); }
@@ -105,7 +106,8 @@ groups.who = function () {
         [2076, 300, 1188].forEach(function (id) {
             const w = make(id);
             assert.strictEqual(w.shines.length, 0);
-            assert.deepStrictEqual(w.layers.map(function (l) { return l.name; }), w.fx.layers.map(function (l) { return l.name; }));
+            /* besides what belongs to one of the other moving traits (test-world-moves.js) */
+            assert.deepStrictEqual(w.layers.filter(function (l) { return !l.of; }).map(function (l) { return l.name; }), w.fx.layers.map(function (l) { return l.name; }));
         });
     });
     test('the light lies under smoke, fire and beams', [1, 104, 475], function () {
@@ -122,7 +124,8 @@ groups.same = function () {
     });
 };
 function differs(w) {
-    const plain = Walk.frames(w.fx.art, w.fx.traits);
+    /* ears, a propeller or a goldfish are taken off the picture: whale-moves.js says how the rest looks */
+    const plain = Walk.frames(Moves.of(w.fx.art, w.fx.traits).art, w.fx.traits);
     let where = '';
     ['idle', 'walk'].forEach(function (move) { ['right', 'left'].forEach(function (view) { plain[move][view].forEach(function (frame, n) {
         if (!where && Buffer.compare(Buffer.from(frame.buffer, frame.byteOffset, frame.byteLength), Buffer.from(w.set[move][view][n].buffer, w.set[move][view][n].byteOffset, frame.byteLength))) where = move + ' ' + view + ' ' + n;

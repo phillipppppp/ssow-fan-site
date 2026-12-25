@@ -16,8 +16,9 @@
 
    Everything follows one clock, not the steps of the whale. All loops
    fit in 3.6 seconds, like the walk and the breathing do, so the whole
-   whale repeats after that: good for a GIF too. The official picture is
-   one moment of every loop. Each layer also has a calm list, for people
+   whale repeats after that: good for a GIF too. What happens only now
+   and then, like a twitching ear (whale-moves.js), has a loop of twice
+   as long. The official picture is one moment of every loop. Each layer also has a calm list, for people
    who asked their device for less motion.
 
    The pictures are flat. What a beam or a hat hides comes from
@@ -33,7 +34,7 @@
     'use strict';
 
     const N = 100;                       /* the picture is N x N art pixels */
-    const LOOP = 3600, STEP = 50;        /* ms: everything repeats after LOOP and only changes on a STEP */
+    const LOOP = 3600, STEP = 50;        /* ms: everything repeats after LOOP, or twice that, and only changes on a STEP */
     const FEET_X = 49;                   /* the column between the two shoes */
     const FLOAT = { idle: 0, walk: 1 };  /* what floats in the air stays at the height that the body has on average */
     const TURN = 2 * Math.PI;
@@ -91,14 +92,16 @@
     /* ---------- layers ----------
        about: { name, head: does it go along with the head, box: [left, top, right, bottom],
                 draw(put, ms): paints the moment ms of the loop, every: how many ms a picture stays,
-                calm, calmEvery: the same with less motion (no calm: nothing to see) }
+                calm, calmEvery: the same with less motion (no calm: nothing to see),
+                loop: how long it takes, if that is not LOOP,
+                of: the trait, night, part: see whale-art.js }
        put(x, y, colour, strength) paints a spot on top of what is there; x and y as on the official picture */
 
     function layer(about) {
-        const x0 = about.box[0], y0 = about.box[1], w = about.box[2] - x0 + 1, h = about.box[3] - y0 + 1, pictures = [];
+        const x0 = about.box[0], y0 = about.box[1], w = about.box[2] - x0 + 1, h = about.box[3] - y0 + 1, pictures = [], loop = about.loop || LOOP;
         const film = function (draw, every) {
             const list = [];
-            for (let ms = 0; ms < LOOP; ms += every) {
+            for (let ms = 0; ms < loop; ms += every) {
                 const p = new Uint8ClampedArray(w * h * 4);
                 let empty = true;
                 if (draw) draw(function (x, y, c, strength) {
@@ -116,8 +119,8 @@
             }
             return list;
         };
-        const show = film(about.draw, about.every), calm = film(about.calm, about.calmEvery || LOOP);
-        return { name: about.name, night: about.night, head: !!about.head, x: x0, y: y0, w: w, h: h, pictures: pictures, show: show, calm: calm };
+        const show = film(about.draw, about.every), calm = film(about.calm, about.calmEvery || loop);
+        return { name: about.name, of: about.of, night: about.night, part: about.part, head: !!about.head, x: x0, y: y0, w: w, h: h, pictures: pictures, show: show, calm: calm };
     }
 
     /* Where a layer goes on a finished frame: its left upper corner. n: the number of the frame. */
@@ -127,11 +130,11 @@
         return [view === 'left' ? set.w - x - l.w : x, y];
     }
 
-    /* What a layer shows on frame n at a step of the loop: null, or { k: the number of its picture, picture, w, h, and x, y:
+    /* What a layer shows on frame n at a step of the clock: null, or { k: the number of its picture, picture, w, h, and x, y:
        its left upper corner on the finished frame }. Most layers show the same on every frame. A shine (whale-shines.js)
        has its own pictures for each of them, and a box around each picture. */
     function now(l, set, view, move, n, step, calm) {
-        const k = (l.poses ? l.poses[move][n] : l)[calm ? 'calm' : 'show'][step];
+        const list = (l.poses ? l.poses[move][n] : l)[calm ? 'calm' : 'show'], k = list[step % list.length];
         if (k < 0) return null;
         const box = l.boxes && l.boxes[k], w = box ? box[2] : l.w;
         const at = box ? [view === 'left' ? set.w - box[0] - w : box[0], box[1]] : place(l, set, view, move, n);
@@ -498,5 +501,5 @@
         return { art: bare, traits: plain, layers: layers };
     }
 
-    return { LOOP: LOOP, STEP: STEP, of: of, place: place, now: now };
+    return { LOOP: LOOP, STEP: STEP, of: of, layer: layer, place: place, now: now };
 });

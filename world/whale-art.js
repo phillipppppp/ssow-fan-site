@@ -18,8 +18,8 @@
 
    This is the only file that knows where whales come from. Today that
    is the official picture on IPFS, which whale-walk.js brings to life.
-   whale-effects.js adds what moves by itself, like smoke, fire and lasers,
-   and whale-shines.js the light that runs over gold, ice and jewels.
+   whale-whole.js adds what moves by itself: smoke, fire and lasers, the
+   light that runs over gold, ice and jewels, propellers, ears and so on.
    Hand-drawn sheets can take over later: load() then builds the same
    kind of whale from them, and the game stays as it is. A whale that
    also has frames for up and down shows them without any other change.
@@ -29,9 +29,9 @@
    ============================================================ */
 
 (function (root, factory) {
-    if (typeof module === 'object' && module.exports) module.exports = factory(require('./whale-walk.js'), require('./whale-effects.js'), require('./whale-shines.js'));
-    else root.WhaleArt = factory(root.WhaleWalk, root.WhaleEffects, root.WhaleShines);
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Walk, Effects, Shines) {
+    if (typeof module === 'object' && module.exports) module.exports = factory(require('./whale-walk.js'), require('./whale-effects.js'), require('./whale-whole.js'));
+    else root.WhaleArt = factory(root.WhaleWalk, root.WhaleEffects, root.WhaleWhole);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Walk, Effects, Whole) {
     'use strict';
 
     const N = 100;                       /* a picture is N x N art pixels */
@@ -191,8 +191,9 @@
 
     /* ---------- a whale the game can draw ----------
        `set` holds its finished frames: { w, h, feet, idle: { ms, right, left }, walk: { ... } };
-       `layers` what moves on top of them (whale-effects.js, whale-shines.js): they give light, unless their `night` says
-       'seen' (they show in the dark, but light nothing) or 'dark' (they are as dark as the whale);
+       `layers` what moves on top of them (whale-whole.js): they give light, unless their `night` says 'seen' (they show in
+       the dark, but light nothing) or 'dark' (they are as dark as the whale). A layer that is a `part` was taken off the
+       body, like ears or a propeller: the line around the body at night goes around it too;
        `ahead`: how many ms its own time is ahead. */
 
     const VIEWS = ['right', 'left', 'up', 'down'];
@@ -227,8 +228,44 @@
 
     function sizeOf(l, k) { return l.boxes ? l.boxes[k].slice(2) : [l.w, l.h]; }
 
+    /* Room for pictures and their mirror images: side by side, and a new row when one is full.
+       sizes: [[width, height], ...]; gives { at: [[x, y, width, height], ...], bottom } */
+    function shelve(sizes, wide, top) {
+        let x = 0, high = 0;
+        const at = sizes.map(function (size) {
+            if (x + 2 * size[0] > wide) { x = 0; top += high; high = 0; }
+            const one = [x, top, size[0], size[1]];
+            x += 2 * size[0];
+            high = Math.max(high, size[1]);
+            return one;
+        });
+        return { at: at, bottom: top + high };
+    }
+
+    /* a picture of w x h on a sheet of `wide`, with its left upper corner at x, y */
+    function paste(to, wide, p, w, h, x, y, flip) {
+        const from = new Uint32Array(p.buffer, p.byteOffset, w * h);
+        for (let r = 0; r < h; r++) {
+            const line = from.subarray(r * w, r * w + w), at = (y + r) * wide + x;
+            if (flip) for (let c = 0; c < w; c++) to[at + w - 1 - c] = line[c];
+            else to.set(line, at);
+        }
+    }
+    function pasteBoth(to, wide, p, at) { paste(to, wide, p, at[2], at[3], at[0], at[1]); paste(to, wide, p, at[2], at[3], at[0] + at[2], at[1], true); }
+
+    function sheetOf(all) {
+        const canvas = document.createElement('canvas');
+        canvas.width = all.width;
+        canvas.height = all.height;
+        canvas.getContext('2d').putImageData(all, 0, 0);
+        return canvas;
+    }
+
+    /* the line around a shape: the empty spots right beside it. on(x, y): is there something */
+    function besides(on, x, y) { return !on(x, y) && (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1)); }
+
     function whaleFrom(set, layers, ahead) {
-        let sheet = null, lines = null;  /* all its pictures in one, made the first time it is drawn; the lines around them, made the first night */
+        let sheet = null, lines = null, linesAt = null;      /* all its pictures in one, made the first time it is drawn; the lines around them, made the first night */
         const row = {}, where = [];      /* where[layer][picture]: [x, y, width, height] on the sheet, with its mirror image right beside it */
         const glow = layers.map(function () { return []; });      /* glow[layer][picture]: its light */
         const makeSheet = function () {
@@ -241,56 +278,57 @@
             const wide = set.w * Math.max(...rows.map(function (frames) { return frames.length; }));
             let bottom = set.h * rows.length;
             layers.forEach(function (l) {
-                let x = 0, high = 0;     /* side by side, and a new row when one is full */
-                where.push(l.pictures.map(function (p, k) {
-                    const size = sizeOf(l, k);
-                    if (x + 2 * size[0] > wide) { x = 0; bottom += high; high = 0; }
-                    const at = [x, bottom, size[0], size[1]];
-                    x += 2 * size[0];
-                    high = Math.max(high, size[1]);
-                    return at;
-                }));
-                bottom += high;
+                const shelf = shelve(l.pictures.map(function (p, k) { return sizeOf(l, k); }), wide, bottom);
+                where.push(shelf.at);
+                bottom = shelf.bottom;
             });
             /* put together here and handed to the browser in one go: that is much faster than piece by piece */
             const all = new ImageData(wide, bottom), to = new Uint32Array(all.data.buffer);
-            const put = function (p, w, h, x, y, flip) {
-                const from = new Uint32Array(p.buffer, p.byteOffset, w * h);
-                for (let r = 0; r < h; r++) {
-                    const line = from.subarray(r * w, r * w + w), at = (y + r) * wide + x;
-                    if (flip) for (let c = 0; c < w; c++) to[at + w - 1 - c] = line[c];
-                    else to.set(line, at);
-                }
-            };
-            rows.forEach(function (frames, r) { frames.forEach(function (frame, n) { put(frame, set.w, set.h, n * set.w, r * set.h); }); });
-            layers.forEach(function (l, i) {
-                l.pictures.forEach(function (p, k) {
-                    const at = where[i][k];
-                    put(p, at[2], at[3], at[0], at[1]);
-                    put(p, at[2], at[3], at[0] + at[2], at[1], true);
+            rows.forEach(function (frames, r) { frames.forEach(function (frame, n) { paste(to, wide, frame, set.w, set.h, n * set.w, r * set.h); }); });
+            layers.forEach(function (l, i) { l.pictures.forEach(function (p, k) { pasteBoth(to, wide, p, where[i][k]); }); });
+            sheet = sheetOf(all);
+        };
+        /* The line around the body, in the same places as the bodies on the sheet. Around a part that moves by itself it changes
+           all the time, so there the line stays open, and that piece of it has its own pictures: one for each picture of the part. */
+        const parts = layers.filter(function (l) { return l.part; });
+        const pieceAt = function (l, view, move, n) { const at = Effects.place(l, set, view, move, n); return [at[0] - 1, at[1] - 1, l.w + 2, l.h + 2]; };
+        const makeLines = function () {
+            const wide = sheet.width, w = set.w, h = set.h, pictures = [];
+            const isOn = function (frame) { return function (x, y) { return x >= 0 && y >= 0 && x < w && y < h && frame[(y * w + x) * 4 + 3] > 127; }; };
+            parts.forEach(function (l) {
+                const seen = {};         /* on most frames a piece is the same: the part goes along with the head */
+                l.lines = {};
+                ['idle', 'walk'].forEach(function (move) {
+                    l.lines[move] = set[move].right.map(function (frame, n) {
+                        const body = isOn(frame), box = pieceAt(l, 'right', move, n);
+                        return l.pictures.map(function (p, k) {
+                            const on = function (x, y) {
+                                const px = x - box[0] - 1, py = y - box[1] - 1;
+                                return body(x, y) || (px >= 0 && py >= 0 && px < l.w && py < l.h && p[(py * l.w + px) * 4 + 3] > 127);
+                            };
+                            const piece = new Uint32Array(box[2] * box[3]);
+                            for (let y = 0; y < box[3]; y++) for (let x = 0; x < box[2]; x++) if (besides(on, box[0] + x, box[1] + y)) piece[y * box[2] + x] = RIM;
+                            const name = k + ' ' + piece.join('');
+                            if (!(name in seen)) seen[name] = pictures.push({ p: piece, size: [box[2], box[3]] }) - 1;
+                            return seen[name];
+                        });
+                    });
                 });
             });
-            sheet = document.createElement('canvas');
-            sheet.width = wide;
-            sheet.height = bottom;
-            sheet.getContext('2d').putImageData(all, 0, 0);
-        };
-        /* the line goes on the empty spots right beside the body, in the same places as the bodies on the sheet */
-        const makeLines = function () {
-            const wide = sheet.width, all = new ImageData(wide, set.h * Object.keys(row).length), to = new Uint32Array(all.data.buffer), w = set.w;
+            const high = h * Object.keys(row).length, shelf = shelve(pictures.map(function (one) { return one.size; }), wide, high);
+            const all = new ImageData(wide, shelf.bottom), to = new Uint32Array(all.data.buffer);
             Object.keys(row).forEach(function (name) {
-                const move = name.startsWith('walk') ? 'walk' : 'idle';
-                set[move][name.slice(4)].forEach(function (frame, n) {
-                    const on = function (x, y) { return x >= 0 && y >= 0 && x < w && y < set.h && frame[(y * w + x) * 4 + 3] > 127; };
-                    for (let y = 0; y < set.h; y++) for (let x = 0; x < w; x++) {
-                        if (!on(x, y) && (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1))) to[(row[name] * set.h + y) * wide + n * w + x] = RIM;
+                const move = name.slice(0, 4), view = name.slice(4);
+                set[move][view].forEach(function (frame, n) {
+                    const on = isOn(frame), open = parts.map(function (l) { return pieceAt(l, view, move, n); });
+                    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+                        if (besides(on, x, y) && !open.some(function (b) { return x >= b[0] && y >= b[1] && x < b[0] + b[2] && y < b[1] + b[3]; })) to[(row[name] * h + y) * wide + n * w + x] = RIM;
                     }
                 });
             });
-            lines = document.createElement('canvas');
-            lines.width = wide;
-            lines.height = all.height;
-            lines.getContext('2d').putImageData(all, 0, 0);
+            pictures.forEach(function (one, k) { pasteBoth(to, wide, one.p, shelf.at[k]); });
+            linesAt = shelf.at;
+            lines = sheetOf(all);
         };
 
         /* which picture of the walk it is, and where its left upper corner goes */
@@ -304,7 +342,7 @@
         /* what moves by itself, as it is now: does(layer, number of the layer, what Effects.now says about it) */
         const eachLayer = function (view, move, n, now, does) {
             const clock = (now === undefined ? performance.now() : now) + ahead, still = isCalm();
-            const step = Math.floor(clock % Effects.LOOP / Effects.STEP);
+            const step = Math.floor(clock / Effects.STEP);
             layers.forEach(function (l, i) {
                 const p = Effects.now(l, set, view, move, n, step, still);
                 if (p) does(l, i, p);
@@ -334,10 +372,17 @@
             },
 
             /* in the dark: the pale line around the body, and what shines on its own */
-            rim: function (ctx, view, move, ms, x, y, scale) {
+            rim: function (ctx, view, move, ms, x, y, scale, now) {
                 if (!sheet) makeSheet();
                 if (!lines) makeLines();
-                body(ctx, lines, view, move, spot(view, move, ms, x, y, scale), scale);
+                const at = spot(view, move, ms, x, y, scale);
+                body(ctx, lines, view, move, at, scale);
+                if (parts.length) eachLayer(view, move, at.n, now, function (l, i, p) {
+                    if (!l.part) return;
+                    const from = linesAt[l.lines[move][at.n][p.k]];
+                    ctx.drawImage(lines, from[0] + (view === 'left' ? from[2] : 0), from[1], from[2], from[3],
+                        at.left + (p.x - 1) * scale, at.top + (p.y - 1) * scale, from[2] * scale, from[3] * scale);
+                });
             },
             shine: function (ctx, view, move, ms, x, y, scale, now) {
                 if (!sheet) makeSheet();
@@ -360,12 +405,13 @@
     }
 
     /* A whale from an official picture (art pixels, 0xRRGGBB) and its traits. Its number sets its own time apart
-       from that of the others: this share of the loop spreads any row of numbers well. */
+       from that of the others: this share of the loop spreads any row of numbers well. Twice round the loop, because
+       some things take two loops. */
     const SHARE = 0.618034;
 
     function from(art, traits, number) {
-        const all = Shines.whole(art, traits);
-        return whaleFrom(all.set, all.layers, (number || 0) * SHARE % 1 * Effects.LOOP);
+        const all = Whole.whole(art, traits);
+        return whaleFrom(all.set, all.layers, (number || 0) * SHARE % 2 * Effects.LOOP);
     }
 
     const known = new Map();             /* number -> promise of a whale, for as long as the page is open */

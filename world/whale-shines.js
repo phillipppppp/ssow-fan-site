@@ -14,29 +14,27 @@
    already has. Ego Death has no room for a band: its four colours
    turn round once instead.
 
-       whole(art, traits)      a whale that is ready to draw:
-                               { set: its frames, layers: all that moves on them }
+       of(art, traits)         the shines of a whale, for whale-whole.js, which
+                               puts everything that moves on a whale together
 
    A whale with more than one shine shows them one after the other, and
    never while a laser shoots. With less motion there is only the star,
    small and still. At night only the star shows.
 
-   How a shine knows where the gold is when an arm bends: before the
-   whale learns to walk, every shiny spot gets a colour that is one
-   shade off, so it can be found again in each finished frame. Then it
-   gets its real colour back. Only positions are written down here, no
-   pictures. tools/test-world-shines.js checks all of it.
+   How a shine knows where the gold is when an arm bends: whale-marks.js
+   finds the shiny spots on every frame. Only positions are written down
+   here, no pictures. tools/test-world-shines.js checks all of it.
 
    Works in the browser (window.WhaleShines) and in Node.
    ============================================================ */
 
 (function (root, factory) {
-    if (typeof module === 'object' && module.exports) module.exports = factory(require('./whale-walk.js'), require('./whale-effects.js'));
-    else root.WhaleShines = factory(root.WhaleWalk, root.WhaleEffects);
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Walk, Effects) {
+    if (typeof module === 'object' && module.exports) module.exports = factory(require('./whale-walk.js'), require('./whale-marks.js'));
+    else root.WhaleShines = factory(root.WhaleWalk, root.WhaleMarks);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Walk, Marks) {
     'use strict';
 
-    const N = 100, STEPS = Effects.LOOP / Effects.STEP;
+    const N = 100;
     const STARTS = [38, 2, 20];          /* when the first, second and third shine of a whale begin, in steps of 50 ms: the first two fit between laser shots */
     const LONG = 17, RUN = 13;           /* how long a shine takes with its star, and the band alone */
 
@@ -113,117 +111,19 @@
     const HOLD = 2;                      /* steps for each of them */
     const TURN_EVERY = 4;                /* steps between two turns of Ego Death */
 
-    /* rows "26:43-60,62;27:41" -> yes or no for each spot of the picture */
-    function shape(rows) {
-        const yes = new Uint8Array(N * N);
-        rows.split(';').forEach(function (row) {
-            const parts = row.split(':');
-            parts[1].split(',').forEach(function (part) {
-                const ends = part.split('-').map(Number);
-                for (let x = ends[0]; x <= ends[ends.length - 1]; x++) yes[parts[0] * N + x] = 1;
-            });
-        });
-        return yes;
-    }
-    TRAITS.forEach(function (t) { if (t.shape) t.where = shape(t.shape); });
+    TRAITS.forEach(function (t) { if (t.shape) t.where = Marks.shape(t.shape); });
 
-    /* 0xRRGGBB as the browser wants it: 0xAABBGGRR, not see-through */
-    function solid(c) { return (0xff000000 | (c & 255) << 16 | c & 0xff00 | c >> 16) >>> 0; }
-
-    /* ---------- marks: the shiny spots in colours of their own ---------- */
-
-    /* { art: a copy with marks, known: mark on a finished frame -> { one: which shine, colour, star } } */
-    function mark(art, traits, shines) {
-        const copy = art.slice(), used = new Set(art), known = new Map();
-        const free = function (c) {      /* the nearest colour that nothing else has */
-            for (let d = 1; ; d++) {
-                const near = c ^ (d & 3 | (d & 12) << 6 | (d & 48) << 12);
-                if (!used.has(near)) { used.add(near); return near; }
-            }
+    /* Which spots of the picture are shiny: 'gold', or 'star' for the one where the star glints */
+    function picker(art, traits, t, all) {
+        const isMine = function (i) {
+            const c = art[i], x = i % N, y = (i - x) / N;
+            if (t.where) return !!t.where[i] && (t.turn ? t.turn.includes(c) : c in t.colours);
+            return !!Walk.body[i] && c in t.colours
+                && !all.some(function (other) { return other.where && other.where[i]; })
+                && !(t.but || []).some(function (b) { return (traits.Outfit === b[0] || traits.Hat === b[0]) && c === b[1] && x >= b[2] && y >= b[3] && x <= b[4] && y <= b[5]; });
         };
-        shines.forEach(function (one) {
-            const t = one.about, mine = new Map();
-            const isMine = function (i) {
-                const c = art[i], x = i % N, y = (i - x) / N;
-                if (t.where) return !!t.where[i] && (t.turn ? t.turn.includes(c) : c in t.colours);
-                return !!Walk.body[i] && c in t.colours
-                    && !shines.some(function (other) { return other.about.where && other.about.where[i]; })
-                    && !(t.but || []).some(function (b) { return (traits.Outfit === b[0] || traits.Hat === b[0]) && c === b[1] && x >= b[2] && y >= b[3] && x <= b[4] && y <= b[5]; });
-            };
-            for (let i = 0; i < N * N; i++) {
-                const c = art[i];
-                if (!isMine(i)) continue;
-                if (!mine.has(c)) { mine.set(c, free(c)); known.set(solid(mine.get(c)), { one: one, colour: c, star: false }); }
-                copy[i] = mine.get(c);
-            }
-            const spot = t.star.map(function (p) { return p[1] * N + p[0]; }).find(function (i) { return !t.colours || t.where ? true : isMine(i); });
-            if (spot !== undefined) {
-                copy[spot] = free(art[spot]);
-                known.set(solid(copy[spot]), { one: one, colour: art[spot], star: true });
-            }
-        });
-        return { art: copy, known: known };
-    }
-
-    /* Finds the marks on every frame that looks right: each shine gets, for each frame, its spots and the place of its star.
-       Then every frame gets its real colours back. */
-    function collect(set, marks) {
-        const see = function (frame) { return new Uint32Array(frame.buffer, frame.byteOffset, set.w * set.h); };
-        const real = new Map();
-        marks.known.forEach(function (m, c) { real.set(c, solid(m.colour)); });
-        ['idle', 'walk'].forEach(function (move) {
-            set[move].right.forEach(function (frame, n) {
-                see(frame).forEach(function (c, i) {
-                    const m = c && marks.known.get(c), x = i % set.w;
-                    if (!m) return;
-                    const found = m.one.frames[move][n] = m.one.frames[move][n] || { spots: [], star: null };
-                    found.spots.push({ x: x, y: (i - x) / set.w, colour: m.colour });
-                    if (m.star) found.star = [x, (i - x) / set.w];
-                });
-            });
-        });
-        ['idle', 'walk'].forEach(function (move) {
-            [set[move].right, set[move].left].forEach(function (frames) {
-                frames.forEach(function (frame) {
-                    const all = see(frame);
-                    for (let i = 0; i < all.length; i++) if (all[i] && real.has(all[i])) all[i] = real.get(all[i]);
-                });
-            });
-        });
-    }
-
-    /* ---------- a layer whose pictures depend on the frame ----------
-       draw(spots and star of a frame, step since the start) gives what to put there: [[x, y, colour], ...] */
-    function layer(set, one, name, night, draw, calm) {
-        const pictures = [], boxes = [], poses = {};
-        const picture = function (list) {
-            const inside = list.filter(function (p) { return p[0] >= 0 && p[1] >= 0 && p[0] < set.w && p[1] < set.h; });
-            if (!inside.length) return -1;
-            const xs = inside.map(function (p) { return p[0]; }), ys = inside.map(function (p) { return p[1]; });
-            const x = Math.min.apply(null, xs), y = Math.min.apply(null, ys), w = Math.max.apply(null, xs) - x + 1, h = Math.max.apply(null, ys) - y + 1;
-            const bytes = new Uint8ClampedArray(w * h * 4), to = new Uint32Array(bytes.buffer);
-            inside.forEach(function (p) { to[(p[1] - y) * w + p[0] - x] = solid(p[2]); });
-            boxes.push([x, y, w, h]);
-            return pictures.push(bytes) - 1;
-        };
-        const film = function (found, does) {
-            const list = new Array(STEPS).fill(-1);
-            let before = [], last = -1;
-            const same = function (a, b) { return a.length === b.length && a.every(function (p, i) { return p[0] === b[i][0] && p[1] === b[i][1] && p[2] === b[i][2]; }); };
-            for (let s = 0; s < LONG && found && does; s++) {
-                const spots = does(found, s);
-                if (!same(spots, before)) { before = spots; last = picture(spots); }      /* the same picture again needs no room */
-                list[one.start + s] = last;
-            }
-            return list;
-        };
-        ['idle', 'walk'].forEach(function (move) {
-            poses[move] = set[move].right.map(function (frame, n) {
-                const found = one.frames[move][n];
-                return { show: film(found, draw), calm: film(found, calm) };
-            });
-        });
-        return { name: name, of: one.about.name, night: night, pictures: pictures, boxes: boxes, poses: poses };
+        const spot = t.star.map(function (p) { return p[1] * N + p[0]; }).find(function (i) { return t.where ? true : isMine(i); });
+        return function (i) { return i === spot ? 'star' : isMine(i) ? 'gold' : undefined; };
     }
 
     function star(place, reach, colour) {
@@ -232,18 +132,18 @@
         return list;
     }
 
-    function layersOf(set, one) {
-        const t = one.about, way = t.light, looks = t.tiny ? TINY : STAR, glint = t.glint || WHITE;
+    function layersOf(set, one, t) {
+        const way = t.light, looks = t.tiny ? TINY : STAR, glint = t.glint || WHITE;
         let from = Infinity, to = -Infinity, met = 0;
         const along = function (p) { return Math.floor(p.x * way.across + p.y * way.down); };
-        const each = function (does) { ['idle', 'walk'].forEach(function (move) { one.frames[move].forEach(does); }); };
-        if (way) each(function (f) { f.spots.forEach(function (p) { from = Math.min(from, along(p)); to = Math.max(to, along(p)); }); });
+        const starOf = function (spots) { return spots.find(function (p) { return p.group === 'star'; }); };
+        if (way) ['idle', 'walk'].forEach(function (move) { one.frames[move].forEach(function (spots) { spots.forEach(function (p) { from = Math.min(from, along(p)); to = Math.max(to, along(p)); }); }); });
         const wide = way ? 2 * way.soft + way.core : 0;
         const front = function (s) { return from + (s + 1) * (to - from + wide) / (RUN + 1); };      /* the first line of the light */
 
-        const band = function (found, s) {
+        const band = function (spots, s) {
             const list = [];
-            found.spots.forEach(function (p) {
+            spots.forEach(function (p) {
                 const back = front(s) - along(p), now = t.colours[p.colour];
                 if (s >= RUN || !now || back < 0 || back >= wide) return;
                 const c = now[back >= way.soft && back < way.soft + way.core ? 1 : 0];
@@ -251,38 +151,39 @@
             });
             return list;
         };
-        const turn = function (found, s) {
+        const turn = function (spots, s) {
             const by = Math.floor(s / TURN_EVERY) + 1, many = t.turn.length;
-            return by >= many ? [] : found.spots.map(function (p) { return [p.x, p.y, t.turn[(t.turn.indexOf(p.colour) + by) % many]]; });
+            return by >= many ? [] : spots.map(function (p) { return [p.x, p.y, t.turn[(t.turn.indexOf(p.colour) + by) % many]]; });
         };
 
         /* the star starts when the light is on its spot, and is gone when the shine is over */
-        const still = one.frames.idle.find(function (f) { return f && f.star; });
-        while (way && still && met < LONG && front(met) - along({ x: still.star[0], y: still.star[1] }) < way.soft) met++;
+        const still = one.frames.idle.map(starOf).find(Boolean);
+        while (way && still && met < LONG && front(met) - along(still) < way.soft) met++;
         met = Math.min(way ? met : LONG, LONG - looks.length * HOLD);
         return [
-            layer(set, one, 'shine', 'dark', t.turn ? turn : band, null),
-            layer(set, one, 'star', 'seen', function (found, s) {
-                const k = Math.floor((s - met) / HOLD);
-                return found.star && s >= met && k < looks.length ? star(found.star, looks[k], glint) : [];
-            }, function (found) { return found.star ? star(found.star, 1, glint) : []; })
+            Marks.layer(set, one, { name: 'shine', night: 'dark', start: one.start, long: LONG, draw: t.turn ? turn : band }),
+            Marks.layer(set, one, {
+                name: 'star', night: 'seen', start: one.start, long: LONG,
+                draw: function (spots, s) {
+                    const k = Math.floor((s - met) / HOLD), at = starOf(spots);
+                    return at && s >= met && k < looks.length ? star([at.x, at.y], looks[k], glint) : [];
+                },
+                calm: function (spots) { const at = starOf(spots); return at ? star([at.x, at.y], 1, glint) : []; }
+            })
         ];
     }
 
-    /* ---------- one whale ---------- */
+    /* ---------- one whale ----------
+       [{ name, pick, start: the step at which it begins, long, layers(set) }] for whale-whole.js */
 
-    function whole(art, traits) {
-        const fx = Effects.of(art, traits);
-        const shines = TRAITS.filter(function (t) { return traits[t.kind] === t.name; }).map(function (t, k) {
-            return { about: t, start: STARTS[k], frames: { idle: [], walk: [] } };
+    function of(art, traits) {
+        const mine = TRAITS.filter(function (t) { return traits[t.kind] === t.name; });
+        return mine.map(function (t, k) {
+            const one = { name: t.name, start: STARTS[k], long: LONG, pick: picker(art, traits, t, mine) };
+            one.layers = function (set) { return layersOf(set, one, t); };
+            return one;
         });
-        if (!shines.length) return { set: Walk.frames(fx.art, fx.traits), layers: fx.layers };
-        const marks = mark(fx.art, traits, shines), set = Walk.frames(marks.art, fx.traits);
-        collect(set, marks);
-        const layers = [];
-        shines.forEach(function (one) { layers.push.apply(layers, layersOf(set, one)); });
-        return { set: set, layers: layers.concat(fx.layers) };      /* under smoke, fire and beams */
     }
 
-    return { whole: whole };
+    return { of: of };
 });

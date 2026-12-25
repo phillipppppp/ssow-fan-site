@@ -2,13 +2,13 @@
 
 A cosy 2D pixel harbour town at `/world/`, where SSoW holders walk around as their own Pixel Whale.
 
-**Status: plan APPROVED on 2026-12-24. Finished and approved: the walk for all 10,000 whales, eight traits that move, the look of the town (session 2), the Cigar Lounge in 3/4 top-down view in every look and in the game (step 1), and the plan for the big map. Step 2, batch A (12 shines) is approved too. Now: step 2, batches B and C together (16 traits). After that the rest of the town square.**
+**Status: plan APPROVED on 2026-12-24. Finished and approved: the walk for all 10,000 whales, eight traits that move, the look of the town (session 2), the Cigar Lounge in 3/4 top-down view in every look and in the game (step 1), 26 more traits that move or shine (step 2), and the plan for the big map. Now: the town square. First one picture of all of it, then the owner's OK, then building.**
 
 - **Branch:** `whale-world`, started from the live version of `main` (e4ec76a), in its own folder `Vibe-Athon-world`.
-- **Not published.** The branch is on GitHub as a backup, only when the owner asks for it: last on 2026-12-25, with the shines and the phone starter. Vercel makes a preview site of every pushed branch, so `vercel.json` switches that off for this one. It goes live only after "publish it".
+- **Not published.** The branch is on GitHub as a backup, only when the owner asks for it: last on 2026-12-25, with the 14 traits of batches B and C. Vercel makes a preview site of every pushed branch, so `vercel.json` switches that off for this one. It goes live only after "publish it".
 - **Off limits:** the live database, the game pages, and the owner's other folders. A Whale 2048 contest runs until about 1 January 2027.
-- **Next step:** batches B and C together, one page with all 16 like the shines page, and 2 more Discord GIFs (the 12 shines, these 16). Then stop and show the owner. After the OK: Map 1, the rest of the town square.
-- **To walk around** in the corner: `world/index.html`. Pictures: `originals/world-look/index.html`. The sketch of the big map: `originals/world-look/next.html`. The shines: `originals/whale-test/shines-check.html`. All on the owner's computer.
+- **Next step:** Map 1, the town square. One picture of the whole square goes to the owner first. Nothing of it is built before the OK. What the owner wants is in "Map 1: the town square" below.
+- **To walk around** in the corner: `world/index.html`. Pictures: `originals/world-look/index.html`. The sketch of the big map: `originals/world-look/next.html`. The shines: `originals/whale-test/shines-check.html`. The 14 traits: `originals/whale-test/moves-check.html`. All on the owner's computer.
 - **On a phone, same Wi-Fi:** double-click `tools/play-on-phone.cmd` and type the address it shows. It only gives out the files of the game, only to devices at home, and stops when the window closes.
 
 ## What was asked
@@ -61,13 +61,15 @@ Not asked for, but the owner likes it: the boat drawn again in the new view, and
 
 ### Step 2: more traits that move
 
-**State: batch A is done and approved. Batches B and C are being built together, before the town square (owner, 2026-12-25).** 28 traits from the list the owner got on 2026-12-24, in three batches. The number is how many whales have it.
+**State: done and approved (2026-12-25). Batches B and C were built together, before the town square.** 26 traits from the list the owner got on 2026-12-24, in three batches. The number is how many whales have it.
 
 | Batch | Traits |
 |---|---|
 | **A. Shines and sparkles** (12). One shared shine effect, in each trait's own colours | Jewels 162, Diamond Hands 103, Trident 90, Staff 67, Gold skin 49, Ice skin 86, Rainbow Grill 94, Gold Grill 63, Ice Grill 74, Ego Death 60, Crown of Neptune 61, Gold Laurel Wreath 72 |
 | **B. The eight to start with** | Spinner 151 (the propeller spins), Fish Bowl 31 (the goldfish swims), Lightning skin 169 (lightning runs over the body), Trippy skin 108 (the colours flow), Mega Bot skin 92 (the lights blink), Cyborg eyes 95 (the red eye pulses), Third Eye 406 (blinks and glows), Sad eyes 383 (a slow tear) |
-| **C. The eight small ones** | Bunny Ears 229, Winged Helmet 277, Jesters Hat 342, Headphones 210, King of the Sea 35 (the long cape waves), Astronaut 141, Fish in the mouth 86, Sleepy eyes 519 |
+| **C. The six small ones** | Bunny Ears 229, Winged Helmet 277, Jesters Hat 342, King of the Sea 35 (the long cape waves), Astronaut 141 (the small lights blink), Fish in the mouth 86 |
+
+**Left out on the owner's wish (2026-12-25):** Headphones (210) and Sleepy eyes (519). They stay exactly as they are, without any animation, and a test makes sure of it.
 
 The owner's rules:
 
@@ -78,7 +80,21 @@ The owner's rules:
 - The face and the outfit must stay easy to see.
 - Test the whales with the most moving traits first, then 40 mixed whales.
 
-Good to know: every effect lives in `world/whale-effects.js`, the shines in `world/whale-shines.js`. Each fits in one loop of 3.6 seconds, so one shine per loop is right. If ears, wings and blinks come too often that way, they can use a loop of 7.2 seconds. With these 28 traits, 4,384 whales have something that moves.
+Good to know: the first eight are in `world/whale-effects.js`, the shines in `world/whale-shines.js`, the fourteen in `world/whale-moves.js`. Each fits in one loop of 3.6 seconds, so one shine per loop is right. Ears, wings, blinks and tears have a loop of 7.2 seconds, because the owner wants them half as often. With all of them, 3,907 whales have something that moves.
+
+## Map 1: the town square
+
+**State: the owner sees one picture of the whole square first. Nothing is built before the OK.**
+
+What the owner wants (2026-12-25):
+
+- **The same view and style** as the Cigar Lounge.
+- **Buildings:** Pool Hall and Whale Arcade, each with its own colours and character, so they are easy to tell apart. Whallion's Dive Shop waits for the harbour.
+- **A centrepiece everyone remembers,** like a big whale fountain, with benches and lamps around it.
+- **Small life:** birds that fly away, moving trees, chimney smoke, ripples on the water.
+- **Open space** for events later, and clear paths to the harbour and to the apartment street, with a "coming soon" sign where they end.
+- **All four looks work:** day, sunset, night and snow.
+- **Doors** show "Enter ..." for now.
 
 ## The whales
 
@@ -159,7 +175,7 @@ Together 1,160 whales. 35 of them have more than one of these traits, and #8766 
 
 - **One clock, not the steps.** Every effect follows the time of the page, so nothing restarts when a whale starts, stops or turns. The whale's number sets its own time, so whales do not move in sync.
 - **Clean loops.** All of it fits in 3.6 s, and so do the walk and the breathing (6 times 0.6 s). After 3.6 s the whole whale is exactly back at the start. The official picture is one moment of every loop.
-- **For the Discord bot later:** `tools/world-moment.js` gives a whale at any moment as pixels, without a browser. One GIF is the 72 moments of 50 ms, and moments that look the same become one longer frame.
+- **For the Discord bot later:** `tools/world-moment.js` gives a whale at any moment as pixels, without a browser. One GIF is the 72 moments of 50 ms (144 for whales with ears, a wing, a blink or a tear), and moments that look the same become one longer frame.
 - **Same pixel size, own colours, no blur.** Only smoke, glow and the hologram are see-through.
 - **No fast flashing:** nothing gets bright and dark more than three times a second.
 - **What a beam or a hat hides** is not on the official picture. Other whales show it: `whale-behind.js` says where the same whale has that colour. Between two shots a laser whale has the most common eyes of the collection (Unamused).
@@ -192,11 +208,40 @@ Built on 2026-12-25. The local page `originals/whale-test/shines-check.html` sho
 - **Checked by program on all 946 shiny whales:** own spots, own colours, every step, left is the mirror image, few enough colours for a GIF.
 - **Speed:** 40 whales that nearly all shine, on a phone-sized screen with the computer slowed down 4 times: 133 to 138 pictures a second, 96 to 123 at night with snow. Preparing a gold whale takes 28 ms, others 12 to 22 ms.
 
-Together with the first eight traits, 2,025 whales now have something that moves.
+### Fourteen more traits that move (step 2, batches B and C)
 
-### More traits that move
+Built on 2026-12-25. The rules are in step 2 above. The local page `originals/whale-test/moves-check.html` shows each of them on two real whales, the 13 whales with the most moving traits, and 40 mixed ones.
 
-The owner picked 28 more on 2026-12-25: step 2 above has the list, the numbers and the rules.
+| Trait | Whales | What moves |
+|---|---|---|
+| Spinner | 151 | The propeller turns twice, then it rests |
+| Fish Bowl | 31 | The goldfish swims a round inside the glass, and small bubbles rise |
+| Lightning skin | 169 | A soft light runs slowly from the head to the feet |
+| Trippy skin | 108 | The colours flow slowly, like water |
+| Mega Bot skin | 92 | The lights on the head, the neck and the chest take turns |
+| Cyborg eyes | 95 | The red eye slowly gets brighter and dimmer |
+| Third Eye | 406 | Blinks once in 7.2 seconds, and its lashes light up |
+| Sad eyes | 383 | A slow tear once in 7.2 seconds |
+| Bunny Ears | 229 | Once in 7.2 seconds one ear twitches, then the other one |
+| Winged Helmet | 277 | Once in 7.2 seconds the wing flaps twice |
+| Jesters Hat | 342 | The bells swing now and then |
+| King of the Sea | 35 | Now and then waves run down the long cape |
+| Astronaut | 141 | The small lights on the chest go off and on, and the green bar fills up |
+| Fish in the mouth | 86 | Now and then it wriggles its tail |
+
+Together 2,302 whales. With the eight and the shines, 3,907 whales have something that moves: two of them four traits (#5121 and #6213), eleven three.
+
+- **Two ways to move.** What sticks out of the head (propeller, ears, wing, bells, fish) is taken off the picture and comes back as a small picture that can move. Light and colours on the body change in place, and are found again on every step like the shines.
+- **Only the trait's own colours,** and the official picture comes by in every loop, on every step.
+- **Half as often:** ears, wings, blinks and tears first came every 3.6 seconds. The owner found them good but too often, so they now rest for a whole loop in between. A whale with one of them repeats after 7.2 seconds, all others after 3.6 (`moment.loop()` in `tools/world-moment.js` says it, for GIFs). A whale's number also decides in which half it starts, so not everybody twitches at the same time.
+- **Taking turns.** Strong are: fire, a laser shot, a hologram glitch, a shine, the spinning propeller, Lightning and Trippy. The two skins come last. They use the longest time in which at most one other strong effect runs, so there are never more than two at once.
+- **Lightning and Trippy** move as one slow wave. No spot goes back and forth quickly, and only a small part of the whale changes at a time.
+- **At night** only the cyborg eye gives light. The lights of Mega Bot, Astronaut, Lightning and Third Eye can be seen but light nothing. The rest is as dark as the whale, and the pale edge goes around the moving parts too.
+- **Less motion:** nothing moves any more, at most a light changes slowly.
+- **Checked by program on all 2,302 whales:** own colours, own place, own time, never more than two strong effects, left is the mirror image, few enough colours for a GIF. The goldfish never leaves the glass and never covers the eye. And all the other whales look exactly as in the approved version, pixel by pixel.
+- **Speed:** 40 whales that all have one of them, on a phone-sized screen with the computer slowed down 4 times: 141 to 144 pictures a second, 121 at night with snow. Slowed down 6 times: 70 to 135, and 45. Without a graphics chip: 56 by day, 25 to 33 in the evening and at night, the same as without these traits. Preparing a whale takes 6 to 15 ms, a gold one 23, a Trippy one 26.
+
+When the nose of Groucho glasses hides the third eye completely (#78 and #4984), nothing of it moves.
 
 ### The 12 test whales
 
@@ -368,6 +413,9 @@ The normal site menu sits on top and the town fills the rest of the screen. Dark
 | `whale-parts.js` | Where the body parts, clothes and items are, made by `tools/world-parts.js`. Positions only, no pictures |
 | `whale-effects.js` | What moves by itself on a whale: smoke, fire, halo, hologram, lasers |
 | `whale-shines.js` | The light that runs over gold, ice and jewels |
+| `whale-moves.js` | Fourteen more traits that move, from propeller to goldfish |
+| `whale-marks.js` | Finds the spots of a trait again on every finished frame |
+| `whale-whole.js` | Puts everything that moves on a whale together, and lets strong effects take turns |
 | `whale-behind.js` | What a beam or a moving hat hides, made by `tools/world-behind.js`. Positions only, no pictures |
 | `map.js` | The map: ground, buildings, walls, doors, lamps |
 | `draw.js` | Drawing: camera, draw order, light, snow |
@@ -377,7 +425,7 @@ The normal site menu sits on top and the town fills the rest of the screen. Dark
 
 The art is drawn by `tools/world-paint.js` (the paint box), `tools/world-houses.js` (parts of houses: windows, walls, the letters of a sign), `tools/world-lounge.js` (the lounge and its steps), `tools/world-neighbour.js`, `tools/world-boat.js`, `tools/world-street.js` (what stands in the street), `tools/world-things.js` (trees, plants, what lies on the quay) and `tools/world-ground.js`. After a change, `node tools/world-art.js` makes the sheet again.
 
-The tests are `tools/test-world-whales.js`, `tools/test-world-effects.js`, `tools/test-world-shines.js` and `tools/test-world-art.js` for the whales, `tools/test-world-paint.js` and `tools/test-world-town.js` for the art, the map, the walking and the camera, and `tools/test-world-page.js` for the page itself, in an invisible browser with keys and a finger on the joystick. `tools/test-world-phone.js` checks that the phone server gives out nothing but the game. The official pictures they need are fetched by `tools/world-pictures.js` and stay in `originals/whale-test/`, which git ignores. The local pages are in that folder too and never leave this computer: `effects-check.html` (traits that move), `final-check.html` (the finished walk) and `walk-test.html` (steer any whale). So are the checks of all 10,000 walks and all 1,160 whales with moving traits, in `check-all/`. The pictures of the look test, and the tools that take them and measure the speed, are in `originals/world-look/`. `make-look.js` makes them again from the game. There too: `next.html` with the first picture of the new lounge and the big map, and `map-sketch.js`, which draws the big map and, with `node map-sketch.js`, checks it for empty spots.
+The tests are `tools/test-world-whales.js`, `tools/test-world-effects.js`, `tools/test-world-shines.js`, `tools/test-world-moves.js` and `tools/test-world-art.js` for the whales, `tools/test-world-paint.js` and `tools/test-world-town.js` for the art, the map, the walking and the camera, and `tools/test-world-page.js` for the page itself, in an invisible browser with keys and a finger on the joystick. `tools/test-world-phone.js` checks that the phone server gives out nothing but the game. The official pictures they need are fetched by `tools/world-pictures.js` and stay in `originals/whale-test/`, which git ignores. The local pages are in that folder too and never leave this computer: `effects-check.html` (the first eight traits that move), `shines-check.html`, `moves-check.html` (the fourteen), `final-check.html` (the finished walk) and `walk-test.html` (steer any whale). So are the checks of all 10,000 walks and of all whales with moving or shining traits, in `check-all/`; `same.js` there compares every whale with an older version of the code. The pictures of the look test, and the tools that take them and measure the speed, are in `originals/world-look/`. `make-look.js` makes them again from the game. There too: `next.html` with the first picture of the new lounge and the big map, and `map-sketch.js`, which draws the big map and, with `node map-sketch.js`, checks it for empty spots.
 
 - **Outside this folder:** one line in `tools/build.js` so `world/` ships with the site. Links from the Minigames page and home page are added only at release.
 - **Subfolder links:** the page must work at `/world`, `/world/` and on GitHub Pages, where the site sits in a subfolder. All three get tested.
@@ -406,8 +454,8 @@ The tests are `tools/test-world-whales.js`, `tools/test-world-effects.js`, `tool
 | 2 (done) | Look test: one corner of the square with the Cigar Lounge, by day, at sunset, at night and in snow | Approved |
 | Step 1 (done) | The lounge in 3/4 top-down view: one picture, then the four looks and the corner to walk around in | Approved |
 | Step 2, batch A (done) | 12 traits that shine | Approved |
-| **Step 2, batches B and C (now)** | 16 more traits that move, and 2 more GIFs for Discord | One page with all 16 |
-| Map 1 | The base for a big world: loading what is near, small map, big map, bells. And the **town square** | Walk around it |
+| Step 2, batches B and C (done) | 14 more traits that move, and 2 more GIFs for Discord | Approved |
+| **Map 1 (now)** | First one picture of the whole **town square**. After its OK: the square itself, and the base for a big world: loading what is near, small map, big map, bells | The picture, then walk around it |
 | Map 2 | **Harbour** with Wreck Island | Walk around it |
 | Map 3 | **Apartment street**. The buildings open the four games. Site menu, dark mode, the real clock, snow | Try it all |
 | Map 4 | The daily chest in these three areas, sounds, phone speed, full tests, release rehearsal | **Test on your phone, then "publish it": the first release** |
@@ -489,6 +537,10 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 18. **The new lounge in the game** is approved, with the extra lamps and the new boat. Pushed as a backup, not merged, not published.
 19. **New order:** after batch A the rest of the town square, to have a bigger place to walk around in. Batches B and C come later. (Changed by 20.)
 20. **Shines approved. Order changed:** finish the moving traits first, batches B and C together, then the town square.
+21. **Headphones and Sleepy eyes stay exactly as they are,** with no animation. So batches B and C are 14 traits.
+22. **All 14 traits are approved.** Ears, wings, blinks and tears half as often. Pushed as a backup, not merged, not published.
+23. **The town square,** in the same view and style as the Cigar Lounge: see "Map 1: the town square". First one picture of the whole square, then wait for the OK.
+24. **Phone:** the owner tries it first. Only if the game doesn't load there, a firewall rule for the home network may be added.
 
 ## Log
 
@@ -501,3 +553,4 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 - **2026-12-25, the bigger map and step 1:** the new plan for the map with a sketch and a check for empty spots, the two steps written down, and the first picture of the lounge in the new view. Both approved the same day, then committed and pushed as a backup. Not merged, not published, the database and the bot not touched.
 - **2026-12-25, step 1, the second half:** the lounge and the whole corner in the new view, by day, at sunset, at night and in snow, in the game. The map is a little bigger, with a lane and a yard behind the lounge. 26 new tests; all older ones ran again. Approved the same day, then committed and pushed as a backup. Not merged, not published, the database and the bot not touched.
 - **2026-12-25, step 2, batch A:** the 12 shines, 50 new tests (38 for the shines, 6 for drawing them, 6 for the phone server); all older ones ran again. A small server to play on a phone over the same Wi-Fi. Not tried on a real phone yet. Approved the same day, then committed and pushed as a backup. Not merged, not published, the database and the bot not touched.
+- **2026-12-25, step 2, batches B and C:** 14 more traits that move, with 97 tests of their own; all older ones ran again, and the checks of all 2,302 whales with one of them and of all 946 shiny whales. Headphones and Sleepy eyes stay still, as the owner asked. Two more GIFs in the folder `whale-gifs` on the Desktop: `12-shines.gif` and `14-more-traits.gif`. Approved the same day. Then ears, wings, blinks and tears were made half as often, with 7 more tests, and the second GIF made again (7.2 seconds). All 2,302 whales compared with the approved version: apart from that rest nothing changed. Committed and pushed as a backup. Not merged, not published, the database and the bot not touched.

@@ -194,6 +194,11 @@
 
     function layer() { return new Uint32Array(N * N); }
 
+    /* whale-marks.js gives some spots a colour of their own, to find them again on the finished frames.
+       Wherever colours are compared, such a spot counts as the colour it really has. */
+    let marked = null;                   /* its own colour -> the real one, while such a whale is made */
+    function real(c) { return marked && marked.get(c) || c; }
+
     /* 0xRRGGBB as a layer colour */
     function opaque(c) { return (SOLID | (c & 255) << 16 | c & 0xff00 | c >> 16) >>> 0; }
 
@@ -334,7 +339,7 @@
     function edgeColours(whale) {
         const found = new Set();
         for (let i = FAR_ARM * N; i < (N - 1) * N; i++) {
-            if (whale[i] && (!whale[i - 1] || !whale[i + 1] || !whale[i - N] || !whale[i + N])) found.add(whale[i]);
+            if (whale[i] && (!whale[i - 1] || !whale[i + 1] || !whale[i - N] || !whale[i + N])) found.add(real(whale[i]));
         }
         return found;
     }
@@ -342,12 +347,19 @@
     /* the whole long cape, taken out of the whale: it hangs behind everything else */
     function takeCape(whale) {
         const cape = layer(), short = CLOTHES[CAPED];
-        CAPE_LEFT.forEach(function (left, row) {
-            for (let x = left; x <= CAPE_RIGHT[row]; x++) {
-                const i = (CAPE_TOP + row) * N + x, c = whale[i];
-                cape[i] = (c === CAPE_EDGE && !short[i]) || x === left || x === CAPE_RIGHT[row] ? CAPE_EDGE : CAPE_INSIDE;
-                if ((c === CAPE_EDGE || c === CAPE_INSIDE) && !short[i]) whale[i] = 0;
-            }
+        const each = function (does) {
+            CAPE_LEFT.forEach(function (left, row) {
+                for (let x = left; x <= CAPE_RIGHT[row]; x++) {
+                    const i = (CAPE_TOP + row) * N + x;
+                    does(i, short[i] ? 0 : real(whale[i]), x === left || x === CAPE_RIGHT[row]);
+                }
+            });
+        };
+        let edge = CAPE_EDGE, inside = CAPE_INSIDE;      /* as they are on this whale: marked or not */
+        each(function (i, c) { if (c === CAPE_EDGE) edge = whale[i]; else if (c === CAPE_INSIDE) inside = whale[i]; });
+        each(function (i, c, side) {
+            cape[i] = c === CAPE_EDGE || side ? edge : inside;
+            if (c === CAPE_EDGE || c === CAPE_INSIDE) whale[i] = 0;
         });
         return cape;
     }
@@ -373,8 +385,8 @@
             });
             /* behind the edge of a vest or a dress the far arm goes on in its own colour */
             if (!near) for (let y = UPPER_ARM_TOP; y < ARMPIT; y++) {
-                const row = upper.far.subarray(y * N, (y + 1) * N), sleeve = row.slice(TORSO_RIGHT + 1);
-                for (let x = TORSO_RIGHT; x > SIDE; x--) if (!sleeve.includes(row[x])) row[x] = row[x + 1];
+                const row = upper.far.subarray(y * N, (y + 1) * N), sleeve = row.slice(TORSO_RIGHT + 1).map(real);
+                for (let x = TORSO_RIGHT; x > SIDE; x--) if (!sleeve.includes(real(row[x]))) row[x] = row[x + 1];
             }
             /* the last row of the sleeve again; below a cape, the first rows of the arm */
             seam[side] = only(arm[side], function (x, y) { return caped && y < ARM_TOP + SEAM; });
@@ -487,11 +499,11 @@
     /* a test: the same other colour is left and right of this spot, and above and below it, or on one
        of these sides while the other is all in its own colour? The spots of a line are not loose. */
     function isLoose(l, i) {
-        const c = l[i], other = l[i - 1];
-        if (!c || !other || c === other || l[i + 1] !== other) return false;
+        const at = function (j) { return real(l[j]); }, c = at(i), other = at(i - 1);
+        if (!c || !other || c === other || at(i + 1) !== other) return false;
         const row = function (j) {
-            if (l[j - 1] === c && l[j] === c && l[j + 1] === c) return 'own';
-            return l[j] === other && l[j - 1] !== c && l[j + 1] !== c ? 'other' : '';
+            if (at(j - 1) === c && at(j) === c && at(j + 1) === c) return 'own';
+            return at(j) === other && at(j - 1) !== c && at(j + 1) !== c ? 'other' : '';
         };
         const above = row(i - N), below = row(i + N);
         return !!above && !!below && !(above === 'own' && below === 'own');
@@ -537,10 +549,10 @@
         let best = 0;
         for (let dy = -1; dy <= 1; dy++) {
             for (let k = 0; k < 4; k++) {
-                const c = l[(y + dy) * N + x + k * way];
+                const c = l[(y + dy) * N + x + k * way], kind = real(c);
                 if (!c) continue;
-                count.set(c, (count.get(c) || 0) + 1);
-                if (!best || count.get(c) > count.get(best)) best = c;
+                count.set(kind, (count.get(kind) || 0) + 1);
+                if (!best || count.get(kind) > count.get(real(best))) best = c;
             }
         }
         return best;
@@ -557,9 +569,9 @@
             while (right > row + LEFT && frame[right - 1]) right--;
             for (left = right - 1; left > row + LEFT && !frame[left];) left--;
             if (left <= row + LEFT) continue;                    /* no gap in this row */
-            if (lines.has(frame[left])) arm = frame[left]; else if (arm) frame[left] = arm;
-            if (lines.has(frame[right])) body = frame[right]; else if (body) frame[right] = body;
-            for (let p = left + 1 - W; p < right - W; p++) if (frame[p] && !lines.has(frame[p]) && body) frame[p] = body;
+            if (lines.has(real(frame[left]))) arm = frame[left]; else if (arm) frame[left] = arm;
+            if (lines.has(real(frame[right]))) body = frame[right]; else if (body) frame[right] = body;
+            for (let p = left + 1 - W; p < right - W; p++) if (frame[p] && !lines.has(real(frame[p])) && body) frame[p] = body;
         }
     }
 
@@ -568,7 +580,7 @@
        an outline. Not in the face, where a gap belongs to the picture. */
     function closeSpecks(frame) {
         const MOST = 3, FROM = (NECK + 8 + PAD_Y) * W, checked = new Uint8Array(W * H);
-        const light = function (c) { return (c & 255) + (c >> 8 & 255) + (c >> 16 & 255); };
+        const light = function (v) { const c = real(v); return (c & 255) + (c >> 8 & 255) + (c >> 16 & 255); };
         for (let p = FROM; p < frame.length - W; p++) {
             if (frame[p] || checked[p] || !frame[p - 1]) continue;
             const gap = [p];
@@ -714,10 +726,13 @@
        its traits in, finished frames out, as RGBA pixels. The feet stand on
        feet.x, feet.y in every frame that looks right, and on w - 1 - feet.x
        in the ones that look left. `head` says for every frame how far the head
-       went forward and down, for things that go along with it. */
-    function frames(art, traits) {
+       went forward and down, for things that go along with it.
+       marks: only for whale-marks.js, which colours are marked (nothing: none). */
+    function frames(art, traits, marks) {
+        marked = marks || null;
         const right = lookingRight(art, traits), turned = writingMirrored(art, traits);
         const left = turned === art ? right : lookingRight(turned, traits);
+        marked = null;
         const bytes = function (f) { return new Uint8ClampedArray(f.buffer); };
         const both = function (action) {
             return { right: right[action].map(bytes), left: left[action].map(flipped).map(bytes) };

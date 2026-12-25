@@ -271,7 +271,8 @@ The owner's rules (2026-12-25):
 
 - **The backup can do all of it alone.** Tested on 2026-12-25: it found the owner of every single staked whale, 1,457 of 1,457. That matters, because 304 holders have only staked whales.
 - **Again regularly:** every 5 minutes the page says that you are still there. Every 10 minutes the server asks Ethereum once about all whales in town together. Whoever does not own the whale any more gets a friendly goodbye.
-- **The indexer allows 60 questions a minute.** We use at most 40 of them.
+- **The indexer allows 60 questions a minute.** We use at most 40 of them. Checked on 2026-12-26 with the owner's login: its lists are the same as Ethereum's for a normal holder, for one with only staked whales, for one with both and for a wallet with none. It is about two minutes behind. Every five minutes the gate asks how far it has read; after an hour of silence its lists don't count. Holders with more than 100 whales (seven people) are looked up on Ethereum.
+- **"Sold" is only said when Ethereum names another owner.** When nobody can tell, the player stays and is checked again soon, for an hour at most.
 
 ### One whale, one player
 
@@ -310,6 +311,7 @@ The gate is built from two parts. A "way in" says who you are and which whales y
 1. **Hide the files.** The files of a website are public, and so is our repo. Somebody who can program could open an empty town on their own computer. They would be alone there, and nobody would see them. Everything that matters later (seeing each other, chat, events, prizes) will come from the server, only with a valid ticket. That can't be faked.
 2. **Stop lending.** A holder can sign on a friend's device or name a friend at delegate.xyz. But two people never walk with the same whale at the same time.
 3. **Act in the same second.** After a sale the old owner can stay for up to 15 minutes, as long as the new owner does not come in.
+4. **Stop every imitation of a name.** Many look-alikes are caught, not all of them. For the rest there is the admin page, and only the team has the gold badge.
 
 ### Approaches considered
 
@@ -328,19 +330,18 @@ The gate is built from two parts. A "way in" says who you are and which whales y
 | Table | What is in it | For how long |
 |---|---|---|
 | `ww_asks` | The numbers that work once, and for which of our two addresses | 5 minutes |
-| `ww_visits` | Who is signed in: the wallet, and the fingerprint of the key on the device | 7 days, or until "Sign out" |
+| `ww_visits` | Who is signed in: the wallet, and the fingerprint of the key on the device | 7 days, or until "Sign out" (here, or on all devices); without a whale 1 day |
 | `ww_seats` | One place per whale: which visit, the newest ticket, the last sign of life, the last check | 12 minutes after the last sign of life |
 | `ww_staked` | The staked whales and their owners, which is public | Read again when it is older than an hour |
-| `ww_counts` | How often something was asked, for the limits. Visitors only as a fingerprint of their internet address | 1 day |
+| `ww_counts` | How often something was asked, for the limits. Visitors only as a fingerprint of their internet address | 2 hours |
 | `ww_state` | The emergency switch, and when the last common check was | Stays |
-
 | `ww_players` | The name of each wallet, the gold badge, when the name was changed, and the whale it walked with last (for the admin page) | Stays |
 | `ww_old_names` | Old names, so that nobody else takes them | 30 days; names the owner took away stay |
 | `ww_reserved` | The owner's list of reserved names | Stays |
 
 - **Private things:** no real name, no e-mail, no history of visits. Since the usernames came, one thing stays for good: which wallet has which username. Other players never see a wallet address, only the admin page shows them.
 - **Whale numbers of others:** at the launch everybody walks alone, so nothing about other players is sent at all. When players see each other later (phase 2), a browser needs the picture of a whale to draw it. The plan: our server sends the finished whale under a random code, without the number. What can't be prevented: every whale looks different and the collection is public, so somebody who really wants to can look a whale up by its looks.
-- **Three new secrets** on the server: the user name and password of the indexer (`SSOW_INDEXER_USER`, `SSOW_INDEXER_PASSWORD`) and the password of the admin page (`WORLD_ADMIN_PASSWORD`, at least 16 characters). They are never on the page and never in the repo. They are not there yet.
+- **Three new secrets** on the server: the user name and password of the indexer (`SSOW_INDEXER_USER`, `SSOW_INDEXER_PASSWORD`) and the password of the admin page (`WORLD_ADMIN_PASSWORD`, at least 16 characters). They are never on the page and never in the repo. They are not on the live server yet.
 - **The admin page:** `world/admin.html`, linked from nowhere. Find a player by whale number or name; hide, reset or give a name; the gold badge; the list of reserved names; the emergency switch. After signing in it works for 2 hours.
 - **For testing:** a server on the owner's own computer (`tools/dev-world.ts`), as for our other games. The tests use pretend wallets, a pretend Ethereum and a pretend indexer that can be slow, wrong or gone. The owner's own test uses the real ones. Nothing of it goes online.
 - **The number field** and the quick picks move into the test panel, which never goes online.
@@ -360,6 +361,21 @@ A fresh agent that had no part in the building. It gets the rules, the code and 
 - getting the indexer's login or somebody's wallet address out of it
 
 Every hole first becomes a test that fails, then it gets fixed. After that the agent attacks again, until nothing serious is left. The owner gets a short list: what it tried, what it found, and what stays.
+
+**Round 1 (2026-12-26).** Nobody got in without a whale, into the admin page or into the tables. No wallet address came out, and no wallet was ever shown anything but our message. It found 14 smaller things, none of them critical or high:
+
+| Found | Now |
+|---|---|
+| Names that look like the team's or like another player's | Many more look-alikes count as the same name |
+| Ways around the word filter | Closed |
+| A stranger could find out which whale numbers are in town | A stranger only hears that the whale is not theirs |
+| One stranger could use up our questions to Ethereum | Limits per wallet, per network and for everybody together |
+| A wrong answer from an Ethereum server could throw a holder out, or break the gate | "Sold" only when another owner is named; strange answers go to the next server |
+| An old owner could stay 20 minutes, and push the new owner out once | 15 minutes at most, and the new owner stays |
+| One whale could block 30 names, and names could be almost invisible | At most 5 new names per whale in 30 days, and only letters that can be seen |
+| A reset on the admin page could hit a newer name | The page says that the name has changed |
+| The key stays on a lost device | "Sign out on all my devices" in the profile |
+| A flood could fill the database | Limits, and old rows go away sooner |
 
 ### What else the release needs
 

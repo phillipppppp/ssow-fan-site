@@ -61,13 +61,23 @@ const COLD = 10;                             // cold wallets of one player
 const MOST_WHALES = 1000;
 const FLOOD = 240, FLOOD_ALL = 3000;         // requests a minute from one network, and from all; counted before the database is asked
 const BODY = 8192;                           // bytes
-/* how often in an hour: one wallet (before you are signed in: one network), one network with all its wallets, and everybody
-   together. A whole neighbourhood can share one network on the phone. */
-const HOURLY = { ask: 120, sign_in: 120, whales: 60, enter: 120, name: 60, beat: 240 };
-const NETWORK = { whales: 300, enter: 600, name: 300 } as Record<string, number>;
-const EVERYBODY = { ask: 4000, sign_in: 2000 } as Record<string, number>;
-const WRONG = 10, WRONG_NETWORK = 60;        // whales of others that can be tried in an hour
-const DOOR = 120;                            // times a minute that Ethereum is asked for somebody at the door; who is inside doesn't need it
+/* How often: [so many times, in this time]. Everybody together, one wallet, and one network with all its wallets. A whole
+   neighbourhood can share one network on the phone, and a stranger may want to keep others out: so what many people share is
+   over soon. Who is inside already, and was checked in the last ten minutes, needs none of the last three. */
+type Most = [most: number, within: number];
+const LIMITS = {
+    ask: { all: [600, MINUTE], network: [20, MINUTE] },
+    sign_in: { all: [600, MINUTE], network: [20, MINUTE] },
+    whales: { all: [120, MINUTE], wallet: [60, HOUR], network: [50, 10 * MINUTE] },
+    enter: { wallet: [120, HOUR] },
+    name: { wallet: [60, HOUR] },
+    beat: { wallet: [240, HOUR] },
+    /* Ethereum is asked: is it a contract wallet, is a whale from your own list still yours, and is any other whale yours? */
+    contract: { all: [60, MINUTE] },
+    own: { all: [300, MINUTE] },
+    other: { all: [120, MINUTE], wallet: [10, HOUR], network: [60, HOUR] }
+} as Record<string, { all?: Most; wallet?: Most; network?: Most }>;
+type Count = { what: string; who: string; slot: string; most: number };
 const IDEAS = 3;
 
 const WORDS: Record<string, string> = {
@@ -141,17 +151,17 @@ export function createHandler(db: Any, deps: {
         if (n > FLOOD || ++crowd.all > FLOOD_ALL) throw new No(429, 'slow_down');
         crowd.seen.set(network, n);
     }
-    const hour = () => iso(Math.floor(now() / HOUR) * HOUR);
-    async function count(what: string, who: string, most: number, slot = hour()) {
-        if (!await run('ww_count', { p_what: what, p_who: who, p_slot: slot, p_most: most })) throw new No(429, 'slow_down');
+    /* Counts for everybody, the wallet and the network, or for none of them: who is refused uses up nothing. Everybody first:
+       then a flood from many networks writes nothing new into the database. */
+    async function limit(what: string, network: string, wallet = ''): Promise<Count[]> {
+        const { all, wallet: one, network: near } = LIMITS[what], t = now(), counts: Count[] = [];
+        const add = (who: string, [most, within]: Most) => counts.push({ what, who, slot: iso(Math.floor(t / within) * within), most });
+        if (all) add('*', all);
+        if (one) add(wallet, one);
+        if (near) add(await printOfNetwork(network), near);
+        if (!await run('ww_count', { p_all: counts })) throw new No(429, 'slow_down');
+        return counts;
     }
-    /* everybody together first: a flood from many networks writes nothing new into the database */
-    async function limit(what: keyof typeof HOURLY, who: string, network?: string) {
-        if (EVERYBODY[what]) await count(what, '*', EVERYBODY[what]);
-        if (network) await count(what, await printOfNetwork(network), NETWORK[what]);
-        await count(what, who, HOURLY[what]);
-    }
-    const door = () => count('door', '*', DOOR, iso(Math.floor(now() / MINUTE) * MINUTE));
 
     function whaleOf(v: unknown): number {
         if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > 9999) throw bad('Whale numbers go from 0 to 9999.');
@@ -216,14 +226,14 @@ export function createHandler(db: Any, deps: {
         return (await chain.delegated([{ wallet, owner, whale }]))[0] ? owner : null;
     }
 
-    /* the same at the door, where strangers can ask: whales of others only a few times an hour */
+    /* The same at the door, where strangers can ask. A whale from your own list (we made it) is no guess. Others can be tried only a
+       few times, but those that are yours, or that nobody can tell, don't count. */
     async function atTheDoor(visit: Visit, whale: number, network: string): Promise<string> {
-        const slot = hour(), tries: [string, number][] = [[visit.wallet, WRONG], [await printOfNetwork(network), WRONG_NETWORK]];
-        await door();
-        for (const [who, most] of tries) await count('wrong', who, most, slot);
+        const own = Array.isArray(visit.whales) && visit.whales.some((w: Any) => w.n === whale);
+        const tries = (await limit(own ? 'own' : 'other', network, visit.wallet)).filter((c) => c.who !== '*');
         let owner: string | null | undefined;
         try { owner = await orTrouble(() => ownerFor(visit.wallet, whale)); }
-        finally { if (owner !== null) for (const [who] of tries) await run('ww_uncount', { p_what: 'wrong', p_who: who, p_slot: slot }); }
+        finally { if (owner !== null && tries.length) await run('ww_uncount', { p_all: tries }); }
         if (!owner) throw new No(403, 'not_yours');
         return owner;
     }
@@ -232,10 +242,10 @@ export function createHandler(db: Any, deps: {
        "sold": a whale without an answer waits for the next check. */
     async function checkSeats(seats: { whale: number; wallet: string; owner: string }[]) {
         if (!seats.length) return;
-        const owners = await ownersOf(seats.map((s) => s.whale)), known = seats.filter((s) => owners.get(s.whale)), right = seats.filter((s) => owners.get(s.whale) === s.owner);
+        const asked = now(), owners = await ownersOf(seats.map((s) => s.whale)), known = seats.filter((s) => owners.get(s.whale)), right = seats.filter((s) => owners.get(s.whale) === s.owner);
         const cold = right.filter((s) => s.wallet !== s.owner), may = await chain.delegated(cold);
         await run('ww_checked', {
-            p_now: iso(now()),
+            p_asked: iso(asked),
             p_rows: known.map((s) => ({ ...s, ended: !right.includes(s) ? 'sold' : cold.includes(s) && !may[cold.indexOf(s)] ? 'taken_back' : null }))
         });
     }
@@ -310,7 +320,7 @@ export function createHandler(db: Any, deps: {
             const wallet = Message.address(b.wallet);
             if (!wallet) throw bad('That is not a wallet address.');
             await isOpen();
-            await limit('ask', await printOfNetwork(at.network));
+            await limit('ask', at.network);
             const nonce = Message.nonce(), t = now();
             await run('ww_ask_put', { p_nonce: nonce, p_wallet: wallet, p_origin: at.origin, p_now: iso(t) });
             /* while the wallet is open there is time for this */
@@ -323,14 +333,14 @@ export function createHandler(db: Any, deps: {
 
         async sign_in(b, at) {
             await isOpen();
-            await limit('sign_in', await printOfNetwork(at.network));
+            await limit('sign_in', at.network);
             const nonce = typeof b.nonce === 'string' && /^[0-9A-Za-z]{24}$/.test(b.nonce) ? b.nonce : null;
             const ask = nonce ? await run('ww_ask_take', { p_nonce: nonce, p_now: iso(now()) }) : null;
             if (!ask || ask.origin !== at.origin) throw new No(400, 'old_ask');
             const asked = Number(ask.at), text = Message.text({ ...at.home, wallet: ask.wallet, nonce: nonce!, at: asked, until: asked + ASK_LASTS });
             if (Message.signer(text, b.signature) !== ask.wallet) {
-                const long = typeof b.signature === 'string' && b.signature.length > 140;
-                throw new No(400, long || await chain.isContract(ask.wallet).catch(() => false) ? 'contract' : 'bad_signature');
+                const long = typeof b.signature === 'string' && b.signature.length > 140, look = async () => { await limit('contract', at.network); return await chain.isContract(ask.wallet); };
+                throw new No(400, long || await look().catch(() => false) ? 'contract' : 'bad_signature');
             }
             const key = secret(), until = now() + VISIT_LASTS;
             await run('ww_visit_put', { p_key_hash: await print(key), p_wallet: ask.wallet, p_now: iso(now()), p_until: iso(until) });
@@ -341,8 +351,7 @@ export function createHandler(db: Any, deps: {
             const visit = await visitOf(b);
             await isOpen();
             if (visit.whales && Number(visit.whales_at) > now() - LIST_LASTS) return { whales: visit.whales, now: now() };
-            await limit('whales', visit.wallet, at.network);
-            await door();
+            await limit('whales', at.network, visit.wallet);
             const whales = await orTrouble(() => listOf(visit.wallet));
             await run('ww_visit_whales', { p_visit: visit.id, p_whales: whales, p_now: iso(now()) });
             return { whales, now: now() };
@@ -351,29 +360,27 @@ export function createHandler(db: Any, deps: {
         async enter(b, at) {
             const visit = await visitOf(b), whale = whaleOf(b.whale);
             await isOpen();
-            await limit('enter', visit.wallet, at.network);
-            const seat = await run('ww_seat', { p_whale: whale, p_visit: visit.id }), known = seat && seat.checked_at > now() - CHECK_EVERY;
+            await limit('enter', at.network, visit.wallet);
+            const seat = await run('ww_seat', { p_whale: whale, p_visit: visit.id });
             const ticket = secret(), from = b.from && isSecret(b.from.ticket) && Number.isInteger(b.from.whale) ? b.from : null;
             const prints = [await print(ticket), from ? await print(from.ticket) : null];
-            /* checked: when; without it: just now */
-            const sit = (owner: string, checked?: number) => {
-                const t = now();
-                return run('ww_sit', {
-                    p_whale: whale, p_visit: visit.id, p_wallet: visit.wallet, p_owner: owner, p_ticket_hash: prints[0],
-                    p_from: from ? from.whale : null, p_from_ticket: prints[1], p_checked: iso(checked ?? t), p_now: iso(t)
-                });
-            };
-            /* 'again': somebody else has sat down since that check, so it does not count any more */
-            let state = known ? await sit(seat.owner, Number(seat.checked_at)) : 'again';
-            if (state === 'again') state = await sit(await atTheDoor(visit, whale, at.network));
+            /* checked: when Ethereum was asked. mine: that was not now, but when this place was checked the last time */
+            const sit = (owner: string, checked: number, mine: boolean) => run('ww_sit', {
+                p_whale: whale, p_visit: visit.id, p_wallet: visit.wallet, p_owner: owner, p_ticket_hash: prints[0],
+                p_from: from ? from.whale : null, p_from_ticket: prints[1], p_checked: iso(checked), p_mine: mine, p_now: iso(now())
+            });
+            let state = seat && seat.checked_at > now() - CHECK_EVERY ? await sit(seat.owner, Number(seat.checked_at), true) : 'again';
+            /* 'again': the place has changed hands since then, so the answer is too old */
+            for (let n = 0; n < 3 && state === 'again'; n++) { const asked = now(); state = await sit(await atTheDoor(visit, whale, at.network), asked, false); }
+            if (state === 'again') throw new No(503, 'trouble');
             if (state !== 'ok') throw new No(409, state);
             return { ticket, whale, you: await youOf(visit.wallet), now: now() };
         },
 
-        async beat(b) {
+        async beat(b, at) {
             const visit = await visitOf(b);
             await isOpen();
-            await limit('beat', visit.wallet);
+            await limit('beat', at.network, visit.wallet);
             await here(b, visit);
             return { you: await youOf(visit.wallet), now: now() };
         },
@@ -381,7 +388,7 @@ export function createHandler(db: Any, deps: {
         async name(b, at) {
             const visit = await visitOf(b);
             await isOpen();
-            await limit('name', visit.wallet, at.network);
+            await limit('name', at.network, visit.wallet);
             const whale = whaleOf(b.whale);
             if (b.ticket === undefined) await atTheDoor(visit, whale, at.network); else await here(b, visit);
             const list: Names.Reserved[] = await run('ww_reserved_list'), raw = typeof b.name === 'string' ? b.name : '';

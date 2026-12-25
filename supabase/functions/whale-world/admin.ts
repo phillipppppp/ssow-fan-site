@@ -72,12 +72,11 @@ export function createAdmin(o: {
     const sign = async (s: { pw: string; key: string }, until: string) => b64url(await hmac(await hmac(enc.encode(s.key), 'whale-world admin pass|' + s.pw), 'pass|' + until));
 
     async function login(b: Any, network: string) {
-        const s = secret(), t = now(), slot = iso(Math.floor(t / HOUR) * HOUR), who = await o.printOfNetwork(network);
-        const may = await run('ww_count', { p_what: 'admin', p_who: who, p_slot: slot, p_most: PER_NETWORK })
-            && await run('ww_count', { p_what: 'admin', p_who: '*', p_slot: slot, p_most: TOTAL });
-        if (!may) throw new No(429, 'slow_down', 'Too many tries. Wait for the next hour.');
+        const s = secret(), t = now(), slot = iso(Math.floor(t / HOUR) * HOUR);
+        const tries = [{ what: 'admin', who: '*', slot, most: TOTAL }, { what: 'admin', who: await o.printOfNetwork(network), slot, most: PER_NETWORK }];
+        if (!await run('ww_count', { p_all: tries })) throw new No(429, 'slow_down', 'Too many tries. Wait for the next hour.');
         if (!same(await digest(typeof b.password === 'string' ? b.password : ''), await digest(s.pw))) throw new No(401, 'signed_out', 'Wrong password.');
-        for (const one of [who, '*']) await run('ww_uncount', { p_what: 'admin', p_who: one, p_slot: slot });
+        await run('ww_uncount', { p_all: tries });
         const until = t + PASS_MS;
         return { pass: until + '.' + await sign(s, String(until)), expires: until };
     }

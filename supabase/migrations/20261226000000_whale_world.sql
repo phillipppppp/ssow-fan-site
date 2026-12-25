@@ -139,21 +139,37 @@ grant select, insert, update, delete on public.ww_asks, public.ww_visits, public
 -- at a time should do.
 -- ------------------------------------------------------------
 
-/* counts one more; false when it was too much */
-create or replace function public.ww_count(p_what text, p_who text, p_slot timestamptz, p_most integer)
+/* Counts one more for each of these, [{ what, who, slot, most }], or for none of them and false when one is full: who is refused
+   uses up nothing, neither their own tries nor those of others. Everybody together ('*') comes first in the list, then one
+   wallet, then its network: always in this order, so that nobody waits for each other. */
+create or replace function public.ww_count(p_all jsonb)
 returns boolean
-language sql security definer set search_path = public as $$
-    insert into ww_counts as c (what, who, slot, n) values (p_what, p_who, p_slot, 1)
-    on conflict (what, who, slot) do update set n = least(c.n + 1, 1000000)
-    returning n <= p_most;
-$$;
+language plpgsql security definer set search_path = public as $$
+declare
+    one record;
+begin
+    for one in select e.x ->> 'what' as what, e.x ->> 'who' as who, (e.x ->> 'slot')::timestamptz as slot, (e.x ->> 'most')::int as most
+        from jsonb_array_elements(p_all) with ordinality as e(x, nr) order by e.nr loop
+        insert into ww_counts as c (what, who, slot, n) values (one.what, one.who, one.slot, 1)
+        on conflict (what, who, slot) do update set n = c.n + 1 where c.n < one.most;
+        if not found then raise exception 'full'; end if;       -- takes back what was counted before it
+    end loop;
+    return true;
+exception when raise_exception then
+    return false;
+end $$;
 
-/* a right password gives its try back */
-create or replace function public.ww_uncount(p_what text, p_who text, p_slot timestamptz)
+/* gives tries back: a right password, or a whale that is yours */
+create or replace function public.ww_uncount(p_all jsonb)
 returns void
-language sql security definer set search_path = public as $$
-    update ww_counts set n = greatest(0, n - 1) where what = p_what and who = p_who and slot = p_slot;
-$$;
+language plpgsql security definer set search_path = public as $$
+declare
+    one jsonb;
+begin
+    for one in select e.x from jsonb_array_elements(p_all) with ordinality as e(x, nr) order by e.nr loop
+        update ww_counts set n = greatest(0, n - 1) where what = one ->> 'what' and who = one ->> 'who' and slot = (one ->> 'slot')::timestamptz;
+    end loop;
+end $$;
 
 /* true for the one request that may do this job now: when it ran last before p_before */
 create or replace function public.ww_turn(p_what text, p_before timestamptz, p_now timestamptz)
@@ -186,8 +202,9 @@ returns void
 language plpgsql security definer set search_path = public as $$
 begin
     delete from ww_asks where at < p_now - interval '10 minutes';
-    delete from ww_visits where until < p_now or (at < p_now - interval '1 day' and (whales is null or whales = '[]'));     -- without a whale only a day
     delete from ww_seats where beat_at < p_now - interval '1 day';
+    delete from ww_visits v where until < p_now
+        or (at < p_now - interval '3 hours' and (whales is null or whales = '[]') and not exists (select 1 from ww_seats s where s.visit = v.id));     -- without a whale only three hours
     delete from ww_counts where slot < p_now - interval '2 hours';
     delete from ww_old_names where until < p_now;
 end $$;
@@ -216,6 +233,7 @@ create or replace function public.ww_visit_put(p_key_hash text, p_wallet text, p
 returns void
 language plpgsql security definer set search_path = public as $$
 begin
+    perform pg_advisory_xact_lock(hashtext('ww_visits'), hashtext(p_wallet));       -- one after the other
     insert into ww_visits (key_hash, wallet, at, until) values (p_key_hash, p_wallet, p_now, p_until);
     delete from ww_visits where id in (select id from ww_visits where wallet = p_wallet order by at desc, id offset 10);
 end $$;
@@ -291,10 +309,11 @@ language sql stable security definer set search_path = public as $$
     from (select 1) one left join ww_players p on p.wallet = p_wallet;
 $$;
 
-/* 'ok', or who is in the way: 'owner_here' or 'somebody_here', or what ww_unnamed says. p_checked: when Ethereum said that the
-   whale is yours. 'again': that was a while ago and the place is not yours any more, so ask Ethereum again. */
+/* 'ok', or who is in the way: 'owner_here' or 'somebody_here', or what ww_unnamed says. p_checked: when Ethereum was asked and
+   said that the whale is yours. p_mine: that is only known from the place itself, which must still be yours then. 'again': the
+   place has changed hands since, so ask Ethereum again. */
 create or replace function public.ww_sit(p_whale integer, p_visit uuid, p_wallet text, p_owner text, p_ticket_hash text,
-    p_from integer, p_from_ticket text, p_checked timestamptz, p_now timestamptz)
+    p_from integer, p_from_ticket text, p_checked timestamptz, p_mine boolean, p_now timestamptz)
 returns text
 language plpgsql security definer set search_path = public as $$
 declare
@@ -304,7 +323,8 @@ begin
     perform pg_advisory_xact_lock(hashtext('ww_seat'), p_whale);
     perform 1 from ww_seats where whale in (p_whale, p_from) order by whale for update;     -- always in this order, as in ww_checked: nobody waits for each other
     select * into s from ww_seats where whale = p_whale;
-    if p_checked < p_now and (s.whale is null or s.visit <> p_visit or s.ended is not null) then return 'again'; end if;
+    if p_mine and (s.whale is null or s.visit <> p_visit or s.ended is not null) then return 'again'; end if;
+    if s.whale is not null and s.ended is null and s.owner <> p_owner and s.checked_at > p_checked then return 'again'; end if;      -- sold in the meantime
     if s.whale is not null and s.ended is null and s.beat_at > p_now - interval '12 minutes'
         and s.wallet <> p_wallet                         -- the same person on another device: the newest one is in
         and p_wallet <> p_owner                          -- the owner always gets in
@@ -364,15 +384,16 @@ language sql stable security definer set search_path = public as $$
     from ww_seats where ended is null and beat_at > p_now - interval '12 minutes';
 $$;
 
-/* and its result: [{ whale, wallet, owner, ended: null, 'sold' or 'taken_back' }]. Only for places that are still held by the same people. */
-create or replace function public.ww_checked(p_rows jsonb, p_now timestamptz)
+/* and its result: [{ whale, wallet, owner, ended: null, 'sold' or 'taken_back' }]. p_asked: when Ethereum was asked. Only for places
+   that are still held by the same people, and not checked again since. */
+create or replace function public.ww_checked(p_rows jsonb, p_asked timestamptz)
 returns void
 language plpgsql security definer set search_path = public as $$
 begin
     perform 1 from ww_seats s where s.whale in (select (r ->> 'whale')::int from jsonb_array_elements(p_rows) r) order by s.whale for update;
-    update ww_seats s set checked_at = case when r ->> 'ended' is null then p_now else s.checked_at end, ended = r ->> 'ended'
+    update ww_seats s set checked_at = case when r ->> 'ended' is null then p_asked else s.checked_at end, ended = r ->> 'ended'
     from jsonb_array_elements(p_rows) r
-    where s.whale = (r ->> 'whale')::int and s.wallet = r ->> 'wallet' and s.owner = r ->> 'owner' and s.ended is null;
+    where s.whale = (r ->> 'whale')::int and s.wallet = r ->> 'wallet' and s.owner = r ->> 'owner' and s.ended is null and s.checked_at <= p_asked;
 end $$;
 
 -- ------------------------------------------------------------

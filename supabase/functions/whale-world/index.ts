@@ -17,7 +17,7 @@ const db = createClient(secret('SUPABASE_URL') ?? '', secret('SUPABASE_SERVICE_R
 /* the indexer allows 60 questions a minute, we ask 40 at the most */
 async function may(): Promise<boolean> {
     const minute = new Date(Math.floor(Date.now() / 60000) * 60000).toISOString();
-    return (await db.rpc('ww_count', { p_what: 'indexer', p_who: '*', p_slot: minute, p_most: 40 })).data === true;
+    return (await db.rpc('ww_count', { p_all: [{ what: 'indexer', who: '*', slot: minute, most: 40 }] })).data === true;
 }
 
 Deno.serve(createHandler(db, {

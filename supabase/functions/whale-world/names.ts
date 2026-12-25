@@ -46,35 +46,39 @@ export const START: Reserved[] = [
    alphabet needs them. Every letter here is one unit long, so 16 letters are 16 for the word filter too. */
 const ALPHABETS: [string, RegExp][] = [
     ['latin', /[A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u017e\u01a0\u01a1\u01af\u01b0\u0218-\u021b\u1e00-\u1ef9]/u],
-    ['cyrillic', /[\u0400-\u045f\u0490-\u0493\u049a\u049b\u04a2\u04a3\u04ae-\u04b3\u04b6\u04b7\u04ba\u04bb\u04c0\u04cf\u04d8\u04d9\u04e2\u04e3\u04e8\u04e9\u04ee\u04ef]/u],
+    ['cyrillic', /[\u0400-\u045f\u0490-\u0493\u0496\u0497\u049a\u049b\u04a2\u04a3\u04ae-\u04b3\u04b6\u04b7\u04ba\u04bb\u04c0\u04cf\u04d8\u04d9\u04e2\u04e3\u04e8\u04e9\u04ee\u04ef]/u],
     ['greek', /[\u0386\u0388-\u03ce\u1f00-\u1fbc\u1fc2-\u1fcc\u1fd0-\u1fdb\u1fe0-\u1fec\u1ff2-\u1ffc]/u],
-    ['asian', /[\u3400-\u4dbf\u4e00-\u4e27\u4e29-\u4e35\u4e37-\u4e3e\u4e42-\u4e84\u4e86-\u9fff\u3041-\u3096\u30a1-\u30fa\u30fc\uac00-\ud7a3]/u],
+    ['asian', /[\u3005\u3400-\u4dbf\u4e00-\u4e27\u4e29-\u4e35\u4e37-\u4e3e\u4e42-\u4e84\u4e86-\u9fff\u3041-\u3096\u30a1-\u30fa\u30fc\uac00-\ud7a3]/u],
     ['thai', /[\u0e01-\u0e3a\u0e40-\u0e4e]/u],
     ['arabic', /[\u0621-\u063a\u0641-\u0652\u067e\u0686\u0698\u06a9\u06af\u06cc]/u],
     ['hebrew', /[\u05d0-\u05ea]/u],
-    ['hindi', /[\u0901-\u0939\u093e-\u094d]/u]
+    ['hindi', /[\u0901-\u0939\u093c\u093e-\u094d]/u]
 ];
-/* a mark needs its letter, only one each; the long Japanese ー needs a kana before it */
-const LOOSE = /(?<!\p{L})\p{M}|\p{M}{2}|(?<![\u3041-\u3096\u30a1-\u30fc])\u30fc/u;
+/* A letter with its marks. Mostly one, and more only as people write them: in Thai a vowel and then a tone, in Arabic a vowel and the
+   doubling, in Hindi the dot, a vowel and the nasal sign. */
+const MARKED_LETTER = /\p{L}(?:[\u0e31\u0e34-\u0e39\u0e47][\u0e48-\u0e4c]|[\u064b-\u0650]\u0651|\u093c?[\u093e-\u094c][\u0901-\u0903]|\u093c[\u0901-\u0903\u093e-\u094d]|\p{M})/gu;
+/* the long Japanese ー needs a kana before it, and 々 (the same again) a kanji */
+const ALONE = /(?<![\u3041-\u3096\u30a1-\u30fc])\u30fc|(?<![\u3400-\u9fff])\u3005/u;
+const isLoose = (name: string) => ALONE.test(name) || /\p{M}/u.test(name.replace(MARKED_LETTER, ''));
 const OTHER = /[0-9 _.\-]/, GAPS = /[ _.\-]+/g, MARKED = /([\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}])\p{M}+/gu;
 
 /* letters that look like ours */
-const TWINS = new Map<string, string>(('АA аa ВB вb ЕE еe З3 з3 ІI іi ЈJ јj КK кk МM мm НH нh ОO оo РP рp СC сc ТT тt УY уy ХX хx ЅS ѕs ЬB ьb гr пn иu бb ҺH һh ӀI ӏl ҮY үy ЄE єe ҚK қk ҢH ңh ҰY ұy ҲX ҳx ӨO өo ҒF ғf '
+const TWINS = new Map<string, string>(('АA аa ВB вb ЕE еe З3 з3 ІI іi ЈJ јj КK кk МM мm НH нh ОO оo РP рp СC сc ТT тt УY уy ХX хx ЅS ѕs ЬB ьb гr пn иu бb ҺH һh ӀI ӏl ҮY үy ЄE єe ҚK қk ҢH ңh ҰY ұy ҲX ҳx ӨO өo ҒF ғf ҖЖ җж '
     + 'ΑA αa ΒB βb ΕE εe ΖZ ζz ΗH ηn ΙI ιi ΚK κk ΜM μu ΝN νv ΟO οo ΡP ρp ΤT τt ΥY υu ΧX χx ωw ςs σo '
     + 'ŁL łl ĐD đd ÐD ðd ØO øo ĦH ħh ŦT ŧt ıi ĸk ŊN ŋn ÞP þp').split(' ').map((p) => [[...p][0], [...p][1]]));
 const DOUBLE: Record<string, string> = { 'ß': 'ss', 'ẞ': 'SS', 'Æ': 'AE', 'æ': 'ae', 'Œ': 'OE', 'œ': 'oe' };
 const DIGIT: Record<string, string> = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '8': 'b', '9': 'g' };
 
-/* the name in plain letters, capitals kept */
+/* the name in plain letters, capitals kept. The small vowels of Arabic and the dot of Hindi go too: names are the same without them. */
 function plain(name: string): string {
-    return Array.from(name.normalize('NFKD').replace(MARKED, '$1').normalize('NFC'), (c) => TWINS.get(c) ?? DOUBLE[c] ?? c).join('');
+    return Array.from(name.normalize('NFKD').replace(MARKED, '$1').replace(/[\u064b-\u0652\u093c]/g, '').normalize('NFC'), (c) => TWINS.get(c) ?? DOUBLE[c] ?? c).join('');
 }
 /* and those that look alike without looking like ours: kana and kanji, two kinds of ye, a letter typed in two pieces */
 const PAIRS: [RegExp, string][] = [['ヘへ', 'ベべ', 'ペぺ', 'ニ二', 'ロ口', 'カ力', 'タ夕', 'エ工', 'ト卜', 'ハ八', 'ー一', 'یي', 'ىي', 'کك'].map((p): [RegExp, string] => [new RegExp(p[0], 'g'), p[1]]),
-    [['เเ', 'แ'], ['अा', 'आ'], ['अो', 'ओ'], ['अौ', 'औ'], ['एे', 'ऐ']].map(([two, one]): [RegExp, string] => [new RegExp(two, 'g'), one])].flat();
+    [['เเ', 'แ'], ['अा', 'आ'], ['अो', 'ओ'], ['अौ', 'औ'], ['एे', 'ऐ'], ['ँ', 'ं'], ['(.)々', '$1$1']].map(([two, one]): [RegExp, string] => [new RegExp(two, 'g'), one])].flat();
 const paired = (s: string) => PAIRS.reduce((t, [from, to]) => t.replace(from, to), s);
 /* two letters that look like one */
-const joined = (s: string) => s.replace(/rn/g, 'm').replace(/vv/g, 'w').replace(/VV/g, 'W').replace(/c[lI1]/g, 'd');
+const joined = (s: string) => s.replace(/rn/g, 'm').replace(/vv/gi, 'w').replace(/c[lI1]/g, 'd');
 const digits = (s: string) => s.replace(/[013457-9]/g, (d) => DIGIT[d]);
 
 export function keys(name: string): { read: string; look: string } {
@@ -85,8 +89,9 @@ export function keys(name: string): { read: string; look: string } {
     };
 }
 
+/* One sign can become 18 letters, so it is cut twice. The Thai ำ falls into two pieces and is put together again. */
 function tidy(raw: unknown): string {
-    return typeof raw === 'string' ? raw.slice(0, 100).normalize('NFKC').replace(/[ \t]+/g, ' ').trim() : '';
+    return typeof raw === 'string' ? raw.slice(0, 100).normalize('NFKC').slice(0, 100).replace(/\u0e4d([\u0e48-\u0e4b]?)\u0e32/g, '$1\u0e33').replace(/[ \t]+/g, ' ').trim() : '';
 }
 
 /* ---------- reserved names ---------- */
@@ -105,13 +110,17 @@ function splits(name: string): string[][] {
     return [apart.replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, '$1 $2'), apart.replace(/(\p{Lu}{3,})(\p{Ll})/gu, '$1 $2')].map((s) => s.split(GAPS).filter(Boolean));
 }
 
-/* the same, or the same with stretched letters */
-function meets(word: string, entry: string): boolean {
-    return [word, noNumbers(word)].some((w) => {
-        const a = glance(w), b = glance(entry);
-        return a === b || (a.length > b.length && squeeze(a) === squeeze(b));
-    });
+/* Russian letters by their sound: Админ is Admin */
+const SOUND = new Map<string, string>('аa бb вv гg дd еe ёe зz иi йi кk лl мm нn оo пp рr сs тt уu фf цc чch шsh ыi эe'.split(' ').map((p) => [p[0], p.slice(1)]));
+/* everything a word can look or sound like */
+function looks(word: string): string[] {
+    return [word, noNumbers(word)].flatMap((w) => { const small = w.toLowerCase(); return [w, small, Array.from(small, (c) => SOUND.get(c) ?? c).join('')]; }).map(glance);
 }
+/* the same, or the same with stretched letters */
+const fits = (all: string[], entry: string) => all.some((a) => a === entry || (a.length > entry.length && squeeze(a) === squeeze(entry)));
+const meets = (word: string, entry: string) => fits(looks(word), glance(entry));
+/* one, two or more words in a row, written as one: M.o.d Mike */
+const inARow = (words: string[]) => words.flatMap((_, i) => words.slice(i).map((_, j) => words.slice(i, i + j + 1).join('')));
 
 /* is it made of reserved names and small words, and nothing else? Gives the longest reserved one */
 function madeOf(text: string, list: Reserved[], how: (s: string) => string): Reserved | null {
@@ -129,9 +138,10 @@ function madeOf(text: string, list: Reserved[], how: (s: string) => string): Res
 }
 
 /* cl can be meant as a d (aclmin) */
-export const reserved = (name: string, list: Reserved[]): Reserved | null => reservedIn(name, list) ?? (name.includes('cl') ? reservedIn(name.replace(/cl/g, 'd'), list) : null);
+export const reserved = (name: string, list: Reserved[]): Reserved | null => reservedIn(name, list) ?? (/c[lI1]/.test(name) ? reservedIn(name.replace(/c[lI1]/g, 'd'), list) : null);
 function reservedIn(name: string, list: Reserved[]): Reserved | null {
-    const ways = splits(name), whole = list.find((r) => meets(name, r.name)) ?? list.find((r) => r.inside && [...name.split(GAPS), ...ways.flat()].some((w) => w && meets(w, r.name)));
+    const ways = splits(name), all = looks(name), parts = [...new Set([name.split(GAPS).filter(Boolean), ...ways].flatMap(inARow))].map(looks);
+    const whole = list.find((r) => fits(all, glance(r.name))) ?? list.find((r) => { const entry = glance(r.name); return r.inside && parts.some((p) => fits(p, entry)); });
     if (whole) return whole;
     for (const text of [glance(name), glance(noNumbers(name)), ...ways.map((words) => glance(words.map(noNumbers).join('')))]) {
         const r = madeOf(text, list, (s) => s) ?? madeOf(squeeze(text), list, squeeze);
@@ -143,10 +153,10 @@ function reservedIn(name: string, list: Reserved[]): Reserved | null {
 /* ---------- is it fine? ---------- */
 
 /* The filter only reads 16 letters, and some letters are two in plain ones (æ): then piece by piece. Also with i for l and the
-   other way round (Shlt). */
+   other way round (Shlt), but in a word of capitals an I is an I (ANAIS). */
 function isRude(name: string): boolean {
     const p = plain(name);
-    return [...new Set([name, p, p.replace(/(?<![iIl])l(?![iIl])/g, 'i'), p.replace(/I/g, 'l')])].some((n) => {
+    return [...new Set([name, p, p.replace(/(?<![iIl])l(?![iIl])/g, 'i'), p.replace(/[^ _.\-]+/g, (w) => (/^[^\p{Ll}]{2,}$/u.test(w) ? w : w.replace(/I/g, 'l')))])].some((n) => {
         for (let i = 0; i === 0 || i + MOST <= n.length; i++) if (checkName(n.slice(i, i + MOST)).error === 'Pick a friendlier name.') return true;
         return false;
     });
@@ -165,7 +175,7 @@ export function check(raw: unknown, list: Reserved[], free = false): { name: str
     if (letters.length > MOST) return no('long');
     if (!used.size) return no('letter');
     if (used.size > 1 && !(used.size === 2 && used.has('latin') && used.has('asian'))) return no('mixed');
-    if (LOOSE.test(name)) return no('signs');
+    if (isLoose(name)) return no('signs');
     if (free) return { name };
     if (isRude(name)) return no('rude');
     const r = reserved(name, list);

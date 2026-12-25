@@ -6,7 +6,7 @@
 //   eth.owner.set(5915, '0x…');                 who holds which whale
 //   eth.stake(1, 2, '0x…'), eth.guard(3, '0x…')  a staked pair; one staked with an orca
 //   eth.let('v2', '0x cold', '0x everyday')      a delegation at delegate.xyz
-//   eth.mood.set(eth.servers[0], 'down')         a server that is down, slow, busy, broken, or a liar
+//   eth.mood.set(eth.servers[0], 'down')         a server that is down, slow, busy, broken, leaves holes in long lists, or a liar
 //   createChain({ ask: eth.ask, servers: eth.servers })
 //
 // It answers like the real servers do: the whole way through the
@@ -21,7 +21,7 @@ const V1 = '0x00000000000076a84fef008cdabe6409d2fe638b', V2 = '0x000000000000004
 const name4 = (s: string) => Array.from(keccak_256(new TextEncoder().encode(s)).slice(0, 4), (x) => x.toString(16).padStart(2, '0')).join('');
 const word = (v: string | number | bigint | boolean) => (typeof v === 'string' ? v.replace(/^0x/, '').toLowerCase() : BigInt(v).toString(16)).padStart(64, '0');
 
-type Moods = 'down' | 'slow' | 'busy' | 'broken' | ((eth: Pretend) => Pretend);
+type Moods = 'down' | 'slow' | 'busy' | 'broken' | 'holes' | ((eth: Pretend) => Pretend);
 type Letter = { type: number; to: string; from: string; rights: string; contract: string; id: number };
 export type Pretend = {
     owner: Map<number, string>; orca: Map<number, { other: number; owner: string }>; pair: Map<number, { other: number; owner: string }>;
@@ -54,7 +54,7 @@ export function pretendEthereum(): Pretend {
             if (q.method !== 'eth_call' || q.params[0].to.toLowerCase() !== MANY || q.params[1] !== 'latest') throw new Error('not a question for this server: ' + body.slice(0, 200));
             const calls = open(q.params[0].data);
             eth.asked.push({ server, calls: calls.length });
-            return { jsonrpc: '2.0', id: q.id, result: wrap(calls.map(([to, data]) => answer(world, to, data))) };
+            return { jsonrpc: '2.0', id: q.id, result: wrap(calls.map(([to, data], n) => (mood === 'holes' && n > 2 ? null : answer(world, to, data)))) };
         }
     };
     return eth;

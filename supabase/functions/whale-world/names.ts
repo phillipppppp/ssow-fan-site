@@ -258,6 +258,6 @@ export function says(why: Why, o: About): string {
         banned: 'The name ' + name + ' can’t be used here.',
         early: 'You can change your name again in ' + left + '.',
         same: 'That is your name already.',
-        many: 'This whale has already brought 5 new names to town this month. Please try again later.'
+        many: 'This whale has already brought 5 new names to town this month. Please ask the team to give you one.'
     }[why];
 }

@@ -13,7 +13,7 @@
 //   name      { key, whale, ticket?, name } → pick or change the name.
 //             Before the first visit there is no ticket yet: then it
 //             is checked on Ethereum that the whale is yours.
-//   sign_out  { key }
+//   sign_out  { key, everywhere? }: only here, or on all devices
 //   admin_*   the admin page: see admin.ts
 //
 // Nothing the page says about whales, names or the time is believed.
@@ -61,7 +61,13 @@ const COLD = 10;                             // cold wallets of one player
 const MOST_WHALES = 1000;
 const FLOOD = 240, FLOOD_ALL = 3000;         // requests a minute from one network, and from all; counted before the database is asked
 const BODY = 8192;                           // bytes
-const HOURLY = { ask: 120, sign_in: 120, whales: 60, enter: 120, name: 60 };
+/* how often in an hour: one wallet (before you are signed in: one network), one network with all its wallets, and everybody
+   together. A whole neighbourhood can share one network on the phone. */
+const HOURLY = { ask: 120, sign_in: 120, whales: 60, enter: 120, name: 60, beat: 240 };
+const NETWORK = { whales: 300, enter: 600, name: 300 } as Record<string, number>;
+const EVERYBODY = { ask: 4000, sign_in: 2000 } as Record<string, number>;
+const WRONG = 10, WRONG_NETWORK = 60;        // whales of others that can be tried in an hour
+const DOOR = 120;                            // times a minute that Ethereum is asked for somebody at the door; who is inside doesn't need it
 const IDEAS = 3;
 
 const WORDS: Record<string, string> = {
@@ -135,9 +141,17 @@ export function createHandler(db: Any, deps: {
         if (n > FLOOD || ++crowd.all > FLOOD_ALL) throw new No(429, 'slow_down');
         crowd.seen.set(network, n);
     }
-    async function limit(what: keyof typeof HOURLY, who: string) {
-        if (!await run('ww_count', { p_what: what, p_who: who, p_slot: iso(Math.floor(now() / HOUR) * HOUR), p_most: HOURLY[what] })) throw new No(429, 'slow_down');
+    const hour = () => iso(Math.floor(now() / HOUR) * HOUR);
+    async function count(what: string, who: string, most: number, slot = hour()) {
+        if (!await run('ww_count', { p_what: what, p_who: who, p_slot: slot, p_most: most })) throw new No(429, 'slow_down');
     }
+    /* everybody together first: a flood from many networks writes nothing new into the database */
+    async function limit(what: keyof typeof HOURLY, who: string, network?: string) {
+        if (EVERYBODY[what]) await count(what, '*', EVERYBODY[what]);
+        if (network) await count(what, await printOfNetwork(network), NETWORK[what]);
+        await count(what, who, HOURLY[what]);
+    }
+    const door = () => count('door', '*', DOOR, iso(Math.floor(now() / MINUTE) * MINUTE));
 
     function whaleOf(v: unknown): number {
         if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > 9999) throw bad('Whale numbers go from 0 to 9999.');
@@ -183,32 +197,46 @@ export function createHandler(db: Any, deps: {
         }
     }
 
-    /* The owners right now. The second whale of a staked pair is only known through our list: when it is not in there yet, the list is read again. */
+    /* The owners right now; who is missing in the answer is not known. The second whale of a staked pair is only known through our list: when it is not in there yet, the list is read again. */
     async function ownersOf(whales: number[]): Promise<Map<number, string | null>> {
         const look = async (some: number[]) => {
             const firsts: Any[] = await run('ww_staked_first', { p_whales: some });
             return await chain.owners(some, new Map(firsts.map((f) => [f.whale, f.first])));
         };
-        const owners = await look(whales), open = whales.filter((w) => !owners.get(w));
+        const owners = await look(whales), open = whales.filter((w) => !owners.has(w));
         if (open.length && await staked(MINUTE)) (await look(open)).forEach((owner, w) => owners.set(w, owner));
         return owners;
     }
 
     /* the owner whose whale this wallet may use: itself, or a cold wallet that named it at delegate.xyz */
     async function ownerFor(wallet: string, whale: number): Promise<string | null> {
-        const owner = (await ownersOf([whale])).get(whale) ?? null;
+        const owner = (await ownersOf([whale])).get(whale);
+        if (owner === undefined) throw new Away('nobody can tell');
         if (!owner || owner === wallet) return owner;
         return (await chain.delegated([{ wallet, owner, whale }]))[0] ? owner : null;
     }
 
-    /* Everybody in town at once, or only some of them. What is not right any more gets an end. */
+    /* the same at the door, where strangers can ask: whales of others only a few times an hour */
+    async function atTheDoor(visit: Visit, whale: number, network: string): Promise<string> {
+        const slot = hour(), tries: [string, number][] = [[visit.wallet, WRONG], [await printOfNetwork(network), WRONG_NETWORK]];
+        await door();
+        for (const [who, most] of tries) await count('wrong', who, most, slot);
+        let owner: string | null | undefined;
+        try { owner = await orTrouble(() => ownerFor(visit.wallet, whale)); }
+        finally { if (owner !== null) for (const [who] of tries) await run('ww_uncount', { p_what: 'wrong', p_who: who, p_slot: slot }); }
+        if (!owner) throw new No(403, 'not_yours');
+        return owner;
+    }
+
+    /* Everybody in town at once, or only some of them. What is not right any more gets an end. Only another owner means
+       "sold": a whale without an answer waits for the next check. */
     async function checkSeats(seats: { whale: number; wallet: string; owner: string }[]) {
         if (!seats.length) return;
-        const owners = await ownersOf(seats.map((s) => s.whale)), right = seats.filter((s) => owners.get(s.whale) === s.owner);
+        const owners = await ownersOf(seats.map((s) => s.whale)), known = seats.filter((s) => owners.get(s.whale)), right = seats.filter((s) => owners.get(s.whale) === s.owner);
         const cold = right.filter((s) => s.wallet !== s.owner), may = await chain.delegated(cold);
         await run('ww_checked', {
             p_now: iso(now()),
-            p_rows: seats.map((s) => ({ ...s, ended: !right.includes(s) ? 'sold' : cold.includes(s) && !may[cold.indexOf(s)] ? 'taken_back' : null }))
+            p_rows: known.map((s) => ({ ...s, ended: !right.includes(s) ? 'sold' : cold.includes(s) && !may[cold.indexOf(s)] ? 'taken_back' : null }))
         });
     }
 
@@ -249,30 +277,22 @@ export function createHandler(db: Any, deps: {
 
     const youOf = (wallet: string) => run('ww_you', { p_wallet: wallet, p_now: iso(now()) });
 
-    /* before you have a ticket: a whale that is yours */
-    async function owned(b: Any, visit: Visit): Promise<number> {
-        const whale = whaleOf(b.whale);
-        if (!await orTrouble(() => ownerFor(visit.wallet, whale))) throw new No(403, 'not_yours');
-        return whale;
-    }
-
     /* Is this ticket still the one that works? Also a sign of life, and from time to time the common check. */
-    async function here(b: Any, visit: Visit): Promise<number> {
+    async function here(b: Any, visit: Visit): Promise<void> {
         const whale = whaleOf(b.whale), ticket = isSecret(b.ticket) ? await print(b.ticket) : null;
         if (!ticket) throw bad('There is no ticket.');
         const seat = await run('ww_seat', { p_whale: whale, p_visit: visit.id });
         const turn = await run('ww_turn', { p_what: 'checked', p_before: iso(now() - CHECK_EVERY), p_now: iso(now()) });
         const all: Any[] = turn ? await run('ww_town', { p_now: iso(now()) }) : [];
         /* after a long sleep a place is not in the common check */
-        if (seat && seat.checked_at < now() - 2 * CHECK_EVERY && !all.some((s) => s.whale === whale)) all.push({ whale, wallet: visit.wallet, owner: seat.owner });
+        if (seat && seat.checked_at < now() - CHECK_EVERY && !all.some((s) => s.whale === whale)) all.push({ whale, wallet: visit.wallet, owner: seat.owner });
         try { await checkSeats(all); } catch (e) {
-            if (!(e instanceof Away)) throw e;
+            if (!(e instanceof Away)) console.error('the common check', (e as Error)?.message);
             if (turn) await run('ww_mark', { p_what: 'checked', p_at: iso(now() - CHECK_EVERY + 2 * MINUTE) });          /* again in two minutes */
         }
         const state = await run('ww_beat', { p_whale: whale, p_visit: visit.id, p_ticket_hash: ticket, p_now: iso(now()) });
         if (state === 'unsure') throw new No(503, 'trouble');
         if (state !== 'ok') throw new No(409, state);
-        return whale;
     }
 
     /* three names that are free right now */
@@ -317,29 +337,35 @@ export function createHandler(db: Any, deps: {
             return { key, until, now: now() };
         },
 
-        async whales(b) {
+        async whales(b, at) {
             const visit = await visitOf(b);
             await isOpen();
             if (visit.whales && Number(visit.whales_at) > now() - LIST_LASTS) return { whales: visit.whales, now: now() };
-            await limit('whales', visit.wallet);
+            await limit('whales', visit.wallet, at.network);
+            await door();
             const whales = await orTrouble(() => listOf(visit.wallet));
             await run('ww_visit_whales', { p_visit: visit.id, p_whales: whales, p_now: iso(now()) });
             return { whales, now: now() };
         },
 
-        async enter(b) {
+        async enter(b, at) {
             const visit = await visitOf(b), whale = whaleOf(b.whale);
             await isOpen();
-            await limit('enter', visit.wallet);
+            await limit('enter', visit.wallet, at.network);
             const seat = await run('ww_seat', { p_whale: whale, p_visit: visit.id }), known = seat && seat.checked_at > now() - CHECK_EVERY;
-            const owner = known ? seat.owner : await orTrouble(() => ownerFor(visit.wallet, whale));
-            if (!owner) throw new No(403, 'not_yours');
             const ticket = secret(), from = b.from && isSecret(b.from.ticket) && Number.isInteger(b.from.whale) ? b.from : null;
-            const state = await run('ww_sit', {
-                p_whale: whale, p_visit: visit.id, p_wallet: visit.wallet, p_owner: owner, p_ticket_hash: await print(ticket),
-                p_from: from ? from.whale : null, p_from_ticket: from ? await print(from.ticket) : null,
-                p_checked: iso(known ? Number(seat.checked_at) : now()), p_now: iso(now())
-            });
+            const prints = [await print(ticket), from ? await print(from.ticket) : null];
+            /* checked: when; without it: just now */
+            const sit = (owner: string, checked?: number) => {
+                const t = now();
+                return run('ww_sit', {
+                    p_whale: whale, p_visit: visit.id, p_wallet: visit.wallet, p_owner: owner, p_ticket_hash: prints[0],
+                    p_from: from ? from.whale : null, p_from_ticket: prints[1], p_checked: iso(checked ?? t), p_now: iso(t)
+                });
+            };
+            /* 'again': somebody else has sat down since that check, so it does not count any more */
+            let state = known ? await sit(seat.owner, Number(seat.checked_at)) : 'again';
+            if (state === 'again') state = await sit(await atTheDoor(visit, whale, at.network));
             if (state !== 'ok') throw new No(409, state);
             return { ticket, whale, you: await youOf(visit.wallet), now: now() };
         },
@@ -347,15 +373,18 @@ export function createHandler(db: Any, deps: {
         async beat(b) {
             const visit = await visitOf(b);
             await isOpen();
+            await limit('beat', visit.wallet);
             await here(b, visit);
             return { you: await youOf(visit.wallet), now: now() };
         },
 
-        async name(b) {
+        async name(b, at) {
             const visit = await visitOf(b);
             await isOpen();
-            await limit('name', visit.wallet);
-            const whale = b.ticket === undefined ? await owned(b, visit) : await here(b, visit), list: Names.Reserved[] = await run('ww_reserved_list'), raw = typeof b.name === 'string' ? b.name : '';
+            await limit('name', visit.wallet, at.network);
+            const whale = whaleOf(b.whale);
+            if (b.ticket === undefined) await atTheDoor(visit, whale, at.network); else await here(b, visit);
+            const list: Names.Reserved[] = await run('ww_reserved_list'), raw = typeof b.name === 'string' ? b.name : '';
             const no = async (status: number, why: Names.Why, says: string, more = {}) =>
                 new No(status, why, says, { ...(['early', 'same', 'many'].includes(why) ? {} : { ideas: await ideasFor(raw, visit.wallet, list) }), ...more });
             const good = Names.check(raw, list);
@@ -369,7 +398,7 @@ export function createHandler(db: Any, deps: {
         },
 
         async sign_out(b) {
-            if (isSecret(b.key)) await run('ww_visit_end', { p_key_hash: await print(b.key) });
+            if (isSecret(b.key)) await run(b.everywhere === true ? 'ww_visit_end_all' : 'ww_visit_end', { p_key_hash: await print(b.key) });
             return { ok: true };
         }
     };

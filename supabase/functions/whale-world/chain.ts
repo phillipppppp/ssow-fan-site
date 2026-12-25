@@ -3,7 +3,9 @@
 // Only reading, from free public servers. No key, no transaction.
 //
 //   owners(whales, firsts)  whose whale is it right now: whoever holds
-//                           it, or whoever staked it at the Cigar Club
+//                           it, or whoever staked it at the Cigar Club.
+//                           null: nobody. Not in the answer: nobody can
+//                           tell, which must never count as "sold".
 //   delegated([{ wallet, owner, whale }])
 //                           may this wallet use that owner's whale?
 //                           (delegate.xyz, both versions)
@@ -53,6 +55,10 @@ export class Away extends Error {}
 const word = (v: string | number) => (typeof v === 'number' ? v.toString(16) : v.slice(2).toLowerCase()).padStart(64, '0');
 const at = (h: string, i: number) => { const w = h.slice(64 * i, 64 * i + 64); if (!/^[0-9a-f]{64}$/.test(w)) throw new Error('the answer ends too early'); return w; };
 const int = (h: string, i: number) => { const n = BigInt('0x' + at(h, i)); if (n > 0xffffffffn) throw new Error('a number that can’t be right'); return Number(n); };
+const upTo = (most: number, h: string, i = 0) => { const n = int(h, i); if (n > most) throw new Error('a number that can’t be right'); return n; };
+const whaleIn = (h: string, i = 0) => upTo(9999, h, i), howMany = (h: string) => upTo(10000, h);
+/* a list with a hole in it is no list */
+const there = (a: Answer): string => { if (a === null) throw new Error('an answer is missing'); return a; };
 const who = (h: string, i: number) => '0x' + at(h, i).slice(24);
 const NOBODY = '0x' + '0'.repeat(40);
 
@@ -127,7 +133,8 @@ export function createChain(o: { ask?: Ask; servers?: string[]; patience?: numbe
         };
     }
 
-    const one = (all: Question[]) => line()((server) => put(server, all));
+    /* what one server says. `read` makes sense of it; when that is not possible, the next server is asked */
+    const one = <T>(all: Question[], read: (r: Answer[]) => T) => line()(async (server) => read(await put(server, all)));
 
     /* what two servers say, or two of three */
     async function sure(all: Question[]): Promise<Answer[]> {
@@ -147,7 +154,7 @@ export function createChain(o: { ask?: Ask; servers?: string[]; patience?: numbe
     function stake(answer: Answer) {
         if (!answer) return null;
         const owner = who(answer, 1);
-        return owner === NOBODY ? null : { other: int(answer, 0), owner };
+        return owner === NOBODY ? null : { other: whaleIn(answer), owner };
     }
 
     async function owners(whales: number[], firsts: Map<number, number>): Promise<Map<number, string | null>> {
@@ -159,8 +166,10 @@ export function createChain(o: { ask?: Ask; servers?: string[]; patience?: numbe
             part.forEach((w, i) => {
                 const [held, orca, pair, first] = r.slice(4 * i, 4 * i + 4), holder = held ? who(held, 0) : NOBODY;
                 if (holder !== CLUB) { out.set(w, holder === NOBODY ? null : holder); return; }
-                const f = stake(first);
-                out.set(w, stake(orca)?.owner ?? stake(pair)?.owner ?? (f && f.other === w ? f.owner : null));
+                try {
+                    const f = stake(first), names = new Set([stake(orca)?.owner, stake(pair)?.owner, f && f.other === w ? f.owner : null].filter(Boolean));
+                    if (names.size === 1) out.set(w, [...names][0]!);       // two records with different owners: nobody can tell
+                } catch { /* nobody can tell */ }
             });
         }
         return out;
@@ -173,7 +182,7 @@ export function createChain(o: { ask?: Ask; servers?: string[]; patience?: numbe
                 const about = word(x.wallet) + word(x.owner) + word(OG) + word(x.whale);
                 return [[V2, MAY_V2 + about + word(0)], [V1, MAY_V1 + about]];
             }));
-            const isYes = (a: Answer) => !!a && int(a, 0) === 1;
+            const isYes = (a: Answer) => !!a && /^0{63}1/.test(a);
             part.forEach((_, i) => out.push(isYes(r[2 * i]) || isYes(r[2 * i + 1])));
         }
         return out;
@@ -182,30 +191,29 @@ export function createChain(o: { ask?: Ask; servers?: string[]; patience?: numbe
     async function balances(wallets: string[]): Promise<Map<string, number>> {
         const out = new Map<string, number>();
         for (const part of chunks(wallets, AT_ONCE)) {
-            const r = await one(part.map((w): Question => [OG, BALANCE_OF + word(w)]));
-            part.forEach((w, i) => out.set(w, r[i] ? int(r[i]!, 0) : 0));
+            const r = await one(part.map((w): Question => [OG, BALANCE_OF + word(w)]), (r) => r.map((x) => howMany(there(x))));
+            part.forEach((w, i) => out.set(w, r[i]));
         }
         return out;
     }
 
+    /* the number and the list come from the same server: another one may know more or fewer */
     async function holdings(wallets: string[]): Promise<Map<string, number[]>> {
-        const out = new Map<string, number[]>(wallets.map((w) => [w, []]));
-        const more: [string, number][] = [];
+        const out = new Map<string, number[]>();
+        const nth = (w: string, n: number): Question => [OG, NTH_OF + word(w) + word(n)];
         for (const part of chunks(wallets, Math.floor(AT_ONCE / (FEW + 1)))) {
-            const r = await one(part.flatMap((w): Question[] => [
-                [OG, BALANCE_OF + word(w)], ...Array.from({ length: FEW }, (_, n): Question => [OG, NTH_OF + word(w) + word(n)])
-            ]));
-            part.forEach((w, i) => {
-                const mine = r.slice((FEW + 1) * i, (FEW + 1) * (i + 1)), count = Math.min(MOST, mine[0] ? int(mine[0], 0) : 0);
-                mine.slice(1, 1 + count).forEach((x) => { if (x) out.get(w)!.push(int(x, 0)); });
-                for (let n = FEW; n < count; n++) more.push([w, n]);
+            const lists = await line()(async (server) => {
+                const r = await put(server, part.flatMap((w): Question[] => [[OG, BALANCE_OF + word(w)], ...Array.from({ length: FEW }, (_, n) => nth(w, n))]));
+                const more: [number, number][] = [], all = part.map((_, i) => {
+                    const mine = r.slice((FEW + 1) * i, (FEW + 1) * (i + 1)), count = Math.min(MOST, howMany(there(mine[0])));
+                    for (let n = FEW; n < count; n++) more.push([i, n]);
+                    return mine.slice(1, 1 + count).map((x) => whaleIn(there(x)));
+                });
+                for (const some of chunks(more, AT_ONCE)) (await put(server, some.map(([i, n]) => nth(part[i], n)))).forEach((x, k) => all[some[k][0]].push(whaleIn(there(x))));
+                return all;
             });
+            part.forEach((w, i) => out.set(w, lists[i].sort((x, y) => x - y)));
         }
-        for (const part of chunks(more, AT_ONCE)) {
-            const r = await one(part.map(([w, n]): Question => [OG, NTH_OF + word(w) + word(n)]));
-            part.forEach(([w], i) => { if (r[i]) out.get(w)!.push(int(r[i]!, 0)); });
-        }
-        out.forEach((list) => list.sort((a, b) => a - b));
         return out;
     }
 
@@ -213,16 +221,15 @@ export function createChain(o: { ask?: Ask; servers?: string[]; patience?: numbe
         return line()(async (server) => {
             const [count] = await put(server, [[OG, BALANCE_OF + word(CLUB)]]);
             const all: number[] = [], out = new Map<number, Staked>();
-            if (!count) throw new Error('no answer');
             /* side by side, that takes 3 seconds instead of 12 */
-            await Promise.all(chunks(Array.from({ length: int(count, 0) }, (_, n) => n), AT_ONCE).map(async (part) => {
-                (await put(server, part.map((n): Question => [OG, NTH_OF + word(CLUB) + word(n)]))).forEach((x) => { if (x) all.push(int(x, 0)); });
+            await Promise.all(chunks(Array.from({ length: howMany(there(count)) }, (_, n) => n), AT_ONCE).map(async (part) => {
+                (await put(server, part.map((n): Question => [OG, NTH_OF + word(CLUB) + word(n)]))).forEach((x) => all.push(whaleIn(there(x))));
             }));
             const here = new Set(all);
             await Promise.all(chunks([...here], AT_ONCE / 2).map(async (part) => {
                 const r = await put(server, part.flatMap((w): Question[] => [[CLUB, WITH_ORCA + word(w)], [CLUB, WITH_WHALE + word(w)]]));
                 part.forEach((w, i) => {
-                    const orca = stake(r[2 * i]), pair = stake(r[2 * i + 1]);
+                    const orca = stake(there(r[2 * i])), pair = stake(there(r[2 * i + 1]));
                     if (orca) out.set(w, { whale: w, owner: orca.owner, first: w });
                     else if (pair) [w, pair.other].forEach((n) => { if (here.has(n)) out.set(n, { whale: n, owner: pair.owner, first: w }); });
                 });
@@ -233,7 +240,9 @@ export function createChain(o: { ask?: Ask; servers?: string[]; patience?: numbe
 
     /* everything, only the OG collection, or one whale of it; what is meant for something special only (rights) does not count */
     async function vaults(wallet: string): Promise<string[]> {
-        const [v2, v1] = await one([[V2, COLD_V2 + word(wallet)], [V1, COLD_V1 + word(wallet)]]);
+        return await one([[V2, COLD_V2 + word(wallet)], [V1, COLD_V1 + word(wallet)]], ([v2, v1]) => coldIn(wallet, v2, v1));
+    }
+    function coldIn(wallet: string, v2: Answer, v1: Answer): string[] {
         const out = new Set<string>();
         const read = (answer: Answer, wide: number, cold: number, contract: number, rights: number | null) => {
             if (!answer) return;

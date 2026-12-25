@@ -130,6 +130,7 @@ alter table public.ww_old_names enable row level security;
 alter table public.ww_reserved  enable row level security;
 revoke all on public.ww_asks, public.ww_visits, public.ww_seats, public.ww_staked, public.ww_counts, public.ww_state,
     public.ww_players, public.ww_old_names, public.ww_reserved from public, anon, authenticated;
+revoke all on sequence public.ww_old_names_id_seq from public, anon, authenticated;
 grant select, insert, update, delete on public.ww_asks, public.ww_visits, public.ww_seats, public.ww_staked, public.ww_counts, public.ww_state,
     public.ww_players, public.ww_old_names, public.ww_reserved to service_role;
 
@@ -185,9 +186,9 @@ returns void
 language plpgsql security definer set search_path = public as $$
 begin
     delete from ww_asks where at < p_now - interval '10 minutes';
-    delete from ww_visits where until < p_now;
+    delete from ww_visits where until < p_now or (at < p_now - interval '1 day' and (whales is null or whales = '[]'));     -- without a whale only a day
     delete from ww_seats where beat_at < p_now - interval '1 day';
-    delete from ww_counts where slot < p_now - interval '1 day';
+    delete from ww_counts where slot < p_now - interval '2 hours';
     delete from ww_old_names where until < p_now;
 end $$;
 
@@ -239,6 +240,13 @@ language sql security definer set search_path = public as $$
     delete from ww_visits where key_hash = p_key_hash;
 $$;
 
+/* the same on all devices of this wallet */
+create or replace function public.ww_visit_end_all(p_key_hash text)
+returns void
+language sql security definer set search_path = public as $$
+    delete from ww_visits where wallet = (select wallet from ww_visits where key_hash = p_key_hash);
+$$;
+
 -- ------------------------------------------------------------
 -- Staked whales
 -- ------------------------------------------------------------
@@ -283,7 +291,8 @@ language sql stable security definer set search_path = public as $$
     from (select 1) one left join ww_players p on p.wallet = p_wallet;
 $$;
 
-/* 'ok', or who is in the way: 'owner_here' or 'somebody_here', or what ww_unnamed says */
+/* 'ok', or who is in the way: 'owner_here' or 'somebody_here', or what ww_unnamed says. p_checked: when Ethereum said that the
+   whale is yours. 'again': that was a while ago and the place is not yours any more, so ask Ethereum again. */
 create or replace function public.ww_sit(p_whale integer, p_visit uuid, p_wallet text, p_owner text, p_ticket_hash text,
     p_from integer, p_from_ticket text, p_checked timestamptz, p_now timestamptz)
 returns text
@@ -293,7 +302,9 @@ declare
 begin
     if ww_unnamed(p_wallet) is not null then return ww_unnamed(p_wallet); end if;
     perform pg_advisory_xact_lock(hashtext('ww_seat'), p_whale);
+    perform 1 from ww_seats where whale in (p_whale, p_from) order by whale for update;     -- always in this order, as in ww_checked: nobody waits for each other
     select * into s from ww_seats where whale = p_whale;
+    if p_checked < p_now and (s.whale is null or s.visit <> p_visit or s.ended is not null) then return 'again'; end if;
     if s.whale is not null and s.ended is null and s.beat_at > p_now - interval '12 minutes'
         and s.wallet <> p_wallet                         -- the same person on another device: the newest one is in
         and p_wallet <> p_owner                          -- the owner always gets in
@@ -312,7 +323,8 @@ begin
     return 'ok';
 end $$;
 
-/* a sign of life. 'ok', 'elsewhere' (a newer ticket has the place), 'sold', 'taken_back', 'gone' (no place any more: come in
+/* a sign of life. 'ok', 'elsewhere' (a newer ticket of the same person has the place; if it is somebody else's: 'gone', because
+   nobody may find out who is in town), 'sold', 'taken_back', 'gone' (no place any more: come in
    again), 'name_first' or 'name_again', or 'unsure' (Ethereum has not answered for an hour) */
 create or replace function public.ww_beat(p_whale integer, p_visit uuid, p_ticket_hash text, p_now timestamptz)
 returns text
@@ -322,7 +334,9 @@ declare
 begin
     select * into s from ww_seats where whale = p_whale for update;
     if s.whale is null then return 'gone'; end if;
-    if s.visit <> p_visit or s.ticket_hash <> p_ticket_hash then return 'elsewhere'; end if;
+    if s.visit <> p_visit or s.ticket_hash <> p_ticket_hash then
+        return case when s.wallet = (select v.wallet from ww_visits v where v.id = p_visit) then 'elsewhere' else 'gone' end;
+    end if;
     if s.ended is not null then return s.ended; end if;
     if s.checked_at < p_now - interval '1 hour' then return 'unsure'; end if;
     if ww_unnamed(s.wallet) is not null then                -- the name was taken away: out, until there is a new one
@@ -353,11 +367,13 @@ $$;
 /* and its result: [{ whale, wallet, owner, ended: null, 'sold' or 'taken_back' }]. Only for places that are still held by the same people. */
 create or replace function public.ww_checked(p_rows jsonb, p_now timestamptz)
 returns void
-language sql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public as $$
+begin
+    perform 1 from ww_seats s where s.whale in (select (r ->> 'whale')::int from jsonb_array_elements(p_rows) r) order by s.whale for update;
     update ww_seats s set checked_at = case when r ->> 'ended' is null then p_now else s.checked_at end, ended = r ->> 'ended'
     from jsonb_array_elements(p_rows) r
     where s.whale = (r ->> 'whale')::int and s.wallet = r ->> 'wallet' and s.owner = r ->> 'owner' and s.ended is null;
-$$;
+end $$;
 
 -- ------------------------------------------------------------
 -- Usernames
@@ -438,7 +454,7 @@ begin
     if p.first_at is null and (select count(*) from ww_players where first_whale = p_whale and first_at > p_now - interval '30 days') >= 5 then
         return jsonb_build_object('state', 'many');
     end if;
-    perform ww_name_rest(p_wallet, p_now + interval '30 days', false);
+    if not typo then perform ww_name_rest(p_wallet, p_now + interval '30 days', false); end if;       -- a name with a typo keeps nothing from others
     delete from ww_old_names where wallet = p_wallet and (name_read = p_read or name_look = p_look);
     insert into ww_players as x (wallet, name, name_read, name_look, first_at, first_whale, changed_at, last_whale, seen_at)
         values (p_wallet, p_name, p_read, p_look, p_now, p_whale, p_now, p_whale, p_now)
@@ -466,8 +482,8 @@ language sql stable security definer set search_path = public as $$
         'here', exists (select 1 from ww_seats s where s.wallet = p.wallet and s.ended is null and s.beat_at > p_now - interval '12 minutes'));
 $$;
 
-/* players by the whale they walked with last, by wallet, by a part of the name, or all of them: the newest names first */
-create or replace function public.ww_admin_players(p_whale integer, p_wallets jsonb, p_text text, p_offset integer, p_now timestamptz)
+/* players by the whale they walked with last, by wallet, by a part of the name or of what it looks like, or all of them: the newest names first */
+create or replace function public.ww_admin_players(p_whale integer, p_wallets jsonb, p_text text, p_read text, p_look text, p_offset integer, p_now timestamptz)
 returns jsonb
 language sql stable security definer set search_path = public as $$
     with fits as (
@@ -476,6 +492,7 @@ language sql stable security definer set search_path = public as $$
             or p.last_whale = p_whale
             or p.wallet in (select jsonb_array_elements_text(p_wallets))
             or (p_text is not null and strpos(lower(p.name), lower(p_text)) > 0)
+            or strpos(p.name_read, p_read) > 0 or strpos(p.name_look, p_look) > 0
     )
     select jsonb_build_object('total', (select count(*) from fits), 'rows', coalesce((
         select jsonb_agg(ww_admin_row(f, p_now) order by f.changed_at desc nulls last, f.wallet)
@@ -497,15 +514,21 @@ begin
     return found;
 end $$;
 
-/* The name is taken away for good: nobody can use it again, and the player picks a new one. */
-create or replace function public.ww_admin_reset(p_wallet text)
-returns boolean
+/* The name is taken away for good: nobody can use it again, and the player picks a new one. 'ok', 'nobody', or 'changed' when
+   the player has another name by now. */
+create or replace function public.ww_admin_reset(p_wallet text, p_name text)
+returns text
 language plpgsql security definer set search_path = public as $$
+declare
+    now_ text;
 begin
     perform pg_advisory_xact_lock(hashtext('ww_names'));
+    select name into now_ from ww_players where wallet = p_wallet;
+    if now_ is null then return 'nobody'; end if;
+    if now_ <> p_name then return 'changed'; end if;
     perform ww_name_rest(p_wallet, 'infinity', true);
-    update ww_players set name = null, name_read = null, name_look = null, hidden = false where wallet = p_wallet and name is not null;
-    return found;
+    update ww_players set name = null, name_read = null, name_look = null, hidden = false where wallet = p_wallet;
+    return 'ok';
 end $$;
 
 /* The owner gives a name, also a reserved one. The player's 7 days begin now. The same states as ww_name_set. */

@@ -61,6 +61,7 @@
     };
     const CALM_DOWN = ['offline', 'trouble', 'broken', 'slow_down', 'bad'];      /* on a walk these are no reason to stop */
 
+    const say = function (why) { return Object.prototype.hasOwnProperty.call(WORDS, why) ? WORDS[why] : WORDS.broken; };
     const NAMELESS = ['name_first', 'name_again'];                               /* first a name, then the town */
 
     /* the same words as wait() on the server */
@@ -138,7 +139,7 @@
         function covers() { o.cover(typing && !gate.hidden ? Math.max(0, window.innerHeight - card.getBoundingClientRect().top) : 0); }
         new ResizeObserver(covers).observe(card);
         window.addEventListener('resize', covers);
-        const note = function (why) { return why ? make('p', { className: 'Gate-note', role: 'alert', textContent: WORDS[why] || WORDS.broken }) : null; };
+        const note = function (why) { return why ? make('p', { className: 'Gate-note', role: 'alert', textContent: say(why) }) : null; };
         const busy = function (text) { return make('p', { className: 'Gate-busy', role: 'status' }, [make('i'), make('span', { textContent: text })]); };
 
         /* ---------- the entrance ---------- */
@@ -308,7 +309,7 @@
         function problem(why, again) {
             if (why === 'signed_out') { forgetKey(); o.leave(); entrance(why); return; }
             const other = ['not_yours', 'owner_here', 'somebody_here', 'elsewhere', 'sold', 'taken_back'], choice = button('Choose another whale', function () { list = null; choose(); });
-            show([title(why === 'offline' ? 'No connection' : why === 'closed' ? 'Closed for a moment' : other.includes(why) ? 'Not this one' : 'Just a moment'), line(WORDS[why] || WORDS.broken, 'Gate-lead'),
+            show([title(why === 'offline' ? 'No connection' : why === 'closed' ? 'Closed for a moment' : other.includes(why) ? 'Not this one' : 'Just a moment'), line(say(why), 'Gate-lead'),
                 other.includes(why) ? (choice.classList.add('is-gold'), choice) : button('Try again', again, 'is-gold'),
                 other.includes(why) || why === 'closed' ? null : choice,
                 links([o.inside() ? small('Back to the square', close) : small('Sign out', signOut)])]);
@@ -352,7 +353,7 @@
             if (why === 'signed_out') { problem(why); return; }
             if (why === 'closed') { problem(why, function () { enter(who); }); return; }
             if (NAMELESS.includes(why)) { nameCard({ whale: who, again: true }); return; }
-            show([title(why === 'elsewhere' ? 'You’re playing somewhere else' : 'Your walk is over'), line(WORDS[why] || WORDS.broken, 'Gate-lead'),
+            show([title(why === 'elsewhere' ? 'You’re playing somewhere else' : 'Your walk is over'), line(say(why), 'Gate-lead'),
                 why === 'elsewhere' ? button('Play here instead', function () { enter(who); }, 'is-gold') : null,
                 button('Choose another whale', function () { list = null; choose(); }, why === 'elsewhere' ? '' : 'is-gold'), links([small('Sign out', signOut)])]);
         }
@@ -364,8 +365,8 @@
         document.addEventListener('visibilitychange', awake);
 
         function forgetKey() { key = null; ticket = null; list = null; o.keep.forget('key'); }
-        function signOut() {
-            if (key) call('sign_out', { key: key }).catch(function () { /* it ends by itself in 7 days at the latest */ });
+        function signOut(everywhere) {
+            if (key) call('sign_out', { key: key, everywhere: everywhere === true }).catch(function () { /* it ends by itself in 7 days at the latest */ });
             forgetKey();
             whale = you = mine = null;
             o.forget();
@@ -410,7 +411,7 @@
                     if (['signed_out', 'elsewhere', 'sold', 'taken_back', 'closed'].concat(NAMELESS).includes(e2.why)) { goodbye(e2.why); return; }
                     if (e2.why === 'gone') { beat(); }
                     const technical = CALM_DOWN.includes(e2.why) || e2.why === 'gone';
-                    says.textContent = technical ? WORDS[e2.why === 'gone' ? 'broken' : e2.why] || WORDS.broken : e2.error || WORDS.broken;
+                    says.textContent = technical ? say(e2.why === 'gone' ? 'broken' : e2.why) : e2.error || WORDS.broken;
                     says.hidden = false;
                     ideas.replaceChildren.apply(ideas, (Array.isArray(e2.ideas) ? e2.ideas : []).slice(0, 3).map(function (name) {
                         const b = make('button', { type: 'button', textContent: name });
@@ -444,7 +445,7 @@
                 line('You walk with whale #' + whale + '. Only you see this number here.'),
                 item('Choose my whale', function () { list = null; choose(); })
             ];
-            menu.replaceChildren.apply(menu, parts.concat(item(ticket ? 'Sign out' : 'To the entrance', signOut)).filter(Boolean));
+            menu.replaceChildren.apply(menu, parts.concat(item(ticket ? 'Sign out' : 'To the entrance', signOut), ticket ? item('Sign out on all my devices', function () { signOut(true); }) : null).filter(Boolean));
             if (focus) { const same = Array.from(menu.querySelectorAll('button')).find(function (b) { return b.textContent === focus; }); if (same) same.focus(); }
         }
         function openMenu(yes) {
@@ -479,5 +480,5 @@
         return { beat: beat, close: close, back: back };
     }
 
-    return { WORDS: WORDS, wait: wait, start: start };
+    return { WORDS: WORDS, say: say, wait: wait, start: start };
 });

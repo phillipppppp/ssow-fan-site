@@ -316,6 +316,15 @@ async function wallets(at) {
             const all = await b.eval('document.documentElement.outerHTML + JSON.stringify(localStorage) + JSON.stringify(sessionStorage)');
             assert.ok(!/0x[0-9a-f]{4,}/i.test(all.replace(/<script[\s\S]*?<\/script>/g, '')), 'there is one');
         });
+        await test('wallet: signing out on all devices ends every visit of this wallet', async function () {
+            const key = await b.eval('JSON.stringify(localStorage)').then(function (t) { return /[0-9a-f]{64}/.exec(t)[0]; });
+            const sign = await b.gate({ action: 'ask', wallet: (await b.eval('window.pretend.dev({ does: "wallets" })')).find(function (w) { return w.id === 'mixed'; }).address });
+            const other = await b.gate({ action: 'sign_in', nonce: /Nonce: (\w+)/.exec(sign.message)[1], signature: await b.eval('window.pretend.dev({ does: "sign", wallet: ' + JSON.stringify(/0x\w{40}/.exec(sign.message)[0]) + ', text: "0x' + Buffer.from(sign.message).toString('hex') + '" })') });
+            assert.ok((await b.gate({ action: 'whales', key: other.key })).whales);
+            await b.menu(); await b.push('Sign out on all my devices'); await b.says('open to everyone');
+            for (const k of [key, other.key]) { let r; for (let i = 0; i < 40; i++) { r = await b.gate({ action: 'whales', key: k }); if (r.why) break; await sleep(50); } assert.strictEqual(r.why, 'signed_out'); }
+            await b.push('Enter with my whale'); await b.says('Who goes for a walk?');
+        });
         await test('wallet: with several wallets you choose one', async function () {
             await b.menu(); await b.push('Sign out'); await b.says('open to everyone');
             await b.eval(WALLET('none', '<b>Second</b> Wallet', 'u2'));

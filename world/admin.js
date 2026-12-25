@@ -206,7 +206,7 @@
             acts.append(p.hidden ? does('Show name again', 'admin_hide', { hidden: false }) : does('Hide name', 'admin_hide', { hidden: true }));
             acts.append(does(p.badge ? 'Take the badge away' : 'Give the gold badge', 'admin_badge', { badge: !p.badge }));
             acts.append(asking(li, 'Reset name', 'Take “' + p.name + '” away? The player picks a new name, and nobody can use this one any more.', 'Yes, reset it', status, async function () {
-                await ask('admin_reset', { wallet: p.wallet }); await again();
+                await ask('admin_reset', { wallet: p.wallet, name: p.name }); await again();
             }));
         }
         li.append(acts, status);

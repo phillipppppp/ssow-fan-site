@@ -9,8 +9,9 @@
 //                   its owner right now and who walks with it.
 //   admin_names     { offset? } → all names, the newest first
 //   admin_hide      { wallet, hidden }: others see “Whale” instead
-//   admin_reset     { wallet }: the name is taken away for good, and
-//                   the player picks a new one
+//   admin_reset     { wallet, name }: this name is taken away for good,
+//                   and the player picks a new one. When it is not the
+//                   player's name any more, nothing happens.
 //   admin_give      { wallet, whale?, name, badge }: also a reserved one
 //   admin_badge     { wallet, badge }
 //   admin_list      the reserved names, and those that were taken away
@@ -92,7 +93,7 @@ export function createAdmin(o: {
     function whale(v: unknown): number { if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > 9999) throw bad('Whale numbers go from 0 to 9999.'); return v as number; }
     function formOf(v: unknown): string { const r = Names.check(v, [], true); if ('why' in r) throw bad(r.says); return r.name; }
     const offset = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) < 1000000 ? v : 0);
-    const players = (args: Any) => run('ww_admin_players', { p_whale: null, p_wallets: null, p_text: null, p_offset: 0, p_now: iso(now()), ...args });
+    const players = (args: Any) => run('ww_admin_players', { p_whale: null, p_wallets: null, p_text: null, p_read: null, p_look: null, p_offset: 0, p_now: iso(now()), ...args });
 
     const ACTIONS: Record<string, (b: Any) => Promise<unknown>> = {
         admin_town: async () => ({ now: now(), ...await run('ww_admin_town', { p_now: iso(now()) }) }),
@@ -101,7 +102,8 @@ export function createAdmin(o: {
         admin_find: async (b) => {
             if (b.whale === undefined) {
                 if (typeof b.name !== 'string' || !b.name.trim() || b.name.length > 40) throw bad('Type a whale number or a part of a name.');
-                return { now: now(), ...await players({ p_text: b.name.trim() }) };
+                const k = Names.keys(b.name.normalize('NFKC'));                    // also what only looks like it
+                return { now: now(), ...await players({ p_text: b.name.trim(), p_read: k.read || null, p_look: k.look || null }) };
             }
             const n = whale(b.whale), owner = (await o.ownersOf([n]).catch(() => new Map<number, string | null>())).get(n) ?? null;
             const here = await run('ww_admin_seat', { p_whale: n, p_now: iso(now()) });
@@ -110,7 +112,13 @@ export function createAdmin(o: {
         admin_names: async (b) => ({ now: now(), ...await players({ p_offset: offset(b.offset) }) }),
 
         admin_hide: async (b) => { if (!await run('ww_admin_hide', { p_wallet: wallet(b.wallet), p_hidden: b.hidden !== false })) throw nobody(); return { ok: true }; },
-        admin_reset: async (b) => { if (!await run('ww_admin_reset', { p_wallet: wallet(b.wallet) })) throw nobody(); return { ok: true }; },
+        admin_reset: async (b) => {
+            if (typeof b.name !== 'string' || !b.name) throw bad('Which name?');
+            const state = await run('ww_admin_reset', { p_wallet: wallet(b.wallet), p_name: b.name });
+            if (state === 'changed') throw new No(409, 'changed', 'This player has just changed the name. Please look at the new one first.');
+            if (state !== 'ok') throw nobody();
+            return { ok: true };
+        },
         admin_badge: async (b) => { if (!await run('ww_admin_badge', { p_wallet: wallet(b.wallet), p_badge: b.badge === true })) throw nobody(); return { ok: true }; },
         admin_give: async (b) => {
             const name = formOf(b.name), k = Names.keys(name);

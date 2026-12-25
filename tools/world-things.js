@@ -194,7 +194,8 @@ function rope() {                                                   /* a coil of
     return snowy(p, [], 33, 2);
 }
 
-/* ---------- birds ---------- */
+/* ---------- birds ----------
+   Two pictures on the ground (the second one looks round) and two in the air, wings up and wings down. They look to the left. */
 
 const GULL = { k: INK, w: 0xf6f4ee, g: IRON[5], G: IRON[4], o: BRASS[3], e: INK };
 function gull(turned) {
@@ -233,5 +234,15 @@ function gull(turned) {
     ], GULL);
     return { base: p };
 }
+function gullFlying(down) {
+    const p = new Pic(34, 26);
+    if (!down) p.stamp(1, 1, [
+        '.........kk.....................', '.........kgkk...................', '..........kggkk.................', '..........kgggGkk...............', '...........kgggGGk..............', '...........kggggGGk.............', '....kkk....kwggggGGk............', '...kwwwkkkkkwwggggGk....kkk.....', '..kwewwwwwwwwwwwwggGkkkkwwk.....', '.oowwwwwwwwwwwwwwwwwwwwwwk......', '...kkwwwwwwwwwwwwwwwwwkkk.......', '.....kkkwwwwwwwwwwkkkk..........', '........kkkkkkkkkk..............'
+    ], GULL);
+    else p.stamp(1, 8, [
+        '....kkk.................kkk.....', '...kwwwkkkkkkkkkkkkkkkkkwwk.....', '..kwewwwwwwwwwwwwwwwwwwwwk......', '.oowwwwwwwggggwwwwwwwwwkk.......', '...kkwwwwggggggwwwwwkkk.........', '.....kkkwgggggGkkkkk............', '........kggggGk.................', '.........kgggGk.................', '..........kggGk.................', '...........kkGk.................', '.............kk.................'
+    ], GULL);
+    return { base: p };
+}
 
-module.exports = { bush: bush, tree: tree, pine: pine, bollard: bollard, lifebuoy: lifebuoy, lobsterPot: lobsterPot, net: net, rope: rope, gull: gull, teacup: teacup, lights: lights };
+module.exports = { snowy: snowy, bush: bush, tree: tree, pine: pine, bollard: bollard, lifebuoy: lifebuoy, lobsterPot: lobsterPot, net: net, rope: rope, gull: gull, gullFlying: gullFlying, teacup: teacup, lights: lights };

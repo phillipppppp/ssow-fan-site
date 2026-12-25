@@ -315,6 +315,6 @@ function gate() {
 }
 
 module.exports = {
-    lamp: lamp, bench: bench, crates: crates, box: box, barrel: barrel, barrels: barrels, topiary: topiary, board: board, wall: wall, post: post, gate: gate,
+    winter: winter, lamp: lamp, bench: bench, crates: crates, box: box, barrel: barrel, barrels: barrels, topiary: topiary, board: board, wall: wall, post: post, gate: gate,
     pots: { coral: function () { return flowers(34, 20, BRICK, [CORAL, ROSE], 5); }, blue: function () { return flowers(26, 15, TEAL, [[SNOW[0], SNOW[0], SNOW[0], SNOW[2], SNOW[4]]], 12); }, rose: function () { return flowers(22, 13, BRICK, [ROSE], 27); } }
 };

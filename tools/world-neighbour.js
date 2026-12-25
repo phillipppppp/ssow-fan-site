@@ -1,6 +1,8 @@
 /* ============================================================
    Whale World — draws the house next to the lounge in 3/4 top-down
-   view (for tools/world-art.js): an old house with a boat shed.
+   view (for tools/world-art.js): an old house with a boat shed, and a
+   big clock in its gable. Its hands are not in the picture: draw.js puts
+   them on it, so that they show the real time.
 
    Its gable faces us, so its roof runs away from us: we look down on
    both sides of it. Light and shadows as in world-lounge.js.
@@ -17,8 +19,9 @@ const Pic = Paint.Pic, INK = Paint.INK;
 const { brick: BRICK, wood: WOOD, cream: CREAM, wine: WINE, slate: SLATE, brass: BRASS, stone: STONE, glass: GLASS, glow: GLOW, rose: ROSE, snow: SNOW } = Paint.RAMPS;
 
 /* In art pixels. The wall runs from left to right; peak: the row where the top of the roof ends in front;
-   half: how far the roof reaches to both sides of its middle; back: so many rows of it lie behind each other. */
-const HOUSE = { w: 206, h: 415, left: 18, right: 188, middle: 103, foot: 414, peak: 113, half: 94, back: 104, deep: 96 };
+   half: how far the roof reaches to both sides of its middle; back: so many rows of it lie behind each other;
+   clock: its middle, so high above the foot, half its size, and how long its hands are */
+const HOUSE = { w: 206, h: 415, left: 18, right: 188, middle: 103, foot: 414, peak: 113, half: 94, back: 104, deep: 96, clock: { x: 103, up: 208, r: 29, hour: 13, minute: 21 } };
 const down = function (i) { return Math.round(i / 0.76); };             /* so much lower is the roof `i` pixels from its middle */
 
 /* fn(x, how far from the middle, -1 for the left side or 1 for the right one, the row of its front edge) for every column of the roof */
@@ -74,12 +77,19 @@ function neighbour() {
     [70, 126, 206].forEach(function (y) { const half = y < 124 ? slope(y) : (R - L) / 2; beam(Math.max(L, C - half), Z + y, Math.min(R - L, 2 * half + 1), 6); });
     [[C - 3, 14, 56], [C - 33, 76, 50], [C + 28, 76, 50], [L, 132, 74], [R - 6, 132, 74], [C - 3, 132, 74]].forEach(function (b) { beam(b[0], Z + b[1], 6, b[2]); });
     [[L + 6, 206, L + 26, 132], [R - 7, 206, R - 27, 132]].forEach(function (d) { for (let k = 0; k < 6; k++) p.line(d[0] + k, Z + d[1] - 1, d[2] + k, Z + d[3], k === 0 ? WOOD[4] : k === 5 ? WOOD[1] : WOOD[2]); });
-    /* a round window in the gable */
-    p.oval(C - 14, Z + 84, 29, 29, INK).oval(C - 13, Z + 85, 27, 27, CREAM[5]);
-    const eye = new Pic(W, H).oval(C - 10, Z + 88, 21, 21, GLASS[1]);
-    eye.each(function (c, x, y) { const d = (x + y) % 19; lit.set(x, y, Math.hypot(x - C, y - Z - 96) < 6 ? GLOW[4] : GLOW[3]); return d > 7 && d < 11 ? GLASS[2] : c; });
-    p.paste(eye.outline(), 0, 0).rect(C, Z + 88, 1, 21, CREAM[5]).rect(C - 10, Z + 98, 21, 1, CREAM[5]);
-    for (let i = 0; i < 21; i++) { lit.set(C, Z + 88 + i, Paint.CLEAR); lit.set(C - 10 + i, Z + 98, Paint.CLEAR); }
+    /* the clock in the gable: a ring of brass, a pale face, and a mark for every hour */
+    const K = G.clock, cy = B - K.up, disc = function (q, r, c) { return q.oval(C - r, cy - r, 2 * r + 1, 2 * r + 1, c); };
+    disc(p, K.r + 1, INK);
+    disc(p, K.r, BRASS[3]).each(function (c, x, y) { return c !== BRASS[3] ? c : BRASS[x - C + y - cy < -20 ? 4 : x - C + y - cy > 22 ? 1 : 2]; }, C - K.r, cy - K.r, 2 * K.r + 1, 2 * K.r + 1);
+    disc(p, K.r - 4, INK); disc(p, K.r - 5, CREAM[5]);
+    disc(new Pic(W, H), K.r - 5, INK).each(function (c, x, y) { lit.set(x, y, Math.hypot(x - C, y - cy) < 13 ? GLOW[5] : GLOW[4]); return c; });
+    for (let h = 0; h < 12; h++) {
+        const u = Math.sin(h * Math.PI / 6), v = -Math.cos(h * Math.PI / 6), big = h % 3 === 0;
+        for (let r = big ? K.r - 11 : K.r - 9; r <= K.r - 7; r += 0.5) for (let i = 0; i < (big ? 3 : 1); i++) {
+            const x = Math.round(C + u * r) + (big && v ? i - 1 : 0), y = Math.round(cy + v * r) + (big && !Math.round(v) ? i - 1 : 0);
+            p.set(x, y, WOOD[1]); lit.set(x, y, Paint.CLEAR);
+        }
+    }
     /* the windows upstairs */
     [[52, false], [146, true]].forEach(function (one, n) {
         const x = one[0] - 13, y = Z + 143;

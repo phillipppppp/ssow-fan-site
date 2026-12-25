@@ -9,41 +9,26 @@
 // Only for the list. Whether a whale is really yours is always
 // checked on Ethereum (chain.ts), so a wrong list lets nobody in.
 //
+// Its lists don't say how old they are. Every five minutes it is asked
+// how far it has read (index-status): when that is more than an hour
+// ago, its lists don't count, or a new whale would be missing.
+//
 // may() counts the questions: the indexer allows 60 a minute.
 // The login is a secret on the server and goes nowhere else.
 // ============================================================
 
-import { OG } from './chain.ts';
+import { OG, readUpTo } from './chain.ts';
 
 const HOME = 'https://indexer.secretsocietyofwhales.com';
-const PATIENCE = 4000;                       // ms for one page
-const PAGES = 10;
+const PATIENCE = 6000;                       // ms for everything together
+const PAGES = 5;                             // of 20 whales. Seven holders have more: for them Ethereum is asked
 const BEHIND = 3600000;                      // ms: older news than this don't count
-const BIG = 2000000;                         // characters
+const AGAIN = 300000;                        // ms between two looks at how old the news are
+const NEEDS = ['ownership', 'tenure', 'vault'];
+const BIG = 2000000;                         // bytes
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
-
-class No extends Error { constructor(public status: number) { super('HTTP ' + status); } }
-
-/* looks through an answer, whatever it is wrapped in: the list of tokens, the address of the next page, and "I don't know yet" */
-function read(page: Any) {
-    const found = { list: null as Any[] | null, next: null as string | null, unknown: false };
-    const look = (v: Any, depth: number) => {
-        if (v === 'not_yet_observed') found.unknown = true;
-        if (!v || typeof v !== 'object' || depth > 4) return;
-        if (Array.isArray(v)) {
-            if (!found.list && v.every((x) => x && typeof x === 'object' && 'token_id' in x)) found.list = v;
-            return;
-        }
-        for (const [name, one] of Object.entries(v)) {
-            if (name === 'continuation_cursor' && typeof one === 'string' && one) found.next = one;
-            else look(one, depth + 1);
-        }
-    };
-    look(page, 0);
-    return found;
-}
 
 export function createIndexer(o: {
     user?: string; password?: string; may?: () => Promise<boolean>; now?: () => number; patience?: number;
@@ -51,54 +36,49 @@ export function createIndexer(o: {
 }) {
     const ask = o.ask ?? fetch, may = o.may ?? (() => Promise.resolve(true)), now = o.now ?? Date.now;
     const login = o.user && o.password ? 'Basic ' + btoa(String.fromCharCode(...new TextEncoder().encode(o.user + ':' + o.password))) : null;
-    let chain = 'ethereum';                  // what the indexer calls it; learn() asks when that is wrong
+    let state = { at: -Infinity, chain: null as string | null };      // chain: what it calls Ethereum; null: its news are too old
 
-    async function get(path: string, about: Record<string, string>): Promise<Any> {
+    async function get(path: string, about: Record<string, string>, signal: AbortSignal): Promise<Any> {
+        signal.throwIfAborted();
         if (!await may()) throw new Error('asked often enough for this minute');
-        const url = new URL(HOME + path), stop = new AbortController(), timer = setTimeout(() => stop.abort(new Error('too slow')), o.patience ?? PATIENCE);
+        const url = new URL(HOME + path);
         Object.entries(about).forEach(([k, v]) => url.searchParams.set(k, v));
-        try {
-            const res = await ask(url.href, { headers: { authorization: login!, accept: 'application/json' }, signal: stop.signal, redirect: 'error' });
-            const text = await res.text();
-            if (!res.ok) throw new No(res.status);
-            if (text.length > BIG) throw new Error('far too long');
-            return JSON.parse(text);
-        } finally { clearTimeout(timer); }
+        const res = await ask(url.href, { headers: { authorization: login!, accept: 'application/json' }, signal, redirect: 'error' });
+        if (!res.ok) { await res.body?.cancel(); throw new Error('HTTP ' + res.status); }
+        return JSON.parse(await readUpTo(res, BIG));
     }
 
-    async function learn(): Promise<boolean> {
-        const pair = (await get('/api/v1/index-status', {})).pairs.find((p: Any) => String(p.contract_address).toLowerCase() === OG);
-        if (!pair || pair.chain === chain) return false;
-        chain = String(pair.chain);
-        return true;
+    async function upToDate(signal: AbortSignal): Promise<string | null> {
+        if (now() - state.at < AGAIN) return state.chain;
+        const pair = (await get('/api/v1/index-status', {}, signal)).pairs.find((p: Any) => String(p.contract_address).toLowerCase() === OG);
+        const good = NEEDS.every((name) => pair.classes.some((c: Any) =>
+            c.data_class === name && c.initial_indexing_complete === true && Date.parse(c.last_refreshed_at ?? '') >= now() - BEHIND));
+        state = { at: now(), chain: good ? String(pair.chain) : null };
+        return state.chain;
     }
 
-    async function pages(wallet: string): Promise<number[] | null> {
-        const out = new Set<number>();
+    async function pages(wallet: string, signal: AbortSignal): Promise<number[] | null> {
+        const chain = await upToDate(signal), out = new Set<number>();
+        if (!chain) return null;
         let cursor: string | null = null;
         for (let n = 0; n < PAGES; n++) {
-            const page = read(await get('/api/v1/wallets/' + wallet + '/tokens', { chain, contract_address: OG, ...(cursor ? { continuation_cursor: cursor } : {}) }));
-            if (page.unknown || !page.list) return null;
-            for (const one of page.list) {
-                if (one.chain !== chain || String(one.contract_address).toLowerCase() !== OG) continue;
-                if (!Number.isInteger(one.token_id) || one.token_id < 0 || one.token_id > 9999) continue;
-                const seen = Date.parse(one.freshness?.observed_at ?? '');
-                if (seen < now() - BEHIND) return null;
-                out.add(one.token_id);
+            const page = await get('/api/v1/wallets/' + wallet + '/tokens', { chain, contract_address: OG, ...(cursor ? { continuation_cursor: cursor } : {}) }, signal);
+            /* not_yet_observed: what it has not read to the end yet */
+            if (!Array.isArray(page.data) || !Array.isArray(page.not_yet_observed) || page.not_yet_observed.length) return null;
+            for (const one of page.data) {
+                if (one?.chain !== chain || String(one.contract_address).toLowerCase() !== OG) continue;
+                if (Number.isInteger(one.token_id) && one.token_id >= 0 && one.token_id <= 9999) out.add(one.token_id);
             }
-            cursor = page.next;
+            cursor = page.continuation_cursor || null;
             if (!cursor) return [...out].sort((a, b) => a - b);
         }
-        return null;                         // more pages than anybody can have
+        return null;
     }
 
     async function whalesOf(wallet: string): Promise<number[] | null> {
         if (!login) return null;
-        try { return await pages(wallet); }
-        catch (e) {
-            if (!(e instanceof No) || ![400, 404, 422].includes(e.status)) return null;
-            try { return await learn() ? await pages(wallet) : null; } catch { return null; }
-        }
+        const stop = new AbortController(), timer = setTimeout(() => stop.abort(new Error('too slow')), o.patience ?? PATIENCE);
+        try { return await pages(wallet, stop.signal); } catch { return null; } finally { clearTimeout(timer); }
     }
 
     return { whalesOf };

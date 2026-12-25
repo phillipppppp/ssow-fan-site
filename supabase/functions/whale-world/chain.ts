@@ -40,7 +40,7 @@ const PATIENCE = 5000;                       // ms for one server
 const AT_ONCE = 400;                         // questions in one request
 const FEW = 12;                              // whales asked for right away; who has more costs a second request
 const MOST = 1000;                           // whales or cold wallets of one wallet
-const BIG = 4000000;                         // characters: no honest answer is longer
+const BIG = 4000000;                         // bytes: no honest answer is longer
 
 type Question = [to: string, data: string];
 type Answer = string | null;                 // without 0x; null: this question failed
@@ -84,12 +84,22 @@ function unpack(raw: unknown, count: number): Answer[] {
     });
 }
 
-async function overHttp(server: string, body: string, signal: AbortSignal): Promise<unknown> {
+/* the text of an answer, and an error as soon as it is longer than it can be: a bad server can't fill the memory */
+export async function readUpTo(res: Response, most: number): Promise<string> {
+    const parts: Uint8Array[] = [];
+    let size = 0;
+    if (res.body) for await (const part of res.body) {
+        size += part.length;
+        if (size > most) throw new Error('far too long');       // leaving the loop also stops the download
+        parts.push(part);
+    }
+    return await new Blob(parts as BlobPart[]).text();
+}
+
+export async function overHttp(server: string, body: string, signal: AbortSignal): Promise<unknown> {
     const res = await fetch(server, { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal });
     if (!res.ok) throw new Error('HTTP ' + res.status);
-    const text = await res.text();
-    if (text.length > BIG) throw new Error('far too long');
-    return JSON.parse(text);
+    return JSON.parse(await readUpTo(res, BIG));
 }
 
 export function createChain(o: { ask?: Ask; servers?: string[]; patience?: number } = {}) {

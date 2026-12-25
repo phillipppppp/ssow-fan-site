@@ -236,25 +236,32 @@ await test('chain: contract wallets are told apart from normal ones', async () =
 
 /* ---------- the SSoW indexer ---------- */
 
+/* its real answers look like this (looked at on 2026-12-26 with the owner's login) */
 const OG = '0x88091012eedf8dba59d08e27ed7b22008f5d6fe5';
-const held = (id: number, more: Any = {}) => ({ chain: 'ethereum', contract_address: OG, slug: 'og', token_id: id, staked: false, held_since: '2023-01-01T00:00:00Z', freshness: { source: 'ethereum', observed_at: null, block_number: 1 }, ...more });
-/* pages: what it answers, one after the other, or a function that throws */
-function indexerOf(pages: (Any | ((signal: AbortSignal) => Promise<Any>))[], more: Any = {}) {
-    const asked: { url: URL; login: string | null }[] = [];
+const held = (id: number, more: Any = {}) => ({ chain: 'ethereum', contract_address: OG, slug: 'og-whales', token_id: id, staked: false, held_since: '2023-01-01T00:00:00Z', freshness: { source: 'ethereum', observed_at: null, block_number: 26708882, cursor: null, marker: null, provider: 'x' }, ...more });
+const sheet = (tokens: Any[], next?: string, unknown: Any[] = []) => ({ data: tokens, not_yet_observed: unknown, ...(next ? { continuation_cursor: next } : {}) });
+const part = (name: string, at: string, done = true) => ({ data_class: name, initial_indexing_complete: done, indexed_up_to: { block_number: 26708882 }, last_refreshed_at: at });
+const NEWS = '2026-12-30T11:58:00Z';                                   /* two minutes old */
+const state = (more: Any = {}, chain = 'ethereum') => ({ pairs: [{ chain: 'optimism', contract_address: '0x' + '2'.repeat(40), classes: [] },
+    { chain, contract_address: OG, classes: Object.values({ ownership: part('ownership', NEWS), tenure: part('tenure', NEWS), vault: part('vault', NEWS), floor: part('floor', '2026-12-01T00:00:00Z', false), ...more }) }] });
+/* pages: what it answers for a wallet, one after the other, or a function that throws. status: what it says about itself */
+function indexerOf(pages: (Any | ((signal: AbortSignal) => Promise<Any>))[], more: Any = {}, status: Any = state()) {
+    const asked: { url: URL; login: string | null }[] = [], about: string[] = [];
     const indexer = createIndexer({
         user: 'me', password: 'secret word', patience: 60, now: () => Date.UTC(2026, 11, 30, 12), ...more,
         ask: async (url: string, init: RequestInit) => {
-            asked.push({ url: new URL(url), login: new Headers(init.headers).get('authorization') });
-            const page = pages[asked.length - 1];
-            const answer = typeof page === 'function' ? await page(init.signal as AbortSignal) : page;
+            const own = url.endsWith('/api/v1/index-status');
+            if (own) about.push(url); else asked.push({ url: new URL(url), login: new Headers(init.headers).get('authorization') });
+            const say = own ? status : pages[asked.length - 1];
+            const answer = typeof say === 'function' ? await say(init.signal as AbortSignal) : say;
             return answer instanceof Response ? answer : new Response(JSON.stringify(answer), { status: 200 });
         }
     });
-    return { indexer, asked };
+    return { indexer, asked, about };
 }
 
 await test('indexer: asks with its login for one wallet, one collection, one chain', async () => {
-    const { indexer, asked } = indexerOf([{ data: { tokens: [held(7), held(5, { staked: true })] }, continuation_cursor: null }]);
+    const { indexer, asked } = indexerOf([sheet([held(7), held(5, { staked: true })])]);
     same(await indexer.whalesOf(A), [5, 7]);
     same(asked.length, 1);
     same(asked[0].url.origin + asked[0].url.pathname, 'https://indexer.secretsocietyofwhales.com/api/v1/wallets/' + A + '/tokens');
@@ -263,53 +270,75 @@ await test('indexer: asks with its login for one wallet, one collection, one cha
 });
 
 await test('indexer: a login with any letters works', async () => {
-    const { indexer, asked } = indexerOf([{ tokens: [] }], { password: 'wörd 鯨' });
-    same(await indexer.whalesOf(A), []);
+    const { indexer, asked } = indexerOf([sheet([])], { password: 'wörd 鯨' });
+    same(await indexer.whalesOf(A), [], 'an empty list is an answer');
     same(new TextDecoder().decode(bytes(hex(Uint8Array.from(atob(asked[0].login!.slice(6)), (c) => c.charCodeAt(0))))), 'me:wörd 鯨');
 });
 
-await test('indexer: reads all pages, wherever the answer keeps its list', async () => {
-    const one = indexerOf([{ items: [held(1)], continuation_cursor: 'next one' }, { items: [held(2)], continuation_cursor: null }]);
+await test('indexer: reads all pages, but not more than five', async () => {
+    const one = indexerOf([sheet([held(1)], 'offset:20'), sheet([held(2)])]);
     same(await one.indexer.whalesOf(A), [1, 2]);
-    same(one.asked[1].url.searchParams.get('continuation_cursor'), 'next one');
-    same(await indexerOf([{ state: 'observed', data: { page: { holdings: [held(3)], continuation_cursor: null } } }]).indexer.whalesOf(A), [3]);
-    same(await indexerOf([[held(4)]]).indexer.whalesOf(A), [4]);
-    same(await indexerOf([{ tokens: [] }]).indexer.whalesOf(A), [], 'an empty list is an answer');
+    same(one.asked[1].url.searchParams.get('continuation_cursor'), 'offset:20');
+    const endless = indexerOf(Array.from({ length: 50 }, () => sheet([held(1)], 'again')));
+    same(await endless.indexer.whalesOf(A), null);
+    same(endless.asked.length, 5, 'a hundred whales; for more, Ethereum is asked');
 });
 
 await test('indexer: only original whales on Ethereum count', async () => {
-    const r = await indexerOf([{ tokens: [held(1), held(2, { chain: 'optimism' }), held(3, { contract_address: '0x' + '1'.repeat(40) }), held(10000), held(-1), held('5' as Any), held(1), { token_id: 9 }, held(6, { contract_address: OG.toUpperCase().replace('0X', '0x') })] }]).indexer.whalesOf(A);
+    const r = await indexerOf([sheet([held(1), held(2, { chain: 'optimism' }), held(3, { contract_address: '0x' + '1'.repeat(40) }), held(10000), held(-1), held('5' as Any), held(1), { token_id: 9 }, null, held(6, { contract_address: OG.toUpperCase().replace('0X', '0x') })])]).indexer.whalesOf(A);
     same(r, [1, 6]);
 });
 
 await test('indexer: when it does not know, it says so and never throws', async () => {
     const wrong: Any[] = [
-        new Response('no', { status: 401 }), new Response('busy', { status: 429 }), new Response('<html>', { status: 200 }), new Response('x'.repeat(3000000)), {}, { detail: 'x' }, null,
-        { state: 'not_yet_observed', tokens: [] }, () => { throw new TypeError('nobody there'); },
-        (signal: AbortSignal) => new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason))),
-        { tokens: [held(1, { freshness: { source: 'ethereum', observed_at: '2026-12-30T09:00:00Z' } })] }                /* three hours behind */
+        new Response('no', { status: 401 }), new Response('busy', { status: 429 }), new Response('<html>', { status: 200 }), new Response('x'.repeat(3000000)), {}, { detail: 'x' }, null, [held(1)], { data: 'x' },
+        sheet([held(1)], undefined, [{ chain: 'ethereum', contract_address: OG }]), sheet([], undefined, ['ethereum']), { data: [] },
+        () => { throw new TypeError('nobody there'); },
+        (signal: AbortSignal) => new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason)))
     ];
-    for (const page of wrong) same(await indexerOf([page]).indexer.whalesOf(A), null, String(JSON.stringify(page)).slice(0, 60));
-    same(await indexerOf([{ tokens: [held(1)], continuation_cursor: 'x' }, new Response('', { status: 500 })]).indexer.whalesOf(A), null, 'half a list is no list');
-    same(await indexerOf([{ tokens: [held(1, { freshness: { source: 'ethereum', observed_at: '2026-12-30T11:45:00Z' } })] }]).indexer.whalesOf(A), [1], 'a quarter of an hour is fine');
-    const endless = indexerOf(Array.from({ length: 50 }, () => ({ tokens: [held(1)], continuation_cursor: 'again' })));
-    same(await endless.indexer.whalesOf(A), null);
-    yes(endless.asked.length <= 10, 'it stops asking');
+    for (const one of wrong) same(await indexerOf([one]).indexer.whalesOf(A), null, String(JSON.stringify(one)).slice(0, 60));
+    same(await indexerOf([sheet([held(1)], 'x'), new Response('', { status: 500 })]).indexer.whalesOf(A), null, 'half a list is no list');
+});
+
+await test('indexer: its list counts only while it is up to date', async () => {
+    const list = (status: Any) => indexerOf([sheet([held(1)])], {}, status).indexer.whalesOf(A), old = '2026-12-30T10:55:00Z';
+    same(await list(state()), [1]);
+    same(await list(state({ vault: part('vault', '2026-12-30T11:15:00Z') })), [1], 'three quarters of an hour is fine');
+    for (const name of ['ownership', 'tenure', 'vault']) {
+        same(await list(state({ [name]: part(name, old) })), null, name + ' is more than an hour behind');
+        same(await list(state({ [name]: part(name, NEWS, false) })), null, name + ' was never finished');
+        same(await list(state({ [name]: part('other', NEWS) })), null, name + ' is missing');
+        same(await list(state({ [name]: { ...part(name, NEWS), last_refreshed_at: null } })), null, name + ' has no time');
+    }
+    for (const no of [new Response('', { status: 500 }), {}, { pairs: [] }, null]) same(await list(no), null);
+});
+
+await test('indexer: how up to date it is, is asked once in five minutes', async () => {
+    let time = Date.UTC(2026, 11, 30, 12);
+    const { indexer, about } = indexerOf(Array.from({ length: 9 }, () => sheet([held(1)])), { now: () => time });
+    await indexer.whalesOf(A); await indexer.whalesOf(B); same(about.length, 1);
+    time += 299000; await indexer.whalesOf(A); same(about.length, 1);
+    time += 2000; await indexer.whalesOf(A); same(about.length, 2);
 });
 
 await test('indexer: it finds out by itself what the indexer calls Ethereum', async () => {
-    const pages = [new Response('{"detail":"unknown chain"}', { status: 422 }), { pairs: [{ chain: 'optimism', contract_address: '0x' + '2'.repeat(40), classes: [] }, { chain: 'eth-mainnet', contract_address: OG, classes: [] }] }, { tokens: [held(8, { chain: 'eth-mainnet' })] }];
-    const { indexer, asked } = indexerOf(pages);
+    const { indexer, asked } = indexerOf([sheet([held(8, { chain: 'eth-mainnet' })])], {}, state({}, 'eth-mainnet'));
     same(await indexer.whalesOf(A), [8]);
-    same(asked.map((x) => x.url.pathname.split('/').pop()), ['tokens', 'index-status', 'tokens']);
-    same(asked[2].url.searchParams.get('chain'), 'eth-mainnet');
+    same(asked[0].url.searchParams.get('chain'), 'eth-mainnet');
+});
+
+await test('indexer: all pages together must not take too long', async () => {
+    const slow = (n: number) => () => new Promise((ok) => setTimeout(() => ok(sheet([held(n)], 'more')), 40));
+    const { indexer, asked } = indexerOf([slow(1), slow(2), slow(3), slow(4)], { patience: 100 });
+    same(await indexer.whalesOf(A), null);
+    yes(asked.length <= 3, 'it stops asking');
 });
 
 await test('indexer: without a login, or when it was asked too often, nobody is asked', async () => {
-    const none = indexerOf([{ tokens: [held(1)] }], { user: undefined });
-    same([await none.indexer.whalesOf(A), none.asked.length], [null, 0]);
-    const full = indexerOf([{ tokens: [held(1)] }], { may: () => Promise.resolve(false) });
-    same([await full.indexer.whalesOf(A), full.asked.length], [null, 0]);
+    const none = indexerOf([sheet([held(1)])], { user: undefined });
+    same([await none.indexer.whalesOf(A), none.asked.length, none.about.length], [null, 0, 0]);
+    const full = indexerOf([sheet([held(1)])], { may: () => Promise.resolve(false) });
+    same([await full.indexer.whalesOf(A), full.asked.length, full.about.length], [null, 0, 0]);
 });
 
 /* ---------- names ---------- */

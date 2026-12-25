@@ -170,7 +170,9 @@
 
     /* ---------- the town on a canvas ---------- */
 
-    const NOISE = function (x, y) { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return v - Math.floor(v); };
+    /* random numbers from 0 to 1, always the same one for the same spot, from a table of 128 x 128 */
+    const TABLE = Float32Array.from({ length: 16384 }, function (n, i) { const v = Math.sin((i & 127) * 127.1 + (i >> 7) * 311.7) * 43758.5453; return v - Math.floor(v); });
+    const NOISE = function (x, y) { return TABLE[(x & 127) | (y & 127) << 7]; };
     /* soft hills from 0 to 1, `wide` pixels across */
     const hills = function (x, y, wide) {
         const a = Math.floor(x / wide), b = Math.floor(y / wide), u = x / wide - a, v = y / wide - b, s = u * u * (3 - 2 * u), t = v * v * (3 - 2 * v);
@@ -217,15 +219,16 @@
         /* ---------- the ground ---------- */
 
         /* repeats a picture over an area: wide patterns from the corner of the map, so that they
-           fit each other, strips like the curb from the top of the area */
-        function fill(to, name, r) {
+           fit each other, strips like the curb from the top of the area. Only as far as the piece of ground at px, py goes. */
+        function fill(to, name, r, px, py) {
             const p = index.at[name], top = p[3] >= 128 ? 0 : r.y;
+            const left = Math.max(r.x, px), high = Math.max(r.y, py), right = Math.min(r.x + r.w, px + PIECE), low = Math.min(r.y + r.h, py + PIECE);
             to.save();
             to.beginPath();
-            to.rect(r.x, r.y, r.w, r.h);
+            to.rect(left, high, right - left, low - high);
             to.clip();
-            for (let y = top + Math.floor((r.y - top) / p[3]) * p[3]; y < r.y + r.h; y += p[3]) {
-                for (let x = Math.floor(r.x / p[2]) * p[2]; x < r.x + r.w; x += p[2]) to.drawImage(sheets[p[6]], p[0], p[1], p[2], p[3], x, y, p[2], p[3]);
+            for (let y = top + Math.floor((high - top) / p[3]) * p[3]; y < low; y += p[3]) {
+                for (let x = Math.floor(left / p[2]) * p[2]; x < right; x += p[2]) to.drawImage(sheets[p[6]], p[0], p[1], p[2], p[3], x, y, p[2], p[3]);
             }
             to.restore();
         }
@@ -292,23 +295,29 @@
             const N = PIECE, WAVE = 9, c = white.ctx;
             white.canvas.width = white.canvas.height = N;
             c.translate(-x0, -y0);
-            areas.forEach(function (r) { fill(c, r.art, r); });
+            areas.forEach(function (r) { fill(c, r.art, r, x0, y0); });
             c.setTransform(1, 0, 0, 1, 0, 0);
             const cut = c.createImageData(N, N), bank = c.createImageData(N, N), high = new Float32Array(N * (N + 4));
             let ways = false;
-            for (let y = 0; y < N + 4; y++) for (let x = 0; x < N; x++) {      /* how high the bank is here; below 0: the way */
-                const d = map.shovelled(x0 + x, y0 + y);
-                const v = d > WAVE + 1 ? -99 : d < -14 ? 99 : hills(x0 + x, y0 + y, 12) * 7 + hills(x0 + x + 50, y0 + y, 5) * 2 - 2 - d;
-                high[y * N + x] = v;
-                if (v < 8) ways = true;
+            /* How high the bank is on every spot; below 0: the way. Only near the edge of a way that takes a real look:
+               blocks of 8 that are further in or out than their own size are all way or all snow. */
+            const B = 8, SURE = B * 0.75;
+            for (let by = 0; by < N + 4; by += B) for (let bx = 0; bx < N; bx += B) {
+                const middle = map.shovelled(x0 + bx + B / 2, y0 + by + B / 2), all = middle > WAVE + 1 + SURE ? -99 : middle < -14 - SURE ? 99 : 0;
+                if (all < 8) ways = true;
+                for (let y = by; y < Math.min(N + 4, by + B); y++) for (let x = bx; x < bx + B; x++) {
+                    const d = all ? 0 : map.shovelled(x0 + x, y0 + y);
+                    high[y * N + x] = all || (d > WAVE + 1 ? -99 : d < -14 ? 99 : hills(x0 + x, y0 + y, 12) * 7 + hills(x0 + x + 50, y0 + y, 5) * 2 - 2 - d);
+                }
             }
             if (ways) {
-                const dot = function (d, i, s, a) { d.data[i * 4] = s[0]; d.data[i * 4 + 1] = s[1]; d.data[i * 4 + 2] = s[2]; d.data[i * 4 + 3] = a; };
+                /* a whole pixel at once: red, green, blue and how solid */
+                const over = new Uint32Array(bank.data.buffer), away = new Uint32Array(cut.data.buffer), tone = SNOW.map(function (s) { return (s[0] | s[1] << 8 | s[2] << 16 | 255 << 24) >>> 0; }), thin = (tone[0] & 0xffffff | 130 << 24) >>> 0;
                 for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
                     const i = y * N + x, v = high[i];
-                    if (v < 0) { dot(cut, i, SNOW[0], 255); if ((y > 1 && high[i - 2 * N] >= 0) || (x && high[i - 1] >= 0)) dot(bank, i, SNOW[0], 130); continue; }
+                    if (v < 0) { away[i] = tone[0]; if ((y > 1 && high[i - 2 * N] >= 0) || (x && high[i - 1] >= 0)) over[i] = thin; continue; }
                     if (v > 8 || (v > 6.5 && NOISE(x0 + x >> 1, y0 + y >> 1) < 0.6)) continue;
-                    dot(bank, i, SNOW[high[i + N] < 0 ? 1 : high[i + 3 * N] < 0 ? 2 : v > 2 && v < 5 ? 5 : 4], 255);
+                    over[i] = tone[high[i + N] < 0 ? 1 : high[i + 3 * N] < 0 ? 2 : v > 2 && v < 5 ? 5 : 4];
                 }
                 const lay = function (d, how) { mask.canvas.width = mask.canvas.height = N; mask.ctx.putImageData(d, 0, 0); c.globalCompositeOperation = how; c.drawImage(mask.canvas, 0, 0); };
                 lay(cut, 'destination-out');
@@ -325,7 +334,7 @@
             made.canvas.width = made.canvas.height = PIECE;
             to.translate(-x, -y);
             const here = function (r) { return meets(r, x, y, PIECE, PIECE); };
-            map.ground.filter(here).forEach(function (g) { fill(to, g.art, g); });
+            map.ground.filter(here).forEach(function (g) { fill(to, g.art, g, x, y); });
             map.floors.filter(here).forEach(function (f) { part(to, f.art, f.x, f.y, 0, f.w, 0, f.h); });
             if (snow) paintSnow(to, x, y, map.snow.filter(here));
             (snow ? map.drifts : []).concat(map.marks).forEach(function (m) {

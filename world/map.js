@@ -75,8 +75,8 @@
     function shovelled(x, y) {
         let most = -Infinity;
         swept.forEach(function (s) {
-            const a = s[3] / 2, b = s[4] / 2, u = x - s[1] - a, v = y - s[2] - b;
-            if (s[0] === 'box') { most = Math.max(most, Math.min(a - Math.abs(u), b - Math.abs(v))); return; }
+            const a = s[3] / 2, b = s[4] / 2, u = x - s[1] - a, v = y - s[2] - b, box = Math.min(a - Math.abs(u), b - Math.abs(v));
+            if (s[0] === 'box' || box <= most) { most = Math.max(most, box); return; }       /* an oval is never bigger than its box */
             const far = Math.hypot(u / a, v / b), steep = Math.hypot(u / a / a, v / b / b);
             most = Math.max(most, steep ? (1 - far) * far / steep : b);
         });

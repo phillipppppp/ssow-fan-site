@@ -737,6 +737,19 @@ test('the water of the fountain moves, and falls through the air without leaving
     assert(Map_.tops.some(function (t) { return t.art === 'jet'; }));
 }, Make.ready());
 
+test('rings on the water: always inside it, they grow and fade, and there are fewer with less motion', function () {
+    const w = Map_.water; let many = 0, few = 0, last = null;
+    for (let now = 0; now < 60000; now += 16) {
+        const all = Draw.rings(now, w, false);
+        many += all.length; few += Draw.rings(now, w, true).length;
+        all.forEach(function (r) { assert(r.x > w.x + 18 && r.x < w.x + w.w - 18 && r.y > w.y + 7 && r.y < w.y + w.h - 7 && r.strength >= 0 && r.strength <= 1, JSON.stringify(r)); });
+        const one = all[0], same = last && one && last.x === one.x && last.y === one.y;
+        if (same) assert(one.r >= last.r && one.r - last.r < 0.5 && one.strength <= last.strength);
+        last = one;
+    }
+    assert(many > few * 1.8 && few > 0, many + ' and ' + few);
+});
+
 const flock = function (x, y) { return Game.birds([{ kind: 'dove', x: x, y: y }, { kind: 'dove', x: x + 30, y: y + 8 }, { kind: 'gull', x: x + 600, y: y, on: y + 28 }]); };
 
 test('birds stay when you are far away, and fly off when you come near', function () {

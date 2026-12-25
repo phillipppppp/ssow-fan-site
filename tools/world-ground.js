@@ -213,24 +213,6 @@ function snowCurbSide() {
     return p;
 }
 
-/* The bank of snow on the left, on the right and at the end of a path that somebody shovelled.
-   The path is w x h; the picture has 10 more on those sides. */
-function bank(w, h) {
-    const E = 10, p = new Pic(w + 2 * E, h + E), depth = function (x, y) {        /* how deep in the bank; the path itself is below 0 */
-        const side = Math.min(x - E, w + E - 1 - x), end = h - 1 - y, wave = cloud(x, y, 12, 51) * 7 + cloud(x, y, 5, 52) * 2;
-        const corner = side < 14 && end < 14 ? 14 - Math.hypot(14 - side, 14 - end) : Math.min(side, end);
-        return wave - corner - 1.5;
-    };
-    for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) {
-        const d = depth(x, y);
-        if (d < 0) { if (depth(x, y - 2) >= 0 || depth(x - 1, y) >= 0) p.set(x, y, faded(SNOW[0], 120)); continue; }
-        if (Math.min(x, p.w - 1 - x, p.h - 1 - y) < 2 && speck(x >> 1, y >> 1, 6) < 0.6) continue;
-        const face = depth(x, y + 3) < 0;
-        p.set(x, y, SNOW[face ? (depth(x, y + 1) < 0 ? 1 : 2) : d > 2 && d < 5 ? 5 : 4]);
-    }
-    return p;
-}
-
 /* ---------- small marks on the ground ---------- */
 
 function marks() {
@@ -253,4 +235,4 @@ function marks() {
     return out;
 }
 
-module.exports = { cobbles: cobbles, grass: grass, pavement: pavement, curb: curb, curbSide: curbSide, quay: quay, quayWall: quayWall, water: water, snowField: snowField, bare: bare, snowCurb: snowCurb, snowCurbSide: snowCurbSide, bank: bank, marks: marks };
+module.exports = { cobbles: cobbles, grass: grass, pavement: pavement, curb: curb, curbSide: curbSide, quay: quay, quayWall: quayWall, water: water, snowField: snowField, bare: bare, snowCurb: snowCurb, snowCurbSide: snowCurbSide, marks: marks };

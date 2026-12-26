@@ -5,16 +5,19 @@
 //
 //   OpenSea  /api/v2/accounts/{wallet}?include=wallets, with our key
 //            (docs.opensea.io, "Get account"): the profile that this
-//            wallet belongs to, or 404. Without include=wallets it
-//            doesn't name the other wallets, and it hands out the same
-//            copy for a minute
+//            wallet belongs to, with all wallets that it shows to
+//            everybody, or 404
 //   indexer  /api/v1/index-status and /api/v1/wallets/{wallet}/tokens,
 //            with our login; 20 whales on a page
 //
 //   const p = pretendWallets(now)
 //   p.wallets    wallet → { bio, whales }. bio: null means that there is
 //                no profile. of: it belongs to the profile of that other
-//                wallet; secret: and OpenSea doesn't show that it does
+//                wallet. secret: OpenSea doesn't show whose it is.
+//                watched: the profile of that other wallet only watches
+//                this one. Nobody knows what the real OpenSea says about
+//                those, so this one says the worst: the bio of whoever
+//                watches it, as if it were theirs, but no wallets
 //   p.opensea    { ask, asked, mood }: ask instead of fetch, asked: the
 //                wallets it heard of, mood: 'good', 'down', 'slow',
 //                'busy', or a function that answers instead (null: as usual)
@@ -24,7 +27,7 @@
 /* they open nothing */
 export const KEY = 'pretend-opensea-key', LOGIN = { user: 'pretend', password: 'pretend password' };
 export const OG = '0x88091012eedf8dba59d08e27ed7b22008f5d6fe5';
-export type Wallet = { bio: string | null; whales: number[]; of?: string; secret?: boolean };
+export type Wallet = { bio: string | null; whales: number[]; of?: string; secret?: boolean; watched?: string };
 type Own = (url: URL, init: RequestInit) => Response | null | Promise<Response | null>;
 type Mood = 'good' | 'down' | 'slow' | 'busy' | Own;
 
@@ -32,20 +35,18 @@ const PAGE = 20;
 const say = (status: number, body: unknown, head = {}) => Response.json(body, { status, headers: head });
 
 export function pretendWallets(now: () => number = Date.now) {
-    const wallets = new Map<string, Wallet>(), copies = new Map<string, { at: number; answer: unknown }>();
+    const wallets = new Map<string, Wallet>();
 
     function profile(url: URL, head: Headers): Response {
         if (url.origin !== 'https://api.opensea.io') throw new Error('that is not OpenSea: ' + url.href);
         if (head.get('x-api-key') !== KEY) return say(401, { errors: ['Invalid API key'] });
-        const asked = /^\/api\/v2\/accounts\/(0x[0-9a-f]{40})$/i.exec(url.pathname)?.[1].toLowerCase() ?? '', w = wallets.get(asked), main = w?.of ?? asked, p = wallets.get(main);
+        const asked = /^\/api\/v2\/accounts\/(0x[0-9a-f]{40})$/i.exec(url.pathname)?.[1].toLowerCase() ?? '', w = wallets.get(asked), main = w?.watched ?? w?.of ?? asked, p = wallets.get(main);
         if (!w || !p || p.bio === null) return say(404, { errors: ['Account not found'] });
-        const shown = [...wallets].filter(([a, x]) => a === main || (x.of === main && !x.secret)).map(([a]) => a);
-        const answer = { address: main, username: '', bio: p.bio, website: '', profile_image_url: '', banner_image_url: '', social_media_accounts: [], joined_date: '2023-01-01' };
-        if (url.searchParams.get('include') === 'wallets') return say(200, { ...answer, wallets: shown });
-        const copy = copies.get(asked);
-        if (copy && now() - copy.at < 60000) return say(200, copy.answer);
-        copies.set(asked, { at: now(), answer });
-        return say(200, answer);
+        const shown = w.secret || w.watched ? [] : [...wallets].filter(([a, x]) => (a === main || x.of === main) && !x.secret).map(([a]) => a);
+        return say(200, {
+            address: w.secret || w.watched ? asked : main, username: '', bio: p.bio, website: '', profile_image_url: '', banner_image_url: '', social_media_accounts: [], joined_date: '2023-01-01',
+            ...(url.searchParams.get('include') === 'wallets' ? { wallets: shown } : {})
+        });
     }
 
     function sheet(url: URL, head: Headers): Response {

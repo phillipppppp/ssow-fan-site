@@ -58,12 +58,15 @@ create table if not exists public.ww_wallets (
 );
 create index if not exists ww_wallets_player on public.ww_wallets (player, at);
 
-/* a player has one code at a time. It is no secret: it only works for this player and this wallet */
+/* A player has one code at a time. It is no secret: it only works for this player and this wallet. What is in the wallet moves on to
+   ww_wallets when the code was right; until then the player doesn't get to know it. */
 create table if not exists public.ww_codes (
-    player  text primary key references public.ww_players (discord) on delete cascade,
-    wallet  text not null check (wallet ~ '^0x[0-9a-f]{40}$'),
-    code    text not null,
-    until   timestamptz not null
+    player     text primary key references public.ww_players (discord) on delete cascade,
+    wallet     text not null check (wallet ~ '^0x[0-9a-f]{40}$'),
+    code       text not null,
+    until      timestamptz not null,
+    whales     integer[],
+    looked_at  timestamptz
 );
 
 create table if not exists public.ww_visits (
@@ -118,12 +121,13 @@ create table if not exists public.ww_reserved (
     at      timestamptz not null default now()
 );
 
-/* the list it begins with: START in names.ts. The owner changes it on the admin page. */
-insert into public.ww_reserved (name, inside) values
+/* the list it begins with: START in names.ts. From then on it is the owner's, on the admin page: when this file runs once more, it
+   leaves the list alone. */
+insert into public.ww_reserved (name, inside) select * from (values
     ('Admin', true), ('Administrator', true), ('Mod', true), ('Moderator', true), ('Official', true), ('Staff', true),
     ('SSoW', false), ('Secret Society', false), ('Whale World', false), ('Team', false), ('Support', false),
     ('Champ', false), ('Sir Champ', false), ('Doc', false), ('deeznutsron', false)
-on conflict (name) do nothing;
+) as start (name, inside) where not exists (select 1 from public.ww_reserved);
 
 alter table public.ww_players   enable row level security;
 alter table public.ww_wallets   enable row level security;
@@ -349,17 +353,26 @@ end $$;
 -- Wallets, and the codes that prove them
 -- ------------------------------------------------------------
 
+/* the whales in an answer of the indexer, which was asked at p_asked. null: there was none */
+create or replace function public.ww_list(p_whales jsonb, p_asked timestamptz)
+returns integer[]
+language sql immutable security definer set search_path = public as $$
+    select case when p_asked is not null then array(select w::int from jsonb_array_elements_text(p_whales) w) end;
+$$;
+
 /* Makes this the open code of the player. When there is one for this wallet already, that one stays: it may be in the bio by now.
+   p_whales, p_asked: what is in the wallet, or null, null.
    'ok', 'mine' (this wallet is proven already) or 'full' (the player has as many as one may have) */
-create or replace function public.ww_code_new(p_player text, p_wallet text, p_code text, p_most integer, p_now timestamptz, p_until timestamptz)
+create or replace function public.ww_code_new(p_player text, p_wallet text, p_code text, p_most integer, p_now timestamptz, p_until timestamptz, p_whales jsonb, p_asked timestamptz)
 returns text
 language plpgsql security definer set search_path = public as $$
 begin
     perform ww_lock(p_player);
     if exists (select 1 from ww_wallets where wallet = p_wallet and player = p_player) then return 'mine'; end if;
     if (select count(*) from ww_wallets where player = p_player) >= p_most then return 'full'; end if;
-    insert into ww_codes as c (player, wallet, code, until) values (p_player, p_wallet, p_code, p_until)
-    on conflict (player) do update set wallet = p_wallet, code = p_code, until = p_until where c.wallet <> p_wallet or c.until <= p_now;
+    delete from ww_codes where player = p_player and (wallet <> p_wallet or until <= p_now);
+    insert into ww_codes (player, wallet, code, until, whales, looked_at) values (p_player, p_wallet, p_code, p_until, ww_list(p_whales, p_asked), p_asked)
+    on conflict (player) do update set whales = excluded.whales, looked_at = excluded.looked_at where excluded.looked_at is not null;
     return 'ok';
 end $$;
 
@@ -370,18 +383,22 @@ language sql stable security definer set search_path = public as $$
     select jsonb_build_object('wallet', wallet, 'code', code, 'until', extract(epoch from until) * 1000) from ww_codes where player = p_player and until > p_now;
 $$;
 
-/* This code was in the bio of this wallet: the wallet is theirs now, whoever had it before. Every code works once.
+/* This code was in the bio of this wallet: the wallet is theirs now, whoever had it before. Every code works once. Of two lists of the
+   whales in it the newer one counts.
    'ok', 'full', or 'over': it is not the open code any more */
 create or replace function public.ww_wallet_add(p_player text, p_wallet text, p_code text, p_most integer, p_now timestamptz)
 returns text
 language plpgsql security definer set search_path = public as $$
+declare
+    c ww_codes;
 begin
     perform ww_lock(p_player);
     if (select count(*) from ww_wallets where player = p_player and wallet <> p_wallet) >= p_most then return 'full'; end if;
-    delete from ww_codes where player = p_player and wallet = p_wallet and code = p_code;
-    if not found then return 'over'; end if;
+    delete from ww_codes where player = p_player and wallet = p_wallet and code = p_code returning * into c;
+    if c.player is null then return 'over'; end if;
     insert into ww_wallets (wallet, player, at) values (p_wallet, p_player, p_now)
     on conflict (wallet) do update set player = p_player, at = p_now;
+    update ww_wallets set whales = c.whales, looked_at = c.looked_at where wallet = p_wallet and c.looked_at is not null and (looked_at is null or looked_at < c.looked_at);
     return 'ok';
 end $$;
 
@@ -402,8 +419,15 @@ $$;
 create or replace function public.ww_looked(p_player text, p_wallet text, p_whales jsonb, p_at timestamptz)
 returns void
 language sql security definer set search_path = public as $$
-    update ww_wallets set whales = array(select w::int from jsonb_array_elements_text(p_whales) w), looked_at = p_at
+    update ww_wallets set whales = ww_list(p_whales, p_at), looked_at = p_at
         where wallet = p_wallet and player = p_player and (looked_at is null or looked_at < p_at);
+$$;
+
+/* nobody could look into these wallets since p_before: what was in them then doesn't count any more */
+create or replace function public.ww_too_old(p_player text, p_before timestamptz)
+returns void
+language sql security definer set search_path = public as $$
+    update ww_wallets set whales = null where player = p_player and looked_at < p_before;
 $$;
 
 -- ------------------------------------------------------------

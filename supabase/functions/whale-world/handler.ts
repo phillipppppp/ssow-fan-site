@@ -36,9 +36,10 @@
 // out on all devices. When Discord doesn't answer, nobody new gets in,
 // and its last answer counts for an hour.
 //
-// The whales in the wallets are looked up again at the door and in town
-// when the last look is an hour old: whoever sold the whale needs another
-// one. When the indexer doesn't answer, its last answer goes on counting.
+// The whales in the wallets are looked up with the code, and again at the
+// door and in town when the last look is an hour old: whoever sold the
+// whale needs another one. When the indexer doesn't answer, its last
+// answer goes on counting, for two days at the most.
 //
 // Nothing the page says about roles, names or the time is believed. Two
 // players may walk with the same whale, but one wallet belongs to one
@@ -74,14 +75,16 @@ const AT_THE_DOOR = 2 * MINUTE, IN_TOWN = 10 * MINUTE;      // how old Discord's
 const AWAY = HOUR;                           // and how old while Discord doesn't answer
 const CODE_LASTS = 15 * MINUTE, WALLETS = 10;                // a code for the bio; wallets of one player
 const LOOK = HOUR, LOOK_NOW = MINUTE;        // how old the last look into the wallets may be, at the door and in town, and when the player wants to see the newest
+const TOO_OLD = 2 * DAY;                     // and how old while the indexer doesn't answer
 const INDEXER = 40;                          // questions a minute. The indexer allows 60
 const FLOOD = 240, FLOOD_ALL = 3000;         // requests a minute from one network, and from all; counted before the database is asked
 const BODY = 8192;                           // bytes
 /* How often: [so many times, in this time]. Everybody together, one player, and one network. A whole neighbourhood can share one
    network on the phone, and a stranger may want to keep others out: so what many people share is over soon, and one network never
    gets everything there is. A login that gets in gives back what it counted: only the others fill up the hour of a network.
-   A check costs one question at OpenSea with our key, or two when the first one fails, and all games of the site together may ask it
-   120 times a minute. Codes and looks cost the indexer some.
+   A check costs one question at OpenSea with our key, and all games of the site together may ask it 120 times a minute. The page
+   looks again by itself, four times in a minute, and more often when somebody goes back and forth. Codes and looks cost the indexer
+   some questions.
    The order counts: see ww_count. When two are full, the one that lasts longer has to come first. */
 type Who = 'all' | 'player' | 'network';
 const LIMITS: Record<string, [who: Who, most: number, within: number][]> = {
@@ -91,8 +94,8 @@ const LIMITS: Record<string, [who: Who, most: number, within: number][]> = {
     beat: [['player', 240, HOUR]],
     code: [['player', 30, HOUR]],
     look: [['player', 60, HOUR]],
-    check: [['all', 5000, DAY], ['all', 40, MINUTE], ['player', 120, DAY], ['player', 60, HOUR]],
-    indexer: [['all', INDEXER, MINUTE]]
+    check: [['all', 5000, DAY], ['all', 40, MINUTE], ['player', 120, DAY], ['player', 60, HOUR], ['player', 8, MINUTE]],
+    indexer: [['all', INDEXER, MINUTE], ['player', 120, HOUR]]
 };
 type Count = { what: string; who: string; slot: string; most: number };
 const IDEAS = 3;
@@ -119,7 +122,8 @@ const WORDS: Record<string, string> = {
     elsewhere: 'You just came in somewhere else.',
     gone: 'Please come in again.',
     trouble: 'Discord doesn’t answer right now. Please try again in a few minutes.',
-    slow_down: 'It is very busy right now. Please try again in a minute, or use another network, like mobile data.',
+    busy: 'It is very busy right now. Please try again in a minute.',
+    slow_down: 'A lot comes from your network right now. Please try again in a minute, or use another one, like mobile data.',
     too_often: 'That was a lot in a short time. Please try again a little later, in an hour at the latest.',
     tomorrow: 'There were too many checks today. Please try again tomorrow.',
     broken: 'Something went wrong on our side. Please try again.'
@@ -190,18 +194,18 @@ export function createHandler(db: Any, deps: {
         const minute = Math.floor(now() / MINUTE);
         if (minute !== crowd.minute) { crowd.minute = minute; crowd.all = 0; crowd.seen.clear(); }
         const n = (crowd.seen.get(network) ?? 0) + 1;
-        if (n > FLOOD || ++crowd.all > FLOOD_ALL) throw new No(429, 'slow_down');
+        if (n > FLOOD || ++crowd.all > FLOOD_ALL) throw new No(429, n > FLOOD ? 'slow_down' : 'busy');
         crowd.seen.set(network, n);
     }
-    /* Counts for everybody, the player and the network, or for none of them: who is refused uses up nothing. Everybody first: once
-       that is full, a flood from many networks writes nothing new into the database. → what was counted */
+    /* Counts for everybody, the player (when there is one) and the network, or for none of them: who is refused uses up nothing.
+       Everybody first: once that is full, a flood from many networks writes nothing new into the database. → what was counted */
     async function limit(what: string, network = '', player = ''): Promise<Count[]> {
-        const t = now(), who = { all: '*', player, network: LIMITS[what].some(([whose]) => whose === 'network') ? await printOfNetwork(network) : '' };
-        const counts = LIMITS[what].map(([whose, most, within]) => ({ what: what + (within === DAY ? ' day' : within === HOUR ? ' hour' : ''), who: who[whose], slot: iso(Math.floor(t / within) * within), most }));
+        const t = now(), limits = LIMITS[what].filter(([whose]) => whose !== 'player' || player), who = { all: '*', player, network: limits.some(([whose]) => whose === 'network') ? await printOfNetwork(network) : '' };
+        const counts = limits.map(([whose, most, within]) => ({ what: what + (within === DAY ? ' day' : within === HOUR ? ' hour' : ''), who: who[whose], slot: iso(Math.floor(t / within) * within), most }));
         const full = await run('ww_count', { p_all: counts });
         if (!full) return counts;
-        const [whose, , within] = LIMITS[what][full - 1];
-        throw new No(429, within === DAY ? 'tomorrow' : whose === 'player' ? 'too_often' : 'slow_down');
+        const [whose, , within] = limits[full - 1];
+        throw new No(429, within === DAY ? 'tomorrow' : whose === 'network' ? 'slow_down' : within === HOUR ? 'too_often' : 'busy');
     }
 
     async function visitOf(b: Any): Promise<Visit> {
@@ -247,16 +251,20 @@ export function createHandler(db: Any, deps: {
 
     /* do only checked whales count? */
     const checking = async () => await run('ww_when', { p_what: 'checked' }) !== null;
-    const may = () => limit('indexer').then(() => true, () => false);
+    /* One more question to the indexer? It counts for everybody, and for the player who wants to know something. What we have to know
+       ourselves counts for nobody: or a player could use up their questions and go on with a whale that is sold. */
+    const may = (player = '') => () => limit('indexer', '', player).then(() => true, () => false);
 
     /* Looks the whales in this player's wallets up again when the last look is older than `age`. No answer: the last one goes on
-       counting. An answer counts from the question on. */
-    async function look(player: string, age: number): Promise<void> {
+       counting, until it is too old. An answer counts from the question on. theirs: it is the player who wants to know. */
+    async function look(player: string, age: number, theirs = false): Promise<void> {
         const asked = now(), wallets: string[] = await run('ww_to_look', { p_player: player, p_before: iso(asked - age) });
-        await Promise.all(wallets.map(async (wallet) => {
-            const whales = await proof.whalesOf(wallet, may);
+        const known = await Promise.all(wallets.map(async (wallet) => {
+            const whales = await proof.whalesOf(wallet, may(theirs ? player : ''));
             if (whales) await run('ww_looked', { p_player: player, p_wallet: wallet, p_whales: whales, p_at: iso(asked) });
+            return !!whales;
         }));
+        if (known.includes(false)) await run('ww_too_old', { p_player: player, p_before: iso(asked - TOO_OLD) });
     }
     function walletOf(v: unknown): string {
         const wallet = typeof v === 'string' && v.length === 42 ? v.toLowerCase() : '';
@@ -350,15 +358,19 @@ export function createHandler(db: Any, deps: {
             return { ...await aboutYou(visit.player), now: now() };
         },
 
-        /* A wallet without a whale says so now, before the player does anything for it. When the indexer doesn't know, we go on. */
+        /* A wallet without a whale says so now, before the player does anything for it. When the indexer doesn't know, we go on. Its list
+           stays with the code, and nobody gets to see it before the wallet is theirs. */
         async wallet_code(b) {
             const player = await forWallets(b), wallet = walletOf(b.wallet);
             await onlyWhenChecking(player);
             await limit('code', '', player);
-            if ((await proof.whalesOf(wallet, may))?.length === 0) throw await refused('no_whales', player);
-            const state = await run('ww_code_new', { p_player: player, p_wallet: wallet, p_code: proof.code(), p_most: WALLETS, p_now: iso(now()), p_until: iso(now() + CODE_LASTS) });
+            const asked = now(), whales = await proof.atOnce(wallet, may(player));
+            if (whales?.length === 0) throw await refused('no_whales', player);
+            const state = await run('ww_code_new', {
+                p_player: player, p_wallet: wallet, p_code: proof.code(), p_most: WALLETS, p_now: iso(now()), p_until: iso(now() + CODE_LASTS), p_whales: whales, p_asked: whales && iso(asked)
+            });
             if (state === 'full') throw await refused(state, player);
-            if (state === 'mine') await look(player, LOOK_NOW);
+            if (state === 'mine') await look(player, LOOK_NOW, true);
             return { ...await aboutYou(player), now: now() };
         },
 
@@ -369,14 +381,14 @@ export function createHandler(db: Any, deps: {
             if (!open) throw await refused('code_over', player);
             await limit('check', '', player);
             let is;
-            try { is = await proof.shows(open.wallet, open.code, () => limit('check', '', player).then(() => true, () => false)); } catch (e) {
+            try { is = await proof.shows(open.wallet, open.code); } catch (e) {
                 if (e instanceof Away) console.error('No answer from OpenSea.', e.message); else if (!(e instanceof Off)) throw e;       // opensea.ts has told our log why it is off
                 throw new No(503, 'opensea');
             }
             if (is !== 'yes') throw await refused({ no: 'not_there', nobody: 'no_profile', other: 'other_wallet' }[is], player);
             const state = await run('ww_wallet_add', { p_player: player, p_wallet: open.wallet, p_code: open.code, p_most: WALLETS, p_now: iso(now()) });
             if (state !== 'ok') throw await refused(state === 'full' ? state : 'code_over', player);
-            await look(player, LOOK_NOW);
+            await look(player, LOOK, true);                              // most lists have come with the code
             return { ...await aboutYou(player), now: now() };
         },
 
@@ -384,7 +396,7 @@ export function createHandler(db: Any, deps: {
             const player = await forWallets(b);
             await onlyWhenChecking(player);
             await limit('look', '', player);
-            await look(player, LOOK_NOW);
+            await look(player, LOOK_NOW, true);
             return { ...await aboutYou(player), now: now() };
         },
 
@@ -420,7 +432,7 @@ export function createHandler(db: Any, deps: {
         }
     };
 
-    const admin = createAdmin({ run, now, No, printOfNetwork, problems: () => proof.problems(may), password: deps.password ?? (() => undefined), serverKey });
+    const admin = createAdmin({ run, now, No, printOfNetwork, problems: () => proof.problems(may()), password: deps.password ?? (() => undefined), serverKey });
 
     /* ---------- the way in and out ---------- */
 

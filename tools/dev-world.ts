@@ -69,7 +69,8 @@ const WALLETS: [wallet: string, what: string, it: Wallet][] = [
     ['0x' + '2b'.repeat(20), 'has one OG whale', { bio: '', whales: [8541] }],
     ['0x' + '3c'.repeat(20), 'has 64 OG whales', { bio: '', whales: Array.from({ length: 64 }, (_, n) => 100 + n * 37) }],
     ['0x' + '4d'.repeat(20), 'has no OG whale', { bio: '', whales: [] }],
-    ['0x' + '5e'.repeat(20), 'has one OG whale, but no profile at OpenSea yet', { bio: null, whales: [2804] }]
+    ['0x' + '5e'.repeat(20), 'has one OG whale, but no profile at OpenSea yet', { bio: null, whales: [2804] }],
+    ['0x' + '6f'.repeat(20), 'has one OG whale, but is private at OpenSea', { bio: '', whales: [592], secret: true }]
 ];
 
 let ahead = 0, last = PEOPLE[0].id;

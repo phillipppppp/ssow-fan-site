@@ -6,14 +6,18 @@
 //       → whale numbers, or null: it does not know, is too slow, too
 //         busy, too far behind, or there is no login. Never an error.
 //         Of more than 600 whales in one wallet these are the first 600.
+//   createIndexer({ login }).atOnce(wallet, may)
+//       → the same with one question only: null also when there are more
+//         whales in it than one answer has
 //
 // Its lists don't say how old they are. Every five minutes it is asked
 // how far it has read (index-status): when that is more than an hour
 // ago, its lists don't count, or a new whale would be missing.
 //
 // may() counts the questions: the indexer allows 60 a minute. When it is
-// away, nobody asks for half a minute, so that not every player has to
-// wait for it. The login is a secret on the server and goes nowhere else
+// away (two questions in a row without an answer) or had too many, nobody
+// asks for half a minute, so that not every player has to wait for it.
+// The login is a secret on the server and goes nowhere else
 // (WORLD_INDEXER_USER and WORLD_INDEXER_PASSWORD). Our log says why there
 // was no list, but never for which wallet.
 // ============================================================
@@ -24,7 +28,7 @@ export const OG = '0x88091012eedf8dba59d08e27ed7b22008f5d6fe5';      // the orig
 const HOME = 'https://indexer.secretsocietyofwhales.com';
 const PATIENCE = 6000, TOGETHER = 20000;     // ms for one question, and for all pages of a wallet
 const PAGES = 30;                            // of 20 whales
-const QUIET = 30000;                         // ms without a question after no answer
+const QUIET = 30000;                         // ms without a question when it is away
 const BEHIND = 3600000;                      // ms: older news than this don't count
 const AGAIN = 300000;                        // ms between two looks at how old the news are
 const NEEDS = ['ownership', 'tenure', 'vault'];
@@ -34,6 +38,7 @@ const BIG = 2000000;                         // bytes
 type Any = any;
 
 type Get = (path: string, about?: Record<string, string>) => Promise<Any>;
+type May = () => Promise<boolean>;
 
 export function createIndexer(o: {
     login: () => { user?: string; password?: string }; now?: () => number; patience?: number; together?: number;
@@ -41,9 +46,10 @@ export function createIndexer(o: {
 }) {
     const ask = o.ask ?? fetch, now = o.now ?? Date.now;
     let state = { at: -Infinity, chain: null as string | null };      // chain: what it calls Ethereum; null: its news are too old
-    let quiet = 0;                           // until then nobody asks
+    let quiet = 0, missed = 0;               // until then nobody asks; so many questions in a row had no answer
+    const noAnswer = (busy = false) => { if (++missed > 1 || busy) quiet = now() + QUIET; };
 
-    function getter(login: string, may: () => Promise<boolean>, all: AbortSignal): Get {
+    function getter(login: string, may: May, all: AbortSignal): Get {
         return async (path, about = {}) => {
             all.throwIfAborted();
             if (!await may()) throw new Away('asked often enough for this minute');
@@ -51,8 +57,8 @@ export function createIndexer(o: {
             Object.entries(about).forEach(([k, v]) => url.searchParams.set(k, v));
             let res: Response;
             try { res = await ask(url.href, { headers: { authorization: login, accept: 'application/json' }, signal: AbortSignal.any([all, AbortSignal.timeout(o.patience ?? PATIENCE)]), redirect: 'error' }); }
-            catch (e) { if (!all.aborted) quiet = now() + QUIET; throw e; }
-            if (res.status === 429 || res.status >= 500) quiet = now() + QUIET;
+            catch (e) { if (!all.aborted) noAnswer(); throw e; }
+            if (res.status === 429 || res.status >= 500) noAnswer(res.status === 429); else missed = 0;
             if (!res.ok) { await res.body?.cancel(); throw new Away('HTTP ' + res.status); }
             return JSON.parse(await readUpTo(res, BIG));
         };
@@ -67,11 +73,11 @@ export function createIndexer(o: {
         return state.chain;
     }
 
-    async function pages(wallet: string, get: Get): Promise<number[]> {
+    async function pages(wallet: string, get: Get, most: number): Promise<{ whales: number[]; all: boolean }> {
         const chain = await upToDate(get), out = new Set<number>();
         if (!chain) throw new Away('its news are too old');
         let cursor: string | null = null;
-        for (let n = 0; n === 0 || (cursor && n < PAGES); n++) {
+        for (let n = 0; n === 0 || (cursor && n < most); n++) {
             const page = await get('/api/v1/wallets/' + wallet + '/tokens', { chain, contract_address: OG, ...(cursor ? { continuation_cursor: cursor } : {}) });
             /* not_yet_observed: what it has not read to the end yet */
             if (!Array.isArray(page.data) || !Array.isArray(page.not_yet_observed) || page.not_yet_observed.length) throw new Away('it has not read everything yet');
@@ -81,20 +87,23 @@ export function createIndexer(o: {
             }
             cursor = page.continuation_cursor || null;
         }
-        return [...out].sort((a, b) => a - b);
+        return { whales: [...out].sort((a, b) => a - b), all: !cursor };
     }
 
-    async function whalesOf(wallet: string, may: () => Promise<boolean> = () => Promise.resolve(true)): Promise<number[] | null> {
+    async function list(wallet: string, may: May = () => Promise.resolve(true), most = PAGES) {
         const { user, password } = o.login();
         if (!user || !password || now() < quiet) return null;
         const login = 'Basic ' + btoa(String.fromCharCode(...new TextEncoder().encode(user + ':' + password)));
         const stop = new AbortController(), timer = setTimeout(() => stop.abort(new Away('too many pages, or too slow')), o.together ?? TOGETHER);
-        try { return await pages(wallet, getter(login, may, stop.signal)); } catch (e) {
+        try { return await pages(wallet, getter(login, may, stop.signal), most); } catch (e) {
             console.error('No whales from the indexer:', e instanceof Away ? e.message : (e as Error)?.name);
             return null;
         } finally { clearTimeout(timer); }
     }
 
-    return { whalesOf };
+    async function whalesOf(wallet: string, may?: May): Promise<number[] | null> { return (await list(wallet, may))?.whales ?? null; }
+    async function atOnce(wallet: string, may?: May): Promise<number[] | null> { const it = await list(wallet, may, 1); return it?.all ? it.whales : null; }
+
+    return { whalesOf, atOnce };
 }
 export type Indexer = ReturnType<typeof createIndexer>;

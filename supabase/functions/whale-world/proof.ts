@@ -3,15 +3,16 @@
 // and which whales are in it?
 //
 //   code()               a new code, like WhaleWorld-7K2M-9QXP
-//   shows(wallet, code, may)  is it in the bio of this wallet's profile
-//                        at OpenSea? Only who can log in there with the
+//   shows(wallet, code)  is it in the bio of this wallet's profile at
+//                        OpenSea? Only who can log in there with the
 //                        wallet can write it. 'yes', 'no', 'nobody'
 //                        (there is no profile) or 'other' (see
-//                        opensea.ts). No answer: Away or Off. may(): may
-//                        it ask a second time, in another way?
+//                        opensea.ts). No answer: Away or Off
 //   whalesOf(wallet, may)  the numbers of the original whales in it,
 //                        staked ones too, or null: nobody can tell now.
 //                        may() counts the questions (indexer.ts)
+//   atOnce(wallet, may)  the same with one question only: null also when
+//                        there are too many for one answer
 //   problems(may)        asks both once. → what doesn't work, in words
 //                        for the owner; an empty list: everything does
 //
@@ -39,8 +40,8 @@ export function createProof(o: { opensea: OpenSea; indexer: Indexer }) {
         while (out.length < 8) for (const b of crypto.getRandomValues(new Uint8Array(16))) if (b < 248 && out.length < 8) out += SIGNS[b % 31];
         return NAME + '-' + out.slice(0, 4) + '-' + out.slice(4);
     }
-    async function shows(wallet: string, code: string, may?: May): Promise<'yes' | 'no' | 'nobody' | 'other'> {
-        const it = await o.opensea.bio(wallet, may);
+    async function shows(wallet: string, code: string): Promise<'yes' | 'no' | 'nobody' | 'other'> {
+        const it = await o.opensea.bio(wallet);
         return it.state !== 'ok' ? it.state : plain(it.bio).includes(plain(code)) ? 'yes' : 'no';
     }
     async function problems(may: May): Promise<string[]> {
@@ -50,6 +51,6 @@ export function createProof(o: { opensea: OpenSea; indexer: Indexer }) {
         if (!indexer) out.push('The SSoW indexer doesn’t answer, or its login is missing or not right (the secrets WORLD_INDEXER_USER and WORLD_INDEXER_PASSWORD).');
         return out;
     }
-    return { code, shows, whalesOf: o.indexer.whalesOf, problems };
+    return { code, shows, whalesOf: o.indexer.whalesOf, atOnce: o.indexer.atOnce, problems };
 }
 export type Proof = ReturnType<typeof createProof>;

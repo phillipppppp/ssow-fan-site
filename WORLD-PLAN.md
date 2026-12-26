@@ -7,8 +7,8 @@ A cosy 2D pixel harbour town at `/world/`, where SSoW holders walk around as the
 - **Branch:** `whale-world`, started from the live version of `main` (e4ec76a), in its own folder `Vibe-Athon-world`.
 - **Not published.** The branch is on GitHub as a backup, only when the owner asks for it: last on 2026-12-26, with Part 1 and the gate. Vercel makes a preview site of every pushed branch, so `vercel.json` switches that off for this one. It goes live only after "publish it".
 - **Off limits:** the live database, the game pages, and the owner's other folders. A Whale 2048 contest runs until about 1 January 2027. The gate may bring new tables of its own, but only after the OK, and only when it is released.
-- **Next step:** two reviews of the new login. Then the owner sets up [Discord and the secrets](#setting-it-up-discord-and-the-secrets), Claude does [what else the release needs](#what-else-the-release-needs), and it goes live on "publish it", by 30 December 2026.
-- **To walk around:** `world/index.html`. "Test" at the top right turns the clock of the game, also to New Year. With the gate: `tools/play-whale-world.cmd`. Pictures: `originals/world-look/index.html`, and of the entrance: `originals/world-look/gate.html`. The sketch of the big map: `originals/world-look/next.html`. The shines: `originals/whale-test/shines-check.html`. The 14 traits: `originals/whale-test/moves-check.html`. All on the owner's computer.
+- **Next step:** the second, fresh review of the login (the first is done, see [the reviewer agent](#the-reviewer-agent)). The app at Discord and the five secrets are ready, and the owner tries the real login at home. Then Claude does [what else the release needs](#what-else-the-release-needs), and it goes live on "publish it", by 30 December 2026.
+- **To walk around:** `world/index.html`. "Test" at the top right turns the clock of the game, also to New Year. With the gate: `tools/play-whale-world.cmd`, and with the real Discord: `tools/play-with-real-discord.cmd`. Pictures: `originals/world-look/index.html`, and of the entrance: `originals/world-look/gate.html`. The sketch of the big map: `originals/world-look/next.html`. The shines: `originals/whale-test/shines-check.html`. The 14 traits: `originals/whale-test/moves-check.html`. All on the owner's computer.
 - **On a phone, same Wi-Fi:** double-click `tools/play-on-phone.cmd` and type the address it shows. It only gives out the files of the game, only to devices at home, and stops when the window closes.
 
 ## What was asked
@@ -176,7 +176,7 @@ Pictures a second with 40 whales in snow, the computer slowed down 4 times (the 
 
 ## Part 2: the gate, only for OG whale holders
 
-**State: built on 2026-12-26, only on the owner's computer. The live server has not been touched.** At first people were going to sign in with their wallet. On 2026-12-26 the owner took that out completely: Discord is the only way in. The version with the wallet stays in the git history (up to 0d3561b).
+**State: built on 2026-12-26 and reviewed once, only on the owner's computer. On the live server are only the five secrets, set by the owner; nothing else has been touched.** At first people were going to sign in with their wallet. On 2026-12-26 the owner took that out completely: Discord is the only way in. The version with the wallet stays in the git history (up to 0d3561b).
 
 ### The owner's rules
 
@@ -250,7 +250,7 @@ The owner's rules (2026-12-25; "wallet" became "Discord account" on 2026-12-26):
 
 | Question | How |
 |---|---|
-| **Who are you?** | Discord sends you back with a code that works once. Only our server can turn it into an answer, with the secret of our app, and only together with a second secret that never left your browser. So a code that somebody steals or sends you is worth nothing |
+| **Who are you?** | Discord sends you back with a code that works once. Only our server can turn it into an answer: with the secret of our app, and together with a second secret that it gave to your browser when the login began. So a code that somebody steals or sends you is worth nothing |
 | **Are you a holder?** | Our server asks Discord which roles you have in the SSoW server. The page can't say anything about it itself |
 | **Still?** | At the door, when the last answer is older than two minutes. In town every ten minutes: the page says "still here" every five, so who loses the role is out within a quarter of an hour, on all devices |
 | **Is it still you?** | The browser gets a random key for 7 days. In our database is only its fingerprint |
@@ -308,24 +308,28 @@ The Echo bot in our server can't be asked for the numbers, it has no way in for 
 |---|---|---|
 | `ww_players` | Who has come in with the role: the Discord ID, the names there, the username and the badge, the typed-in whale number, when they were here last, when the role was checked | Stays. Without a username it goes after 30 days |
 | `ww_visits` | Who is logged in: the fingerprint of the key on the device, and Discord's permission, locked with that key | 7 days, or until "Sign out" |
-| `ww_seats` | One place per player: which device, the newest ticket, the last sign of life | 12 minutes after the last sign of life |
-| `ww_counts` | How often something was asked, for the limits. Visitors only as a fingerprint of their internet address | 2 hours |
+| `ww_seats` | One place per player: which device, the newest ticket, the last sign of life | A day after the last sign of life. After 12 minutes without one nobody counts as in town |
+| `ww_counts` | How often something was asked, for the limits. Visitors only as a fingerprint of their internet address, players by their Discord ID | 2 hours |
 | `ww_state` | The emergency switch, and when the table was tidied up last | Stays |
 | `ww_old_names` | Old names, so that nobody else takes them | 30 days; names the owner took away stay |
 | `ww_reserved` | The owner's list of reserved names | Stays |
+
+  What is over is thrown away when somebody logs in, at most once an hour. On days without any login it stays a little longer.
 
 - **Private things:** no e-mail, no real name, no wallet, no history of visits. Only the owner sees Discord names, on the admin page.
 - **Whale numbers of others:** at the launch everybody walks alone, so nothing about other players is sent at all. When players see each other later (phase 2), a browser needs the picture of a whale to draw it. The plan: our server sends the finished whale under a random code, without the number. What can't be prevented: every whale looks different and the collection is public, so somebody who really wants to can look a whale up by its looks.
 - **The admin page:** `world/admin.html`, linked from nowhere. Find a player by whale number, name in town, Discord name or Discord ID; hide, reset or give a name; the gold badge; the list of reserved names; the emergency switch. After signing in it works for 2 hours. Who should get a reserved name has to have logged in once before.
 - **For testing:** `tools/play-whale-world.cmd` starts everything on the owner's own computer, with a pretend Discord. "Log in with Discord" opens a page with four accounts: two holders, one without the role, and one who isn't in the server. In the test panel: an hour or some days later, take the role away, Discord doesn't answer. Nothing of it goes online.
+- **With the real Discord at home:** `tools/play-with-real-discord.cmd`, only for the owner's tests, only on that computer. The secret of the app is not needed there: Discord also takes a login without it when the second secret of the login is right (PKCE). Tried with the real Discord on 2026-12-26: without that second secret, or with a wrong secret of the app, it refuses. **The live site always logs in the full way,** with the secret on our server only. The short way is only in `tools/`, which never goes online, and a test watches that.
 
 ### Setting it up: Discord and the secrets
 
-The owner does this alone, and the values never go into the chat or the repo.
+**Done by the owner on 2026-12-26.** The names of all five secrets are right (only the names were looked at). The Client Secret and the admin password never go into the chat or the repo.
 
-1. **On discord.com/developers/applications:** a new application "Whale World", without a bot. Under OAuth2 two redirect addresses, letter by letter:
+1. **On discord.com/developers/applications:** a new application "Whale World", without a bot. Under OAuth2 three redirect addresses, letter by letter:
    - `https://ssow-fan-site.vercel.app/world/`
    - `https://phillipppppp.github.io/ssow-fan-site/world/`
+   - `http://localhost:8080/world/`, only for the tests at home. **It goes away again when the owner has finished testing. Claude reminds the owner.**
 
    "Public Client" stays off.
 2. **In Supabase,** project Whale-road, Edge Functions, Secrets:
@@ -336,9 +340,13 @@ The owner does this alone, and the values never go into the chat or the repo.
 | `WORLD_DISCORD_CLIENT_SECRET` | "Client Secret" there, after "Reset Secret". Discord shows it only once |
 | `WORLD_DISCORD_SERVER_ID` | Right-click the SSoW server, "Copy Server ID" (with Developer Mode on) |
 | `WORLD_DISCORD_ROLE_ID` | The verified holder role, "Copy Role ID" |
-| `WORLD_ADMIN_PASSWORD` | A new password for the admin page, 16 characters or more |
+| `WORLD_ADMIN_PASSWORD` | A new password for the admin page: a random one from a password manager, 20 characters or more |
 
 When one of the first four is missing or can't be right, nobody gets in, and the server's log names which one, never what is in it.
+
+**When the owner can't get into the admin page.** After 600 wrong passwords in one hour it is shut for everybody until the hour is over, for the owner too; after five from one network only for that network. Until then two lines help, in Supabase under SQL Editor: `delete from ww_counts where what = 'admin';` opens it again, and `select ww_mark('closed', now());` closes the entrance of the town.
+
+**When a player wants to be deleted,** also there, with their Discord ID: `update ww_old_names set player = null where player = '...';` and then `delete from ww_players where discord = '...';`. Their logins and their place go with it.
 
 ### The reviewer agent
 
@@ -359,27 +367,38 @@ Every hole first becomes a test that fails, then it gets fixed. After that a sec
 
 **Before the change to Discord** three rounds attacked the version with the wallet (2026-12-26). Nobody got in without a whale. What they found about names, limits, the admin page and the database is fixed and is still in today's version. What was about wallets and Ethereum went away with that code; the list is in the git history of this file.
 
-**With the Discord login:** the two reviews come next.
+**With the Discord login, the first review (2026-12-26).** Nobody got in without the role, not with old, stolen or made-up logins, and not with 88,800 actions at once on a real database. Nothing about another player came out. There was nothing critical and nothing serious. What it found is fixed, each with a test that failed first:
+
+- **The three most important ones.** Ten made-up logins a second from about 30 networks could keep every holder from logging in: now one network has 60 failed tries an hour, and a login that gets in costs none. Thirty wrong passwords an hour shut the admin page for the owner too: now it takes 600. And "Sign out on all my devices" said it was done even when our server had not answered: now it waits for the answer and offers "Try again".
+- **Small ones:** old rows in the tables were only thrown away after a good login. A strange answer from Discord could count as "not in the server". When Discord wanted a break, we kept asking. An old tab could forget the login of a newer one, and a tab in the background kept asking. Some rare letters that look like an f were allowed in names. On the admin page somebody could look like another player: now an exact Discord username comes first, and the page says which names anybody can choose freely.
+- **Waits for the live server:** can one person pretend to be many networks? That is point 7 of the list below.
+- **Left as it is:** somebody who lost the role, and gets Discord to refuse only the questions about them, stays in for an hour instead of a quarter of an hour. And somebody with 13 networks or more, asking all the time, can make the entrance say "very busy". That limit protects the database that all games share.
+
+After the fixes seven rules were broken on purpose, one at a time. The tests noticed every one.
+
+**The second, fresh review** comes next.
 
 ### What else the release needs
 
-- The channel in the SSoW server where people verify, for the steps on the page.
 - The site's menu above the town, and a plain list of links to the games for keyboards and screen readers. Both were planned for Map 3.
 - A card for Whale World on the Minigames page. Nothing else changes on the other pages.
 - A picture for links on Discord and X.
 - A short privacy note at the entrance: what we keep about a player, for how long, and whom to ask to delete it. Discord's rules ask every app for one (read in an older version of the rules; the new one couldn't be opened from here).
 - `world/` in `tools/build.js`, without the test panel. The page has to work at `/world`, at `/world/` and on GitHub Pages. After Discord it always comes back to `/world/`.
+- After the owner's tests: the address `http://localhost:8080/world/` out of the app at Discord.
 - The release itself: a backup, a rehearsal, a check that no other file of the site has changed, and not near 08:00 Philippine time (00:00 UTC), when the daily games change over.
 
-**First quietly, without any link.** The real Discord only works with the real addresses, so it can only be tried there. The owner tries it, on the computer and on an iPhone, before anybody hears of it. These are the points where the documentation of Discord says nothing, and the code does what is most likely:
+**First quietly, without any link.** The first three points can already be tried at home with the real Discord. The rest only shows on the live server. The owner tries it, on the computer and on an iPhone, before anybody hears of it. These are the points where the documentation of Discord says nothing, and the code does what is most likely:
 
 1. A holder gets in.
-2. An account that is in the server without the role, and one that isn't in the server, see the right card.
+2. An account that is in the server without the role, and one that isn't in the server, see the right card. (If the second one reads "Discord doesn't answer", the log has the number that Discord gave: `which roles: HTTP ..., number ...`. It belongs into `UNKNOWN` in `discord.ts`.)
 3. Cancel on Discord's page leads back with the friendly note.
 4. On an iPhone: from Safari, and from a link inside the Discord app.
-5. Do `cf-connecting-ip` and `x-forwarded-for` name the visitor on the live server? Two visitors have to count as two networks, and one visitor with made-up addresses as one.
+5. **Does Discord answer our live server at all?** Many programs share the internet address it asks from, and Discord sometimes refuses such an address for what others did. Then the log says HTTP 429 at the very first login. The way out: another region, one word in `world/world.js` and `world/admin.js` (`forceFunctionRegion`), because other regions have other addresses.
+6. The same account on two devices for 15 minutes: both stay logged in, and only one of them is in town.
+7. **Which visitor is it?** Claude sends 21 made-up logins within a minute, each with another made-up address in `x-forwarded-for`. The 21st has to be refused. Then `cf-connecting-ip` names the real visitor, and the exception for `2a06:98c0:` in `networkOf` (`handler.ts`) goes away the same day: it was only a precaution, and with it a stranger's program at Cloudflare could pretend to be many networks. After that, two real networks have to count as two.
 
-**"Publish it" then means exactly this:** the `world/` folder goes live, the new tables and the new function are created. The card on the Minigames page follows as soon as the five points are fine. The owner has set the five secrets before.
+**"Publish it" then means exactly this:** the `world/` folder goes live, the new tables and the new function are created. The card on the Minigames page follows as soon as the seven points are fine.
 
 ### What it costs
 
@@ -391,8 +410,8 @@ All in Philippine time.
 
 | When | What |
 |---|---|
-| 26 December | Done: the wallet is out, the Discord login is built and tested. The two reviews, and what they find gets fixed |
-| Until 28 December | The owner sets up the app at Discord and the secrets, names the channel for verifying, and tries everything with the pretend Discord |
+| 26 December | Done: the wallet is out, the Discord login is built, tested and reviewed once. The owner has set up the app at Discord and the secrets, and named the channel for verifying |
+| 26 to 28 December | The second review, and what it finds gets fixed. The owner tries the real Discord login at home |
 | 28 or 29 December | Menu, link, picture for Discord, privacy note, and a rehearsal. The owner takes a last look. Best already then: "publish it" quietly, so that there is a day left if the real Discord answers differently than expected |
 | **30 December, 12:00 to 22:00** | **The card on the Minigames page and the announcement** |
 | 31 December, 12:00 | The party begins for the first holders, on Kiribati. In the Philippines at 18:00 |
@@ -403,15 +422,15 @@ All in Philippine time.
 
 ### What the owner does
 
-1. [Discord and the secrets](#setting-it-up-discord-and-the-secrets).
-2. Name the channel where people verify.
-3. Try everything with the pretend Discord, on the computer and [on an iPhone](#the-test-on-an-iphone).
+1. [Discord and the secrets](#setting-it-up-discord-and-the-secrets). Done.
+2. Name the channel where people verify. Done: #whale-wallet-verification.
+3. Try the real login on the computer with `tools/play-with-real-discord.cmd`, and everything with the pretend Discord [on an iPhone](#the-test-on-an-iphone). After that, take the localhost address out of the app at Discord.
 4. Say "publish it", best on 28 or 29 December, by 30 December at the latest.
 
 ### The test on an iPhone
 
 1. **At home, with the pretend Discord:** start `tools/play-whale-world.cmd` on the computer and type the address for the phone into Safari, with `http://` in front. "Log in with Discord", take a holder, type a number, pick a name, walk, open a door, come back. Then the same with the account without the role.
-2. **At the release, with the real Discord:** the five points above, before anybody gets a link.
+2. **At the release, with the real Discord:** the seven points above, before anybody gets a link.
 
 If Safari can't open the address at home, Windows is blocking it. On the owner's word it gets one new rule: only port 8080, only in private networks.
 
@@ -885,6 +904,8 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 36. **The rules of the login:** only the basic profile and the roles in the SSoW server, never e-mail, messages or friends. One Discord account is one player. The role is checked again regularly. The admin page also finds a player by Discord name. Without the role people see how to get verified. The whale number is typed in and marked as not verified, and two players may use the same one at the launch. Secrets only in Supabase. A review, fixes, then a second fresh review.
 37. **After the launch, before online players:** our own check of the whales with a code in the OpenSea bio. Only in the plan for now. The Echo bot can't help with that. Sir Champ may add Discord users to the SSoW indexer one day, nobody waits for it; the code keeps one clean place for it.
 
+38. **Discord is set up** (2026-12-26): the app with its three addresses, the five secrets, and the channel #whale-wallet-verification. The login without the Client Secret is only for tests on the owner's computer; the live site must use the full login, with the secret on our server only. After the tests the localhost address goes out of the app, and Claude reminds the owner.
+
 **Decided by Claude while building, the owner can change all of it:** names that look alike count as the same (D33z = Deez, De_ez = Deez); a name needs at least one letter; five typo fixes in the first hour; Admin, Administrator, Mod, Moderator, Official and Staff are also blocked as a word in longer names; a hidden name shows as "Whale"; a name that was reset is blocked until the owner allows it again; whose name is reset is out of the square until there is a new one; the badge belongs to the Discord account; a given name starts the 7 days; in a very big crowd at most five names stand above each other, and the others wait until there is room. For the login: it lasts 7 days on a device, ten devices at the most; the role is looked up at the door (when the last answer is older than two minutes) and every ten minutes in town; when Discord is down, its last answer counts for an hour; who loses the role keeps the name; who never picked a name is forgotten after 30 days.
 
 ## Log
@@ -906,3 +927,4 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 - **2026-12-26, the login box:** `tools/world-login.cmd` opened Windows' own password box, but Windows hung it on a hidden window and so never drew it. It is now our own small window: in the middle of the main screen, on top, with the cursor in it. `tools/test-world-login.ps1` opens the real box for a few seconds and checks that it can be seen.
 - **2026-12-26, the gate gets checked:** the owner saved the login of the indexer and got in with their own wallet and whale, on the computer. The real indexer writes its answers a little differently than its handbook says; the gate understands it now and agrees with Ethereum for all four kinds of wallet. The reviewer attacked in rounds, see [the reviewer agent](#the-reviewer-agent). Nobody got in without a whale in any of them, and what they found is fixed. Pushed as a backup on the owner's word. Not merged, not published, the live server not touched.
 - **2026-12-26, Discord instead of the wallet:** first the 19 commits were pushed as a backup, on the owner's word. Then a mistake at the doors was fixed: who kept walking while a game was loading came back at the fountain. Then the sign-in with a wallet went out completely, and the login with Discord came in, with a pretend Discord for trying it at home. Checked in the documentation of Discord: no bot is needed for the roles. All tests ran again. Committed locally, not pushed, not published, the live server not touched.
+- **2026-12-26, the first review of the Discord login:** a fresh agent attacked it for about an hour, on a copy on this computer. Nobody got in without the role. Its findings are fixed, see [the reviewer agent](#the-reviewer-agent). The title and the login button looked as if they had a plain font: only the test pictures were wrong, because the test browser didn't have our fonts; now it has. The camera no longer puts the title over the face of the fountain whale. The owner set up Discord and the secrets, and `tools/play-with-real-discord.cmd` starts the town with the real Discord at home. All tests of the gate, the entrance, the admin page and the starter ran again. Committed locally, not pushed, not published. On the live server only the names of the secrets were looked at.

@@ -496,7 +496,10 @@ async function checks(at) {
             const code = await w.code(); await b.here(); await b.says(BIO); assert.strictEqual(await w.code(), code);
         });
         await test('checks: with the code in the bio you see your whales and pick one', async function () {
-            await w.bio(THREE, 'I like to swim. ' + (await w.code()).toLowerCase()); await b.push('Check');
+            await w.bio(THREE, 'I like to swim. ' + (await w.code()).toLowerCase());
+            /* the first time only the answer gets lost on the way */
+            await b.eval('(function (real) { window.fetch = function (u, o) { window.fetch = real; return real(u, o).then(function () { throw new TypeError("lost"); }); }; })(window.fetch);0');
+            await b.push('Check'); await b.says('We can’t reach the town'); await b.push('Check');
             assert.match(await b.says('Pick your whale'), /You can take the code out of your bio now/);
             assert.strictEqual(await w.whales(), '#4203 #5714 #7790');
             await b.wait('document.querySelectorAll(".Gate-whales canvas").length === 3', 'the three pictures');
@@ -548,8 +551,12 @@ async function checks(at) {
             await b.dev({ does: 'indexer' }); await b.dev({ does: 'clock', add: MINUTE }); await b.push('Look again'); await b.wait('document.getElementById("card").innerText.includes("#2804")', 'its whale'); assert.doesNotMatch(await b.card(), /couldn’t look/);
             await b.push('Back to the square');
         });
+        await test('checks: what you have closed stays closed, also when its code is over in the meantime', async function () {
+            await b.dev({ does: 'whales', wallet: NONE, whales: [77] }); await b.menu(); await b.push('My wallets'); await b.push('Add another wallet'); await w.paste(NONE); await b.says(BIO); await b.push('Back to the square');
+            await b.dev({ does: 'clock', add: 16 * MINUTE }); await b.eval('World.gate.beat()'); await sleep(1300); assert.strictEqual(await b.card(), '');
+        });
         await test('checks: after fifteen minutes the code is over, and there is a new one', async function () {
-            await b.dev({ does: 'whales', wallet: NONE, whales: [77] }); await b.menu(); await b.push('My wallets'); await b.push('Add another wallet'); await w.paste(NONE); await b.says(BIO); const code = await w.code();
+            await b.menu(); await b.push('My wallets'); await b.push('Add another wallet'); await w.paste(NONE); await b.says(BIO); const code = await w.code();
             await b.dev({ does: 'clock', add: 16 * MINUTE }); await b.push('Check'); await b.says('This code is over'); assert.strictEqual(await b.eval('!!document.getElementById("code")'), false);
             await b.push('Get a new code'); await b.says(BIO); assert.notStrictEqual(await w.code(), code);
         });

@@ -1007,6 +1007,16 @@ await test('codes: one for 15 minutes, for one player and one wallet, and it wor
     same((await rows('select player from ww_codes')).map((o) => o.player), [b.id]);
 });
 
+await test('codes: when a player asks for another one while OpenSea is still thinking, only the newest counts', async () => {
+    await fresh(); await only_(true);
+    wallet(W1, [1]); wallet(W2, [2]);
+    const x = await signIn(a), one = (await codeFor(x, W1)).own.code;
+    w.wallets.get(W1)!.bio = one.code;
+    w.opensea.mood = async () => { w.opensea.mood = 'good'; await codeFor(x, W2); return null; };
+    const r = await check(x);
+    same([r.why, r.own.wallets, r.own.code?.wallet], ['code_over', [], W2], 'and it is not lost');
+});
+
 await test('codes: a wallet has to look like one, and capitals make no difference', async () => {
     await fresh(); await only_(true);
     wallet(W1, [1]); wallet('0x' + 'ab'.repeat(20), [2]);

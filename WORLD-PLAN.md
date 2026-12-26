@@ -265,14 +265,14 @@ The owner's rules (2026-12-25; "wallet" became "Discord account" on 2026-12-26):
 
 ### Whose whale is it? A code in the OpenSea bio
 
-**State: built and tested on 2026-12-26 with a pretend OpenSea and a pretend indexer.** How long it takes until OpenSea's API shows a changed bio, the owner measured the same day with their own wallet (`tools/try-opensea-bio.cmd`). OpenSea answers in two ways:
+**State: built and tested on 2026-12-26 with a pretend OpenSea and a pretend indexer.** How long it takes until OpenSea's API shows a changed bio, the owner measured the same day with their own wallet (`tools/try-opensea-bio.cmd`). OpenSea can answer in two ways, and only one of them proves something:
 
 | Way | Shows a new bio after | What it is |
 |---|---|---|
-| **Fast** (with `include=wallets`) | 0, 0 and 0 seconds | Always a fresh answer: OpenSea's documentation says that it must not be stored. It also names the wallets that belong to the profile |
-| **Normal** | 0, 34 and 39 seconds | A copy that OpenSea keeps for 60 to 90 seconds |
+| **Fast** (with `include=wallets`), the only one we use | 0, 0 and 0 seconds | Always a fresh answer, and with a list of the wallets that belong to the profile. OpenSea only puts wallets in there that are really linked to it and public |
+| **Normal** | 0, 34 and 39 seconds | A copy that OpenSea keeps for 60 to 90 seconds, without that list |
 
-So the fast way is not only as trustworthy as the normal one, it is better, and we ask it first. The normal way is the backup: only when the fast one fails, and never when it says "not there yet", because an older copy can't know more.
+**Only the list counts.** At OpenSea anybody can also *watch* a wallet of somebody else. If its answer for a watched wallet came with the bio of whoever watches it, a stranger could take the wallet. Nobody outside of OpenSea knows whether that happens; with the list it doesn't matter. The normal way has no list, so it can't be a backup, although that was the first idea. When the fast way doesn't answer, the player hears that we keep trying, and the code stays good.
 
 **For the player,** once per wallet:
 
@@ -281,12 +281,14 @@ So the fast way is not only as trustworthy as the normal one, it is better, and 
 3. Put it anywhere into the bio at OpenSea, save, come back, press "Check". If it isn't there yet, the card says "OpenSea can take up to a minute. We keep checking for you." and looks again by itself after 10, 20 and 30 seconds more. Nobody has to press anything. While the player is on another page it waits, and looks at once when they are back. After the minute it says that the code still isn't there, and "Check" can be pressed again.
 4. Pick a whale from the pictures. After that the code can go out of the bio.
 
+A wallet that is private at OpenSea can't be checked: then the card says where to change that (Settings, Linked Wallets).
+
 **The rules:**
 
 - **One wallet belongs to one Discord account. The newest proof wins:** whoever can write into the bio today is the owner today. Otherwise a wallet could be blocked forever by somebody who had it once.
 - **Up to ten wallets per player.** The profile has "My wallets", where one can be looked into again or removed. Nobody else sees an address, also not on the admin page: that only says how many there are.
-- **Which whales are in a wallet** says the SSoW indexer, staked ones too. We ask it again at the door and in town when the last answer is older than an hour, or when the player wants to see the newest. When it doesn't answer, its last list keeps counting.
-- **The checks are limited,** because the other games use the same key at OpenSea: 40 a minute and 5,000 a day for everybody together, 60 an hour and 120 a day for one player. OpenSea allows the key 120 a minute, so at least two thirds are always left for the other games. One "Check" costs one question when the code is there, and four at the most when it isn't (twice as many while the fast way is broken). When OpenSea says "too many", we are quiet for as long as it wants. The indexer allows 60 questions a minute, we stop at 40.
+- **Which whales are in a wallet** says the SSoW indexer, staked ones too. We ask it together with the code, again at the door and in town when the last answer is older than an hour, and when the player wants to see the newest. When it doesn't answer, its last list keeps counting, but only for two days: or somebody could walk around with a whale that is long sold.
+- **The checks are limited,** because the other games use the same key at OpenSea: 40 a minute and 5,000 a day for everybody together, 8 a minute, 60 an hour and 120 a day for one player. OpenSea allows the key 120 a minute, so at least two thirds are always left for the other games. One "Check" costs one question when the code is there, and four at the most when it isn't. When OpenSea says "too many", we are quiet for as long as it wants. The indexer allows 60 questions a minute, we stop at 40, and what one player asks for is over after 120 an hour. A new player with up to 20 whales costs it one question.
 - **The switch** is on the admin page, under "Town", and is OFF at first. Before it goes ON, our server asks OpenSea and the indexer once. If one of them doesn't answer, it stays OFF, and the page says what is missing. When it goes ON, whoever walks with a typed-in number is back at the entrance within 5 minutes. When it goes OFF, everything is as before, and the checked wallets are kept.
 
 **With the switch OFF** a number is only a claim: it decides how you look, and nothing else. The profile and the admin page say "not verified". Two players may have the same number, otherwise somebody could block the real owner by typing it in first.
@@ -304,16 +306,16 @@ So the fast way is not only as trustworthy as the normal one, it is better, and 
 | Discord does not answer | "Please try again in a few minutes." Who is inside notices nothing for an hour |
 | The role is gone | "Your holder role is gone", the steps, and that the name stays theirs |
 | The code isn't in the bio yet | "OpenSea can take up to a minute. We keep checking for you." After the minute: that it still isn't there, and in the bio of which wallet it has to be |
-| No profile at OpenSea, or somebody else's | What to do, and a button for another wallet |
+| No profile at OpenSea, or the wallet is private there | What to do, and a button for another wallet |
 | No OG whale in the wallet | "There is no OG whale in this wallet right now", and a button for another wallet |
-| OpenSea or the indexer doesn't answer | That we keep trying, for a minute, and that the code stays good. Who has a checked whale already notices nothing |
+| OpenSea or the indexer doesn't answer | That we keep trying, for a minute, and that the code stays good. Who has a checked whale already notices nothing for two days |
 | The whale was sold | Back at the entrance, with the reason, and with the whales that are left |
 | The check of the whales makes trouble | The owner turns its switch OFF, and people type in their number |
 | Something serious | An emergency switch on the admin page closes the entrance at once and sends everybody inside out within 5 minutes, with a friendly note. The rest of the site keeps running |
 
 ### What the gate can't do
 
-1. **Know whose whale it is while the switch is OFF.** Then anybody with the role can walk as any whale. That is why it says "not verified", and why nothing depends on the number. With the switch ON it knows, with two limits. Who gets talked into putting a stranger's code into their bio lends that stranger their whales, only as a look in this town: nothing can be moved or sold with it. The card warns "Never use a code from somebody else", and the real owner gets the wallet back by checking it again. And a wallet that can't log in at OpenSea can't be checked.
+1. **Know whose whale it is while the switch is OFF.** Then anybody with the role can walk as any whale. That is why it says "not verified", and why nothing depends on the number. With the switch ON it knows, with two limits. Who gets talked into putting a stranger's code into their bio lends that stranger their whales, only as a look in this town: nothing can be moved or sold with it. The card warns "Never use a code from somebody else", and the real owner gets the wallet back by checking it again. And a wallet that can't log in at OpenSea, or that is private there, can't be checked.
 2. **Be better than the role.** Who gets the role in Discord gets in here, and who sells the whale keeps the access until Discord takes the role away. To keep one person out, take the role away there.
 3. **Stop lending.** A holder can log in on a friend's device. But one account is only in one place at a time.
 4. **Hide the files.** The files of a website are public, and so is our repo. Somebody who can program could open an empty town on their own computer. They would be alone there. Everything that matters later (seeing each other, chat, events, prizes) will come from the server, only with a valid ticket.
@@ -441,7 +443,7 @@ After the fixes seven rules were broken on purpose, one at a time. The tests not
 
 ### What it costs
 
-Nothing, it all fits into the free plans. One player for one hour is about 18 questions to our server. With 50 players a day that is about 27,000 a month, or 5% of what is free. New Year's Eve with 500 players for three hours: about 21,000 more. Discord hears about six short questions per player and hour. A check of a wallet is one question to OpenSea, or a few when the code isn't there yet, and one to the indexer for every 20 whales in it.
+Nothing, it all fits into the free plans. One player for one hour is about 18 questions to our server. With 50 players a day that is about 27,000 a month, or 5% of what is free. New Year's Eve with 500 players for three hours: about 21,000 more. Discord hears about six short questions per player and hour. A check of a wallet is one question to OpenSea, or a few when the code isn't there yet, and one to the indexer. With more than 20 whales in it, one more for every 20.
 
 ### Until New Year
 
@@ -949,7 +951,7 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 
 39. **Real whale checking at the launch if possible** (2026-12-26), so the check with the OpenSea bio was built before the second review. First a quick test with the owner's own wallet: how long until the API shows a changed bio. The player pastes a wallet, gets a one-time code (15 minutes), puts it into the bio and presses "Check". Then the indexer lists the OG whales, staked ones too, with pictures, and the player picks one. More than one wallet is fine, but one wallet belongs to one Discord account only, and others never see an address. It is done once per wallet, and the code can go away after. The checks are limited because of the owner's key. A switch for the owner: ON = only checked whales, OFF = typed-in numbers. **If it isn't finished and reviewed by 28 December, the launch is with the switch OFF.**
 
-**Decided by Claude while building, the owner can change all of it:** names that look alike count as the same (D33z = Deez, De_ez = Deez); a name needs at least one letter; five typo fixes in the first hour; Admin, Administrator, Mod, Moderator, Official and Staff are also blocked as a word in longer names; a hidden name shows as "Whale"; a name that was reset is blocked until the owner allows it again; whose name is reset is out of the square until there is a new one; the badge belongs to the Discord account; a given name starts the 7 days; in a very big crowd at most five names stand above each other, and the others wait until there is room. For the login: it lasts 7 days on a device, ten devices at the most; the role is looked up at the door (when the last answer is older than two minutes) and every ten minutes in town; when Discord is down, its last answer counts for an hour; who loses the role keeps the name; who never picked a name is forgotten after 30 days. For the check of the whales: ten wallets at the most; the newest proof of a wallet wins; a wallet is looked into again when the last look is older than an hour; when the indexer is down, its last list counts; of more than 600 whales in one wallet the first 600 show; the switch only goes ON when OpenSea and the indexer answer; after "Check" the page looks at once and after 10, 30 and 60 seconds. The owner said yes to the newest proof and to the test before the switch.
+**Decided by Claude while building, the owner can change all of it:** names that look alike count as the same (D33z = Deez, De_ez = Deez); a name needs at least one letter; five typo fixes in the first hour; Admin, Administrator, Mod, Moderator, Official and Staff are also blocked as a word in longer names; a hidden name shows as "Whale"; a name that was reset is blocked until the owner allows it again; whose name is reset is out of the square until there is a new one; the badge belongs to the Discord account; a given name starts the 7 days; in a very big crowd at most five names stand above each other, and the others wait until there is room. For the login: it lasts 7 days on a device, ten devices at the most; the role is looked up at the door (when the last answer is older than two minutes) and every ten minutes in town; when Discord is down, its last answer counts for an hour; who loses the role keeps the name; who never picked a name is forgotten after 30 days. For the check of the whales: ten wallets at the most; the newest proof of a wallet wins; a wallet is looked into again when the last look is older than an hour; when the indexer is down, its last list counts for two days; of more than 600 whales in one wallet the first 600 show; the switch only goes ON when OpenSea and the indexer answer; after "Check" the page looks at once and after 10, 30 and 60 seconds. The owner said yes to the newest proof and to the test before the switch.
 
 ## Log
 

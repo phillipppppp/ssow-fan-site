@@ -1257,6 +1257,12 @@ await test('wallets: of two lists the newer one counts', async () => {
     w.indexer.mood = 'down';
     clock += M;
     await logged(async () => { await prove(y, W1); await mineIs(y, [4], 'a code without a list takes nothing away'); });
+    /* two questions for the same code at once: the slower answer is the older one */
+    wallet(W2, [7]); w.indexer.mood = 'good'; clock += M;
+    r = await codeFor(x, W2);
+    await rows('select ww_code_new($1, $2, $3, 10, $4, $5, $6, $7)', [a.id, W2, 'another', new Date(clock).toISOString(), new Date(clock + 15 * M).toISOString(), '[8]', new Date(clock - S).toISOString()]);
+    w.wallets.get(W2)!.bio = r.own.code.code;
+    same((await check(x)).own.wallets, [{ wallet: W2, whales: [7] }]);
 });
 
 await test('wallets: a list counts from the question on, also when the answer took long', async () => {

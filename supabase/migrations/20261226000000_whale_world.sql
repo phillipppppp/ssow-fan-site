@@ -371,8 +371,8 @@ begin
     if exists (select 1 from ww_wallets where wallet = p_wallet and player = p_player) then return 'mine'; end if;
     if (select count(*) from ww_wallets where player = p_player) >= p_most then return 'full'; end if;
     delete from ww_codes where player = p_player and (wallet <> p_wallet or until <= p_now);
-    insert into ww_codes (player, wallet, code, until, whales, looked_at) values (p_player, p_wallet, p_code, p_until, ww_list(p_whales, p_asked), p_asked)
-    on conflict (player) do update set whales = excluded.whales, looked_at = excluded.looked_at where excluded.looked_at is not null;
+    insert into ww_codes as c (player, wallet, code, until, whales, looked_at) values (p_player, p_wallet, p_code, p_until, ww_list(p_whales, p_asked), p_asked)
+    on conflict (player) do update set whales = excluded.whales, looked_at = excluded.looked_at where excluded.looked_at is not null and (c.looked_at is null or c.looked_at < excluded.looked_at);
     return 'ok';
 end $$;
 

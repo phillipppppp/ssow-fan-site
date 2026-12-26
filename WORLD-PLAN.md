@@ -983,6 +983,10 @@ Your phone can open the test version over your home Wi-Fi, so nothing has to be 
 
 ## Later phases (plan only)
 
+### To do later, from the testers
+
+- **The way back to the town (Doc, 27 December 2026):** after going through a door it was hard to get back to the town. Not started: how the way back should look is still to be decided with the owner. The pages behind the doors belong to the other games, so nothing there changes while the Whale 2048 contest runs.
+
 ### Phase 2: together
 
 **Seeing each other is now [Part 3](#part-3-seeing-each-other), at Cloudflare and not on the owner's own server.** What stands here is the older plan, and still counts for chat.

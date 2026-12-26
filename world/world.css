@@ -239,6 +239,7 @@ h2 + .Gate-lead { margin-top: 8px; }
 .Gate-link:hover { text-decoration-thickness: 3px; }
 
 .Gate-steps { display: grid; gap: 5px; margin: 11px 0 2px; padding-left: 1.4em; font-size: 0.97rem; font-weight: 800; text-align: left; }
+.Gate-steps b { font-weight: inherit; white-space: nowrap; }
 
 /* it takes a moment */
 .Gate-busy { display: flex; align-items: center; justify-content: center; gap: 11px; margin: 12px 0 6px; font-weight: 800; }

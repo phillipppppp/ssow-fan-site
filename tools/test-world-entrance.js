@@ -515,7 +515,12 @@ async function phones(at) {
         await b.here();
         await test('phone: every card fits on every phone, up to the first steps in town', async function () {
             await b.says(OPEN); await fits('entrance');
-            await b.push('How do I get verified?'); await b.says('How to get verified'); await fits('how to get verified'); await b.push('Back');
+            await b.push('How do I get verified?'); await b.says('How to get verified'); await fits('how to get verified');
+            for (const w of [320, 360, 390]) {
+                await b.size(w, 700, 2, true); await sleep(100);
+                assert.strictEqual(await b.eval('(function (e) { return e ? e.innerText + " in " + e.getClientRects().length : "none"; })(document.querySelector("#card .Gate-steps b"))'), '#whale-wallet-verification in 1', w + ': the name of the channel stays in one piece');
+            }
+            await b.size(390, 700, 3, true); await b.push('Back');
             await b.login(null); await b.says('You pressed Cancel'); await fits('cancelled');
             await b.login('not.in.server'); await b.says('No holder role yet'); await fits('no role');
             await b.login('holder.one', 'Log in again'); await b.says('Which whale is yours?'); await b.write('my-whale', '8541'); await b.picture(); await fits('whale');

@@ -89,7 +89,9 @@
     const line = function (text, look) { return make('p', { className: look || 'Gate-small', textContent: text }); };
     const links = function (all) { return make('p', { className: 'Gate-more' }, all); };
     const nobody = function () { const e = make('i', { textContent: '?' }); e.setAttribute('aria-hidden', 'true'); return e; };          /* until the picture of a whale is there */
-    const steps = function (all) { return make('ol', { className: 'Gate-steps' }, all.map(function (s) { return make('li', { textContent: s }); })); };
+    const steps = function (all) {                              /* the name of a channel stays in one piece */
+        return make('ol', { className: 'Gate-steps' }, all.map(function (s) { return make('li', {}, s.split(/(#[\w-]+)/).map(function (part) { return part[0] === '#' ? make('b', { textContent: part }) : part; })); }));
+    };
 
     /* ------------------------------------------------------------
        o: url      where the gate is; discord: the addresses a login may begin at, Discord's own page

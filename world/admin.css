@@ -1,7 +1,8 @@
 /* ============================================================
    Whale World admin (world/admin.html). The look comes from
    whallion-admin.css, like the other admin pages; this adds a
-   player's wallet, the gold badge and the form to give a name.
+   player's whale and Discord names, the gold badge and the form to
+   give a name.
    ============================================================ */
 
 .Wa .Btn { width: auto; }
@@ -11,7 +12,8 @@
 
 .Ad-name { font-family: var(--font-display); font-size: 1.35rem; line-height: 1.15; overflow-wrap: anywhere; }
 .Ad-name .is-none { color: var(--text-3); }
-.Ad-wallet { font-size: 0.8rem; font-weight: 700; color: var(--text-2); overflow-wrap: anywhere; user-select: all; }
+.Ad-who { font-weight: 800; overflow-wrap: anywhere; }
+.Ad-id { font-variant-numeric: tabular-nums; user-select: all; }
 .Wa-chip.is-team { background: var(--gold); color: var(--c-ink); }
 
 .Ad-word { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem; }

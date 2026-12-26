@@ -5,15 +5,17 @@
 //   admin_login     { password } → a pass that lasts 2 hours
 //   admin_town      is the gate open, how many are in town
 //   admin_close     { closed }
-//   admin_find      { whale } or { name } → players. For a whale also
-//                   its owner right now and who walks with it.
+//   admin_find      { whale }, or { name }: a part of the name in town
+//                   or at Discord (also with an @ before it), or { id }:
+//                   the number of the Discord account → players
 //   admin_names     { offset? } → all names, the newest first
-//   admin_hide      { wallet, hidden }: others see “Whale” instead
-//   admin_reset     { wallet, name }: this name is taken away for good,
+//   admin_hide      { id, hidden }: others see “Whale” instead
+//   admin_reset     { id, name }: this name is taken away for good,
 //                   and the player picks a new one. When it is not the
 //                   player's name any more, nothing happens.
-//   admin_give      { wallet, whale?, name, badge }: also a reserved one
-//   admin_badge     { wallet, badge }
+//   admin_give      { id, name, badge }: also a reserved one, to
+//                   somebody who has logged in at least once
+//   admin_badge     { id, badge }
 //   admin_list      the reserved names, and those that were taken away
 //   admin_list_add  { name, inside } → who has such a name already
 //   admin_list_drop { name }      admin_unban { id }
@@ -26,11 +28,11 @@
 // is checked, 5 an hour from one network and 30 in all; a right one
 // gives its try back.
 //
-// This is the only place that sends wallet addresses out, because the
-// owner has to give a name to the right one.
+// This is the only place that sends Discord names and whale numbers of
+// players out, because the owner has to find the right one.
 // ============================================================
 
-import { address } from './message.ts';
+import { isId } from './discord.ts';
 import * as Names from './names.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -56,12 +58,11 @@ const b64url = (u: Uint8Array) => btoa(String.fromCharCode(...u)).replace(/\+/g,
 export function createAdmin(o: {
     run: (fn: string, args?: Record<string, unknown>) => Promise<Any>; now: () => number;
     No: new (status: number, why: string, message?: string) => Error;
-    ownersOf: (whales: number[]) => Promise<Map<number, string | null>>;
     printOfNetwork: (network: string) => Promise<string>;
     password: () => string | undefined; serverKey: () => string | undefined;
 }) {
     const { run, now, No } = o, iso = (t: number) => new Date(t).toISOString();
-    const bad = (text: string) => new No(400, 'bad', text), nobody = () => new No(404, 'nobody', 'This player has no name yet.');
+    const bad = (text: string) => new No(400, 'bad', text), nobody = () => new No(404, 'nobody', 'This player isn’t here any more, or has no name yet. Please search again.');
 
     /* off until the secret is set, at least 16 characters long (and the server's key is there) */
     function secret() {
@@ -88,43 +89,39 @@ export function createAdmin(o: {
 
     /* ---------- what a request may hold ---------- */
 
-    function wallet(v: unknown): string { const w = address(v); if (!w) throw bad('That is not a wallet address.'); return w; }
+    function id(v: unknown): string { if (!isId(v)) throw bad('That is not a Discord account.'); return v; }
     function whale(v: unknown): number { if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > 9999) throw bad('Whale numbers go from 0 to 9999.'); return v as number; }
     function formOf(v: unknown): string { const r = Names.check(v, [], true); if ('why' in r) throw bad(r.says); return r.name; }
     const offset = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) < 1000000 ? v : 0);
-    const players = (args: Any) => run('ww_admin_players', { p_whale: null, p_wallets: null, p_text: null, p_read: null, p_look: null, p_offset: 0, p_now: iso(now()), ...args });
+    const players = (args: Any) => run('ww_admin_players', { p_whale: null, p_id: null, p_text: null, p_read: null, p_look: null, p_offset: 0, p_now: iso(now()), ...args });
 
     const ACTIONS: Record<string, (b: Any) => Promise<unknown>> = {
         admin_town: async () => ({ now: now(), ...await run('ww_admin_town', { p_now: iso(now()) }) }),
         admin_close: async (b) => { await run('ww_mark', { p_what: 'closed', p_at: b.closed === true ? iso(now()) : null }); return { ok: true }; },
 
         admin_find: async (b) => {
-            if (b.whale === undefined) {
-                if (typeof b.name !== 'string' || !b.name.trim() || b.name.length > 40) throw bad('Type a whale number or a part of a name.');
-                const k = Names.keys(b.name.normalize('NFKC'));                    // also what only looks like it
-                return { now: now(), ...await players({ p_text: b.name.trim(), p_read: k.read || null, p_look: k.look || null }) };
-            }
-            const n = whale(b.whale), owner = (await o.ownersOf([n]).catch(() => new Map<number, string | null>())).get(n) ?? null;
-            const here = await run('ww_admin_seat', { p_whale: n, p_now: iso(now()) });
-            return { now: now(), whale: n, owner, here, ...await players({ p_whale: n, p_wallets: [owner, here].filter(Boolean) }) };
+            if (b.whale !== undefined) return { now: now(), ...await players({ p_whale: whale(b.whale) }) };
+            if (b.id !== undefined) return { now: now(), ...await players({ p_id: id(b.id) }) };
+            const text = typeof b.name === 'string' && b.name.length <= 40 ? b.name.trim().replace(/^@/, '').trim() : '';
+            if (!text) throw bad('Type a whale number or a part of a name.');
+            const k = Names.keys(text.normalize('NFKC'));                          // in town also what only looks like it
+            return { now: now(), ...await players({ p_text: text, p_read: k.read || null, p_look: k.look || null }) };
         },
         admin_names: async (b) => ({ now: now(), ...await players({ p_offset: offset(b.offset) }) }),
 
-        admin_hide: async (b) => { if (!await run('ww_admin_hide', { p_wallet: wallet(b.wallet), p_hidden: b.hidden !== false })) throw nobody(); return { ok: true }; },
+        admin_hide: async (b) => { if (!await run('ww_admin_hide', { p_player: id(b.id), p_hidden: b.hidden !== false })) throw nobody(); return { ok: true }; },
         admin_reset: async (b) => {
             if (typeof b.name !== 'string' || !b.name) throw bad('Which name?');
-            const state = await run('ww_admin_reset', { p_wallet: wallet(b.wallet), p_name: b.name });
+            const state = await run('ww_admin_reset', { p_player: id(b.id), p_name: b.name });
             if (state === 'changed') throw new No(409, 'changed', 'This player has just changed the name. Please look at the new one first.');
             if (state !== 'ok') throw nobody();
             return { ok: true };
         },
-        admin_badge: async (b) => { if (!await run('ww_admin_badge', { p_wallet: wallet(b.wallet), p_badge: b.badge === true })) throw nobody(); return { ok: true }; },
+        admin_badge: async (b) => { if (!await run('ww_admin_badge', { p_player: id(b.id), p_badge: b.badge === true })) throw nobody(); return { ok: true }; },
         admin_give: async (b) => {
             const name = formOf(b.name), k = Names.keys(name);
-            const r = await run('ww_admin_give', {
-                p_wallet: wallet(b.wallet), p_whale: b.whale === undefined || b.whale === null ? null : whale(b.whale),
-                p_name: name, p_read: k.read, p_look: k.look, p_badge: b.badge === true, p_now: iso(now())
-            });
+            const r = await run('ww_admin_give', { p_player: id(b.id), p_name: name, p_read: k.read, p_look: k.look, p_badge: b.badge === true, p_now: iso(now()) });
+            if (r.state === 'nobody') throw nobody();
             if (r.state !== 'ok') throw new No(409, r.state, Names.says(r.state, { name, other: r.other }));
             return { ok: true };
         },

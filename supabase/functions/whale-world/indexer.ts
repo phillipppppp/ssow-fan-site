@@ -1,27 +1,30 @@
 // ============================================================
-// Whale World's gate: the SSoW indexer, asked first for the list of
-// a holder's whales. It knows staked whales too.
+// Whale World's gate: the SSoW indexer knows which whales a wallet has,
+// staked ones too.
+//
+// NOT IN USE YET. The gate knows a player's Discord account, but not
+// their wallets. As soon as something can tell which wallets belong to a
+// Discord account, proof.ts asks here for the whales in them.
 //
 //   createIndexer({ user, password, may }).whalesOf(wallet)
 //       → whale numbers, or null: it does not know, is too slow, too
 //         busy, too far behind, or there is no login. Never an error.
-//
-// Only for the list. Whether a whale is really yours is always
-// checked on Ethereum (chain.ts), so a wrong list lets nobody in.
 //
 // Its lists don't say how old they are. Every five minutes it is asked
 // how far it has read (index-status): when that is more than an hour
 // ago, its lists don't count, or a new whale would be missing.
 //
 // may() counts the questions: the indexer allows 60 a minute.
-// The login is a secret on the server and goes nowhere else.
+// The login is a secret on the server and goes nowhere else
+// (SSOW_INDEXER_USER and SSOW_INDEXER_PASSWORD).
 // ============================================================
 
-import { OG, readUpTo } from './chain.ts';
+import { readUpTo } from './read.ts';
 
+export const OG = '0x88091012eedf8dba59d08e27ed7b22008f5d6fe5';      // the original whales on Ethereum
 const HOME = 'https://indexer.secretsocietyofwhales.com';
 const PATIENCE = 6000;                       // ms for everything together
-const PAGES = 5;                             // of 20 whales. Seven holders have more: for them Ethereum is asked
+const PAGES = 5;                             // of 20 whales. Seven holders have more: for them it does not know
 const BEHIND = 3600000;                      // ms: older news than this don't count
 const AGAIN = 300000;                        // ms between two looks at how old the news are
 const NEEDS = ['ownership', 'tenure', 'vault'];

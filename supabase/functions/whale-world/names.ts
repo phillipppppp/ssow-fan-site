@@ -28,8 +28,8 @@
 import { checkName } from '../whallion/names.ts';
 
 export type Reserved = { name: string; inside: boolean };
-export type Why = 'short' | 'long' | 'signs' | 'mixed' | 'letter' | 'rude' | 'reserved' | 'taken' | 'close' | 'resting' | 'banned' | 'early' | 'same' | 'many';
-export const WHYS: Why[] = ['short', 'long', 'signs', 'mixed', 'letter', 'rude', 'reserved', 'taken', 'close', 'resting', 'banned', 'early', 'same', 'many'];
+export type Why = 'short' | 'long' | 'signs' | 'mixed' | 'letter' | 'rude' | 'reserved' | 'taken' | 'close' | 'resting' | 'banned' | 'early' | 'same';
+export const WHYS: Why[] = ['short', 'long', 'signs', 'mixed', 'letter', 'rude', 'reserved', 'taken', 'close', 'resting', 'banned', 'early', 'same'];
 type About = { name?: string; other?: string; left?: number };
 
 const LEAST = 2, MOST = 16;
@@ -270,7 +270,6 @@ export function says(why: Why, o: About): string {
         resting: 'Somebody was called ' + (o.other ? other : name) + ' until a short while ago. That name is free again in ' + left + '.',
         banned: 'The name ' + name + ' can’t be used here.',
         early: 'You can change your name again in ' + left + '.',
-        same: 'That is your name already.',
-        many: 'This whale has already brought 5 new names to town this month. Please ask the team to give you one.'
+        same: 'That is your name already.'
     }[why];
 }

@@ -11,7 +11,8 @@
    server does with each question: supabase/functions/whale-world/admin.ts
 
    Names come from players, so everything goes on the page as text,
-   never as HTML. This is the only page that shows wallet addresses.
+   never as HTML. This is the only page that shows Discord names and the
+   whale numbers of other players.
    ============================================================ */
 
 (function () {
@@ -29,7 +30,7 @@
 
     let session = null;                 /* { pass, expires }, for this tab */
     let turn = 0;                       /* a slow answer never paints over a newer one */
-    let looking = null;                 /* what the list shows: null is all names, else { whale } or { name } */
+    let looking = null;                 /* what the list shows: null is all names, else { whale }, { id: of the Discord account } or { name }: in town or at Discord */
 
     try { const s = JSON.parse(sessionStorage.getItem(STORE) || 'null'); if (s && typeof s.pass === 'string') session = s; } catch (e) { /* sign in again */ }
     function keep(s) {
@@ -160,7 +161,7 @@
     $('findForm').addEventListener('submit', function (e) {
         e.preventDefault();
         const text = $('find').value.trim(), number = /^#?\s*(\d{1,6})$/.exec(text);
-        looking = !text ? null : number ? { whale: Number(number[1]) } : { name: text };
+        looking = !text ? null : number ? { whale: Number(number[1]) } : /^\d{15,20}$/.test(text) ? { id: text } : { name: text };
         load(people);
     });
     $('all').addEventListener('click', function () { looking = null; $('find').value = ''; load(people); });
@@ -169,44 +170,43 @@
     async function people(mine, from) {
         const r = looking ? await ask('admin_find', looking) : await ask('admin_names', { offset: from || 0 });
         if (!mine()) return;
-        const rows = r.rows.slice();
-        /* the owner of the whale, and who walks with it, also when they have no name yet */
-        if (looking && looking.whale !== undefined) [r.here, r.owner].forEach(function (w) { if (w && !rows.some(function (p) { return p.wallet === w; })) rows.unshift({ wallet: w }); });
         if (!from) $('people').textContent = '';
-        rows.forEach(function (p) { $('people').append(person(p, r)); });
+        r.rows.forEach(function (p) { $('people').append(person(p, r.now)); });
         const shown = $('people').children.length;
-        $('count').textContent = looking ? (rows.length ? '' : 'No player found.') + (looking.whale !== undefined && !r.owner ? ' We can’t look up who owns whale #' + looking.whale + ' right now.' : '')
-            : r.total ? plural(r.total, 'player has a name', 'players have a name') : 'Nobody has a name yet.';
+        $('count').textContent = !looking ? (r.total ? plural(r.total, 'player has a name', 'players have a name') : 'Nobody has a name yet.')
+            : !r.total ? 'No player found. Players show up here after their first login.' : r.total > shown ? 'These are ' + shown + ' of ' + r.total + ' players. Type more of the name.' : '';
         $('more').hidden = !!looking || shown >= r.total;
         $('all').hidden = !looking;
     }
 
-    function person(p, r) {
+    function person(p, now) {
         const li = el('li', 'Wa-item'), chips = el('div', 'Wa-chips'), status = el('p', 'Wa-status'), acts = el('div', 'Wa-actions');
-        const whale = r.whale !== undefined ? r.whale : p.whale;
         const chip = function (text, look) { chips.append(el('span', 'Wa-chip' + (look ? ' ' + look : ''), text)); };
         const again = function () { return load(people); };
-        const does = function (label, action, set) { const b = button(label, function () { once(b, status, async function () { await ask(action, Object.assign({ wallet: p.wallet }, set)); await again(); }); }); return b; };
+        const does = function (label, action, set) { const b = button(label, function () { once(b, status, async function () { await ask(action, Object.assign({ id: p.id }, set)); await again(); }); }); return b; };
         status.setAttribute('role', 'status');
 
         const name = el('p', 'Ad-name');
         name.append(p.name ? el('span', '', p.name) : el('span', 'is-none', 'No name yet'));
-        if (p.whale !== undefined && p.whale !== null) name.append(' #' + p.whale);
         if (p.badge) chip('Team', 'is-team');
         if (p.hidden) chip('Hidden', 'is-flag');
-        if (r.whale !== undefined && p.wallet === r.owner) chip('Owns whale #' + r.whale);
-        if (p.here || (r.here && p.wallet === r.here)) chip('In town', 'is-today');
+        if (p.here) chip('In town', 'is-today');
         li.append(name);
         if (chips.childNodes.length) li.append(chips);
-        if (p.changed && p.name) li.append(el('p', 'Wa-meta', 'Name from ' + ago(r.now - p.changed)));
-        li.append(el('p', 'Ad-wallet', p.wallet));
+        li.append(el('p', 'Wa-meta', p.whale === null ? 'No whale number yet' : 'Whale #' + p.whale + (p.verified ? ', verified' : ', not verified')));
+        /* a name may be written from right to left: <bdi> keeps it from turning the others around */
+        const who = el('p', 'Ad-who', 'Discord: ');
+        ['@' + p.discord.name, p.discord.shown, p.discord.nick].filter(Boolean).forEach(function (text, i) { if (i) who.append(' / '); who.append(el('bdi', '', text)); });
+        const id = el('p', 'Wa-meta', 'Discord ID ');
+        id.append(el('span', 'Ad-id', p.id));
+        li.append(who, id, el('p', 'Wa-meta', (p.name && p.changed ? 'Name from ' + ago(now - p.changed) + '. ' : '') + 'Last here ' + ago(now - p.seen) + '. Role checked ' + ago(now - p.checked) + '.'));
 
-        acts.append(button(p.name ? 'Give another name' : 'Give a name', function () { giving(li, p, whale, status, again); }));
+        acts.append(button(p.name ? 'Give another name' : 'Give a name', function () { giving(li, p, status, again); }));
         if (p.name) {
             acts.append(p.hidden ? does('Show name again', 'admin_hide', { hidden: false }) : does('Hide name', 'admin_hide', { hidden: true }));
             acts.append(does(p.badge ? 'Take the badge away' : 'Give the gold badge', 'admin_badge', { badge: !p.badge }));
             acts.append(asking(li, 'Reset name', 'Take “' + p.name + '” away? The player picks a new name, and nobody can use this one any more.', 'Yes, reset it', status, async function () {
-                await ask('admin_reset', { wallet: p.wallet, name: p.name }); await again();
+                await ask('admin_reset', { id: p.id, name: p.name }); await again();
             }));
         }
         li.append(acts, status);
@@ -214,7 +214,7 @@
     }
 
     /* the form to give somebody a name, also a reserved one */
-    function giving(li, p, whale, status, again) {
+    function giving(li, p, status, again) {
         document.querySelectorAll('#people .Wa-form, #people .Wa-confirm').forEach(function (old) { old.remove(); });
         const form = el('form', 'Wa-form'), label = el('label', 'Wa-label', 'Name'), field = el('input', 'Wa-input'), check = el('label', 'Wa-check'), box = el('input'), row = el('div', 'Wa-form-actions');
         field.id = 'give-name'; label.htmlFor = 'give-name';
@@ -224,12 +224,12 @@
         const go = button('Give this name', function () { /* the form does it */ }, 'Btn--primary');
         go.type = 'submit';
         row.append(go, button('Cancel', function () { form.remove(); status.textContent = ''; }));
-        form.append(label, field, el('p', 'Wa-hint', 'A reserved name is fine here. It belongs to this wallet, and the 7 days start now.'), check, row);
+        form.append(label, field, el('p', 'Wa-hint', 'A reserved name is fine here. It belongs to this Discord account, and the 7 days start now.'), check, row);
         form.noValidate = true;
         form.addEventListener('submit', function (e) {
             e.preventDefault();
             once(go, status, async function () {
-                await ask('admin_give', { wallet: p.wallet, whale: whale === undefined ? null : whale, name: field.value, badge: box.checked });
+                await ask('admin_give', { id: p.id, name: field.value, badge: box.checked });
                 await again();
             });
         });
@@ -279,8 +279,8 @@
             : asking(part, 'Close the town square', 'Close the town square? Nobody can come in, and whoever is inside is back at the entrance within 5 minutes.', 'Yes, close it', status, turnTo(true)));
         part.replaceChildren(
             el('h2', 'Wa-title', r.closed ? 'The town square is closed' : 'The town square is open'),
-            el('p', '', plural(r.here, 'whale is', 'whales are') + ' walking around right now. ' + plural(r.names, 'player has a name.', 'players have a name.')),
-            el('p', 'Wa-meta', 'Who owns which whale was last checked: ' + (r.checked ? ago(r.now - r.checked) : 'not yet') + '. Staked whales: ' + (r.staked ? ago(r.now - r.staked) : 'not yet') + '.'),
+            el('p', '', plural(r.here, 'whale is', 'whales are') + ' walking around right now. ' + plural(r.players, 'player has', 'players have') + ' logged in, ' + Number(r.names).toLocaleString('en-US') + ' of them ' + (r.names === 1 ? 'has' : 'have') + ' a name.'),
+            el('p', 'Wa-meta', 'To keep one player out, take the holder role away in Discord. The town notices that within 15 minutes.'),
             acts, status);
     }
 

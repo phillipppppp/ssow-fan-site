@@ -86,10 +86,10 @@ async function test(name, run) {
     const say = function (o, head) { return ask('/gate', 'POST', JSON.stringify(o), Object.assign({ Origin: 'http://192.168.1.5:8080', 'Content-Type': 'text/plain' }, head)); };
     await test('questions for the gate go to the gate, with the page they come from and the address of the device', async function () {
         guest = '192.168.1.7';
-        const r = await say({ action: 'ask', wallet: '0x1' }, { 'X-Forwarded-For': '1.2.3.4', Cookie: 'a=b' }), got = heard.pop();
+        const r = await say({ action: 'enter', whale: 1 }, { 'X-Forwarded-For': '1.2.3.4', Cookie: 'a=b' }), got = heard.pop();
         guest = null;
         assert.deepStrictEqual([r.code, r.body.toString(), r.head['content-type'], r.head['x-extra']], [418, '{"why":"tea"}', 'application/json', undefined]);
-        assert.deepStrictEqual([got.url, got.method, got.body, got.head.origin, got.head['x-forwarded-for'], got.head.cookie], ['/', 'POST', '{"action":"ask","wallet":"0x1"}', 'http://192.168.1.5:8080', '192.168.1.7', undefined]);
+        assert.deepStrictEqual([got.url, got.method, got.body, got.head.origin, got.head['x-forwarded-for'], got.head.cookie], ['/', 'POST', '{"action":"enter","whale":1}', 'http://192.168.1.5:8080', '192.168.1.7', undefined]);
         assert.strictEqual((await ask('/gate')).code, 404, 'nothing to look at there');
     });
     await test('the buttons of the test panel go to the gate too', async function () {
@@ -102,7 +102,7 @@ async function test(name, run) {
         for (const file of ['/world/admin.html', '/world/admin.js']) if (fs.existsSync(path.join(ROOT, file))) assert.strictEqual((await ask(file)).code, 200, file);
         for (const from of ['192.168.1.7', '::ffff:10.0.0.4']) {
             guest = from;
-            for (const text of ['{"action":"admin_town"}', '{"action":"\\u0061dmin_login"}', '{"action":"ask","action":"admin_town"}']) assert.strictEqual((await ask('/gate', 'POST', text, { Origin: 'http://192.168.1.5:8080' })).code, 403, from + ' ' + text);
+            for (const text of ['{"action":"admin_town"}', '{"action":"\\u0061dmin_login"}', '{"action":"login","action":"admin_town"}']) assert.strictEqual((await ask('/gate', 'POST', text, { Origin: 'http://192.168.1.5:8080' })).code, 403, from + ' ' + text);
             for (const file of ['/world/admin.html', '/world/admin.js']) assert.strictEqual((await ask(file)).code, 404, file);
         }
         guest = null;
@@ -116,9 +116,24 @@ async function test(name, run) {
     await test('when the gate is gone the page hears that, and the game itself still opens', async function () {
         const alone = Phone.serve({ gate: 9 });
         await new Promise(function (ok) { alone.listen(0, '127.0.0.1', ok); });
-        const at = 'http://127.0.0.1:' + alone.address().port, r = await fetch(at + '/gate', { method: 'POST', body: '{"action":"ask"}' });
+        const at = 'http://127.0.0.1:' + alone.address().port, r = await fetch(at + '/gate', { method: 'POST', body: '{"action":"login"}' });
         assert.deepStrictEqual([r.status, (await r.json()).why], [503, 'trouble']);
         assert.strictEqual((await fetch(at + '/world/')).status, 200);
+        alone.close(); alone.closeAllConnections();
+    });
+    await test('the pretend Discord has its page here, also on the phone, and never without the gate', async function () {
+        for (const from of [null, '192.168.1.7']) {
+            guest = from;
+            const r = await ask('/discord?client_id=1&state=2');
+            assert.deepStrictEqual([r.code, r.head['content-type']], [200, 'text/html; charset=utf-8']);
+            assert.match(r.body.toString('utf8'), /<title>Pretend Discord<\/title>/);
+            assert.match(r.body.toString('utf8'), /only for testing/);
+        }
+        guest = null;
+        assert.strictEqual((await ask('/tools/world-discord.html')).code, 404);
+        const alone = Phone.serve();
+        await new Promise(function (ok) { alone.listen(0, '127.0.0.1', ok); });
+        assert.strictEqual((await fetch('http://127.0.0.1:' + alone.address().port + '/discord')).status, 404);
         alone.close(); alone.closeAllConnections();
     });
     await test('the phone always gets the newest version', async function () { assert.strictEqual((await ask('/world/world.js')).head['cache-control'], 'no-store'); });

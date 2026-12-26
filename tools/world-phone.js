@@ -10,8 +10,10 @@
    site itself shows to everybody, nothing else of this folder.
 
    The gate, with the usernames, runs here too: tools/dev-world.ts, the
-   real code with a database that only lives as long as this window.
-   Its admin page opens only on this computer itself.
+   real code with a database that only lives as long as this window. The
+   real Discord sends players only to the real site, so here is a pretend
+   one (/discord) with a few test accounts. The admin page opens only on
+   this computer itself.
 
    The doors of the town open real pages: poker, Whale Pool and the
    minigames play on the real servers there, like on the site.
@@ -19,7 +21,7 @@
 
 'use strict';
 
-const { spawn, spawnSync } = require('child_process');
+const { spawn } = require('child_process');
 const dgram = require('dgram');
 const fs = require('fs');
 const http = require('http');
@@ -34,7 +36,8 @@ const FOLDERS = ['world', 'data', 'images'];                    /* like tools/bu
 const PAGES = /\.(html|js|css)$/;                               /* ... and the pages beside them */
 const NEVER = /^config\.|admin.*\.(html|js)$/;                  /* no settings, and no admin pages */
 const PRIVATE = /^\/world\/admin\./;                             /* the one of the town: only on this computer itself */
-const PORT = 8080, GATE = 8790;
+const DISCORD = path.join(__dirname, 'world-discord.html');
+const PORT = 8080;
 const LONGEST = 16384;                                          /* a question for the gate: the gate itself takes even less */
 
 /* '/world/map.js' -> the file on this computer: made fresh at every visit, so only names that are on the list can be asked for */
@@ -97,7 +100,7 @@ function serve(o) {
         if (req.method !== 'GET' && req.method !== 'HEAD') { say(405, 'only for looking', { Allow: 'GET, HEAD' }); return; }
         const asked = req.url.split('?')[0];
         if (asked === '/' || asked === '/world') { say(302, '', { Location: '/world/' }); return; }
-        const file = files().get(asked);
+        const file = gate && asked === '/discord' ? DISCORD : files().get(asked);
         if (!file || PRIVATE.test(asked) && !isMe(from)) { say(404, 'not here'); return; }
         fs.readFile(file, function (error, data) {
             if (error) { say(404, 'not here'); return; }
@@ -117,19 +120,10 @@ function address() {
     });
 }
 
-/* the login for the indexer, if you typed it into tools/world-login.cmd: Windows keeps it, only for you, outside of this folder */
-function login() {
-    const got = process.platform === 'win32' ? spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'world-login.ps1'), '-Read'], { encoding: 'utf8', windowsHide: true }).stdout : '';
-    try { const l = JSON.parse(got); return { SSOW_INDEXER_USER: l.user, SSOW_INDEXER_PASSWORD: l.password }; } catch (e) { return {}; }
-}
-
-/* Starts tools/dev-world.ts and waits until it is there: { port, password, indexer, stop }, or null.
-   With `pretend` it asks nobody on the internet. */
+/* starts tools/dev-world.ts and waits until it is there: { port, password, stop }, or null */
 function gate(o) {
     return new Promise(function (ok) {
-        const child = spawn('npx --yes deno@2 run -A tools/dev-world.ts --with-parent --port=' + (o.port || 0) + (o.pretend ? ' --pretend' : ''), {
-            shell: true, cwd: ROOT, windowsHide: true, stdio: ['pipe', 'pipe', o.quiet ? 'ignore' : 'inherit'], env: Object.assign({}, process.env, o.pretend ? {} : login())
-        });
+        const child = spawn('npx --yes deno@2 run -A tools/dev-world.ts --with-parent --port=0', { shell: true, cwd: ROOT, windowsHide: true, stdio: ['pipe', 'pipe', o && o.quiet ? 'ignore' : 'inherit'] });
         let heard = '';
         const stop = function () { return new Promise(function (gone) { child.on('exit', gone); child.stdin.end(); }); };
         child.stdin.on('error', function () { /* it stopped by itself */ });
@@ -149,8 +143,8 @@ function listen(server, port, host) {
 async function start(open) {
     const found = await address(), here = found && isHome(found) ? found : null;
     console.log('\n  Starting Whale World...');
-    const door = await gate({ port: 0 });
-    if (!door) console.log('  The gate did not start, so nobody can sign in. The town itself works.');
+    const door = await gate();
+    if (!door) console.log('  The gate did not start, so nobody can log in. The town itself works.');
     const servers = ['127.0.0.1'].concat(here && here !== '127.0.0.1' ? here : []).map(function (host) { return { host: host, server: serve({ gate: door && door.port }) }; });
     let port = PORT;
     for (; ; port++) {
@@ -163,8 +157,7 @@ async function start(open) {
     console.log('\n  Whale World is ready.\n\n  On this computer:   ' + mine + '/world/'
         + (here ? '\n  On your phone:      http://' + here + ':' + port + '   (in the same Wi-Fi)' : '\n  On your phone:      not now. This computer is not on a home network. If a VPN is on, turn it off and start again.')
         + (door ? '\n  The admin page:     ' + mine + '/world/admin.html\n                      password for this test: ' + door.password : '')
-        + (door && !door.indexer ? '\n\n  Without the login for the SSoW indexer Ethereum answers alone. That works too.' : '')
-        + '\n\n  Leave this window open while you play. Close it to stop: all test names are gone then.\n  If Windows asks, allow Node.js on private networks.\n');
+        + '\n\n  "Log in with Discord" opens a pretend Discord here, with test accounts.\n  Leave this window open while you play. Close it to stop: all test names are gone then.\n  If Windows asks, allow Node.js on private networks.\n');
     if (open && process.platform === 'win32') spawn('cmd', ['/c', 'start', '', mine + '/world/'], { stdio: 'ignore', windowsHide: true });
 }
 

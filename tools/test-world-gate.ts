@@ -4,22 +4,20 @@
 //
 //     npx deno@2 run -A tools/test-world-gate.ts [part of a name, or 2/4: the second quarter]
 //
-// Real signatures from pretend wallets, a real database in memory
-// (dev-backend.ts), a pretend Ethereum and a pretend indexer that can
-// be slow, wrong or gone. Nothing here goes to the internet.
+// A pretend Discord (world-discord.ts), a real database in memory
+// (dev-backend.ts) and a pretend indexer, which can be slow, wrong or
+// gone. Nothing here goes to the internet.
 // ============================================================
 
-import { secp256k1 } from 'npm:@noble/curves@1.9.7/secp256k1';
-import { keccak_256 } from 'npm:@noble/hashes@1.8.0/sha3';
-import * as Message from '../supabase/functions/whale-world/message.ts';
-import { createChain } from '../supabase/functions/whale-world/chain.ts';
+import { Away, createDiscord, Off } from '../supabase/functions/whale-world/discord.ts';
 import { createIndexer } from '../supabase/functions/whale-world/indexer.ts';
 import * as Names from '../supabase/functions/whale-world/names.ts';
+import { nobody } from '../supabase/functions/whale-world/proof.ts';
 import { checkName as whallion } from '../supabase/functions/whallion/names.ts';
 import { createHandler } from '../supabase/functions/whale-world/handler.ts';
 import { createRequire } from 'node:module';
 import { makeLocalDb } from './dev-backend.ts';
-import { pretendEthereum } from './world-ethereum.ts';
+import { APP, challenge, type Person, pretendDiscord } from './world-discord.ts';
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -39,228 +37,150 @@ function same(is: unknown, should: unknown, what = '') {
     if (a !== b) throw new Error((what ? what + ': ' : '') + 'is ' + a + '\n        should be ' + b);
 }
 function yes(is: unknown, what: string) { if (!is) throw new Error(what); }
-
-async function fails(run: () => Promise<unknown>, what: string) { try { await run(); } catch { return; } throw new Error(what); }
-
-/* ---------- pretend wallets with real keys ---------- */
-
-const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
-const bytes = (h: string) => Uint8Array.from(h.replace(/^0x/, '').match(/../g) ?? [], (x) => parseInt(x, 16));
-function hashOf(text: string) {
-    const body = new TextEncoder().encode(text), head = new TextEncoder().encode('\x19Ethereum Signed Message:\n' + body.length), all = new Uint8Array(head.length + body.length);
-    all.set(head);
-    all.set(body, head.length);
-    return keccak_256(all);
+/* it has to end with this kind of error, and no other */
+async function ends(kind: new (...a: Any[]) => Error, run: () => unknown, what = '') {
+    try { await run(); } catch (e) { if (e instanceof kind) return; throw e; }
+    throw new Error(what + ': should end with ' + kind.name);
 }
-function wallet(seed: string) {
-    const key = keccak_256(new TextEncoder().encode('whale world test ' + seed));
-    const address = '0x' + hex(keccak_256(secp256k1.getPublicKey(key, false).slice(1)).slice(12));
-    const sign = (text: string, v = 27) => {
-        const s = secp256k1.sign(hashOf(text), key);
-        return '0x' + hex(s.toCompactRawBytes()) + (s.recovery + v).toString(16).padStart(2, '0');
-    };
-    return { key, address, sign };
+/* what goes to the server's log meanwhile */
+async function logged(run: () => unknown): Promise<string> {
+    const usual = console.error;
+    let text = '';
+    console.error = (...a) => { text += a.join(' ') + '\n'; };
+    try { await run(); } finally { console.error = usual; }
+    return text;
 }
 
-/* ---------- the message and the signature ---------- */
+/* ---------- Discord ---------- */
 
-await test('message: addresses are read in any spelling and written as the standard wants (EIP-55)', () => {
-    for (const a of ['0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed', '0xfB6916095ca1df60bB79Ce92cE3Ea74c37c5d359', '0xdbF03B407c01E7cD3CBea99509d93f8DDDC8C6FB', '0xD1220A0cf47c7B9Be7A2E6BA89F429762e7b9aDb']) {
-        same(Message.address(a), a.toLowerCase());
-        same(Message.address('0x' + a.slice(2).toUpperCase()), a.toLowerCase());
-        same(Message.checksum(a.toLowerCase()), a);
+const URI = 'https://ssow-fan-site.vercel.app/world/', NOW = Date.UTC(2026, 11, 30, 12), PROOF = 'ab'.repeat(32), OTHER_ROLE = '900000000000000009';
+
+function discordOf(roles: string[] | null = [OTHER_ROLE, APP.role], more: Any = {}) {
+    const d = pretendDiscord(() => NOW), p: Person = { id: '700000000000000001', username: 'deez.nuts', global_name: 'Deez', nick: 'Deez the Whale', roles };
+    d.people.set(p.id, p);
+    return { d, p, discord: createDiscord({ settings: () => APP, ask: d.ask, now: () => NOW, patience: 60, ...more }) };
+}
+type Setup = ReturnType<typeof discordOf>;
+/* goes to Discord and comes back with a code */
+const codeOf = async (x: Setup, uri = URI, proof = PROOF) => new URL(x.d.agree(x.discord.address({ uri, state: 'st', challenge: await challenge(proof) }), x.p.id)).searchParams.get('code')!;
+const tokenOf = async (x: Setup) => (await x.discord.login({ code: await codeOf(x), proof: PROOF, uri: URI }))!.token;
+
+await test('discord: we ask who you are and for your roles in one server, and for nothing else', () => {
+    const url = new URL(discordOf().discord.address({ uri: URI, state: 'abc', challenge: 'xyz' }));
+    same(url.origin + url.pathname, 'https://discord.com/oauth2/authorize');
+    same(Object.fromEntries(url.searchParams), { client_id: APP.client, response_type: 'code', redirect_uri: URI, scope: 'identify guilds.members.read', state: 'abc', code_challenge: 'xyz', code_challenge_method: 'S256', prompt: 'consent' });
+});
+
+await test('discord: a code works once, with its own proof, and for the address it was made for', async () => {
+    const x = discordOf(), code = await codeOf(x), go = async (c: string, more = {}) => (await x.discord.login({ code: c, proof: PROOF, uri: URI, ...more }))?.until ?? null;
+    same(await go(code), NOW + 7 * 86400000);
+    same(await go(code), null, 'a second time');
+    same(await go(await codeOf(x), { proof: 'cd'.repeat(32) }), null, 'somebody else’s proof');
+    same(await go(await codeOf(x), { uri: 'https://phillipppppp.github.io/ssow-fan-site/world/' }), null, 'the other address');
+    same(await go('made-up-code'), null);
+});
+
+await test('discord: holder, in the server without the role, or not in the server', async () => {
+    for (const [roles, state] of [[[OTHER_ROLE, APP.role], 'holder'], [[OTHER_ROLE], 'member'], [[], 'member'], [null, 'stranger']] as [string[] | null, string][]) {
+        const x = discordOf(roles), token = await tokenOf(x);
+        same(await x.discord.who(token), { id: x.p.id, name: 'deez.nuts', shown: 'Deez' });
+        same(await x.discord.member(token), { state, nick: roles ? 'Deez the Whale' : null });
+        same(x.d.asked.map((q) => q.method + ' ' + q.path), ['POST /api/oauth2/token', 'GET /api/v10/users/@me', 'GET /api/v10/users/@me/guilds/' + APP.server + '/member'], 'only the SSoW server, never the list of all servers');
     }
-    for (const bad of [null, 7, '', '0x', '0x123', '5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed', '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAeg', ' 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed', '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n']) same(Message.address(bad), null, String(bad));
+    const x = discordOf(), token = await tokenOf(x);
+    x.d.mood = (url: URL) => url.pathname.endsWith('/member') ? Response.json({ message: 'Missing Access', code: 50001 }, { status: 403 }) : null;
+    same((await x.discord.member(token)).state, 'stranger', 'the other way to say that somebody is not there');
 });
 
-await test('message: the text is word for word the one in the plan', () => {
-    const text = Message.text({ host: 'ssow-fan-site.vercel.app', uri: 'https://ssow-fan-site.vercel.app/world/', wallet: '0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed', nonce: 'abcDEF0123456789', at: Date.UTC(2026, 11, 30, 12, 0, 0, 345), until: Date.UTC(2026, 11, 30, 12, 5, 0, 345) });
-    same(text.split('\n'), [
-        'ssow-fan-site.vercel.app wants you to sign in with your Ethereum account:',
-        '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed',
-        '',
-        'Enter Whale World on the SSoW fan site. This is free. It is not a transaction and gives nobody access to your wallet.',
-        '',
-        'URI: https://ssow-fan-site.vercel.app/world/',
-        'Version: 1',
-        'Chain ID: 1',
-        'Nonce: abcDEF0123456789',
-        'Issued At: 2026-12-30T12:00:00.345Z',
-        'Expiration Time: 2026-12-30T12:05:00.345Z'
-    ]);
+await test('discord: whoever took the permission back is signed out, and so is whoever we give it back for', async () => {
+    const x = discordOf(), token = await tokenOf(x), second = await tokenOf(x);
+    await x.discord.bye(token);
+    same([await x.discord.who(token), (await x.discord.member(token)).state, (await x.discord.member(second)).state], [null, 'signed_out', 'signed_out'], 'Discord ends all of them together');
+    x.d.mood = 'down';
+    await x.discord.bye(token);
 });
 
-await test('message: a number that works once is long, plain and never the same', () => {
-    const many = Array.from({ length: 200 }, () => Message.nonce());
-    yes(many.every((n) => /^[0-9A-Za-z]{24}$/.test(n)), 'letters and digits only: ' + many[0]);
-    same(new Set(many).size, 200);
-});
-
-await test('signature: a known one from the web3.js handbook', () => {
-    const signature = '0xb91467e570a6466aa9e9876cbcd013baba02900b8979d43fe208a4a4f339f5fd6007e74cd82e037b800186422fc2da167c747ef045e5d18a5f5d4300f8e1a0291c';
-    same(Message.signer('Some data', signature), '0x2c7536e3605d9c16a7a3d7b1898e529396a65c23');
-    yes(Message.signer('Some data.', signature) !== '0x2c7536e3605d9c16a7a3d7b1898e529396a65c23', 'another text gives another signer');
-});
-
-await test('signature: every wallet writes the last byte its own way', () => {
-    for (const name of ['a', 'b', 'c', 'd', 'e', 'f']) {
-        const w = wallet(name), text = 'Hello ' + name + ' \u{1F40B}';
-        same(Message.signer(text, w.sign(text)), w.address);
-        same(Message.signer(text, w.sign(text, 0)), w.address, '0 or 1 at the end');
-        same(Message.signer(text, w.sign(text).toUpperCase().replace('0X', '0x')), w.address, 'capital letters');
+await test('discord: no answer is not a “no”', async () => {
+    const x = discordOf(), token = await tokenOf(x), code = await codeOf(x);
+    const odd = (status: number, body: string) => () => new Response(body, { status });
+    const moods: [string, Any][] = [['down', 'down'], ['slow', 'slow'], ['busy', 'busy'], ['broken', 'broken'], ['a page for people', odd(200, '<html>')], ['blocked', odd(403, 'error code: 1015')], ['not found, for people', odd(404, '<html>')],
+        ['nothing in it', odd(200, '{}')], ['null', odd(200, 'null')], ['a list', odd(200, '[]')], ['far too long', odd(200, JSON.stringify({ id: x.p.id, username: 'x', roles: [APP.role], access_token: 'x'.repeat(30), pad: 'x'.repeat(3000000) }))], ['an error of its own', odd(500, '{"message":"x","code":0}')]];
+    for (const [what, mood] of moods) {
+        x.d.mood = mood;
+        await ends(Away, () => x.discord.login({ code, proof: PROOF, uri: URI }), 'login, ' + what);
+        await ends(Away, () => x.discord.who(token), 'who, ' + what);
+        await ends(Away, () => x.discord.member(token), 'member, ' + what);
     }
+    x.d.mood = odd(200, JSON.stringify({ id: 'x', username: 'deez' }));
+    await ends(Away, () => x.discord.who(token), 'an ID that is none');
+    x.d.mood = odd(200, JSON.stringify({ roles: APP.role }));
+    await ends(Away, () => x.discord.member(token), 'roles that are no list');
 });
 
-await test('signature: anything that is not one gives null, and never an error', () => {
-    const w = wallet('a'), good = w.sign('x');
-    const wrong: Any[] = [null, undefined, 5, {}, '', '0x', good.slice(0, -2), good + '00', good.slice(0, -2) + '05', good.slice(0, -2) + '1d', '0x' + '00'.repeat(65), '0x' + 'ff'.repeat(64) + '1b', 'zz' + good.slice(2), good.slice(2), '0x' + 'ab'.repeat(3000)];
-    for (const bad of wrong) same(Message.signer('x', bad), null, String(bad).slice(0, 30));
+await test('discord: when it is busy for a moment, it is asked once more', async () => {
+    const x = discordOf(), token = await tokenOf(x);
+    let n = 0;
+    const busy = (times: number, wait: string) => () => (++n <= times ? new Response('{}', { status: 429, headers: { 'retry-after': wait } }) : null);
+    x.d.mood = busy(1, '0.01');
+    same([(await x.discord.member(token)).state, n], ['holder', 2]);
+    n = 0; x.d.mood = busy(5, '0.01');
+    await ends(Away, () => x.discord.member(token));
+    same(n, 2, 'not a third time');
+    n = 0; x.d.mood = busy(1, '9');
+    await ends(Away, () => x.discord.member(token));
+    same(n, 1, 'nobody waits for so long');
 });
 
-/* ---------- Ethereum ---------- */
-
-const A = wallet('A').address, B = wallet('B').address, C = wallet('C').address, D = wallet('D').address;
-const chainOf = (eth: ReturnType<typeof pretendEthereum>) => createChain({ ask: eth.ask, servers: eth.servers, patience: 60 });
-const pairs = (m: Map<number, string | null>) => [...m].map((x) => x.join(' '));
-
-await test('chain: who owns a whale, also a staked one', async () => {
-    const eth = pretendEthereum();
-    eth.owner.set(0, A);
-    eth.owner.set(5915, B);
-    eth.guard(3, C);
-    eth.stake(10, 20, D);
-    const chain = chainOf(eth);
-    same(pairs(await chain.owners([0, 5915, 3, 10, 777], new Map())), ['0 ' + A, '5915 ' + B, '3 ' + C, '10 ' + D, '777 ']);
-    same(pairs(await chain.owners([20], new Map([[20, 10]]))), ['20 ' + D], 'the second whale of a pair, when we know the first one');
-    same(pairs(await chain.owners([20], new Map())), [], 'without that it is unknown, which is not the same as nobody');
-    same(pairs(await chain.owners([20], new Map([[20, 3]]))), [], 'and not by a wrong hint');
-    eth.unstake(10);
-    eth.stake(20, 30, A);
-    same(pairs(await chain.owners([10, 20], new Map([[20, 10]]))), ['10 ' + D, '20 ' + A], 'staked again by somebody else');
-});
-
-await test('chain: two servers have to say the same, a third one decides', async () => {
-    for (let liar = 0; liar < 4; liar++) for (let run = 0; run < 6; run++) {
-        const eth = pretendEthereum();
-        for (let n = 0; n < 5; n++) eth.owner.set(n, A);
-        eth.mood.set(eth.servers[liar], (e) => ({ ...e, owner: new Map([...e.owner, [2, B]]) }));
-        same(pairs(await chainOf(eth).owners([0, 1, 2, 3], new Map())), ['0 ' + A, '1 ' + A, '2 ' + A, '3 ' + A], 'server ' + liar + ' lies');
+await test('discord: without the right settings it is off, asks nobody, and names the wrong one in the log', async () => {
+    const d = pretendDiscord(() => NOW), SECRET: Record<string, string> = { client: 'WORLD_DISCORD_CLIENT_ID', secret: 'WORLD_DISCORD_CLIENT_SECRET', server: 'WORLD_DISCORD_SERVER_ID', role: 'WORLD_DISCORD_ROLE_ID' };
+    for (const [field, values] of Object.entries({ client: [undefined, '', 'my app', '12'], secret: [undefined, '', 'short'], server: [undefined, 'SSoW', '1234567890123456789012'], role: [undefined, '@Holder', APP.server] })) for (const value of values) {
+        const off = createDiscord({ settings: () => ({ ...APP, [field]: value }), ask: d.ask });
+        const text = await logged(async () => {
+            await ends(Off, () => off.address({ uri: URI, state: 's', challenge: 'c' }), field + ' ' + value);
+            await ends(Off, () => off.login({ code: 'x'.repeat(30), proof: PROOF, uri: URI }), field + ' ' + value);
+        });
+        yes(text.includes(SECRET[field]) && !(value && text.includes(value)), 'the log says ' + text);
     }
+    same(d.asked.length, 0);
+    const x = discordOf(undefined, { settings: () => ({ client: ' ' + APP.client + '\n', secret: APP.secret + ' ', server: APP.server + '\r\n', role: '\t' + APP.role }) });
+    same((await x.discord.member(await tokenOf(x))).state, 'holder', 'blanks from copying do no harm');
 });
 
-await test('chain: servers that are down, slow, busy or broken are passed over', async () => {
-    for (const mood of ['down', 'slow', 'busy', 'broken'] as const) for (let gone = 0; gone < 4; gone++) {
-        const eth = pretendEthereum();
-        eth.owner.set(1, A);
-        eth.mood.set(eth.servers[gone], mood);
-        eth.mood.set(eth.servers[(gone + 1) % 4], mood);
-        same(pairs(await chainOf(eth).owners([1], new Map())), ['1 ' + A], mood + ' ' + gone);
-    }
+await test('discord: a wrong client secret is our mistake, not the player’s', async () => {
+    const x = discordOf(), wrong = createDiscord({ settings: () => ({ ...APP, secret: 'an old client secret' }), ask: x.d.ask }), code = await codeOf(x);
+    const text = await logged(() => ends(Off, () => wrong.login({ code, proof: PROOF, uri: URI })));
+    yes(text.includes('WORLD_DISCORD_CLIENT_SECRET') && !text.includes('an old client secret'), text);
 });
 
-await test('chain: with only one server left nobody is sure, so it fails', async () => {
-    const eth = pretendEthereum();
-    eth.owner.set(1, A);
-    [0, 1, 2].forEach((n) => eth.mood.set(eth.servers[n], 'down'));
-    await fails(() => chainOf(eth).owners([1], new Map()), 'one server alone must not be enough');
-    const split = pretendEthereum();
-    [A, B, C, D].forEach((who, n) => split.mood.set(split.servers[n], (e) => ({ ...e, owner: new Map([[1, who]]) })));
-    await fails(() => chainOf(split).owners([1], new Map()), 'four different answers must not be enough');
+await test('discord: with fewer permissions than we need there is no login', async () => {
+    const x = discordOf(), less = new URL(x.discord.address({ uri: URI, state: 's', challenge: await challenge(PROOF) }));
+    less.searchParams.set('scope', 'identify');
+    const code = new URL(x.d.agree(less.href, x.p.id)).searchParams.get('code')!;
+    same(await x.discord.login({ code, proof: PROOF, uri: URI }), null);
+    same(x.d.tokens.size, 0, 'and it is given back');
 });
 
-await test('chain: the whales of a wallet, none, a few and a lot', async () => {
-    const eth = pretendEthereum(), many = Array.from({ length: 280 }, (_, i) => 3000 + i);
-    eth.owner.set(0, A);
-    eth.owner.set(17, A);
-    many.forEach((n) => eth.owner.set(n, B));
-    const r = await chainOf(eth).holdings([A, B, C]);
-    same(r.get(A), [0, 17]);
-    same(r.get(B), many);
-    same(r.get(C), []);
-    yes(eth.asked.length <= 3, 'few questions: ' + eth.asked.length);
-    [0, 1, 2].forEach((n) => eth.mood.set(eth.servers[n], 'down'));
-    same((await chainOf(eth).holdings([A])).get(A), [0, 17], 'one server is enough for the list');
+await test('discord: names come in as they are, without anything that is no letter for a page', async () => {
+    const x = discordOf(), token = await tokenOf(x);
+    const named = async (username: Any, global_name: Any) => { x.d.mood = () => new Response(JSON.stringify({ id: x.p.id, username, global_name })); const w = await x.discord.who(token); return [w!.name, w!.shown]; };
+    same(await named('deez', 'Dëez 🐋 <b>'), ['deez', 'Dëez 🐋 <b>']);
+    same(await named('de\u0000ez\n', '\ud83d'), ['deez', null]);
+    same(await named('x'.repeat(500), '🐋'.repeat(500)), ['x'.repeat(40), '🐋'.repeat(40)]);
+    same(await named('deez', 5), ['deez', null]);
 });
 
-await test('chain: the list of all staked whales', async () => {
-    const eth = pretendEthereum();
-    for (let n = 0; n < 900; n += 2) eth.stake(n, n + 1, n % 3 ? A : B);
-    for (let n = 1000; n < 1100; n++) eth.guard(n, C);
-    const list = await chainOf(eth).staked(), by = new Map(list.map((x) => [x.whale, x]));
-    same(list.length, 1000);
-    same(by.get(4), { whale: 4, owner: A, first: 4 });
-    same(by.get(5), { whale: 5, owner: A, first: 4 });
-    same(by.get(1), { whale: 1, owner: B, first: 0 });
-    same(by.get(1050), { whale: 1050, owner: C, first: 1050 });
-    yes(eth.asked.every((x) => x.calls <= 400), 'no question is too big for a free server');
-});
-
-await test('chain: a server that leaves something out, or names impossible numbers, is passed over', async () => {
-    const world = () => { const eth = pretendEthereum(); for (let n = 0; n < 60; n += 2) eth.stake(n, n + 1, A); for (let n = 100; n < 130; n++) eth.owner.set(n, B); return eth; };
-    const right = await chainOf(world()).staked(), wrong = (e: Any) => ({ ...e, owner: new Map([...e.owner, [70000, '0x75ae4d64df4d08e5067ca7820583ef5d63d13474'], [70001, B]]) });
-    const crowd = (e: Any) => ({ ...e, owner: new Map([...e.owner, ...Array.from({ length: 10001 }, (_, n) => [n + 200, n % 2 ? B : '0x75ae4d64df4d08e5067ca7820583ef5d63d13474']), ...Array.from({ length: 20002 }, (_, n) => [n + 20000, n % 2 ? B : '0x75ae4d64df4d08e5067ca7820583ef5d63d13474'])]) });
-    const far = (e: Any) => ({ ...e, pair: new Map([...e.pair].map(([w, p]) => [w, { ...p, other: 70000 }])) });
-    for (const mood of ['holes', wrong, crowd, far] as Any[]) for (let one = 0; one < 4; one++) {
-        const eth = world();
-        eth.mood.set(eth.servers[one], mood);
-        same(await chainOf(eth).staked(), right, 'the list of staked whales');
-        if (mood === far) continue;
-        same((await chainOf(eth).holdings([B])).get(B)!.length, 30, 'the whales of a wallet');
-        if (mood !== wrong) same([...await chainOf(eth).balances([B, C, A, D])].map((x) => x[1]), [30, 0, 0, 0], 'how many');
-    }
-});
-
-await test('chain: a download that never ends is stopped', async () => {
-    let sent = 0;
-    const server = Deno.serve({ port: 0, hostname: '127.0.0.1', onListen() {} }, () => new Response(new ReadableStream({ pull(c) { if (++sent > 60) c.close(); else c.enqueue(new Uint8Array(1 << 20).fill(97)); } })));
-    await fails(() => createChain({ servers: ['http://127.0.0.1:' + server.addr.port] }).isContract(A), 'that is no answer');
-    await server.shutdown();
-    yes(sent < 30, 'read ' + sent + ' MB');
-});
-
-await test('chain: cold wallets, from both versions of delegate.xyz', async () => {
-    const eth = pretendEthereum(), chain = chainOf(eth), other = '0x' + '9'.repeat(40);
-    const cold = ['1', '2', '3', '4', '5', '6', '7'].map((n) => wallet('cold' + n).address);
-    eth.let('v2', cold[0], A);
-    eth.let('v2', cold[1], A, { type: 2, contract: '0x88091012eedf8dba59d08e27ed7b22008f5d6fe5' });
-    eth.let('v2', cold[2], A, { type: 3, contract: '0x88091012eedf8dba59d08e27ed7b22008f5d6fe5', id: 8 });
-    eth.let('v1', cold[3], A);
-    eth.let('v2', cold[4], A, { type: 2, contract: other });                             /* for another collection */
-    eth.let('v2', cold[5], A, { rights: '0x' + '7'.repeat(64) });                        /* only for something special */
-    eth.let('v2', cold[6], B);                                                           /* for somebody else */
-    eth.let('v2', A, A);
-    eth.let('v1', cold[0], A);                                                           /* in both books */
-    same((await chain.vaults(A)).sort(), [cold[0], cold[1], cold[2], cold[3]].sort());
-    same(await chain.vaults(D), []);
-    same(await chain.delegated([
-        { wallet: A, owner: cold[0], whale: 1 }, { wallet: A, owner: cold[1], whale: 1 }, { wallet: A, owner: cold[2], whale: 8 }, { wallet: A, owner: cold[2], whale: 9 },
-        { wallet: A, owner: cold[3], whale: 1 }, { wallet: A, owner: cold[4], whale: 1 }, { wallet: A, owner: cold[5], whale: 1 }, { wallet: A, owner: cold[6], whale: 1 }, { wallet: cold[0], owner: A, whale: 1 }
-    ]), [true, true, true, false, true, false, false, false, false]);
-});
-
-await test('chain: thousands of empty delegations do not hide the real one', async () => {
-    const eth = pretendEthereum(), cold = wallet('cold').address;
-    for (let n = 0; n < 1500; n++) eth.let(n % 2 ? 'v1' : 'v2', '0x' + (n + 1).toString(16).padStart(40, '0'), A);
-    eth.let('v2', cold, A);
-    const list = await chainOf(eth).vaults(A);
-    yes(list.includes(cold), 'the real one is in the list');
-    eth.owner.set(5, cold);
-    eth.asked.length = 0;
-    same([...await chainOf(eth).balances(list)].filter((x) => x[1]), [[cold, 1]]);
-    yes(eth.asked.every((x) => x.calls <= 400), 'no question is too big');
-});
-
-await test('chain: contract wallets are told apart from normal ones', async () => {
-    const eth = pretendEthereum();
-    eth.code.set(A, '0x6080604052');
-    eth.code.set(B, '0xef0100' + '12'.repeat(20));                                       /* a normal wallet with extras (EIP-7702): it signs as always */
-    same([await chainOf(eth).isContract(A), await chainOf(eth).isContract(B), await chainOf(eth).isContract(C)], [true, false, false]);
+await test('discord: every question goes to discord.com only, and follows nobody anywhere else', async () => {
+    const x = discordOf(), inits: Any[] = [], ask = x.d.ask;
+    const discord = createDiscord({ settings: () => APP, now: () => NOW, ask: (url, init) => { inits.push([new URL(url).origin, init.redirect, !!init.signal]); return ask(url, init); } });
+    const pass = await discord.login({ code: await codeOf(x), proof: PROOF, uri: URI });
+    await discord.who(pass!.token); await discord.member(pass!.token); await discord.bye(pass!.token);
+    same(inits, Array(4).fill(['https://discord.com', 'error', true]));
 });
 
 /* ---------- the SSoW indexer ---------- */
 
 /* its real answers look like this (looked at on 2026-12-26 with the owner's login) */
-const OG = '0x88091012eedf8dba59d08e27ed7b22008f5d6fe5';
+const OG = '0x88091012eedf8dba59d08e27ed7b22008f5d6fe5', A = '0x' + 'a1'.repeat(20), B = '0x' + 'b2'.repeat(20);
 const held = (id: number, more: Any = {}) => ({ chain: 'ethereum', contract_address: OG, slug: 'og-whales', token_id: id, staked: false, held_since: '2023-01-01T00:00:00Z', freshness: { source: 'ethereum', observed_at: null, block_number: 26708882, cursor: null, marker: null, provider: 'x' }, ...more });
 const sheet = (tokens: Any[], next?: string, unknown: Any[] = []) => ({ data: tokens, not_yet_observed: unknown, ...(next ? { continuation_cursor: next } : {}) });
 const part = (name: string, at: string, done = true) => ({ data_class: name, initial_indexing_complete: done, indexed_up_to: { block_number: 26708882 }, last_refreshed_at: at });
@@ -295,7 +215,7 @@ await test('indexer: asks with its login for one wallet, one collection, one cha
 await test('indexer: a login with any letters works', async () => {
     const { indexer, asked } = indexerOf([sheet([])], { password: 'wörd 鯨' });
     same(await indexer.whalesOf(A), [], 'an empty list is an answer');
-    same(new TextDecoder().decode(bytes(hex(Uint8Array.from(atob(asked[0].login!.slice(6)), (c) => c.charCodeAt(0))))), 'me:wörd 鯨');
+    same(new TextDecoder().decode(Uint8Array.from(atob(asked[0].login!.slice(6)), (c) => c.charCodeAt(0))), 'me:wörd 鯨');
 });
 
 await test('indexer: reads all pages, but not more than five', async () => {
@@ -304,7 +224,7 @@ await test('indexer: reads all pages, but not more than five', async () => {
     same(one.asked[1].url.searchParams.get('continuation_cursor'), 'offset:20');
     const endless = indexerOf(Array.from({ length: 50 }, () => sheet([held(1)], 'again')));
     same(await endless.indexer.whalesOf(A), null);
-    same(endless.asked.length, 5, 'a hundred whales; for more, Ethereum is asked');
+    same(endless.asked.length, 5, 'a hundred whales are enough');
 });
 
 await test('indexer: only original whales on Ethereum count', async () => {
@@ -490,28 +410,35 @@ await test('names: how long it still takes, in words', () => {
 const { pg, client } = await makeLocalDb();
 const SITE = 'https://ssow-fan-site.vercel.app', PAGES = 'https://phillipppppp.github.io', PASSWORD = 'a long test password', SERVER_KEY = 'only the server knows this one';
 const S = 1000, M = 60 * S, H = 60 * M, DAY = 24 * H, START = Date.UTC(2026, 11, 30, 4);
-let clock = START, eth = pretendEthereum(), known: ((w: string) => number[] | null) | null = null, indexerAsked = 0, password: string | undefined = PASSWORD;
+let clock = START, d = pretendDiscord(), ids = 0, password: string | undefined = PASSWORD, app: Any = APP, proven: ((id: string) => number[] | null) | null = null;
+let a: Person, b: Person, c: Person;                         /* three holders */
 let waiting: Promise<unknown>[] = [], handle: (req: Request) => Promise<Response>;
 const replies: { action: string; text: string }[] = [];
 
-/* a new day: empty tables, a new pretend Ethereum, a new server */
+function person(username: string, roles: string[] | null = [APP.role], more: Any = {}): Person {
+    const p = { id: String(700000000000000000n + BigInt(++ids)), username, global_name: null, nick: null, roles, ...more };
+    d.people.set(p.id, p);
+    return p;
+}
+/* a new day: empty tables, a new pretend Discord, a new server */
 async function fresh() {
-    await pg.exec('truncate ww_asks, ww_seats, ww_staked, ww_counts, ww_state, ww_players, ww_old_names, ww_visits');
+    await pg.exec('truncate ww_seats, ww_visits, ww_players, ww_counts, ww_state, ww_old_names');
     await pg.exec('delete from ww_reserved');
     for (const r of LIST) await pg.query('insert into ww_reserved (name, inside) values ($1, $2)', [r.name, r.inside]);
     clock = START;
-    eth = pretendEthereum();
-    known = null;
-    indexerAsked = 0;
+    d = pretendDiscord(() => clock);
+    ids = 0;
+    [a, b, c] = ['anna.sea', 'benthos', 'coralie'].map((n) => person(n));
     password = PASSWORD;
+    app = APP;
+    proven = null;
     restart();
 }
-function restart() {
+function restart(now = () => clock) {
     waiting = [];
     handle = createHandler(client, {
-        now: () => clock, chain: chainOf(eth), later: (p: Promise<unknown>) => { waiting.push(p); },
-        indexer: { whalesOf: (w: string) => { indexerAsked++; return Promise.resolve(known ? known(w) : null); } },
-        password: () => password, serverKey: () => SERVER_KEY
+        now, discord: createDiscord({ settings: () => app, ask: (url, init) => d.ask(url, init), now, patience: 60 }), later: (p: Promise<unknown>) => { waiting.push(p); },
+        proof: { whalesOf: (id: string) => Promise.resolve(proven ? proven(id) : null) }, password: () => password, serverKey: () => SERVER_KEY
     });
 }
 async function call(action: string, body: Any = {}, o: { origin?: string | null; ip?: string; cf?: string } = {}): Promise<Any> {
@@ -521,36 +448,46 @@ async function call(action: string, body: Any = {}, o: { origin?: string | null;
     const res = await handle(new Request('https://x.test/functions/v1/whale-world', { method: 'POST', headers, body: JSON.stringify({ action, ...body }) }));
     const text = await res.text();
     replies.push({ action, text });
+    for (const token of d.tokens.keys()) if (text.includes(token)) throw new Error('a token of Discord went out with ' + action);
     await Promise.allSettled(waiting.splice(0));                /* what goes on in the background is done before the next step */
     return { status: res.status, ...JSON.parse(text) };
 }
-type Wallet = ReturnType<typeof wallet>;
+type Where = { origin?: string | null; ip?: string };
+/* to Discord and back, as the page does it */
+async function logIn(p: Person, o: Where = {}): Promise<Any> {
+    const l = await call('login', {}, o), back = new URL(d.agree(l.address, p.id)).searchParams;
+    if (back.get('state') !== l.state) throw new Error('another state');
+    return await call('sign_in', { code: back.get('code'), proof: l.proof }, o);
+}
 /* somebody who has been here before and has a name; with { isNew: true } the first visit */
-async function signIn(w: Wallet, o: { origin?: string | null; ip?: string; isNew?: boolean } = {}): Promise<string> {
-    const T = 'T' + w.address.slice(2, 10);
-    if (!o.isNew) await pg.query("insert into ww_players (wallet, name, name_read, name_look, first_at, changed_at) values ($1, $2, $3, $3, $4, $4) on conflict do nothing", [w.address, T, T.toLowerCase(), new Date(clock - 90 * DAY).toISOString()]);
-    const a = await call('ask', { wallet: w.address }, o), r = await call('sign_in', { nonce: /Nonce: (\w+)/.exec(a.message)?.[1], signature: w.sign(a.message) }, o);
-    if (!r.key) throw new Error('did not get in: ' + JSON.stringify([a, r]));
+async function signIn(p: Person, o: Where & { isNew?: boolean } = {}): Promise<string> {
+    const r = await logIn(p, o), T = 'T' + p.id.slice(-8);
+    if (!r.key) throw new Error('did not get in: ' + JSON.stringify(r));
+    if (!o.isNew) await pg.query('update ww_players set name = $2, name_read = $3, name_look = $3, first_at = $4, changed_at = $4 where discord = $1 and first_at is null', [p.id, T, T.toLowerCase(), new Date(clock - 90 * DAY).toISOString()]);
     return r.key;
 }
-async function into(w: Wallet, whale: number, key?: string) {
-    const k = key ?? await signIn(w), r = await call('enter', { key: k, whale });
-    if (!r.ticket) throw new Error('no place for #' + whale + ': ' + JSON.stringify(r));
-    return { key: k, ticket: r.ticket as string, whale, you: r.you };
+type Inside = { key: string; ticket?: string };
+async function into(p: Person, key?: string, whale = 1): Promise<Inside & { you: Any; own: Any }> {
+    const k = key ?? await signIn(p), r = await call('enter', { key: k, whale });
+    if (!r.ticket) throw new Error('did not come in: ' + JSON.stringify(r));
+    return { key: k, ticket: r.ticket, you: r.you, own: r.own };
 }
-/* the first visit: signed in, a whale chosen, but no name yet and so no place in town */
-const guest = async (w: Wallet, whale: number) => ({ key: await signIn(w, { isNew: true }), whale, ticket: undefined as string | undefined });
-const beat = (p: { key: string; ticket?: string; whale: number }) => call('beat', { key: p.key, ticket: p.ticket, whale: p.whale });
-const name = (p: { key: string; ticket?: string; whale: number }, n: Any) => call('name', { key: p.key, ticket: p.ticket, whale: p.whale, name: n });
+/* the first visit: logged in, but no name yet and so no place in town */
+const guest = async (p: Person): Promise<Inside> => ({ key: await signIn(p, { isNew: true }) });
+const beat = (x: Inside) => call('beat', { key: x.key, ticket: x.ticket });
+const name = (x: Inside, n: Any) => call('name', { key: x.key, name: n });
 const rows = async (sql: string, args: Any[] = []) => (await pg.query(sql, args)).rows as Any[];
-const [a, b, c, d] = ['A', 'B', 'C', 'D'].map(wallet), cold = wallet('cold');
+const count = async (table: string) => (await rows('select count(*)::int as n from ' + table))[0].n;
+/* questions about roles that Discord has heard since the last look */
+const roleAsked = () => { const n = d.asked.filter((q) => q.path.endsWith('/member')).length; d.asked.length = 0; return n; };
+const ELSEWHERE = { ip: '198.51.100.9' };
 
 await test('database: no browser can read, write or call anything of it', async () => {
     const tables = await rows("select c.relname, c.relrowsecurity as rls, has_table_privilege('anon', c.oid, 'select, insert, update, delete') or has_table_privilege('authenticated', c.oid, 'select, insert, update, delete') as open, has_table_privilege('service_role', c.oid, 'select, insert, update, delete') as ours from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' and c.relname like 'ww\\_%'");
-    same(tables.length, 9);
+    same(tables.map((t) => t.relname).sort(), ['ww_counts', 'ww_old_names', 'ww_players', 'ww_reserved', 'ww_seats', 'ww_state', 'ww_visits']);
     tables.forEach((x) => same([x.rls, x.open, x.ours], [true, false, true], x.relname));
     const functions = await rows("select p.proname, p.prosecdef as definer, p.proconfig::text as config, has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute') as open, has_function_privilege('service_role', p.oid, 'execute') as ours from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'ww\\_%'");
-    yes(functions.length > 30, 'all functions: ' + functions.length);
+    yes(functions.length > 25, 'all functions: ' + functions.length);
     functions.forEach((x) => same([x.definer, x.config.includes('search_path=public'), x.open, x.ours], [true, true, false, true], x.proname));
     const counters = await rows("select c.relname, has_sequence_privilege('anon', c.oid, 'usage, select, update') or has_sequence_privilege('authenticated', c.oid, 'usage, select, update') as open from pg_class c where c.relkind = 'S' and c.relname like 'ww\\_%'");
     same([counters.length > 0, counters.some((x) => x.open)], [true, false]);
@@ -564,654 +501,380 @@ await test('database: the reserved names it begins with are the ones in names.ts
     await again.pg.close();
 });
 
-await test('gate: ask, sign, see your whales, go in, stay', async () => {
+/* ---------- the way in ---------- */
+
+await test('gate: log in with Discord, say your whale, pick a name, go in, stay', async () => {
     await fresh();
-    eth.owner.set(5915, a.address);
-    eth.owner.set(7, a.address);
-    eth.owner.set(8, b.address);
-    const ask = await call('ask', { wallet: Message.checksum(a.address) });
-    const nonce = /Nonce: (\w+)/.exec(ask.message)![1];
-    same(ask.message, Message.text({ host: 'ssow-fan-site.vercel.app', uri: SITE + '/world/', wallet: a.address, nonce, at: START, until: START + 5 * M }));
+    const l = await call('login'), to = new URL(l.address);
+    same([l.status, to.origin + to.pathname, to.searchParams.get('redirect_uri'), to.searchParams.get('state')], [200, 'https://discord.com/oauth2/authorize', SITE + '/world/', l.state]);
+    same(to.searchParams.get('code_challenge'), await challenge(l.proof));
+    yes(l.state !== l.proof && !l.address.includes(l.proof), 'the proof stays here');
     clock += 20 * S;
-    const r = await call('sign_in', { nonce, signature: a.sign(ask.message) });
-    same([r.status, /^[0-9a-f]{64}$/.test(r.key), r.until], [200, true, clock + 7 * DAY]);
-    const mine = await call('whales', { key: r.key });
-    same(mine.whales, [{ n: 7, how: 'own' }, { n: 5915, how: 'own' }]);
+    const r = await call('sign_in', { code: new URL(d.agree(l.address, a.id)).searchParams.get('code'), proof: l.proof });
+    same([r.status, /^[0-9a-f]{64}$/.test(r.key), r.until, r.you, r.own], [200, true, clock + 7 * DAY, { name: null, hidden: false, badge: false, next: null, fix: null }, { whale: null, verified: false, as: 'anna.sea' }]);
+    same((await call('enter', { key: r.key })).why, 'whale_first');
     const no = await call('enter', { key: r.key, whale: 5915 });
     same([no.status, no.why, no.ticket], [409, 'name_first', undefined], 'nobody walks around without a name');
-    same((await call('name', { key: r.key, whale: 5915, name: 'Deez' })).status, 200);
-    const e = await call('enter', { key: r.key, whale: 5915 });
-    same([e.status, e.whale, /^[0-9a-f]{64}$/.test(e.ticket), e.you, e.now], [200, 5915, true, { name: 'Deez', hidden: false, badge: false, next: null, fix: clock + H }, clock]);
+    same([no.you.name, no.own], [null, { whale: 5915, verified: false, as: 'anna.sea' }], 'but the page gets to know which whale it is');
+    same((await name(r, 'Deez')).status, 200);
+    const e = await call('enter', { key: r.key });
+    same([e.status, /^[0-9a-f]{64}$/.test(e.ticket), e.you, e.own, e.now], [200, true, { name: 'Deez', hidden: false, badge: false, next: null, fix: clock + H }, { whale: 5915, verified: false, as: 'anna.sea' }, clock], 'the number is known by now');
     clock += 5 * M;
-    same((await beat({ key: r.key, ticket: e.ticket, whale: 5915 })).status, 200);
+    same((await beat({ key: r.key, ticket: e.ticket })).status, 200);
 });
 
-await test('gate: on our second address the message names that one', async () => {
+await test('gate: Discord brings you back to the address where you began', async () => {
     await fresh();
-    const m = (await call('ask', { wallet: a.address }, { origin: PAGES })).message;
-    yes(m.startsWith('phillipppppp.github.io wants you to sign in') && m.includes('URI: https://phillipppppp.github.io/ssow-fan-site/world/\n'), m);
+    same(new URL((await call('login', {}, { origin: PAGES })).address).searchParams.get('redirect_uri'), 'https://phillipppppp.github.io/ssow-fan-site/world/');
+    same((await logIn(a, { origin: PAGES })).status, 200);
 });
 
-await test('gate: a message works once, for five minutes, on one address and for one wallet', async () => {
+await test('gate: a login works once, not for long, and only where it began', async () => {
     await fresh();
-    const go = async (change: (x: { nonce: string; signature: string }) => Any, o = {}, later = 0) => {
-        const ask = await call('ask', { wallet: a.address }), nonce = /Nonce: (\w+)/.exec(ask.message)![1];
+    const go = async (change: (x: { code: string; proof: string }) => Any, o: Where = {}, later = 0) => {
+        const l = await call('login'), code = new URL(d.agree(l.address, a.id)).searchParams.get('code')!;
         clock += later;
-        const r = await call('sign_in', change({ nonce, signature: a.sign(ask.message) }), o);
+        const r = await call('sign_in', change({ code, proof: l.proof }), o);
         return r.why ?? (r.key ? 'in' : 'odd');
     };
-    same(await go((x) => x), 'in');
     let used: Any;
     same(await go((x) => (used = x)), 'in');
-    same((await call('sign_in', used)).why, 'old_ask', 'a second time');
-    same(await go((x) => x, {}, 5 * M + 1), 'old_ask', 'too late');
-    same(await go((x) => x, {}, 5 * M - S), 'in', 'just in time');
-    same(await go((x) => x, { origin: PAGES }), 'old_ask', 'asked on one address, signed for the other');
-    same(await go((x) => ({ ...x, signature: b.sign('anything') })), 'bad_signature', 'another wallet');
-    same(await go((x) => ({ ...x, nonce: 'A'.repeat(24) })), 'old_ask', 'a number we never gave');
-    for (const nonce of [undefined, null, 5, '', "' or 1=1 --", 'x'.repeat(5000)]) same(await go((x) => ({ ...x, nonce })), 'old_ask');
-    const ask = await call('ask', { wallet: a.address }), number = /Nonce: (\w+)/.exec(ask.message)![1];
-    same((await call('sign_in', { nonce: number, signature: a.sign(ask.message.replace('Whale World', 'Whale W0rld')) })).why, 'bad_signature', 'another text');
-    same((await call('sign_in', { nonce: number, signature: a.sign(ask.message) })).why, 'old_ask', 'after a wrong signature the number is used up');
-    for (const w of [undefined, '', '0x12', 'vitalik.eth', a.address + '0']) same((await call('ask', { wallet: w })).status, 400);
+    same((await call('sign_in', used)).why, 'old_login', 'a second time');
+    same(await go((x) => x, {}, 11 * M), 'old_login', 'too late');
+    same(await go((x) => x, { origin: PAGES }), 'old_login', 'on the other address');
+    same(await go((x) => ({ ...x, proof: 'ab'.repeat(32) })), 'old_login', 'a code from somebody else’s browser');
+    same(await go((x) => ({ ...x, code: 'x'.repeat(30) })), 'old_login', 'a made-up code');
+    d.asked.length = 0;
+    for (const code of [undefined, null, 5, '', "' or 1=1 --", 'x'.repeat(5000), 'a&client_id=1', { a: 1 }]) same(await go((x) => ({ ...x, code })), 'old_login');
+    for (const proof of [undefined, null, 5, '', 'short', 'x'.repeat(64), 'ab'.repeat(500)]) same(await go((x) => ({ ...x, proof })), 'old_login');
+    same(d.asked.length, 0, 'what can not be right does not even get to Discord');
 });
 
-await test('gate: contract wallets get told that they can not sign here', async () => {
+await test('gate: without the holder role nobody gets in, and we keep nothing about them', async () => {
     await fresh();
-    eth.code.set(a.address, '0x6080');
-    const ask = async () => /Nonce: (\w+)/.exec((await call('ask', { wallet: a.address })).message)![1];
-    same((await call('sign_in', { nonce: await ask(), signature: b.sign('x') })).why, 'contract');
-    same((await call('sign_in', { nonce: await ask(), signature: '0x' + 'ab'.repeat(200) })).why, 'contract');
-    eth.code.clear();
-    same((await call('sign_in', { nonce: await ask(), signature: '0x' + 'ab'.repeat(200) })).why, 'contract', 'one that is not on the chain yet writes long signatures too');
-    same((await call('sign_in', { nonce: await ask(), signature: b.sign('x') })).why, 'bad_signature');
-    eth.servers.forEach((s) => eth.mood.set(s, 'down'));
-    same((await call('sign_in', { nonce: await ask(), signature: b.sign('x') })).why, 'bad_signature', 'also when nobody can look it up');
+    const member = person('no.role', ['900000000000000009']), stranger = person('far.away', null);
+    let r = await logIn(member);
+    same([r.status, r.why, r.member, r.as, r.key], [403, 'no_role', true, 'no.role', undefined]);
+    r = await logIn(stranger);
+    same([r.status, r.why, r.member, r.as, r.key], [403, 'no_role', false, 'far.away', undefined]);
+    same([await count('ww_players'), await count('ww_visits'), d.tokens.size], [0, 0, 0], 'and the permission is given back to Discord');
+    member.roles!.push(APP.role);
+    same((await logIn(member)).status, 200, 'verified in the meantime: in at the next try');
 });
 
-await test('gate: the database never sees a key, a ticket or an internet address', async () => {
+await test('gate: when Discord does not answer, nobody new gets in', async () => {
     await fresh();
-    eth.owner.set(1, a.address);
-    const p = await into(a, 1);
-    await name(p, 'Deez');
+    for (const part of ['/token', '/@me', '/member']) {
+        d.mood = (url: URL) => { if (url.pathname.endsWith(part)) throw new TypeError('nobody there'); return null; };
+        same((await logIn(a)).why, 'trouble', part);
+    }
+    same([await count('ww_players'), d.tokens.size], [0, 0], 'and nothing is left lying around');
+    d.mood = 'good';
+    same((await logIn(a)).status, 200);
+});
+
+await test('gate: before the settings are there the login says so', async () => {
+    await fresh();
+    app = { ...APP, client: undefined };
+    await logged(async () => { const r = await call('login'); same([r.status, r.why], [503, 'off']); });
+});
+
+await test('gate: the database never sees a key, a ticket, a token of Discord or an internet address', async () => {
+    await fresh();
+    const x = await into(a), token = [...d.tokens.keys()][0];
     const all = JSON.stringify([await rows('select * from ww_visits'), await rows('select * from ww_seats'), await rows('select * from ww_counts'), await rows('select * from ww_players')]);
-    for (const secret of [p.key, p.ticket, '203.0.113.7']) yes(!all.includes(secret), 'found in the database: ' + secret);
+    for (const secret of [x.key, x.ticket!, token, btoa(token), '203.0.113.7']) yes(!all.includes(secret), 'found in the database: ' + secret);
+    const hex = Array.from(new TextEncoder().encode(token), (n) => n.toString(16).padStart(2, '0')).join('');
+    yes(!all.includes(hex), 'nor in another spelling');
+    const other = await into(b), swap = (await rows('select token from ww_visits where player = $1', [b.id]))[0].token;
+    await rows('update ww_visits set token = $1 where player = $2', [swap, a.id]);
+    clock += 11 * M;
+    same([(await beat(x)).why, (await beat(other)).status], ['signed_out', 200], 'a token only opens with the key of its own device');
 });
 
 await test('gate: seven days, or until you sign out', async () => {
     await fresh();
-    eth.owner.set(1, a.address);
-    const p = await into(a, 1);
+    const x = await into(a);
     clock += 7 * DAY - M;
-    same((await call('enter', { key: p.key, whale: 1 })).status, 200);
+    same((await call('enter', { key: x.key })).status, 200);
     clock += 2 * M;
-    same((await call('enter', { key: p.key, whale: 1 })).why, 'signed_out');
-    const q = await into(a, 1);
-    same((await call('sign_out', { key: q.key })).status, 200);
-    same([(await beat(q)).why, (await call('whales', { key: q.key })).why], ['signed_out', 'signed_out']);
-    same(await rows('select whale from ww_seats'), [], 'the place is free');
-    for (const key of [undefined, null, '', 'x', 'f'.repeat(64), a.address, { a: 1 }]) same((await call('whales', { key })).why, 'signed_out');
+    same((await call('enter', { key: x.key })).why, 'signed_out');
+    const y = await into(a);
+    same((await call('sign_out', { key: y.key })).status, 200);
+    same([(await beat(y)).why, (await call('enter', { key: y.key })).why], ['signed_out', 'signed_out']);
+    same(await count('ww_seats'), 0, 'the place is free');
+    for (const key of [undefined, null, '', 'x', 'f'.repeat(64), a.id, { a: 1 }]) same((await call('enter', { key })).why, 'signed_out');
 });
 
 await test('gate: sign out everywhere ends the visits on all your devices, and only yours', async () => {
     await fresh();
-    [a, b].forEach((w, n) => eth.owner.set(n + 1, w.address));
-    const phone = await into(a, 1), computer = await signIn(a), other = await into(b, 2);
+    const phone = await into(a), computer = await signIn(a), other = await into(b);
     same((await call('sign_out', { key: computer, everywhere: true })).status, 200);
-    same([(await beat(phone)).why, (await call('whales', { key: computer })).why, (await beat(other)).status], ['signed_out', 'signed_out', 200]);
+    same([(await beat(phone)).why, (await call('enter', { key: computer })).why, (await beat(other)).status], ['signed_out', 'signed_out', 200]);
     same((await call('sign_out', { key: 'f'.repeat(64), everywhere: true })).status, 200);
     same((await beat(other)).status, 200);
 });
 
-await test('whales: the indexer is asked first, Ethereum when it does not know or finds nothing', async () => {
+await test('gate: with the last sign out the permission goes back to Discord too, but not before', async () => {
     await fresh();
-    eth.owner.set(1, a.address);
-    eth.owner.set(2, a.address);
-    eth.guard(3, a.address);
-    eth.stake(10, 11, a.address);
-    eth.owner.set(99, b.address);
-    known = () => [1, 2, 3];
-    const whales = async (w: Wallet) => (await call('whales', { key: await signIn(w) })).whales?.map((x: Any) => x.n + ' ' + x.how);
-    same(await whales(a), ['1 own', '2 own', '3 staked'], 'as the indexer says');
-    known = null;
-    same(await whales(a), ['1 own', '2 own', '3 staked', '10 staked', '11 staked'], 'from Ethereum');
-    known = () => [];
-    same(await whales(a), ['1 own', '2 own', '3 staked', '10 staked', '11 staked'], 'nobody is sent away because of the indexer alone');
-    same(await whales(c), [], 'no whale');
-});
-
-await test('whales: from cold wallets too, through delegate.xyz', async () => {
-    await fresh();
-    eth.owner.set(5, cold.address);
-    eth.stake(20, 21, cold.address);
-    eth.owner.set(6, a.address);
-    eth.owner.set(9, b.address);
-    eth.let('v2', cold.address, a.address);
-    const p = await signIn(a);
-    same((await call('whales', { key: p })).whales, [{ n: 5, how: 'cold' }, { n: 6, how: 'own' }, { n: 20, how: 'cold' }, { n: 21, how: 'cold' }]);
-    for (const n of [5, 6, 20, 21]) same((await call('enter', { key: p, whale: n })).status, 200, '#' + n);
-    same((await call('enter', { key: p, whale: 9 })).why, 'not_yours');
-    for (let n = 0; n < 700; n++) eth.let(n % 2 ? 'v1' : 'v2', '0x' + (n + 5).toString(16).padStart(40, '0'), a.address);
-    clock += 3 * M;
-    same((await call('whales', { key: p })).whales.length, 4, 'hundreds of empty delegations change nothing');
-});
-
-await test('whales: the list is kept for two minutes, and is only a list', async () => {
-    await fresh();
-    eth.owner.set(5, a.address);
-    const key = await signIn(a);
-    same((await call('whales', { key })).whales.length, 1);
-    eth.owner.set(5, b.address);
-    eth.asked.length = 0;
-    same((await call('whales', { key })).whales.length, 1);
-    same(eth.asked.length, 0, 'nobody was asked again');
-    same((await call('enter', { key, whale: 5 })).why, 'not_yours', 'but at the gate the truth counts');
-    clock += 2 * M + 1;
-    same((await call('whales', { key })).whales, []);
-});
-
-await test('whales: when nobody can be asked, it says so instead of "no whale"', async () => {
-    await fresh();
-    eth.servers.forEach((s) => eth.mood.set(s, 'down'));
-    const key = await signIn(a);
-    same((await call('whales', { key })).why, 'trouble');
-    known = () => [4];
-    same((await call('whales', { key })).whales, [{ n: 4, how: 'own' }], 'the list can come from the indexer');
-    same((await call('enter', { key, whale: 4 })).why, 'trouble', 'but nobody gets in unchecked');
-});
-
-await test('enter: only with a whale that is really yours, whatever the indexer says', async () => {
-    await fresh();
-    eth.owner.set(1, a.address);
-    eth.owner.set(2, b.address);
-    known = () => [1, 2, 3];
-    const key = await signIn(a), go = async (whale: Any) => { const r = await call('enter', { key, whale }); return r.why ?? r.status; };
-    same([await go(1), await go(2), await go(3)], [200, 'not_yours', 'not_yours']);
-    for (const odd of [undefined, null, -1, 10000, 1.5, '1', '1; drop table', [1], NaN, 1e9]) same((await call('enter', { key, whale: odd })).status, 400, String(odd));
-    eth.mood.set(eth.servers[0], (e) => ({ ...e, owner: new Map([[2, a.address]]) }));
-    for (let i = 0; i < 8; i++) same(await go(2), 'not_yours', 'one lying server is not enough');
-});
-
-await test('enter: a staked whale, also the second one of a pair, also one staked a minute ago', async () => {
-    await fresh();
-    eth.guard(3, a.address);
-    const key = await signIn(a);
-    same((await call('enter', { key, whale: 3 })).status, 200);
+    const phone = await into(a), computer = await signIn(a);
+    await call('sign_out', { key: computer });
     clock += 11 * M;
-    eth.stake(50, 40, a.address);
-    same((await call('enter', { key, whale: 50 })).status, 200);
-    same((await call('enter', { key, whale: 40 })).status, 200, 'our list did not know this pair yet');
-    const other = await signIn(b);
-    same((await call('enter', { key: other, whale: 40 })).why, 'not_yours');
+    same([d.tokens.size, (await beat(phone)).status], [2, 200], 'the phone goes on');
+    await call('sign_out', { key: phone.key });
+    same(d.tokens.size, 0);
+    await into(a); await signIn(a);
+    await call('sign_out', { key: await signIn(a), everywhere: true });
+    same(d.tokens.size, 0);
+    const x = await into(a);
+    d.mood = 'down';
+    same((await call('sign_out', { key: x.key })).status, 200, 'also when Discord is away');
+    same(await count('ww_visits'), 0);
 });
 
-await test('enter: staked just now, while the list of staked whales is being looked at by others', async () => {
-    await fresh();
-    eth.guard(3, a.address);
-    const key = await signIn(a), other = createHandler(client, { now: () => clock, chain: chainOf(eth), later: (p: Promise<unknown>) => { waiting.push(p); }, serverKey: () => SERVER_KEY });
-    clock += 11 * M;
-    eth.stake(50, 40, a.address);
-    const r = await Promise.all([call('ask', { wallet: b.address }), call('ask', { wallet: b.address }), call('enter', { key, whale: 40 }), call('ask', { wallet: b.address })]);
-    same(r[2].status, 200, 'others only looked whether it is old');
-    /* another copy of the server reads the list at this moment */
-    clock += 11 * M;
-    eth.unstake(50);
-    eth.stake(70, 71, a.address);
-    await rows('select ww_mark($1, $2)', ['staking', new Date(clock).toISOString()]);
-    const list = await chainOf(eth).staked();
-    const later = new Promise((ok) => setTimeout(ok, 1200)).then(() => rows('select ww_staked_put($1, $2)', [JSON.stringify(list), new Date(clock).toISOString()]));
-    const e = await other(new Request('https://x.test/', { method: 'POST', headers: { origin: SITE }, body: JSON.stringify({ action: 'enter', key, whale: 71 }) }));
-    await later;
-    same(e.status, 200, 'waits for the other one instead of saying no');
-});
+/* ---------- one player ---------- */
 
-await test('one whale, one player: the newest device of the same person is in', async () => {
+await test('one Discord account, one player: the newest device is in', async () => {
     await fresh();
-    eth.owner.set(1, a.address);
-    const phone = await into(a, 1), computer = await into(a, 1);
+    const phone = await into(a), computer = await into(a);
     same([(await beat(phone)).why, (await beat(computer)).status], ['elsewhere', 200]);
-    const again = await into(a, 1, phone.key);
+    const again = await into(a, phone.key);
     same([(await beat(again)).status, (await beat(computer)).why], [200, 'elsewhere']);
-    same((await rows('select count(*)::int as n from ww_seats'))[0].n, 1);
+    same([await count('ww_seats'), await count('ww_players')], [1, 1]);
+    same((await call('beat', { key: again.key, ticket: computer.ticket })).why, 'elsewhere', 'a ticket belongs to its own device');
+});
+
+await test('one Discord account, one player: ten devices at the most, the oldest goes', async () => {
+    await fresh();
+    const keys: string[] = [];
+    for (let n = 0; n < 11; n++) { clock += S; keys.push(await signIn(a)); }
+    same([(await call('enter', { key: keys[0], whale: 1 })).why, (await call('enter', { key: keys[1], whale: 1 })).status, await count('ww_visits')], ['signed_out', 200, 10]);
+});
+
+await test('whale number: typed in, marked as not verified, and yours to change', async () => {
+    await fresh();
+    const key = await signIn(a);
+    for (const odd of [null, -1, 10000, 1.5, '1', '1; drop table', [1], NaN, 1e9]) same((await call('enter', { key, whale: odd })).status, 400, String(odd));
+    same((await call('enter', { key })).why, 'whale_first', 'nothing wrong was kept');
+    same((await into(a, key, 0)).own, { whale: 0, verified: false, as: 'anna.sea' });
+    same((await into(a, key, 9999)).own.whale, 9999);
+    same((await call('enter', { key: await signIn(a) })).own.whale, 9999, 'it is the same on the next device');
+});
+
+await test('whale number: two players may walk with the same whale', async () => {
+    await fresh();
+    const x = await into(a, undefined, 77), y = await into(b, undefined, 77);
+    same([(await beat(x)).status, (await beat(y)).status, x.own.whale, y.own.whale], [200, 200, 77, 77]);
+});
+
+await test('whale number: the day somebody can tell whose whale it is, the number counts as verified', async () => {
+    await fresh();
+    same(await nobody.whalesOf(a.id), null, 'today nobody can');
+    proven = (id) => (id === a.id ? [5, 77] : null);
+    const x = await into(a, undefined, 77);
+    same(x.own.verified, true);
+    same((await into(a, x.key, 78)).own.verified, false, 'only the ones on that list');
+    same((await into(b, undefined, 77)).own.verified, false);
+});
+
+/* ---------- the role ---------- */
+
+await test('role: looked up again regularly, and whoever lost it is out on all devices', async () => {
+    await fresh();
+    const x = await into(a), second = await signIn(a), y = await into(b);
+    a.roles = [];
+    clock += 9 * M;
+    same([(await beat(x)).status, (await beat(y)).status], [200, 200], 'not yet');
+    clock += M + 1;
+    const r = await beat(x);
+    same([r.status, r.why, r.member, r.as], [403, 'no_role', true, 'anna.sea']);
+    same([(await call('enter', { key: second })).why, (await beat(y)).status], ['signed_out', 200]);
+    same([await count('ww_visits'), await count('ww_seats'), d.tokens.size], [1, 1, 1], 'nothing of the visits is left');
+    same((await rows('select name from ww_players where discord = $1', [a.id])).length, 1, 'but the name stays theirs');
+    same((await logIn(a)).why, 'no_role');
+    a.roles = [APP.role];
+    same((await into(a)).you.name, 'T' + a.id.slice(-8), 'and with the role everything is back');
+});
+
+await test('role: whoever left the server is out too', async () => {
+    await fresh();
+    const x = await into(a);
+    a.roles = null;
+    clock += 10 * M + 1;
+    const r = await beat(x);
+    same([r.why, r.member], ['no_role', false]);
+});
+
+await test('role: Discord is not asked more often than needed', async () => {
+    await fresh();
+    const x = await into(a);
+    roleAsked();
+    for (let n = 0; n < 9; n++) { clock += M; await beat(x); await name(x, 'Nobody!'); }
+    same(roleAsked(), 0, 'nine minutes long nobody asks');
+    clock += M;
+    await beat(x); await beat(x); await name(x, 'Nobody!');
+    same(roleAsked(), 1);
+    clock += M;
+    await call('enter', { key: x.key });
+    same(roleAsked(), 0);
+    clock += M + 1;
+    await call('enter', { key: x.key }); await call('enter', { key: x.key });
+    same(roleAsked(), 1, 'at the door after two minutes');
+});
+
+await test('role: whoever comes back after days is looked up before going in', async () => {
+    await fresh();
+    const x = await into(a);
+    clock += 3 * DAY;
+    a.roles = [];
+    same((await call('enter', { key: x.key })).why, 'no_role');
+    const y = await into(b);
+    clock += 3 * DAY;
+    b.roles = [];
+    same([(await name(y, 'Santa')).why, (await call('beat', { key: y.key, ticket: y.ticket })).why], ['no_role', 'signed_out'], 'nor can they change the name');
+});
+
+await test('role: Discord is away: nobody new gets in, who is inside stays for an hour', async () => {
+    await fresh();
+    const x = await into(a);
+    d.mood = 'down';
+    for (let t = 0; t < 11; t++) { clock += 5 * M; same((await beat(x)).status, 200, (t + 1) * 5 + ' minutes'); }
+    clock += 6 * M;
+    same([(await beat(x)).why, (await call('enter', { key: x.key })).why], ['trouble', 'trouble']);
+    d.mood = 'good';
+    same((await beat(x)).status, 200, 'and when it is back, so are you');
+});
+
+await test('role: whoever takes the permission back at Discord has to log in again', async () => {
+    await fresh();
+    const x = await into(a), y = await into(b);
+    [...d.tokens].forEach(([t, o]) => { if (o.id === a.id) d.tokens.delete(t); });
+    clock += 10 * M + 1;
+    same([(await beat(x)).why, (await beat(y)).status], ['signed_out', 200]);
+    same([await count('ww_visits'), await count('ww_seats')], [1, 1], 'the visit and the place are gone');
+    same((await into(a)).you.name, 'T' + a.id.slice(-8));
+});
+
+await test('role: an answer counts from the question on, and an old “no” never beats a newer “yes”', async () => {
+    await fresh();
+    const x = await into(a), ask = d.ask;
+    d.ask = async (url, init) => { const r = await ask(url, init); clock += 2 * S; return r; };
+    const at = clock += 10 * M + 1;
+    same((await beat(x)).status, 200);
+    same(Number((await rows('select extract(epoch from checked_at) * 1000 as at from ww_players'))[0].at), at);
+    d.ask = ask;
+    await rows('select ww_role_lost($1, $2)', [a.id, new Date(at - 1).toISOString()]);
+    same((await beat(x)).status, 200, 'asked before the last good answer');
+    await rows('select ww_role($1, $2)', [a.id, new Date(at - 5 * M).toISOString()]);
+    same(Number((await rows('select extract(epoch from checked_at) * 1000 as at from ww_players'))[0].at), at, 'nor does an old “yes”');
+    await rows('select ww_role_lost($1, $2)', [a.id, new Date(at + 1).toISOString()]);
+    same((await beat(x)).why, 'signed_out');
+});
+
+await test('role: lost between the look-up and the going in, nobody is inside', async () => {
+    await fresh();
+    const x = await into(a), rpc = client.rpc;
+    client.rpc = async (fn: string, args: Any) => {
+        if (fn === 'ww_sit') await rpc.call(client, 'ww_role_lost', { p_player: a.id, p_asked: new Date(clock + 1).toISOString() });
+        return await rpc.call(client, fn, args);
+    };
+    try { same((await call('enter', { key: x.key })).why, 'signed_out'); } finally { client.rpc = rpc; }
+    same(await count('ww_seats'), 0);
+});
+
+/* ---------- in town ---------- */
+
+await test('a computer that slept: the place is still yours, or you come in again', async () => {
+    await fresh();
+    const x = await into(a);
+    clock += 5 * H;
+    same((await beat(x)).status, 200, 'the role is looked up first, then the walk goes on');
+    await pg.exec('delete from ww_seats');
+    same((await beat(x)).why, 'gone');
+    for (const ticket of [undefined, null, '', 5, 'x']) same((await call('beat', { key: x.key, ticket })).status, 400, String(ticket));
 });
 
 await test('gate: the clock goes on while the gate is thinking', async () => {
     await fresh();
-    eth.owner.set(1, a.address);
-    const key = await signIn(a), other = createHandler(client, { now: () => (clock += 7), chain: chainOf(eth), serverKey: () => SERVER_KEY });
-    for (let n = 0; n < 3; n++) { const r = await (await other(new Request('https://x.test/', { method: 'POST', headers: { origin: SITE }, body: JSON.stringify({ action: 'enter', key, whale: 1 }) }))).json(); yes(r.ticket, n + ': ' + r.why); if (n === 1) clock += 11 * M; }
-});
-
-await test('one whale, one player: a stranger can not find out who is in town', async () => {
-    await fresh();
-    eth.owner.set(1, a.address);
-    const x = await into(a, 1), key = await signIn(b), ticket = 'f'.repeat(64);
-    same([(await call('beat', { key, whale: 1, ticket })).why, (await call('beat', { key, whale: 2, ticket })).why], ['gone', 'gone']);
-    same([(await call('name', { key, whale: 1, ticket, name: 'Deez' })).why, (await call('name', { key, whale: 2, ticket, name: 'Deez' })).why], ['gone', 'gone']);
-    same((await call('beat', { ...x, ticket })).why, 'elsewhere', 'only the same person hears that');
-});
-
-await test('one whale, one player: a check from a moment ago does not push the new owner out', async () => {
-    await fresh();
-    eth.owner.set(1, a.address);
-    const old = await into(a, 1);
-    clock += M;
-    const rpc = client.rpc;
-    let once = true, next: Any;
-    /* the whale is sold and the new owner comes in, exactly between the check and the sitting down */
-    client.rpc = async (fn: string, args: Any) => {
-        if (fn === 'ww_sit' && once) { once = false; eth.owner.set(1, b.address); next = await into(b, 1); }
-        return await rpc.call(client, fn, args);
-    };
-    try { same((await call('enter', { key: old.key, whale: 1 })).why, 'not_yours'); } finally { client.rpc = rpc; }
-    same((await beat(next)).status, 200, 'the new owner never noticed');
-});
-
-await test('one whale, one player: nor does an answer that is older than the sale', async () => {
-    await fresh();
-    eth.owner.set(1, a.address);
-    const key = await signIn(a), ask = eth.ask;
-    let once = true, next: Any;
-    /* Ethereum's answer for the old owner is on its way while the whale is sold and the new owner comes in */
-    eth.ask = async (...x) => {
-        const r = await ask(...x);
-        if (once) { once = false; await Promise.resolve(); eth.owner.set(1, b.address); clock += S; next = await into(b, 1); clock += S; }
-        return r;
-    };
-    restart();
-    same((await call('enter', { key, whale: 1 })).why, 'not_yours');
-    same((await beat(next)).status, 200, 'the new owner never noticed');
-});
-
-await test('checked again: a check counts from the question on, not from the answer', async () => {
-    await fresh();
-    eth.owner.set(1, a.address);
-    const x = await into(a, 1), ask = eth.ask;
-    eth.ask = async (...y) => { const r = await ask(...y); clock += 2 * S; return r; };
-    restart();
-    const at = clock += 10 * M + 1;
-    same((await beat(x)).status, 200);
-    same((await rows('select extract(epoch from checked_at) * 1000 as at from ww_seats')).map((s) => Number(s.at)), [at]);
-});
-
-await test('one whale, one player: the owner first, then whoever came first', async () => {
-    await fresh();
-    eth.owner.set(1, cold.address);
-    eth.let('v2', cold.address, a.address);
-    eth.let('v1', cold.address, b.address);
-    const first = await into(a, 1), second = await signIn(b);
-    same((await call('enter', { key: second, whale: 1 })).why, 'somebody_here');
-    same((await beat(first)).status, 200, 'and the first one stays');
-    const owner = await into(cold, 1);
-    same((await beat(first)).why, 'gone');
-    same((await call('enter', { key: first.key, whale: 1 })).why, 'owner_here');
-    clock += 12 * M + 1;
-    same((await call('enter', { key: second, whale: 1 })).status, 200, 'twelve minutes without a sign of life: the place is free');
-    same((await beat(owner)).why, 'gone');
-});
-
-await test('one whale, one player: with five whales five friends, and going on with another whale frees the first', async () => {
-    await fresh();
-    [1, 2, 3].forEach((n) => eth.owner.set(n, a.address));
-    const x = await into(a, 1), y = await into(a, 2);
-    same([(await beat(x)).status, (await beat(y)).status], [200, 200]);
-    const r = await call('enter', { key: x.key, whale: 3, from: { whale: 1, ticket: x.ticket } });
-    same(r.status, 200);
-    same((await rows('select whale from ww_seats order by whale')).map((s) => s.whale), [2, 3]);
-    same((await call('enter', { key: x.key, whale: 3, from: { whale: 2, ticket: 'f'.repeat(64) } })).status, 200);
-    same((await rows('select whale from ww_seats order by whale')).map((s) => s.whale), [2, 3], 'nobody can throw others out like that');
-});
-
-await test('sold: the new owner is in at once, the old one is out', async () => {
-    await fresh();
-    eth.owner.set(1, a.address);
-    const old = await into(a, 1);
-    eth.owner.set(1, b.address);
-    clock += M;
-    const next = await into(b, 1);
-    same([(await beat(old)).why, (await beat(next)).status], ['gone', 200]);
-    clock += 11 * M;
-    same((await call('enter', { key: old.key, whale: 1 })).why, 'not_yours');
-});
-
-await test('checked again regularly: sold, or permission taken back', async () => {
-    await fresh();
-    eth.owner.set(1, a.address);
-    eth.owner.set(2, b.address);
-    eth.owner.set(3, cold.address);
-    eth.let('v2', cold.address, c.address);
-    const x = await into(a, 1), y = await into(b, 2), z = await into(c, 3);
-    await beat(x);
-    eth.owner.set(1, d.address);
-    eth.v2.length = 0;
-    clock += 5 * M;
-    same([(await beat(x)).status, (await beat(y)).status, (await beat(z)).status], [200, 200, 200], 'not yet');
-    clock += 5 * M + 1;
-    eth.asked.length = 0;
-    same([(await beat(x)).why, (await beat(y)).status, (await beat(z)).why], ['sold', 200, 'taken_back']);
-    same(eth.asked.length, 4, 'one common check for the whole town: two questions, each to two servers');
-    clock += 5 * M;
-    eth.asked.length = 0;
-    await beat(y);
-    same(eth.asked.length, 0, 'and not again before ten minutes are over');
-});
-
-await test('checked again: staking and unstaking your whale is no reason to go', async () => {
-    await fresh();
-    eth.owner.set(60, a.address);
-    eth.owner.set(61, a.address);
-    const x = await into(a, 61);
-    await beat(x);
-    eth.stake(60, 61, a.address);
-    clock += 10 * M + 1;
-    same((await beat(x)).status, 200, 'staked in the meantime');
-    eth.unstake(60);
-    clock += 10 * M + 1;
-    same((await beat(x)).status, 200, 'and back again');
-});
-
-await test('checked again: when nobody can tell who staked it, that is not "sold"', async () => {
-    await fresh();
-    eth.stake(60, 61, a.address);
-    const x = await into(a, 61);
-    await beat(x);
-    await rows('delete from ww_staked');
-    eth.servers.forEach((s) => eth.mood.set(s, (e) => ({ ...e, pair: new Map() })));       /* the records are not to be had */
-    for (let t = 0; t < 11; t++) { clock += 5 * M; same((await beat(x)).status, 200, (t + 1) * 5 + ' minutes'); }
-    same((await call('enter', { key: await signIn(b), whale: 61 })).why, 'trouble', 'nor "not yours"');
-    eth.mood.clear();
-    clock += 3 * M;
-    same((await beat(x)).status, 200);
-    await fresh();
-    eth.owner.set(1, a.address);
-    const y = await into(a, 1);
-    await beat(y);
-    eth.owner.delete(1);
-    clock += 10 * M + 1;
-    same((await beat(y)).status, 200, 'an answer that is missing is no new owner');
-});
-
-await test('checked again: whoever was away for ten minutes is checked before going on', async () => {
-    await fresh();
-    eth.owner.set(1, a.address);
-    eth.owner.set(2, b.address);
-    const x = await into(a, 1), y = await into(b, 2);
-    clock += 6 * M;
-    await rows('select ww_mark($1, $2)', ['checked', new Date(clock).toISOString()]);
-    eth.owner.set(1, c.address);
-    clock += 7 * M;                                          /* the common check is not due yet, and x was silent for 13 minutes */
-    same([(await beat(x)).why, (await beat(y)).status], ['sold', 200]);
-});
-
-await test('checked again: when the database stumbles over a check, the next one is soon', async () => {
-    await fresh();
-    eth.owner.set(1, a.address);
-    const x = await into(a, 1);
-    clock += 10 * M + 1;
-    const rpc = client.rpc;
-    client.rpc = (fn: string, args: Any) => fn === 'ww_checked' ? Promise.resolve({ data: null, error: { code: '40P01', message: 'deadlock detected' } }) : rpc.call(client, fn, args);
-    const quiet = console.error;
-    console.error = () => { /* expected */ };
-    try { same((await beat(x)).status, 200); } finally { client.rpc = rpc; console.error = quiet; }
-    eth.owner.set(1, b.address);
-    clock += 2 * M + 1;
-    same((await beat(x)).why, 'sold', 'after two minutes instead of ten');
-});
-
-await test('Ethereum is away: nobody new gets in, who is inside stays for an hour', async () => {
-    await fresh();
-    eth.owner.set(1, a.address);
-    eth.owner.set(2, b.address);
-    const x = await into(a, 1), key = await signIn(b);
-    await beat(x);
-    eth.servers.forEach((s) => eth.mood.set(s, 'down'));
-    for (let t = 0; t < 11; t++) { clock += 5 * M; same((await beat(x)).status, 200, (t + 1) * 5 + ' minutes'); }
-    same((await call('enter', { key, whale: 2 })).why, 'trouble');
-    clock += 6 * M;
-    same((await beat(x)).why, 'trouble');
-    eth.mood.clear();
-    clock += 3 * M;
-    same((await call('enter', { key: x.key, whale: 1 })).status, 200, 'and when it is back, so are you');
-});
-
-await test('coming back from a game is quick: a check from a moment ago is good enough', async () => {
-    await fresh();
-    eth.owner.set(1, a.address);
-    const x = await into(a, 1);
-    eth.asked.length = 0;
-    clock += 4 * M;
-    same((await call('enter', { key: x.key, whale: 1 })).status, 200);
-    same(eth.asked.length, 0);
-    clock += 7 * M;
-    eth.owner.set(1, b.address);
-    same((await call('enter', { key: x.key, whale: 1 })).why, 'not_yours', 'but not an older one');
-});
-
-await test('a computer that slept: the place is still yours, or you come in again', async () => {
-    await fresh();
-    eth.owner.set(1, a.address);
-    const x = await into(a, 1);
-    clock += 40 * M;
-    same((await beat(x)).status, 200);
-    clock += 3 * H;
-    same((await beat(x)).status, 200, 'asked again first, then the place goes on');
-    await pg.exec('delete from ww_seats');
-    same((await beat(x)).why, 'gone');
-    for (const odd of [{ ticket: 'f'.repeat(64) }, { ticket: undefined }, { whale: 2 }, { whale: 'x' }]) yes((await call('beat', { ...x, ...odd })).status >= 400, JSON.stringify(odd));
+    const key = await signIn(a);
+    restart(() => (clock += 7));
+    for (let n = 0; n < 3; n++) { const r = await call('enter', { key, whale: 1 }); yes(r.ticket, n + ': ' + r.why); if (n === 1) clock += 11 * M; }
 });
 
 await test('the emergency switch closes the gate for everybody', async () => {
     await fresh();
-    eth.owner.set(1, a.address);
-    const x = await into(a, 1);
+    const x = await into(a), l = await call('login'), code = new URL(d.agree(l.address, b.id)).searchParams.get('code');
     await rows('select ww_mark($1, $2)', ['closed', new Date(clock).toISOString()]);
-    same([(await beat(x)).why, (await call('ask', { wallet: a.address })).why, (await call('enter', { key: x.key, whale: 1 })).why, (await call('whales', { key: x.key })).why], ['closed', 'closed', 'closed', 'closed']);
+    same([(await beat(x)).why, (await call('login')).why, (await call('sign_in', { code, proof: l.proof })).why, (await call('enter', { key: x.key })).why, (await name(x, 'Santa')).why], ['closed', 'closed', 'closed', 'closed', 'closed']);
+    same((await call('sign_out', { key: x.key })).status, 200, 'you can always leave');
     await rows('select ww_mark($1, null)', ['closed']);
-    same((await beat(x)).status, 200);
+    same((await call('sign_in', { code, proof: l.proof })).status, 200, 'and that login is still good');
 });
 
-await test('limits: per network, per wallet, and 40 questions a minute for the indexer', async () => {
-    await fresh();
-    let n = 0;
-    for (; n < 400; n++) if ((await call('ask', { wallet: a.address })).status !== 200) break;
-    same(n, 20, 'asks from one network in a minute');
-    same((await call('ask', { wallet: a.address })).why, 'slow_down');
-    same((await call('ask', { wallet: a.address }, { ip: '198.51.100.9' })).status, 200, 'others are not held up');
-    clock += M;
-    same((await call('ask', { wallet: a.address })).status, 200, 'and it is over soon');
-    const two = JSON.stringify([{ what: 'indexer', who: '*', slot: '2026-12-30T04:00:00Z', most: 2 }]);
-    same((await rows('select ww_count($1) as x, ww_count($1) as y, ww_count($1) as z', [two]))[0], { x: true, y: true, z: false });
-    await fresh();
-    for (n = 0; n < 900; n++) if ((await call('whales', { key: 'f'.repeat(64) })).why === 'slow_down') break;
-    yes(n >= 200 && n < 900, 'a flood is stopped before the database: ' + n);
-    clock += M;
-    same((await call('whales', { key: 'f'.repeat(64) })).why, 'signed_out');
-});
+/* ---------- limits ---------- */
 
-await test('limits: whales of others can only be tried a few times, and that costs Ethereum little', async () => {
-    await fresh();
-    eth.owner.set(1, a.address);
-    eth.owner.set(2, b.address);
-    const key = await signIn(a);
-    for (let n = 0; n < 10; n++) same((await call('enter', { key, whale: 2 })).why, 'not_yours', String(n));
-    eth.asked.length = 0;
-    same((await call('enter', { key, whale: 2 })).why, 'slow_down');
-    const g = { ...await guest(b, 1), ticket: undefined };
-    for (let n = 0; n < 10; n++) same((await name(g, 'Deez')).why, 'not_yours', String(n));
-    eth.asked.length = 0;
-    same((await name(g, 'Deez')).why, 'slow_down');
-    same(eth.asked.length, 0);
-    clock += H;
-    same((await call('enter', { key, whale: 1 })).status, 200);
-    /* your own whales never count, nor does trouble */
-    for (let n = 0; n < 15; n++) { clock += S; same((await call('enter', { key, whale: 1 })).status, 200); }
-    clock += 11 * M;
-    eth.servers.forEach((s) => eth.mood.set(s, 'down'));
-    for (let n = 0; n < 15; n++) same((await call('enter', { key, whale: 1 })).why, 'trouble');
-    eth.mood.clear();
-    same((await call('enter', { key, whale: 1 })).status, 200);
-});
-
-/* how much of a limit is used up: by everybody together, or by one wallet */
 const used = async (what: string, who = '*') => (await rows('select coalesce(sum(n), 0)::int as n from ww_counts where what = $1 and who = $2', [what, who]))[0].n;
 const fill = (what: string, n: number) => rows("insert into ww_counts (what, who, slot, n) values ($1, '*', $2, $3) on conflict (what, who, slot) do update set n = $3", [what, new Date(Math.floor(clock / M) * M).toISOString(), n]);
-const ELSEWHERE = { ip: '198.51.100.9' };
+/* a login with a code that nobody ever gave: it costs one question at Discord */
+const guess = (o: { ip?: string; cf?: string } = {}) => call('sign_in', { code: 'x'.repeat(30), proof: 'ab'.repeat(32) }, o);
+
+await test('limits: per network and per player, and a flood is stopped before the database', async () => {
+    await fresh();
+    let n = 0;
+    for (; n < 400; n++) if ((await guess()).why !== 'old_login') break;
+    same(n, 20, 'logins from one network in a minute');
+    same([(await guess()).why, (await guess(ELSEWHERE)).why], ['slow_down', 'old_login'], 'others are not held up');
+    clock += M;
+    same((await guess()).why, 'old_login', 'and it is over soon');
+    clock += M;
+    for (n = 0; n < 900; n++) if ((await call('enter', { key: 'f'.repeat(64) })).why === 'slow_down') break;
+    yes(n >= 200 && n < 900, 'a flood is stopped: ' + n);
+    clock += M;
+    const x = await into(a), more = async (action: string, body: Any) => { let k = 0; for (; k < 400; k++) { if (k % 200 === 0) clock += M; if ((await call(action, { key: x.key, ...body })).why === 'slow_down') break; } return k; };
+    clock = Math.ceil(clock / H) * H;
+    same([await more('beat', { ticket: 'f'.repeat(64) }), await more('name', { name: '!' }), await more('enter', {})], [240, 60, 120], '“still here”, names and coming in, by one player in an hour');
+    same((await call('enter', { key: await signIn(b), whale: 1 })).status, 200, 'the others don’t notice');
+});
 
 await test('limits: who is refused uses up nothing, so one network can not keep the others out', async () => {
     await fresh();
-    for (const [what, body] of [['ask', { wallet: b.address }], ['sign_in', { nonce: 'x' }]] as [string, Any][]) {
-        for (let n = 0; n < 60; n++) await call(what, body);
-        same(await used(what), 20, what);
-    }
-    clock += M;
-    const keys: string[] = [];
-    for (let n = 0; n < 6; n++) keys.push(await signIn(wallet('free' + n)));
-    for (let n = 0; n < 120; n++) await call('whales', { key: keys[n % 6] });
-    same(await used('whales'), 6, 'a list from a moment ago costs nothing');
-    clock += M;
-    eth.owner.set(1, a.address);
-    for (let n = 0; n < 130; n++) await call('enter', { key: keys[n % 6], whale: 1 });
-    same(await used('other'), 60, 'tries that nobody asked Ethereum about');
-});
-
-await test('limits: a stranger in the same network can not lock you out', async () => {
-    await fresh();
-    eth.owner.set(1, a.address);
-    eth.owner.set(2, b.address);
-    eth.owner.set(3, c.address);
-    for (let w = 0; w < 6; w++) { const key = await signIn(wallet('free' + w)); for (let n = 0; n < 11; n++) await call('enter', { key, whale: 1 }); }
-    const mine = await signIn(b), bare = await signIn(c);
-    same((await call('whales', { key: mine })).whales.map((w: Any) => w.n), [2]);
-    same((await call('enter', { key: mine, whale: 2 })).status, 200, 'a whale from your own list is no guess');
-    same((await call('enter', { key: bare, whale: 3 })).why, 'slow_down', 'without the list nobody knows that yet');
-    same(await used('other', c.address), 0, 'but that costs you nothing');
-    same((await call('enter', { key: bare, whale: 3 }, ELSEWHERE)).status, 200, 'so from another network it works at once');
-});
-
-await test('limits: when a crowd comes, there is still room for everybody who has a list', async () => {
-    await fresh();
-    [a, b].forEach((w, n) => eth.owner.set(n, w.address));
-    const key = await signIn(a, { isNew: true }), late = await signIn(b);
-    await call('whales', { key });
-    await fill('whales', 120);
-    await fill('other', 120);
-    same((await call('name', { key, whale: 0, name: 'Deez' })).status, 200);
-    same((await call('enter', { key, whale: 0 })).status, 200);
-    same(await used('own'), 2);
-    same([(await call('whales', { key: late })).why, (await call('enter', { key: late, whale: 1 })).why], ['slow_down', 'slow_down'], 'the others wait');
-    clock += M;
-    same([(await call('whales', { key: late })).status, (await call('enter', { key: late, whale: 1 })).status], [200, 200], 'for a minute at most');
-    await pg.exec('delete from ww_seats');
-    await fill('own', 300);
-    same((await call('enter', { key, whale: 0 })).why, 'slow_down', 'and Ethereum has an end too');
-});
-
-await test('limits: one holder with many wallets can not use up the room of the crowd', async () => {
-    await fresh();
-    eth.owner.set(1, cold.address);
-    const keys: string[] = [];
-    for (let n = 0; n < 8; n++) { const w = wallet('friend' + n); eth.let('v2', cold.address, w.address); keys.push(await signIn(w)); await call('whales', { key: keys[n] }); }
-    for (let n = 0; n < 150; n++) await call('enter', { key: keys[n % 8], whale: 1 });
-    same(await used('own'), 60, 'from one network in a minute');
-});
-
-await test('limits: a whale that was sold is no whale of your list any more', async () => {
-    await fresh();
-    [1, 2].forEach((n) => eth.owner.set(n, a.address));
-    const key = await signIn(a), list = async () => (await call('whales', { key })).whales.map((w: Any) => w.n);
-    same(await list(), [1, 2]);
-    eth.owner.set(1, b.address);
-    for (let n = 0; n < 3; n++) same((await call('enter', { key, whale: 1 })).why, 'not_yours');
-    same([await used('own'), await used('other', a.address)], [1, 2], 'only the first try had the room of the known ones');
-    same(await list(), [2]);
-    same((await call('enter', { key, whale: 2 })).status, 200);
-});
-
-await test('limits: signatures that do not fit cost Ethereum little', async () => {
-    await fresh();
-    const tryIt = async () => { const q = await call('ask', { wallet: d.address }); eth.asked.length = 0; return [(await call('sign_in', { nonce: /Nonce: (\w+)/.exec(q.message)![1], signature: a.sign(q.message) })).why, eth.asked.length]; };
-    eth.code.set(d.address, '0x6080');
-    same(await tryIt(), ['contract', 1]);
-    await fill('contract', 60);
-    same(await tryIt(), ['bad_signature', 0]);
-});
-
-await test('limits: many wallets from one network do not help, and Ethereum has one budget for the door', async () => {
-    await fresh();
-    eth.owner.set(1, a.address);
-    let no = 0, last: Any;
-    for (let w = 0; w < 12 && last?.why !== 'slow_down'; w++) { const key = await signIn(wallet('free' + w)); for (let n = 0; n < 9; n++) { last = await call('enter', { key, whale: 1 }); if (last.why !== 'not_yours') break; no++; } }
-    same([no, last.why], [60, 'slow_down'], 'from one network in an hour');
-    const key = await signIn(a, ELSEWHERE);
-    same((await call('enter', { key, whale: 1 }, ELSEWHERE)).status, 200, 'others are not held up');
-    await fill('other', 120);
-    const inside = await into(a, 1, key).catch(() => null);
-    yes(inside, 'who was just checked does not need the door');
-    const late = await signIn(b, ELSEWHERE);
-    same((await call('enter', { key: late, whale: 1 }, ELSEWHERE)).why, 'slow_down');
-    clock += M;
-    same((await call('enter', { key: late, whale: 1 }, ELSEWHERE)).why, 'not_yours');
-});
-
-await test('limits: "still here" with made-up tickets', async () => {
-    await fresh();
-    const key = await signIn(a);
-    let n = 0;
-    for (; n < 400; n++) { if (n % 200 === 0) clock += M; if ((await call('beat', { key, whale: 1, ticket: 'f'.repeat(64) })).why === 'slow_down') break; }
-    same(n, 240);
-});
-
-await test('limits: a flood can not fill the database', async () => {
-    await fresh();
-    await fill('ask', 600);
+    for (let n = 0; n < 60; n++) await guess();
+    same(await used('sign_in'), 20);
     await fill('sign_in', 600);
-    for (let n = 0; n < 20; n++) { same((await call('ask', { wallet: a.address }, { ip: '10.0.0.' + n })).why, 'slow_down'); same((await call('sign_in', {}, { ip: '10.0.1.' + n })).why, 'slow_down'); }
-    same([(await rows('select count(*)::int as n from ww_counts'))[0].n, (await rows('select count(*)::int as n from ww_asks'))[0].n], [2, 0], 'nothing new is written');
-    clock += H;
-    /* what is thrown away, and when */
-    eth.owner.set(1, a.address);
-    eth.owner.set(3, c.address);
-    const mine = await into(a, 1), none = await signIn(b), walks = await into(c, 3), sweep = () => rows('select ww_sweep($1)', [new Date(clock).toISOString()]);
-    await call('whales', { key: mine.key });
-    await call('whales', { key: none });
-    clock += 3 * H + 1;
-    await sweep();
-    same([(await call('whales', { key: mine.key })).status, (await call('whales', { key: none })).why], [200, 'signed_out'], 'a visit without a whale lasts three hours');
-    same((await beat(walks)).status, 200, 'but nobody is swept out of town, also not without a list');
-    clock += 25 * H;
-    await sweep();
-    same((await rows('select wallet from ww_visits')).map((v) => v.wallet), [a.address], 'and when the place is gone, that visit goes too');
-    same((await rows("select count(*)::int as n from ww_counts where slot < $1", [new Date(clock - 2 * H).toISOString()]))[0].n, 0);
+    for (let n = 0; n < 20; n++) same((await guess({ ip: '10.0.1.' + n })).why, 'slow_down');
+    same(await count('ww_counts'), 2, 'and a flood from everywhere writes nothing new into the database');
+    clock += M;
+    same((await logIn(a)).status, 200, 'over after a minute at most');
 });
 
 await test('limits: one home with IPv6 is one network', async () => {
     await fresh();
-    for (let i = 0; i < 20; i++) await call('ask', { wallet: a.address }, { ip: '2001:db8:1:' + (i * 13).toString(16) + ':' + i.toString(16) + '::' + (i + 1).toString(16) });
-    for (const ip of ['2001:db8:1:2::ffff', '2001:db8:1::5', '2001:DB8:1:ffff:1:2:3:4']) same((await call('ask', { wallet: a.address }, { ip })).why, 'slow_down', ip);
-    same((await call('ask', { wallet: a.address }, { ip: '2001:db8:2:2::1' })).status, 200);
+    for (let i = 0; i < 20; i++) await guess({ ip: '2001:db8:1:' + (i * 13).toString(16) + ':' + i.toString(16) + '::' + (i + 1).toString(16) });
+    for (const ip of ['2001:db8:1:2::ffff', '2001:db8:1::5', '2001:DB8:1:ffff:1:2:3:4']) same((await guess({ ip })).why, 'slow_down', ip);
+    same((await guess({ ip: '2001:db8:2:2::1' })).why, 'old_login');
 });
 
 await test('limits: a made-up address in front does not help when Cloudflare names the real one', async () => {
     await fresh();
-    const ask = (ip: string, cf: string) => call('ask', { wallet: a.address }, { ip, cf });
-    for (let i = 0; i < 20; i++) same((await ask('10.9.8.' + i + ', 198.51.100.20', '198.51.100.20')).status, 200);
-    same((await ask('10.9.8.77, 198.51.100.20', '198.51.100.20')).why, 'slow_down');
-    same((await ask('198.51.100.21', '198.51.100.21')).status, 200, 'the neighbour is somebody else');
+    const go = async (ip: string, cf: string) => (await guess({ ip, cf })).why;
+    for (let i = 0; i < 20; i++) same(await go('10.9.8.' + i + ', 198.51.100.20', '198.51.100.20'), 'old_login');
+    same(await go('10.9.8.77, 198.51.100.20', '198.51.100.20'), 'slow_down');
+    same(await go('198.51.100.21', '198.51.100.21'), 'old_login', 'the neighbour is somebody else');
     /* an address that everybody would share is nobody's: Cloudflare's own one, or one that the request did not come through */
     clock += M;
-    for (let i = 0; i < 25; i++) same((await ask('10.1.1.' + i + ', 2a06:98c0:3600::103', '2a06:98c0:3600::103')).status, 200, 'its own ' + i);
+    for (let i = 0; i < 25; i++) same(await go('10.1.1.' + i + ', 2a06:98c0:3600::103', '2a06:98c0:3600::103'), 'old_login', 'its own ' + i);
     clock += M;
-    for (let i = 0; i < 25; i++) same((await ask('10.1.2.' + i, '192.0.2.1')).status, 200, 'not on the way ' + i);
+    for (let i = 0; i < 25; i++) same(await go('10.1.2.' + i, '192.0.2.1'), 'old_login', 'not on the way ' + i);
     /* and an empty piece is no address, also when Cloudflare names none */
     clock += M;
-    for (let i = 0; i < 20; i++) await ask('198.51.100.30, ', '');
-    same((await ask('198.51.100.30', '')).why, 'slow_down', 'the first one still counts');
+    for (let i = 0; i < 20; i++) await go('198.51.100.30, ', '');
+    same(await go('198.51.100.30', ''), 'slow_down', 'the first one still counts');
 });
 
 await test('limits: made-up addresses do not help, and a flood from everywhere stops before the database', async () => {
     await fresh();
-    for (let i = 0; i < 20; i++) await call('ask', { wallet: a.address }, { ip: '9'.repeat(200) + i });
-    same((await call('ask', { wallet: a.address }, { ip: '9'.repeat(200) + 'x' })).why, 'slow_down', 'an address is never that long: the end does not count');
+    for (let i = 0; i < 20; i++) await guess({ ip: '9'.repeat(200) + i });
+    same((await guess({ ip: '9'.repeat(200) + 'x' })).why, 'slow_down', 'an address is never that long: the end does not count');
     clock += M;
     let n = 0, asked = 0;
     const rpc = client.rpc;
@@ -1230,15 +893,33 @@ await test('limits: a request that never ends is not read to the end', async () 
     yes(sent < 40, 'read ' + sent + ' KB');
 });
 
+await test('what is over is thrown away once in an hour, and nothing else', async () => {
+    await fresh();
+    const x = await into(a), idle = await signIn(b, { isNew: true }), named = await signIn(c);
+    await call('sign_out', { key: named });
+    await guess();
+    clock += 25 * H;
+    await signIn(person('sweeper'));
+    same((await rows('select player from ww_seats')).length, 0, 'a place without a sign of life for a day');
+    same([(await rows("select count(*)::int as n from ww_counts where slot < $1", [new Date(clock - 2 * H).toISOString()]))[0].n, (await call('enter', { key: x.key })).status], [0, 200], 'the visit goes on');
+    clock += 6 * DAY;
+    await signIn(person('sweeper2'));
+    same([(await call('enter', { key: idle })).why, (await rows('select 1 from ww_visits where player = any($1)', [[a.id, b.id]])).length], ['signed_out', 0], 'after seven days the visits are over');
+    same(await count('ww_players'), 5, 'the players stay');
+    clock += 31 * DAY;
+    await signIn(person('sweeper3'));
+    same((await rows('select handle from ww_players order by handle')).map((p) => p.handle), ['anna.sea', 'coralie', 'sweeper', 'sweeper2', 'sweeper3'], 'but whoever never picked a name is forgotten after 30 days');
+});
+
 await test('only our own pages may ask, and only in the right form', async () => {
     await fresh();
-    for (const origin of [null, 'null', 'https://evil.test', 'http://ssow-fan-site.vercel.app', 'https://ssow-fan-site.vercel.app.evil.test', 'https://x.ssow-fan-site.vercel.app']) same((await call('ask', { wallet: a.address }, { origin })).status, 403, String(origin));
+    for (const origin of [null, 'null', 'https://evil.test', 'http://ssow-fan-site.vercel.app', 'https://ssow-fan-site.vercel.app.evil.test', 'https://x.ssow-fan-site.vercel.app']) same((await call('login', {}, { origin })).status, 403, String(origin));
     const raw = async (init: RequestInit) => { const r = await handle(new Request('https://x.test/', { headers: { origin: SITE }, ...init })); return [r.status, r.headers.get('access-control-allow-origin')]; };
     same(await raw({ method: 'OPTIONS' }), [204, SITE]);
     same(await raw({ method: 'GET' }), [405, SITE]);
     same(await raw({ method: 'POST', body: 'not json' }), [400, SITE]);
     same(await raw({ method: 'POST', body: '[]' }), [400, SITE]);
-    same(await raw({ method: 'POST', body: JSON.stringify({ action: 'ask', wallet: 'x'.repeat(20000) }) }), [413, SITE]);
+    same(await raw({ method: 'POST', body: JSON.stringify({ action: 'login', more: 'x'.repeat(20000) }) }), [413, SITE]);
     same(await raw({ method: 'POST', body: '{"action":"constructor"}' }), [400, SITE]);
     same((await handle(new Request('https://x.test/', { method: 'OPTIONS', headers: { origin: 'https://evil.test' } }))).headers.get('access-control-allow-origin'), null);
 });
@@ -1247,18 +928,16 @@ await test('only our own pages may ask, and only in the right form', async () =>
 
 await test('usernames: pick one, and it is there on every device and with every whale', async () => {
     await fresh();
-    [1, 2].forEach((n) => eth.owner.set(n, a.address));
-    const g = await guest(a, 1), r = await name(g, '  Deez ');
+    const g = await guest(a), r = await name(g, '  Deez ');
     same([r.status, r.you], [200, { name: 'Deez', hidden: false, badge: false, next: null, fix: clock + H }]);
-    const x = await into(a, 1, g.key);
-    same((await into(a, 2)).you.name, 'Deez');
-    same((await beat(x)).you.name, 'Deez');
+    const x = await into(a, g.key);
+    same((await into(a, await signIn(a), 2)).you.name, 'Deez');
+    same((await into(a, x.key, 3)).you.name, 'Deez');
 });
 
 await test('usernames: every name once, and capitals make no difference', async () => {
     await fresh();
-    [a, b, c].forEach((w, n) => eth.owner.set(n, w.address));
-    const x = await guest(a, 0), y = await guest(b, 1), z = await guest(c, 2);
+    const x = await guest(a), y = await guest(b), z = await guest(c);
     await name(x, 'Deez');
     for (const [n, why, part] of [['Deez', 'taken', '“Deez”'], ['deez', 'taken', '“deez”'], ['DEEZ', 'taken', '“DEEZ”'], ['D33z', 'close', '“Deez”'], ['De.ez', 'close', '“Deez”']]) {
         const r = await name(y, n);
@@ -1268,26 +947,24 @@ await test('usernames: every name once, and capitals make no difference', async 
     const r = await name(y, 'deez');
     same((await name(y, r.ideas[0])).status, 200, 'an idea can be taken: ' + r.ideas[0]);
     yes(!(await name(z, 'deez')).ideas.includes(r.ideas[0]), 'and then it is no idea any more');
-    same((await rows('select name from ww_players order by name')).length, 2);
+    same((await rows('select name from ww_players where name is not null')).length, 2);
 });
 
 await test('usernames: every reason comes with three free ideas, and nothing wrong is kept', async () => {
     await fresh();
-    eth.owner.set(1, a.address);
-    const x = await guest(a, 1);
+    const x = await guest(a);
     for (const [n, why] of [['D', 'short'], ['', 'short'], [undefined, 'short'], [{ a: 1 }, 'short'], ['a'.repeat(17), 'long'], ['Deez!', 'signs'], ['5915', 'letter'], ['fuck', 'rude'], ['Champ', 'reserved'], ['Ch4mp', 'reserved'], ['Mod Mike', 'reserved']] as Any[]) {
         const r = await name(x, n);
         same([r.status, r.why, r.ideas.length, new Set(r.ideas).size], [400, why, 3, 3], String(n));
     }
-    same(await rows('select * from ww_players'), []);
+    same(await rows('select name, first_at from ww_players'), [{ name: null, first_at: null }]);
 });
 
 await test('usernames: once in 7 days, by the clock of the server', async () => {
     await fresh();
-    eth.owner.set(1, a.address);
-    const g = await guest(a, 1);
+    const g = await guest(a);
     await name(g, 'Deez');
-    const x = await into(a, 1, g.key);
+    const x = await into(a, g.key);
     clock += H;
     let r = await name(x, 'Santa');
     same([r.status, r.why, r.next, r.error, r.ideas], [409, 'early', START + 7 * DAY, 'You can change your name again in 7 days.', undefined]);
@@ -1296,10 +973,9 @@ await test('usernames: once in 7 days, by the clock of the server', async () => 
     r = await call('name', { ...x, name: 'Santa', now: START + 30 * DAY, at: 0 });
     same([r.why, r.error], ['early', 'You can change your name again in 3 days.'], 'what the page says about the time does not matter');
     clock = START + 7 * DAY - 1;
-    const back = await into(a, 1, x.key);
-    same((await name(back, 'Santa')).why, 'early');
+    same((await name(x, 'Santa')).why, 'early');
     clock += 1;
-    const y = await into(a, 1);
+    const y = await into(a);
     same((await name(y, 'Santa')).you, { name: 'Santa', hidden: false, badge: false, next: clock + 7 * DAY, fix: null });
     clock += M;
     same((await name(y, 'Claus')).why, 'early', 'and now 7 days again, without another hour for typos');
@@ -1308,20 +984,17 @@ await test('usernames: once in 7 days, by the clock of the server', async () => 
 
 await test('usernames: in the first hour typos can be fixed, five times', async () => {
     await fresh();
-    eth.owner.set(1, a.address);
-    const x = await guest(a, 1);
+    const x = await guest(a);
     await name(x, 'Captian');
     clock += 59 * M;
     same((await name(x, 'Captain')).you, { name: 'Captain', hidden: false, badge: false, next: null, fix: START + H });
     for (const n of ['Captain A', 'Captain B', 'Captain C', 'Captain D']) same((await name(x, n)).status, 200, n);
     const r = await name(x, 'Captain E');
     same([r.why, r.next], ['early', START + 59 * M + 7 * DAY], 'the sixth one has to wait');
-    eth.owner.set(2, b.address);
-    same((await name(await guest(b, 2), 'Captain B')).status, 200, 'a typo does not keep a name from others');
+    same((await name(await guest(b), 'Captain B')).status, 200, 'a typo does not keep a name from others');
     same(await rows('select name from ww_old_names'), []);
     await fresh();
-    eth.owner.set(1, a.address);
-    const y = await guest(a, 1);
+    const y = await guest(a);
     await name(y, 'Captian');
     clock += 60 * M;
     same((await name(y, 'Captain')).why, 'early', 'after an hour it is over');
@@ -1329,80 +1002,37 @@ await test('usernames: in the first hour typos can be fixed, five times', async 
 
 await test('usernames: an old name rests for 30 days, but you can have your own back', async () => {
     await fresh();
-    eth.owner.set(1, a.address);
-    eth.owner.set(2, b.address);
-    let x: Any = await guest(a, 1), y: Any = await guest(b, 2);
+    let x: Inside = await guest(a), y: Inside = await guest(b);
     await name(x, 'Deez');
     clock += 7 * DAY;
-    [x, y] = [await into(a, 1), await guest(b, 2)];
+    [x, y] = [await into(a), await guest(b)];
     same((await name(x, 'Santa')).status, 200);
     const changed = clock;
     clock += 2 * DAY;
     const r = await name(y, 'd33z');
     same([r.status, r.why, r.error, r.ideas.length], [409, 'resting', 'Somebody was called “Deez” until a short while ago. That name is free again in 28 days.', 3]);
     clock = changed + 7 * DAY;
-    x = await into(a, 1);
+    x = await into(a);
     same((await name(x, 'Deez')).status, 200, 'back again');
     same((await rows("select name from ww_old_names")).map((o) => o.name), ['Santa'], 'now the other one rests');
     clock = changed + 7 * DAY + 30 * DAY - 1;
-    y = await guest(b, 2);
+    y = await guest(b);
     same((await name(y, 'Santa')).why, 'resting');
     clock += 1;
     same((await name(y, 'Santa')).status, 200, 'after 30 days it is free for everybody');
 });
 
-await test('usernames: before you come in only with a whale that is yours, and then the name is there first', async () => {
-    await fresh();
-    eth.owner.set(1, a.address);
-    eth.owner.set(2, b.address);
-    const x = await guest(a, 1);
-    same((await name({ ...x, whale: 2 }, 'Deez')).why, 'not_yours');
-    for (const odd of [undefined, null, -1, 10000, '1']) same((await name({ ...x, whale: odd as Any }, 'Deez')).status, 400, String(odd));
-    for (const ticket of ['', null, 5, 'x']) same((await call('name', { ...x, ticket, name: 'Deez' })).status, 400, 'a broken ticket is not the same as none');
-    eth.servers.forEach((s) => eth.mood.set(s, 'down'));
-    same((await name(x, 'Deez')).why, 'trouble');
-    eth.servers.forEach((s) => eth.mood.delete(s));
-    same(await rows('select * from ww_players'), []);
-    same((await call('enter', x)).why, 'name_first');
-    same(await rows('select * from ww_seats'), [], 'no place is taken without a name');
-    same((await name(x, 'Deez')).status, 200);
-    same((await call('enter', x)).you.name, 'Deez');
-});
-
 await test('usernames: whose name was taken away is out at once, and back in with a new one', async () => {
     await fresh();
-    eth.owner.set(1, a.address);
-    const g = await guest(a, 1);
+    const g = await guest(a);
     await name(g, 'Bad Word');
-    const x = await into(a, 1, g.key);
-    await rows('select ww_admin_reset($1, $2)', [a.address, 'Bad Word']);
+    const x = await into(a, g.key);
+    await rows('select ww_admin_reset($1, $2)', [a.id, 'Bad Word']);
     same((await beat(x)).why, 'name_again');
-    same(await rows('select * from ww_seats'), [], 'the place is free');
-    same((await call('enter', { key: x.key, whale: 1 })).why, 'name_again');
+    same(await count('ww_seats'), 0, 'the place is free');
+    same((await call('enter', { key: x.key })).why, 'name_again');
     same((await name(g, 'Santa')).status, 200);
-    same((await into(a, 1, g.key)).you.name, 'Santa');
-});
-
-await test('usernames: in town only with the ticket that works', async () => {
-    await fresh();
-    eth.owner.set(1, a.address);
-    await name(await guest(a, 1), 'First');
-    const key = await signIn(b);
-    same((await call('name', { key, whale: 1, ticket: 'f'.repeat(64), name: 'Deez' })).why, 'gone');
-    const old = await into(a, 1), x = await into(a, 1);
-    same((await name(old, 'Deez')).why, 'elsewhere');
-    same((await name(x, 'Deez')).status, 200);
-    same((await call('name', { key, whale: 1, ticket: x.ticket, name: 'Santa' })).why, 'gone');
-});
-
-await test('usernames: a whale that wanders from wallet to wallet can not collect names', async () => {
-    await fresh();
-    const go = async (n: number) => { const w = wallet('wander' + n); eth.owner.set(1, w.address); return await name(await guest(w, 1), 'Name ' + 'abcdefgh'[n]); };
-    for (let n = 0; n < 5; n++) same((await go(n)).status, 200);
-    const r = await go(5);
-    same([r.status, r.why, r.error], [409, 'many', 'This whale has already brought 5 new names to town this month. Please ask the team to give you one.']);
-    clock += 30 * DAY + 1;
-    same((await go(6)).status, 200);
+    same((await into(a, g.key)).you.name, 'Santa');
 });
 
 /* ---------- the admin page ---------- */
@@ -1433,101 +1063,104 @@ await test('admin: its own password, few tries, and a pass for two hours', async
 
 await test('admin: nothing works without the pass', async () => {
     await fresh();
-    for (const action of ['admin_town', 'admin_close', 'admin_find', 'admin_names', 'admin_hide', 'admin_reset', 'admin_give', 'admin_badge', 'admin_list', 'admin_list_add', 'admin_list_drop', 'admin_unban']) same((await call(action, { wallet: a.address, name: 'x' })).status, 401, action);
+    for (const action of ['admin_town', 'admin_close', 'admin_find', 'admin_names', 'admin_hide', 'admin_reset', 'admin_give', 'admin_badge', 'admin_list', 'admin_list_add', 'admin_list_drop', 'admin_unban']) same((await call(action, { id: a.id, name: 'x' })).status, 401, action);
 });
 
-await test('admin: find a player by the number of the whale', async () => {
+await test('admin: find a player by the number of the whale, also when several have the same', async () => {
     await fresh();
-    eth.owner.set(1, a.address);
-    eth.owner.set(2, cold.address);
-    eth.stake(30, 31, d.address);
-    eth.let('v2', cold.address, b.address);
-    for (const [w, n, called] of [[a, 1, 'Deez'], [b, 2, 'Santa']] as [Wallet, number, string][]) { await name(await guest(w, n), called); await into(w, n); }
-    let r = await admin('admin_find', { whale: 1 });
-    same([r.owner, r.here, r.rows.map((x: Any) => [x.wallet, x.name, x.whale, x.here])], [a.address, a.address, [[a.address, 'Deez', 1, true]]]);
-    r = await admin('admin_find', { whale: 2 });
-    same([r.owner, r.here, r.rows.map((x: Any) => x.name)], [cold.address, b.address, ['Santa']], 'the cold wallet and the one that walks');
-    r = await admin('admin_find', { whale: 31 });
-    same([r.owner, r.here, r.rows], [d.address, null, []], 'never been here, but the owner is known');
-    eth.servers.forEach((s) => eth.mood.set(s, 'down'));
-    r = await admin('admin_find', { whale: 1 });
-    same([r.owner, r.rows.length], [null, 1], 'also without Ethereum');
-    same((await admin('admin_find', { name: 'ee' })).rows.map((x: Any) => x.name), ['Deez']);
-    same((await admin('admin_find', { name: '%' })).rows, []);
-    for (const typed of ['DEEZ', 'd33z', 'De ez', 'D']) same((await admin('admin_find', { name: typed })).rows.map((x: Any) => x.name), ['Deez'], typed);
-    await rows("update ww_players set name = 'ТОМАТ', name_read = $1, name_look = $2 where wallet = $3", [Names.keys('ТОМАТ').read, Names.keys('ТОМАТ').look, b.address]);
-    same((await admin('admin_find', { name: 'TOMAT' })).rows.map((x: Any) => x.name), ['ТОМАТ'], 'what it looks like is enough');
-    await rows("update ww_players set name = 'Santa', name_read = 'santa', name_look = 'santa' where wallet = $1", [b.address]);
-    same((await admin('admin_names')).rows.map((x: Any) => x.name).sort(), ['Deez', 'Santa']);
-    for (const odd of [{}, { whale: 10000 }, { whale: 'x' }, { name: '' }]) same((await admin('admin_find', odd)).status, 400);
+    Object.assign(a, { global_name: 'Anna', nick: 'Anna of the Sea' });
+    await name(await guest(a), 'Deez'); await name(await guest(b), 'Santa'); await name(await guest(c), 'Tita Tide');
+    await into(a, undefined, 7); clock += S; await into(b, undefined, 7); await into(c, undefined, 8);
+    let r = await admin('admin_find', { whale: 7 });
+    same([r.total, r.rows.map((x: Any) => x.name).sort()], [2, ['Deez', 'Santa']]);
+    const row = r.rows.find((x: Any) => x.name === 'Deez');
+    same(row, { id: a.id, discord: { name: 'anna.sea', shown: 'Anna', nick: 'Anna of the Sea' }, name: 'Deez', hidden: false, badge: false, whale: 7, verified: false, changed: START, seen: START, checked: START, here: true });
+    clock += 13 * M;
+    r = await admin('admin_find', { whale: 8 });
+    same(r.rows.map((x: Any) => [x.name, x.here]), [['Tita Tide', false]], 'twelve minutes without a sign of life: not in town any more');
+    same((await admin('admin_find', { whale: 9 })).rows, []);
+});
+
+await test('admin: find a player by the name in town or at Discord, also before they have picked a name', async () => {
+    await fresh();
+    await name(await guest(a), 'Deez'); await name(await guest(b), 'Santa');
+    Object.assign(c, { global_name: 'Cora 🐋', nick: 'The Great Reef' });
+    await guest(c);
+    const find = async (text: string) => (await admin('admin_find', { name: text })).rows.map((x: Any) => x.name ?? x.discord.name);
+    for (const typed of ['eez', 'DEEZ', 'd33z', 'De ez', 'anna.sea', '@anna.sea', 'ANNA', ' anna ']) same(await find(typed), ['Deez'], typed);
+    for (const typed of ['coralie', 'cora 🐋', 'great reef']) same(await find(typed), ['coralie'], typed);
+    for (const typed of ['%', '_', 'nobody here']) same(await find(typed), [], typed);
+    same((await admin('admin_find', { id: c.id })).rows.map((x: Any) => x.discord.name), ['coralie'], 'by the number of the Discord account');
+    same((await admin('admin_find', { id: '700000000000009999' })).rows, []);
+    await rows("update ww_players set name = 'ТОМАТ', name_read = $1, name_look = $2 where discord = $3", [Names.keys('ТОМАТ').read, Names.keys('ТОМАТ').look, b.id]);
+    same(await find('TOMAT'), ['ТОМАТ'], 'what it looks like is enough');
+    same((await admin('admin_names')).rows.map((x: Any) => x.name).sort(), ['Deez', 'ТОМАТ'], 'the list of all names has only players with one');
+    for (const odd of [{}, { whale: 10000 }, { whale: 'x' }, { name: '' }, { name: '@' }, { name: 'x'.repeat(50) }, { id: 5 }, { id: 'anna' }]) same((await admin('admin_find', odd)).status, 400, JSON.stringify(odd));
+    Object.assign(c, { username: 'new.reef' });
+    await signIn(c);
+    same([await find('coralie'), await find('new.reef')], [[], ['T' + c.id.slice(-8)]], 'a new name at Discord counts from the next login on');
 });
 
 await test('admin: hide a name, and show it again', async () => {
     await fresh();
-    eth.owner.set(1, a.address);
-    await name(await guest(a, 1), 'Deez');
-    const x = await into(a, 1);
-    same((await admin('admin_hide', { wallet: a.address, hidden: true })).status, 200);
+    await name(await guest(a), 'Deez');
+    const x = await into(a);
+    same((await admin('admin_hide', { id: a.id, hidden: true })).status, 200);
     same((await beat(x)).you.hidden, true);
     clock += 7 * DAY;
-    same((await name(await into(a, 1), 'Santa')).you.hidden, true, 'a new name stays hidden until somebody has looked at it');
-    same((await admin('admin_hide', { wallet: a.address, hidden: false })).status, 200);
-    same((await into(a, 1)).you.hidden, false);
-    same((await admin('admin_hide', { wallet: b.address, hidden: true })).status, 404);
+    same((await name(await into(a), 'Santa')).you.hidden, true, 'a new name stays hidden until somebody has looked at it');
+    same((await admin('admin_hide', { id: a.id, hidden: false })).status, 200);
+    same((await into(a)).you.hidden, false);
+    same((await admin('admin_hide', { id: b.id, hidden: true })).status, 404);
 });
 
 await test('admin: take a bad name away: the player picks a new one, and nobody can use the old one', async () => {
     await fresh();
-    eth.owner.set(1, a.address);
-    eth.owner.set(2, b.address);
-    const x = await guest(a, 1);
+    const x = await guest(a);
     await name(x, 'Bad Word');
     clock += 2 * H;
-    same((await admin('admin_reset', { wallet: a.address })).status, 400, 'it has to say which name');
-    const other = await admin('admin_reset', { wallet: a.address, name: 'Another' });
+    same((await admin('admin_reset', { id: a.id })).status, 400, 'it has to say which name');
+    const other = await admin('admin_reset', { id: a.id, name: 'Another' });
     same([other.status, other.why], [409, 'changed'], 'the player was faster and has a new name');
-    same((await admin('admin_reset', { wallet: a.address, name: 'Bad Word' })).status, 200);
+    same((await admin('admin_reset', { id: a.id, name: 'Bad Word' })).status, 200);
     const again = await name(x, 'badword');
     same([again.why, again.error, again.ideas.length], ['banned', 'The name “badword” can’t be used here.', 3]);
-    same((await name(await guest(b, 2), 'Bad Word')).why, 'banned');
+    same((await name(await guest(b), 'Bad Word')).why, 'banned');
     same((await name(x, 'Santa')).status, 200, 'without waiting 7 days');
     const list = (await admin('admin_list')).banned;
     same(list.map((o: Any) => o.name), ['Bad Word']);
     same((await admin('admin_unban', { id: list[0].id })).status, 200);
-    same((await name(await guest(b, 2), 'Bad Word')).status, 200, 'allowed again');
-    same((await admin('admin_reset', { wallet: c.address, name: 'x' })).status, 404);
+    same((await name(await guest(b), 'Bad Word')).status, 200, 'allowed again');
+    same((await admin('admin_reset', { id: c.id, name: 'x' })).status, 404);
 });
 
-await test('admin: give a reserved name to the right wallet, with the gold badge', async () => {
+await test('admin: give a reserved name to the right player, with the gold badge', async () => {
     await fresh();
-    eth.owner.set(1, a.address);
-    eth.owner.set(2, b.address);
-    same((await admin('admin_give', { wallet: a.address, whale: 1, name: 'Champ', badge: true })).status, 200);
-    const x = await into(a, 1);
-    same(x.you, { name: 'Champ', hidden: false, badge: true, next: START + 7 * DAY, fix: null }, 'there before the first visit');
-    const y = await guest(b, 2);
+    const g = await guest(a), y = await guest(b);
+    same((await admin('admin_give', { id: a.id, name: 'Champ', badge: true })).status, 200);
+    same((await into(a, g.key)).you, { name: 'Champ', hidden: false, badge: true, next: START + 7 * DAY, fix: null }, 'there before the first walk');
     same((await name(y, 'Champ')).why, 'reserved');
-    const r = await admin('admin_give', { wallet: b.address, whale: 2, name: 'Ch4mp', badge: false });
+    const r = await admin('admin_give', { id: b.id, name: 'Ch4mp', badge: false });
     same([r.status, r.error], [409, '“Ch4mp” looks too much like “Champ”, and somebody already has that name.']);
-    same((await admin('admin_give', { wallet: b.address, whale: 2, name: 'x', badge: false })).status, 400);
-    same((await admin('admin_give', { wallet: 'nobody', whale: 2, name: 'Doc', badge: false })).status, 400);
+    same((await admin('admin_give', { id: b.id, name: 'x', badge: false })).status, 400);
+    same((await admin('admin_give', { id: 'nobody', name: 'Doc', badge: false })).status, 400);
+    same((await admin('admin_give', { id: c.id, name: 'Doc', badge: false })).status, 404, 'only to somebody who has logged in once');
     clock += 7 * DAY;
-    same((await name(await into(a, 1), 'Santa')).you, { name: 'Santa', hidden: false, badge: true, next: clock + 7 * DAY, fix: null }, 'the badge belongs to the wallet');
-    same((await admin('admin_badge', { wallet: a.address, badge: false })).status, 200);
-    same((await into(a, 1)).you.badge, false);
-    same((await admin('admin_give', { wallet: b.address, whale: 2, name: 'Champ', badge: true })).status, 200, 'a resting name can be given by the owner');
-    same((await into(b, 2)).you.name, 'Champ');
+    same((await name(await into(a), 'Santa')).you, { name: 'Santa', hidden: false, badge: true, next: clock + 7 * DAY, fix: null }, 'the badge belongs to the player');
+    same((await admin('admin_badge', { id: a.id, badge: false })).status, 200);
+    same((await into(a)).you.badge, false);
+    same((await admin('admin_give', { id: b.id, name: 'Champ', badge: true })).status, 200, 'a resting name can be given by the owner');
+    same((await into(b)).you.name, 'Champ');
 });
 
 await test('admin: the list of reserved names', async () => {
     await fresh();
-    eth.owner.set(1, a.address);
-    eth.owner.set(2, b.address);
-    await name(await guest(a, 1), 'Santa');
+    await name(await guest(a), 'Santa');
+    await into(a);
     same((await admin('admin_list')).list, [...LIST].sort((x, y) => x.name.toLowerCase() < y.name.toLowerCase() ? -1 : 1));
     const r = await admin('admin_list_add', { name: '5anta', inside: true });
     same([r.status, r.who], [200, [{ name: 'Santa', whale: 1 }]], 'and it says who has such a name already');
-    const y = await guest(b, 2);
+    const y = await guest(b);
     same([(await name(y, 'Santa')).why, (await name(y, 'Little Santa')).why], ['reserved', 'reserved']);
     same((await admin('admin_list_drop', { name: '5anta' })).status, 200);
     same((await name(y, 'Little Santa')).status, 200);
@@ -1536,10 +1169,10 @@ await test('admin: the list of reserved names', async () => {
 
 await test('admin: the emergency switch, and who is in town', async () => {
     await fresh();
-    eth.owner.set(1, a.address);
-    const x = await into(a, 1);
+    const x = await into(a);
+    await guest(b);
     let t = await admin('admin_town');
-    same([t.closed, t.here, t.names], [null, 1, 1]);
+    same([t.closed, t.here, t.names, t.players], [null, 1, 1, 2]);
     same((await admin('admin_close', { closed: true })).status, 200);
     same((await beat(x)).why, 'closed');
     t = await admin('admin_town');
@@ -1548,32 +1181,26 @@ await test('admin: the emergency switch, and who is in town', async () => {
     same((await beat(x)).status, 200);
 });
 
-await test('no answer to a player ever has a wallet address in it, only their own message', () => {
-    const wrong = replies.filter((r) => !r.action.startsWith('admin_') && r.action !== 'ask' && /0x[0-9a-f]{8}/i.test(r.text));
-    same(wrong.slice(0, 3), []);
-    yes(replies.length > (share ? 100 : 300), 'looked at ' + replies.length);
+/* ---------- what others get to know ---------- */
+
+await test('no answer to a player says anything about another one', async () => {
+    await fresh();
+    Object.assign(a, { global_name: 'Anna Secret', nick: 'Nick Secret' });
+    await name(await guest(a), 'Deez');
+    const x = await into(a, undefined, 4711), y = await into(b, undefined, 4711), from = replies.length;
+    await beat(y); await name(y, 'Deez'); await name(y, 'D33z'); await call('beat', { key: y.key, ticket: x.ticket }); await logIn(b); await call('enter', { key: y.key });
+    const text = replies.slice(from).map((r) => r.text).join('\n');
+    for (const secret of [a.id, 'anna.sea', 'Anna Secret', 'Nick Secret', x.key, x.ticket!]) yes(!text.includes(secret), 'it says ' + secret);
+    const wrong = replies.filter((r) => !r.action.startsWith('admin_') && r.action !== 'login' && /\d{15,}/.test(r.text.replace(/"(key|ticket)":"\w+"/g, '')));
+    same(wrong.slice(0, 3), [], 'and no number of a Discord account ever goes out');
+    yes(replies.length > (only ? 5 : 300), 'looked at ' + replies.length);
 });
 
 await pg.close();
 
-/* ---------- the page's own copy of the words (world/wallet.js and world/gate.js) ---------- */
+/* ---------- the page's own copy of the words (world/gate.js) ---------- */
 
 const page = createRequire(import.meta.url);
-
-await test('page: only the exact message for this page and this wallet gets to the wallet', () => {
-    const { fits } = page('../world/wallet.js'), w = wallet('A').address, at = Date.UTC(2026, 11, 30, 12), here = { host: 'ssow-fan-site.vercel.app', uri: 'https://ssow-fan-site.vercel.app/world/' };
-    const make = (more = {}) => Message.text({ ...here, wallet: w, nonce: Message.nonce(), at, until: at + 300000, ...more }), good = make();
-    same(fits(good, { ...here, wallet: w }), /Nonce: (.*)/.exec(good)![1], 'it gives the number of the message');
-    same(fits(good, { ...here, wallet: Message.checksum(w) }), /Nonce: (.*)/.exec(good)![1]);
-    const wrong: [string, string][] = [
-        ['another wallet', make({ wallet: B })], ['another site', make({ host: 'evil.example' })], ['another page', make({ uri: 'https://ssow-fan-site.vercel.app/poker.html' })],
-        ['something behind it', good + '\nI also give away my whales.'], ['a line in the middle', good.replace('Version: 1', 'Version: 1\nResources: x')], ['another word', good.replace('free', 'nice')],
-        ['another chain', good.replace('Chain ID: 1', 'Chain ID: 10')], ['no number', good.replace(/Nonce: .*/, 'Nonce: ')], ['a strange number', good.replace(/Nonce: .*/, 'Nonce: a b')], ['no date', good.replace(/Issued At: .*/, 'Issued At: today')],
-        ['a line at the start', '\n' + good], ['valid for a year', make({ until: at + 365 * 86400000 })], ['nothing', '']
-    ];
-    for (const [what, text] of wrong) same(fits(text, { ...here, wallet: w }), null, what);
-    for (const odd of [null, undefined, 5, {}]) same(fits(odd, { ...here, wallet: w }), null);
-});
 
 await test('page: it counts days, hours and minutes in the same words as the server', () => {
     const { wait } = page('../world/gate.js');
@@ -1582,11 +1209,11 @@ await test('page: it counts days, hours and minutes in the same words as the ser
 
 await test('page: it has friendly words for every refusal', () => {
     const { WORDS } = page('../world/gate.js'), code = Deno.readTextFileSync(new URL('../supabase/functions/whale-world/handler.ts', import.meta.url));
-    const whys = [...code.slice(code.indexOf('const WORDS'), code.indexOf('export function createHandler')).matchAll(/^    (\w+): '/gm)].map((m) => m[1]);
-    yes(whys.length > 12, 'found only ' + whys);
+    const whys = [...code.slice(code.indexOf('const WORDS'), code.indexOf('export function createHandler')).matchAll(/^ {4}(\w+): '/gm)].map((m) => m[1]);
+    yes(whys.length > 10, 'found only ' + whys);
     for (const why of whys) yes(typeof WORDS[why] === 'string' && WORDS[why].length > 10, why);
     const { say } = page('../world/gate.js');
-    same([say('sold'), say('constructor'), say('toString'), say(undefined)], [WORDS.sold, WORDS.broken, WORDS.broken, WORDS.broken], 'never anything else than these words');
+    same([say('no_role'), say('constructor'), say('toString'), say(undefined)], [WORDS.no_role, WORDS.broken, WORDS.broken, WORDS.broken], 'never anything else than these words');
 });
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

@@ -1,141 +1,97 @@
 // ============================================================
 // Whale World's gate on your own computer.
 //
-//     npx deno@2 run -A tools/dev-world.ts [--pretend] [--port=8790]
+//     npx deno@2 run -A tools/dev-world.ts [--port=8790]
 //
 // You don't have to start it by hand: tools/world-phone.js does. It
 // runs the real gate (supabase/functions/whale-world) with a database
 // in memory. When it stops, all names are gone. Nothing touches the
-// live project.
+// live project, and nothing goes to the internet.
 //
-// Your own wallet works here like on the site: the real Ethereum says
-// which whales are yours. For everything you can't try with it there
-// are test wallets (WALLETS below), with whales that are locked in a
-// bridge to another chain and so belong to no player.
+// Discord is a pretend one here (world-discord.ts) with a page of its
+// own (world-discord.html), because the real one sends players only to
+// the real site. PEOPLE below are its test accounts.
 //
-// --pretend: only the pretend Ethereum, nothing goes to the internet.
-//
-// POST /dev { does, ... } are the buttons of the test panel (try.js):
-//   wallets                    → the test wallets
-//   sign { wallet, text }      → what such a wallet signs (text in hex)
-//   clock { add } or { set }   → the server's clock, ms ahead of now
-//   sell { whale }             → a test whale goes to somebody else
-//   back                       → all test whales where they were
-//   ethereum { down }          → nobody can look up whales
+// POST /dev { does, ... } is what that page and the test panel (try.js)
+// can do:
+//   people                    → the test accounts
+//   agree { address, id }     → this account says yes on Discord's page
+//                               (id: null, Cancel) → where it leads
+//   role { yes, id? }         → gives or takes the holder role; without
+//                               an id from whoever logged in last
+//   nick { id, nick }         → another name in the SSoW server
+//   discord { down }          → Discord doesn't answer any more
+//   clock { add } or { set }  → the server's clock, ms ahead of now
+//   back                      → roles, clock and Discord as they were
 // ============================================================
 
-import { secp256k1 } from 'npm:@noble/curves@1.9.7/secp256k1';
-import { keccak_256 } from 'npm:@noble/hashes@1.8.0/sha3';
-import { type Chain, createChain } from '../supabase/functions/whale-world/chain.ts';
+import { createDiscord } from '../supabase/functions/whale-world/discord.ts';
 import { createHandler } from '../supabase/functions/whale-world/handler.ts';
-import { createIndexer } from '../supabase/functions/whale-world/indexer.ts';
-import * as Message from '../supabase/functions/whale-world/message.ts';
 import { makeLocalDb } from './dev-backend.ts';
-import { pretendEthereum } from './world-ethereum.ts';
+import { APP, pretendDiscord } from './world-discord.ts';
 
-const pretend = Deno.args.includes('--pretend');
 const port = Number(Deno.args.find((a) => a.startsWith('--port='))?.slice(7) ?? 8790);
 
-/* ---------- test wallets: their keys are no secret, and never hold anything ---------- */
+/* they belong to nobody */
+const PEOPLE = [
+    { id: '900000000000000101', username: 'holder.one', shown: 'Holder Number One', roles: [APP.role], what: 'has the holder role' },
+    { id: '900000000000000102', username: 'holder.two', shown: null, roles: [APP.role], what: 'has the holder role too' },
+    { id: '900000000000000103', username: 'no.role', shown: null, roles: [], what: 'is in the server, without the role' },
+    { id: '900000000000000104', username: 'not.in.server', shown: null, roles: null, what: 'is not in the server' }
+];
 
-const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
-const enc = new TextEncoder();
-function wallet(id: string, name: string) {
-    const key = keccak_256(enc.encode('whale world dev wallet ' + id));
-    return { id, name, key, address: '0x' + hex(keccak_256(secp256k1.getPublicKey(key, false).slice(1)).slice(12)) };
-}
-const WALLETS = [wallet('one', 'One whale'), wallet('many', '40 whales'), wallet('mixed', 'Staked and cold'), wallet('none', 'No whale')];
-const [one, many, mixed] = WALLETS, cold = wallet('cold', 'Cold'), other = wallet('other', 'Somebody else');
-const MANY = [5714, 7790, 592, 1093, 1302, 1400, 1461, 1472, 1490, 1729, 1730, 1931, 2108, 2110, 2116, 2224, 2397, 2714, 2716, 2981, 3055, 3175, 3455, 3465, 3466, 3542, 3583, 3586, 3592, 3727, 3728, 3730, 3733, 3743, 3744, 3745, 3778, 3889, 3956, 3960];
-const eth = pretendEthereum();
+let ahead = 0, last = PEOPLE[0].id;
+const now = () => Date.now() + ahead;
+const pretend = pretendDiscord(now);
 function asBefore() {
-    [eth.owner, eth.orca, eth.pair].forEach((m) => m.clear());
-    eth.v2.length = 0;
-    eth.owner.set(4203, one.address);
-    MANY.forEach((n) => eth.owner.set(n, many.address));
-    eth.owner.set(8541, mixed.address);
-    eth.stake(450, 559, mixed.address);
-    eth.owner.set(4032, cold.address);
-    eth.let('v2', cold.address, mixed.address);
+    PEOPLE.forEach((p) => pretend.people.set(p.id, { id: p.id, username: p.username, global_name: p.shown, nick: null, roles: p.roles }));
+    pretend.mood = 'good';
+    ahead = 0;
 }
 asBefore();
-const TEST = new Set(eth.owner.keys()), testers = new Set([...WALLETS, cold, other].map((w) => w.address));
-
-/* ---------- Ethereum: the real one, and the pretend one for the test whales and wallets ---------- */
-
-const fake = createChain({ ask: eth.ask, servers: eth.servers }), real = createChain();
-const ofTest = (w: string) => testers.has(w.toLowerCase());
-const both: Chain = {
-    ...real,
-    async owners(whales, firsts) {
-        const mine = whales.filter((n) => TEST.has(n)), rest = whales.filter((n) => !TEST.has(n));
-        return new Map([...(mine.length ? await fake.owners(mine, firsts) : []), ...(rest.length ? await real.owners(rest, firsts) : [])]);
-    },
-    delegated: (all) => Promise.all(all.map(async (a) => (await (ofTest(a.wallet) ? fake : real).delegated([a]))[0])),
-    async holdings(wallets) {
-        const mine = wallets.filter(ofTest), rest = wallets.filter((w) => !ofTest(w));
-        return new Map([...(mine.length ? await fake.holdings(mine) : []), ...(rest.length ? await real.holdings(rest) : [])]);
-    },
-    async balances(wallets) {
-        const mine = wallets.filter(ofTest), rest = wallets.filter((w) => !ofTest(w));
-        return new Map([...(mine.length ? await fake.balances(mine) : []), ...(rest.length ? await real.balances(rest) : [])]);
-    },
-    staked: async () => [...await fake.staked(), ...(await real.staked()).filter((s) => !TEST.has(s.whale))],
-    vaults: (w) => (ofTest(w) ? fake : real).vaults(w),
-    isContract: (w) => (ofTest(w) ? fake : real).isContract(w)
-};
-
-/* "nobody can look up whales": all servers are away */
-let away = false;
-const nowhere = createChain({ ask: () => Promise.reject(new Error('away')), servers: ['https://away.test'], patience: 50 });
-const usual = pretend ? fake : both;
-const chain = Object.fromEntries(Object.keys(usual).map((k) => [k, (...a: unknown[]) => {
-    const from = (away ? nowhere : usual) as unknown as Record<string, (...a: unknown[]) => unknown>;
-    return from[k](...a);
-}])) as unknown as Chain;
 
 /* ---------- the gate ---------- */
 
 const { client } = await makeLocalDb();
-let ahead = 0;
-const now = () => Date.now() + ahead;
 const HOME = /^http:\/\/(localhost|127(\.\d+){3}|10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2})(:\d+)?$/;
-const home = (origin: string) => HOME.test(origin) ? { host: origin.slice(7), uri: origin + '/world/' } : null;
-const user = Deno.env.get('SSOW_INDEXER_USER'), word = Deno.env.get('SSOW_INDEXER_PASSWORD');
+const home = (origin: string) => (HOME.test(origin) ? origin + '/world/' : null);
 const password = Deno.env.get('WORLD_ADMIN_PASSWORD') ?? 'local-' + crypto.randomUUID().slice(0, 13), serverKey = crypto.randomUUID() + crypto.randomUUID();
-let asked: number[] = [];
-const indexer = pretend || !user ? undefined : createIndexer({
-    user, password: word,
-    may: () => { asked = asked.filter((t) => t > Date.now() - 60000); return Promise.resolve(asked.length < 40 && !!asked.push(Date.now())); }
+const discord = createDiscord({ settings: () => APP, ask: pretend.ask, now });
+const handle = createHandler(client, {
+    now, home, password: () => password, serverKey: () => serverKey,
+    /* the login begins on our own page instead of Discord's */
+    discord: { ...discord, address: (x) => new URL(x.uri).origin + '/discord' + new URL(discord.address(x)).search }
 });
-const handle = createHandler(client, { now, chain, home, password: () => password, serverKey: () => serverKey, ...(indexer ? { indexer: { whalesOf: (w: string) => (ofTest(w) ? Promise.resolve(null) : indexer.whalesOf(w)) } } : {}) });
 
-/* ---------- the test panel ---------- */
+/* ---------- the pretend page and the test panel ---------- */
+
+function account(id: string) {
+    const p = pretend.people.get(id);
+    if (!p) throw new Error('no such test account');
+    return p;
+}
 
 // deno-lint-ignore no-explicit-any
 const DOES: Record<string, (b: any) => unknown> = {
-    wallets: () => WALLETS.map((w) => ({ id: w.id, name: w.name, address: Message.checksum(w.address) })),
-    sign(b) {
-        const w = WALLETS.find((x) => x.address === String(b.wallet).toLowerCase());
-        if (!w) throw new Error('no such test wallet');
-        const body = Uint8Array.from(String(b.text).replace(/^0x/, '').match(/../g) ?? [], (x) => parseInt(x, 16)), head = enc.encode('\x19Ethereum Signed Message:\n' + body.length);
-        const s = secp256k1.sign(keccak_256(new Uint8Array([...head, ...body])), w.key);
-        return '0x' + hex(s.toCompactRawBytes()) + (s.recovery + 27).toString(16);
+    people: () => PEOPLE.map((p) => ({ id: p.id, username: p.username, what: p.what })),
+    agree(b) {
+        if (b.id !== null) last = b.id;
+        return pretend.agree(b.address, b.id);
     },
+    role(b) {
+        const p = account(b.id ?? last);
+        p.roles = b.yes === true ? [APP.role] : [];
+        return { username: p.username };
+    },
+    nick(b) { account(b.id).nick = b.nick; return true; },
+    discord(b) { pretend.mood = b.down === true ? 'down' : 'good'; return { down: b.down === true }; },
     clock(b) { ahead = b.set === undefined ? ahead + Number(b.add) : Number(b.set); return { ahead }; },
-    sell(b) {
-        if (!TEST.has(b.whale)) throw new Error('only test whales can be sold here');
-        eth.unstake(b.whale);
-        eth.owner.set(b.whale, other.address);
-        return true;
-    },
-    back() { asBefore(); return true; },
-    ethereum(b) { away = b.down === true; return { away }; }
+    back() { asBefore(); return true; }
 };
 
 Deno.serve({
     port, hostname: '127.0.0.1',
-    onListen: (at) => console.log('ready ' + JSON.stringify({ port: at.port, password, indexer: !!indexer }))
+    onListen: (at) => console.log('ready ' + JSON.stringify({ port: at.port, password }))
 }, async (req) => {
     if (new URL(req.url).pathname !== '/dev') return await handle(req);
     const say = (status: number, o: unknown) => Response.json(o, { status });

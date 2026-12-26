@@ -258,8 +258,8 @@
     /* ---------- the entrance ---------- */
 
     World.gate = window.WorldGate.start({
-        url: LOCAL ? '/gate' : CLOUD, keep: keep, last: Art.last, picture: Art.picture, fetch: Art.load,
-        forget: function () { Art.forget(); keep.forget('door'); },
+        url: LOCAL ? '/gate' : CLOUD, discord: LOCAL ? location.origin + '/discord' : 'https://discord.com/oauth2/authorize',      /* on your own computer: a pretend one */
+        keep: keep, last: Art.last, picture: Art.picture, fetch: Art.load, forget: function () { Art.forget(); keep.forget('door'); },
         inside: function () { return !!scene.me; }, arrive: arrive, leave: leave, label: label, cover: cover
     });
     waits = World.gate.back;

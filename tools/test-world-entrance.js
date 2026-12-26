@@ -1,13 +1,14 @@
 /* ============================================================
-   Whale World — tests for the entrance: wallet, whales, names.
+   Whale World — tests for the entrance: Discord, whale, name.
 
        node tools/test-world-entrance.js
        node tools/test-world-entrance.js name     only the tests with that word in their name
+       node tools/test-world-entrance.js :logins  only that group: names, logins, whales, phones or others
 
    The real page in a browser without a window (world-browser.js)
-   against the real gate (dev-world.ts --pretend: its own database in
-   memory and a pretend Ethereum). The wallet is a pretend one that
-   writes down everything it is asked. Nothing goes to the internet.
+   against the real gate (dev-world.ts: its own database in memory and
+   a pretend Discord with a page of its own). Nothing goes to the
+   internet.
    ============================================================ */
 
 'use strict';
@@ -20,7 +21,8 @@ const P = require('./world-pictures.js');
 const Phone = require('./world-phone.js');
 
 const WORLD = path.join(__dirname, '..', 'world');
-const only = process.argv[2], sleep = B.sleep, MINUTE = 60000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
+const group = /^:/.test(process.argv[2] || '') ? process.argv[2].slice(1) : null, only = group ? '' : process.argv[2], sleep = B.sleep, MINUTE = 60000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
+const CLOUD = 'https://brinxceqiczxanmxvoph.supabase.co/functions/v1/whale-world?forceFunctionRegion=ap-northeast-1', LOGIN = 'https://discord.com/oauth2/authorize';
 
 let passed = 0, failed = 0;
 async function test(name, run) {
@@ -30,35 +32,32 @@ async function test(name, run) {
     catch (e) { failed++; console.log('FAIL  ' + name + '\n        ' + String(e && e.message || e).split('\n').slice(0, 7).join('\n        ')); }
 }
 
-/* every whale has a picture here: its own, or one of a whale we have */
-const HAVE = [4203, 5714, 7790, 8541].filter(P.have);
+/* every whale has a picture here, its own or one of a whale we have; only whale 13 never arrives */
+const HAVE = [4203, 5714, 7790, 8541].filter(P.have), LOST = 13;
 B.site.outside = function (url) {
+    if (url === CLOUD) return { code: 200, type: 'application/json', body: JSON.stringify({ address: LOGIN + '?client_id=1&state=' + 'ab'.repeat(32), state: 'ab'.repeat(32), proof: 'cd'.repeat(32), now: Date.now() }) };
     if (!url.includes('ipfs')) return null;
     const last = url.split('/').pop(), number = Number(last.replace('picture-of-', '')), id = P.have(number) ? number : HAVE[number % HAVE.length];
+    if (number === LOST) return { code: 404, type: 'text/plain', body: 'lost' };
     if (last.startsWith('picture-of-')) return { code: 200, type: 'image/png', body: fs.readFileSync(path.join(P.PICS, id + '.png')) };
     const traits = P.whale(id).traits;
     return { code: 200, type: 'application/json', body: JSON.stringify({ image: 'ipfs://picture-of-' + number, attributes: Object.keys(traits).map(function (k) { return { trait_type: k, value: traits[k] }; }) }) };
 };
 
-/* the pretend wallet: window.pretend = { who: its account, mood, asked: [...] } */
-const WALLET = function (who, name, uuid) {
-    return '(function () { const me = window[' + JSON.stringify('pretend' + (uuid || '')) + '] = { who: ' + JSON.stringify(who) + ', mood: "good", asked: [] };'
-        + 'const dev = function (b) { return fetch("/dev", { method: "POST", body: JSON.stringify(b) }).then(function (r) { return r.json(); }); }; me.dev = dev;'
-        + 'const provider = { request: async function (q) { me.asked.push(q); if (me.mood === "no") throw Object.assign(new Error("User rejected"), { code: 4001 }); if (me.mood === "open") throw Object.assign(new Error("Already"), { code: -32002 }); if (me.mood === "slow") await new Promise(function () {});'
-        + 'const all = await dev({ does: "wallets" }), mine = all.find(function (w) { return w.id === me.who; });'
-        + 'if (q.method === "eth_requestAccounts") return [mine.address]; if (q.method === "personal_sign") return dev({ does: "sign", wallet: q.params[1], text: q.params[0] }); throw new Error("never asked: " + q.method); } };'
-        + 'const tell = function () { window.dispatchEvent(new CustomEvent("eip6963:announceProvider", { detail: Object.freeze({ info: { uuid: ' + JSON.stringify(uuid || 'u1') + ', name: ' + JSON.stringify(name || 'Pretend Wallet') + ', icon: "data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\'/%3E", rdns: "x" }, provider: provider }) })); };'
-        + 'window.addEventListener("eip6963:requestProvider", tell); tell(); })();';
-};
+/* writes down what the page asks the gate, also over a visit at Discord */
+const SPY = '(function () { const real = window.fetch; window.fetch = function (url, o) { if (url === "/gate") sessionStorage.setItem("spy", (sessionStorage.getItem("spy") || "") + JSON.parse(o.body).action + " "); return real.apply(this, arguments); }; })();';
 
-/* a browser at the entrance. o: like in world-browser.js, and wallet: the account of the pretend wallet, or null */
+/* a browser at the entrance. o: like in world-browser.js */
 async function visitor(base, o) {
     const b = await B.open(Object.assign({ w: 1280, h: 720, dpr: 1, own: base }, o));
-    if (o.wallet) await b.send('Page.addScriptToEvaluateOnNewDocument', { source: WALLET(o.wallet) });
+    await b.send('Page.addScriptToEvaluateOnNewDocument', { source: SPY });
     const wait = async function (js, what) { for (let i = 0; i < 100; i++) { if (await b.eval(js).catch(function () { return false; })) return; await sleep(50); } throw new Error('not after 5 seconds: ' + (what || js) + '. On the card: ' + await b.card()); };
+    const post = function (where, q) { return b.eval('fetch(' + JSON.stringify(where) + ', { method: "POST", body: ' + JSON.stringify(JSON.stringify(q)) + ' }).then(function (r) { return r.json(); }).then(JSON.stringify)').then(JSON.parse); };
+    const write = async function (id, text) { await wait('!!document.getElementById(' + JSON.stringify(id) + ')', 'a field for ' + id); await b.eval('(function (f) { f.focus(); f.select(); })(document.getElementById(' + JSON.stringify(id) + '))'); if (text) await b.type(text); else await b.eval('(function (f) { f.value = ""; f.dispatchEvent(new Event("input")); })(document.getElementById(' + JSON.stringify(id) + '))'); await b.settle(); };
+    const SHOWN = 'document.readyState === "complete" && !!document.getElementById("gate") && (!document.getElementById("gate").hidden || document.body.classList.contains("is-inside"))';
     Object.assign(b, {
         wait: wait,
-        here: async function () { const done = b.eval('1'); await done; await b.send('Page.navigate', { url: base + 'world/' }); await sleep(150); await wait('document.readyState === "complete" && !document.getElementById("gate").hidden || document.body.classList.contains("is-inside")', 'the page'); },
+        here: async function (address) { await b.eval('1'); await b.send('Page.navigate', { url: address || base + 'world/' }); await sleep(150); await wait(SHOWN, 'the page'); },
         card: function () { return b.eval('(function (c) { return c && !c.closest("[hidden]") ? c.innerText.replace(/\\s+/g, " ").trim() : ""; })(document.getElementById("card"))'); },
         says: async function (part) { await wait('(function (c) { return !c.closest("[hidden]") && c.innerText.replace(/\\s+/g, " ").includes(' + JSON.stringify(part) + '); })(document.getElementById("card"))', 'a card with "' + part + '"'); return b.card(); },
         /* a button or link that you can see, by its text */
@@ -66,15 +65,34 @@ async function visitor(base, o) {
             await wait('!!(window.hit = Array.from(document.querySelectorAll("#gate button, #gate a, #menu button, .Bar button")).find(function (e) { return e.getClientRects().length && !e.disabled && e.innerText.replace(/\\s+/g, " ").trim().startsWith(' + JSON.stringify(text) + '); }))', 'a button "' + text + '"');
             await b.eval('hit.scrollIntoView({ block: "nearest" }); hit.click(); 0'); await sleep(30);
         },
+        /* to Discord's page */
+        leave: async function (label) { await b.push(label || 'Log in with Discord'); await wait('location.pathname === "/discord" && document.querySelectorAll("#people button").length > 0', 'the page of Discord'); },
+        /* and back: who is the name of a test account, or null for Cancel */
+        agree: async function (who) {
+            await b.eval('(function (b) { b.click(); })(' + (who === null ? 'document.getElementById("cancel")' : 'Array.from(document.querySelectorAll("#people button")).find(function (b) { return b.innerText.startsWith(' + JSON.stringify('@' + who) + '); })') + ');0');
+            await sleep(60); await wait('location.pathname === "/world/" && ' + SHOWN, 'back from Discord');
+        },
+        login: async function (who, label) { await b.leave(label); await b.agree(who); },
+        /* what the page has asked the gate since the last look */
+        asks: async function () { return b.eval('(function (t) { sessionStorage.removeItem("spy"); return t.trim(); })(sessionStorage.getItem("spy") || "")'); },
         inside: async function (number) { await wait('document.body.classList.contains("is-inside")' + (number === undefined ? '' : ' && World.number === ' + number), 'inside with #' + number); },
-        asked6: function () { return b.eval('JSON.stringify(pretend.asked.map(function (q) { return q.method; }))').then(JSON.parse); },
-        dev: function (does) { return b.eval('fetch("/dev", { method: "POST", body: ' + JSON.stringify(JSON.stringify(does)) + ' }).then(function (r) { return r.json(); }).then(JSON.stringify)').then(JSON.parse); },
-        gate: function (q) { return b.eval('fetch("/gate", { method: "POST", body: ' + JSON.stringify(JSON.stringify(q)) + ' }).then(function (r) { return r.json(); }).then(JSON.stringify)').then(JSON.parse); },
+        where: function () { return b.eval('World.scene.whales.length + " " + document.body.classList.contains("is-inside")'); },
+        dev: function (q) { return post('/dev', q); },
+        gate: function (q) { return post('/gate', q); },
+        /* another device: the same way in, but without a page. → what sign_in says */
+        device: async function (who) {
+            const l = await b.gate({ action: 'login' }), id = (await b.dev({ does: 'people' })).find(function (p) { return p.username === who; }).id;
+            return b.gate({ action: 'sign_in', code: new URL(await b.dev({ does: 'agree', address: l.address, id: id })).searchParams.get('code'), proof: l.proof });
+        },
+        key: function () { return b.eval('localStorage.getItem("ssow-world:key")'); },
+        kept: function () { return b.eval('JSON.stringify(Object.keys(localStorage).filter(function (k) { return !/zoom/.test(k); }))').then(JSON.parse); },
         /* the names above the whales change with the next picture */
         tag: async function () { await b.settle(); return b.eval('(function (t) { return t ? t.innerText.replace(/\\s+/g, " ").trim() : ""; })(document.querySelector("#tags .Tag"))'); },
         sample: function () { return b.eval('document.querySelector(".Gate-preview .Tag").innerText.trim()'); },
-        write: async function (text) { await b.eval('(function (f) { f.focus(); f.select(); })(document.getElementById("name"))'); await b.type(text); await b.settle(); },
-        name: async function (text) { await b.write(text); await b.push('That’s me'); },
+        picture: function () { return wait('!!document.querySelector(".Gate-preview canvas")', 'the picture of the whale'); },
+        write: write,
+        name: async function (text) { await write('name', text); await b.push('That’s me'); },
+        whale: async function (number) { await write('my-whale', String(number)); await b.push('That’s my whale'); },
         menu: async function () { if (await b.eval('document.getElementById("menu").hidden')) { await b.eval('document.getElementById("who").click();0'); await b.settle(); } return b.eval('document.getElementById("menu").innerText.replace(/\\s+/g, " ").trim()'); }
     });
     return b;
@@ -85,18 +103,19 @@ async function site(gate) {
     await new Promise(function (ok) { server.listen(0, '127.0.0.1', ok); });
     return { base: 'http://127.0.0.1:' + server.address().port + '/', close: function () { server.close(); server.closeAllConnections(); } };
 }
+const OPEN = 'open to all verified OG whale holders of the SSoW Discord', SERVER = 'https://discord.com/invite/bbjkvw29VY';
 
 /* ---------- the code itself ---------- */
 
 async function scan() {
-    const files = fs.readdirSync(WORLD).filter(function (f) { return /\.(js|html)$/.test(f) && f !== 'try.js'; }), text = function (f) { return fs.readFileSync(path.join(WORLD, f), 'utf8'); }, code = function (f) { return text(f).replace(/\/\*[\s\S]*?\*\//g, ''); };
-    await test('code: only wallet.js talks to a wallet, and it knows two questions', function () {
-        const words = /\beth_\w+|personal_sign|wallet_\w+|signTypedData\w*|sendTransaction|setApproval\w*|\bethereum\b/g, by = {};
-        files.forEach(function (f) { const found = code(f).match(words); if (found) by[f] = Array.from(new Set(found)).sort(); });
-        assert.deepStrictEqual(by, { 'wallet.js': ['eth_requestAccounts', 'ethereum', 'personal_sign'] });
+    const files = fs.readdirSync(WORLD).filter(function (f) { return /\.(js|html)$/.test(f); }), visitors = files.filter(function (f) { return f !== 'try.js'; });
+    const text = function (f) { return fs.readFileSync(path.join(WORLD, f), 'utf8'); }, code = function (f) { return text(f).replace(/\/\*[\s\S]*?\*\//g, ''); };
+    await test('code: nothing in the town knows a wallet', function () {
+        const left = files.concat(fs.readdirSync(WORLD).filter(function (f) { return /\.css$/.test(f); })).flatMap(function (f) { return (text(f).match(/.{0,30}(\beth_\w+|personal_sign|eip-?6963|delegate\.xyz|\bethereum\b|wallet).{0,30}/gi) || []).map(function (m) { return f + ': ' + m.trim(); }); });
+        assert.strictEqual(left.length, 1, left.join('\n')); assert.match(left[0], /^gate\.js: .*No wallet connection needed/);
     });
     await test('code: no script from another site, and nothing is ever put in as HTML', function () {
-        for (const f of files) {
+        for (const f of visitors) {
             assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/.test(code(f)), f);
             for (const m of text(f).matchAll(/<script[^>]*>/g)) assert.match(m[0], /^<script src="(\.\.\/)?[\w\/-]+\.js">$/, f + ': ' + m[0]);
         }
@@ -112,14 +131,14 @@ async function scan() {
     });
 }
 
-/* ---------- names and time: with a gate of its own, because these turn its clock ---------- */
+/* ---------- the first visit, names and time: with a gate of its own, because these turn its clock ---------- */
 
-async function names(gate) {
-    const at = await site(gate), b = await visitor(at.base, { wallet: 'one' });
+async function names(at, gate) {
+    const b = await visitor(at.base);
     try {
         await b.here();
         await test('entrance: the square is there, but no whale, no chip and no buttons for walking', async function () {
-            await b.says('The town square is open to everyone with an OG whale.');
+            await b.says(OPEN);
             const r = JSON.parse(await b.eval('JSON.stringify({ inside: document.body.classList.contains("is-inside"), whales: World.scene.whales.length, me: World.scene.me, seen: [".Me", ".Zoom", ".Hint", "#stick", "#door"].filter(function (s) { return document.querySelector(s).getClientRects().length; }), title: document.querySelector("h1").innerText, cam: World.view.cam })'));
             assert.deepStrictEqual([r.inside, r.whales, r.me, r.seen, r.title], [false, 0, null, [], 'Whale World']);
             await sleep(700);
@@ -128,22 +147,53 @@ async function names(gate) {
             assert.strictEqual(await b.eval('World.scene.whales.length'), 0);
             assert.deepStrictEqual(b.errors, []);
         });
-        await test('entrance: with one whale one signature is enough, and before you walk in you pick a name', async function () {
-            await b.push('Enter with my whale');
-            await b.says('What’s your name?');
-            assert.deepStrictEqual(await b.asked6(), ['eth_requestAccounts', 'personal_sign']);
-            const text = await b.eval('new TextDecoder().decode(Uint8Array.from(pretend.asked[1].params[0].slice(2).match(/../g), function (x) { return parseInt(x, 16); }))');
-            assert.match(text, /This is free\. It is not a transaction and gives nobody access to your wallet\./);
-            assert.strictEqual(await b.eval('World.scene.whales.length + " " + document.body.classList.contains("is-inside")'), '0 false', 'nobody is in town without a name');
+        await test('entrance: no wallet is needed, and it says what we ask Discord for and what not', async function () {
+            const card = await b.card();
+            assert.match(card, /No wallet connection needed/);
+            assert.match(card, /your Discord name and your roles in the SSoW server\. Never your email, messages or friends/);
+            assert.strictEqual(await b.eval('Array.from(document.querySelectorAll("#card a")).map(function (a) { return a.href + " " + a.rel; }).join()'), 'https://opensea.io/collection/secretsocietyofwhales noopener noreferrer');
+            assert.strictEqual(await b.asks(), '', 'just looking asks nobody anything');
+        });
+        await test('entrance: how to get verified in the server, step by step', async function () {
+            await b.push('How do I get verified?'); const card = await b.says('How to get verified');
+            assert.ok(card.indexOf('Join the SSoW Discord') < card.indexOf('Verify your OG whale') && card.indexOf('Verify your OG whale') < card.indexOf('log in with the same Discord account'), card);
+            assert.strictEqual(await b.eval('document.querySelector("#card a").href'), SERVER);
+            await b.push('Back'); await b.says(OPEN);
+        });
+        await test('login: it is Discord’s own page, with two questions, and you come back to a clean address', async function () {
+            await b.leave();
+            const q = Object.fromEntries(new URLSearchParams(await b.eval('location.search')));
+            assert.deepStrictEqual([q.scope, q.response_type, q.code_challenge_method, q.redirect_uri], ['identify guilds.members.read', 'code', 'S256', at.base + 'world/']);
+            await b.agree('holder.one'); await b.says('Which whale is yours?');
+            assert.strictEqual(await b.eval('location.pathname + location.search + location.hash'), '/world/');
+            assert.strictEqual(await b.asks(), 'login sign_in enter');
+            assert.strictEqual(await b.where(), '0 false', 'nobody is in town yet');
+        });
+        await test('whale: you type its number and see its picture, and it says that nobody has checked it', async function () {
+            for (const wrong of ['', '10000', 'abc', '-5', '1.5']) { await b.whale(wrong); await b.says('Whale numbers go from 0 to 9999.'); }
+            assert.strictEqual(await b.asks(), '', 'the gate is not asked for that');
+            assert.strictEqual(await b.eval('document.querySelectorAll(".Gate-preview canvas").length'), 0);
+            await b.write('my-whale', '#4203'); await b.picture();
+            const card = await b.card(); assert.match(card, /“not verified”/); assert.match(card, /Other players never see/); assert.doesNotMatch(card, /go from 0 to 9999/);
+            await b.push('That’s my whale'); await b.says('What’s your name?');
+        });
+        await test('name: before you walk in you pick one, and there is no way around it', async function () {
+            assert.strictEqual(await b.where(), '0 false', 'nobody is in town without a name');
             await b.press('ArrowRight', 150); assert.strictEqual(await b.eval('World.scene.whales.length'), 0);
-            assert.doesNotMatch(await b.card(), /without a name|Not now|#\d/, 'there is no way around it');
+            assert.doesNotMatch(await b.card(), /without a name|Not now|#\d/);
         });
         await test('name: you see it above your whale while you type', async function () {
-            await b.wait('!!document.querySelector(".Gate-preview canvas")', 'the picture of the whale');
-            await b.write('Deez');
+            await b.picture();
+            await b.write('name', 'Deez');
             assert.strictEqual(await b.sample(), 'Deez');
-            await b.write('A name that is much too long');
+            await b.write('name', 'A name that is much too long');
             assert.strictEqual(await b.eval('document.getElementById("name").value'), 'A name that is m', 'the field takes 16 characters');
+        });
+        await test('name: after a reload you go on where you were, with the picture of your whale', async function () {
+            await b.asks(); await b.here(); await b.says('What’s your name?'); await b.picture();
+            assert.strictEqual(await b.asks(), 'enter', 'without Discord');
+            await b.push('Choose another whale'); await b.says('Which whale is yours?'); assert.strictEqual(await b.eval('document.getElementById("my-whale").value'), '4203');
+            await b.push('That’s my whale'); await b.says('What’s your name?');
         });
         await test('name: when one can’t be used it says why and has three others, one click away', async function () {
             await b.name('D'); await b.says('at least 2 characters');
@@ -152,7 +202,7 @@ async function names(gate) {
             assert.strictEqual(ideas.length, 3, ideas.join());
             await b.push(ideas[1]);
             assert.strictEqual(await b.eval('document.getElementById("name").value'), ideas[1]);
-            await b.eval('0'); await b.settle(); assert.strictEqual(await b.sample(), ideas[1]);
+            await b.settle(); assert.strictEqual(await b.sample(), ideas[1]);
         });
         await test('name: a free one is yours, and for an hour you can fix typos', async function () {
             await b.name('Deez'); await b.inside(4203);
@@ -171,21 +221,20 @@ async function names(gate) {
             await b.wait('!document.getElementById("card").innerText.trim()', 'the card is gone');
             assert.strictEqual(await b.tag(), 'Deez');
         });
-        await test('profile: the button says your name, and only behind it you see the number of your whale', async function () {
+        await test('profile: the button says your name, and only behind it you see your number and your Discord name', async function () {
             const chip = function () { return b.eval('document.getElementById("who").innerText.trim()'); };
             assert.strictEqual(await chip(), 'Deez');
             if (!await b.eval('document.getElementById("menu").hidden')) await b.eval('document.getElementById("who").click();0');
-            const all = function () { return b.eval('document.body.innerText + " " + document.title + " " + location.href + " " + Array.from(document.querySelectorAll("*")).flatMap(function (e) { return Array.from(e.attributes); }).map(function (a) { return a.value; }).join(" ")'); };
-            assert.doesNotMatch((await all()).replace(/World\.\w+/g, ''), /4203/, 'the number is somewhere on the page');
+            const all = await b.eval('document.body.innerText + " " + document.title + " " + location.href + " " + Array.from(document.querySelectorAll("*")).flatMap(function (e) { return Array.from(e.attributes); }).map(function (a) { return a.value; }).join(" ")');
+            for (const secret of [/4203/, /holder\.one/, /9000000000000/]) assert.doesNotMatch(all, secret, 'it is somewhere on the page');
             const menu = await b.menu();
-            assert.match(menu, /#4203/); assert.match(menu, /Change my name/); assert.match(menu, /Choose my whale/);
+            assert.match(menu, /whale #4203 \(not verified\)\. Only you see this number/); assert.match(menu, /Discord as @holder\.one/); assert.match(menu, /Change my name/); assert.match(menu, /Choose my whale/);
             await b.push('Deez'); assert.ok(await b.eval('document.getElementById("menu").hidden'));
         });
-        await test('entrance: next time you are in at once, with your name and without the wallet', async function () {
-            await b.here(); await b.inside(4203);
+        await test('entrance: next time you are in at once, with your name and without Discord', async function () {
+            await b.asks(); await b.here(); await b.inside(4203);
             await b.wait('document.querySelector(".Tag").innerText.includes("Deez")');
-            assert.deepStrictEqual(await b.asked6(), []);
-            assert.strictEqual(await b.card(), '');
+            assert.strictEqual(await b.asks(), 'enter'); assert.strictEqual(await b.card(), '');
         });
         await test('name: after the hour it says when you can change it next, by the clock of the server', async function () {
             await b.dev({ does: 'clock', set: 2 * HOUR }); await b.eval('World.gate.beat()');
@@ -199,11 +248,11 @@ async function names(gate) {
             await b.dev({ does: 'clock', set: 6 * DAY + 22.5 * HOUR }); await b.eval('World.gate.beat()');
             assert.match(await b.menu(), /You can change this in 2 hours\b/);
         });
-        await test('entrance: after 7 days you sign again, and then you may change your name', async function () {
+        await test('entrance: after 7 days you log in again, are in at once, and may change your name', async function () {
             await b.dev({ does: 'clock', set: 7 * DAY + MINUTE }); await b.eval('World.gate.beat()');
-            await b.says('sign in again');
-            assert.strictEqual(await b.eval('World.scene.whales.length + " " + document.body.classList.contains("is-inside")'), '0 false');
-            await b.push('Enter with my whale'); await b.inside(4203);
+            await b.says('Please log in again');
+            assert.strictEqual(await b.where(), '0 false');
+            await b.login('holder.one'); await b.inside(4203);
             assert.match(await b.menu(), /Change my name/);
             await b.push('Change my name'); assert.match(await b.says('7 days'), /7 days/);
             await b.name('Sir Splash'); await b.wait('document.querySelector(".Tag").innerText.includes("Sir Splash")');
@@ -211,16 +260,22 @@ async function names(gate) {
         });
         await test('name: when the owner takes a bad name away, the player is asked for a new one', async function () {
             const pass = (await b.gate({ action: 'admin_login', password: gate.password })).pass, row = (await b.gate({ action: 'admin_find', pass: pass, whale: 4203 })).rows[0];
-            await b.gate({ action: 'admin_hide', pass: pass, wallet: row.wallet, hidden: true }); await b.eval('World.gate.beat()');
+            await b.gate({ action: 'admin_hide', pass: pass, id: row.id, hidden: true }); await b.eval('World.gate.beat()');
             assert.match(await b.menu(), /Other players see “Whale” instead of your name/); assert.strictEqual(await b.tag(), 'Whale');
-            await b.gate({ action: 'admin_reset', pass: pass, wallet: row.wallet, name: row.name }); await b.eval('World.gate.beat()');
+            await b.gate({ action: 'admin_reset', pass: pass, id: row.id, name: row.name }); await b.eval('World.gate.beat()');
             await b.says('Please pick a new name'); assert.strictEqual(await b.eval('World.scene.whales.length'), 0, 'out until there is a new one');
             await b.here(); await b.says('Please pick a new name');
             await b.name('Sir Splash'); await b.says('The name “Sir Splash” can’t be used here');
             await b.name('Bubbles'); await b.inside(4203); await b.wait('document.querySelector(".Tag").innerText.includes("Bubbles")');
             /* and a given one comes with the gold badge */
-            await b.gate({ action: 'admin_give', pass: pass, wallet: row.wallet, whale: 4203, name: 'Sir Champ', badge: true }); await b.eval('World.gate.beat()');
+            await b.gate({ action: 'admin_give', pass: pass, id: row.id, name: 'Sir Champ', badge: true }); await b.eval('World.gate.beat()');
             await b.wait('document.querySelector(".Tag").innerText.includes("Sir Champ") && !!document.querySelector(".Tag .Badge")');
+        });
+        await test('name: when the owner gives you one while you are still thinking, you are in with it', async function () {
+            const pass = (await b.gate({ action: 'admin_login', password: gate.password })).pass, id = (await b.gate({ action: 'admin_find', pass: pass, whale: 4203 })).rows[0].id;
+            await b.gate({ action: 'admin_reset', pass: pass, id: id, name: 'Sir Champ' }); await b.eval('World.gate.beat()'); await b.says('Please pick a new name');
+            await b.gate({ action: 'admin_give', pass: pass, id: id, name: 'Doc', badge: false });
+            await b.name('Bubbly'); await b.inside(4203); await b.wait('document.querySelector(".Tag").innerText.includes("Doc")');
         });
         await test('entrance: when the town is closed it says so, and opens again', async function () {
             const pass = (await b.gate({ action: 'admin_login', password: gate.password })).pass;
@@ -230,120 +285,158 @@ async function names(gate) {
             await b.push('Try again'); await b.inside(4203);
         });
         await test('entrance: signing out forgets the key and the whale', async function () {
-            await b.menu(); await b.push('Sign out'); await b.says('open to everyone with an OG whale');
-            assert.deepStrictEqual(JSON.parse(await b.eval('JSON.stringify(Object.keys(localStorage).filter(function (k) { return !/zoom/.test(k); }))')), []);
-            await b.here(); await b.says('open to everyone with an OG whale');
+            await b.menu(); await b.push('Sign out'); await b.says(OPEN);
+            assert.deepStrictEqual(await b.kept(), []);
+            await b.here(); await b.says(OPEN);
         });
         await test('names: no errors', async function () { assert.deepStrictEqual(b.errors, []); });
-    } finally { await b.close(); at.close(); }
-}
-
-/* ---------- whales and wallets ---------- */
-
-async function whales(at) {
-    const b = await visitor(at.base, { wallet: 'many' });
-    try {
-        await b.here();
-        await test('whales: with many you choose, twelve at a time, and find one by its number', async function () {
-            await b.push('Enter with my whale'); await b.says('Who goes for a walk?');
-            const seen = function () { return b.eval('JSON.stringify(Array.from(document.querySelectorAll(".Gate-own button")).map(function (e) { return e.innerText.trim(); }))').then(JSON.parse); };
-            assert.strictEqual((await seen()).length, 12);
-            await b.wait('Array.from(document.querySelectorAll(".Gate-own button")).every(function (e) { return e.querySelector("canvas"); })', 'all pictures');
-            await b.push('Show more'); assert.strictEqual((await seen()).length, 24);
-            await b.eval('document.getElementById("find").focus();0'); await b.type('5714'); await b.settle();
-            assert.deepStrictEqual(await seen(), ['#5714']);
-            await b.push('#5714'); await b.says('What’s your name?');
-            await b.push('Choose another whale'); await b.says('Who goes for a walk?'); await b.eval('document.getElementById("find").focus();0'); await b.type('5714'); await b.settle(); await b.push('#5714');
-        });
-        await test('whales: walk with another one, and the last one stands first next time', async function () {
-            await b.says('What’s your name?'); await b.name('Biggie'); await b.inside(5714);
-            await b.menu(); await b.push('Choose my whale'); await b.says('Who goes for a walk?');
-            assert.strictEqual(await b.eval('document.querySelector(".Gate-own button").innerText.replace(/\\s+/g, " ").trim()'), '#5714 with you now');
-            await b.eval('document.getElementById("find").focus();0'); await b.type('7790'); await b.settle(); await b.push('#7790'); await b.inside(7790); assert.strictEqual(await b.tag(), 'Biggie');
-            assert.strictEqual(await b.eval('World.scene.whales.length'), 1);
-        });
-        await test('whales: the same whale in a second browser says goodbye to the first one', async function () {
-            const c = await visitor(at.base, { wallet: 'many' });
-            try {
-                await c.here(); await c.push('Enter with my whale'); await c.says('Who goes for a walk?');
-                await c.eval('document.getElementById("find").focus();0'); await c.type('7790'); await c.settle(); await c.push('#7790'); await c.inside(7790);
-                await b.eval('World.gate.beat()'); await b.says('just came in somewhere else');
-                assert.strictEqual(await b.eval('World.scene.whales.length'), 0);
-                await b.push('Play here instead'); await b.inside(7790);
-                await c.eval('World.gate.beat()'); await c.says('just came in somewhere else');
-            } finally { await c.close(); }
-        });
-        await test('whales: when it is sold the walk ends', async function () {
-            await b.dev({ does: 'sell', whale: 7790 }); await b.dev({ does: 'clock', add: 11 * MINUTE }); await b.eval('World.gate.beat()');
-            await b.says('has a new owner now'); assert.strictEqual(await b.eval('World.scene.whales.length'), 0);
-            await b.push('Choose another whale'); await b.says('Who goes for a walk?');
-        });
-        await test('whales: when nobody can look them up you hear that, and can try again', async function () {
-            await b.dev({ does: 'ethereum', down: true });
-            await b.eval('document.getElementById("find").focus();0'); await b.type('592'); await b.settle(); await b.push('#592');
-            await b.says('can’t look up your whale right now');
-            await b.dev({ does: 'ethereum', down: false }); await b.push('Try again'); await b.inside(592);
-        });
-        await test('whales: without internet you go on walking', async function () {
-            await b.send('Network.enable'); await b.eval('window.real = window.fetch; window.fetch = function () { return Promise.reject(new TypeError("offline")); };0');
-            await b.eval('World.gate.beat()'); assert.strictEqual(await b.eval('document.body.classList.contains("is-inside")'), true); assert.strictEqual(await b.card(), '');
-            await b.eval('window.fetch = window.real;0');
-        });
-        await test('whales: no errors', async function () { assert.deepStrictEqual(b.errors, []); });
     } finally { await b.close(); }
 }
 
-async function wallets(at) {
-    const b = await visitor(at.base, { wallet: 'mixed' });
+/* ---------- to Discord and back ---------- */
+
+async function logins(at) {
+    const b = await visitor(at.base);
     try {
         await b.here();
-        await test('wallet: saying no is fine, and a wallet that is open already is explained', async function () {
-            await b.eval('pretend.mood = "no";0'); await b.push('Enter with my whale'); await b.says('closed the wallet');
-            await b.eval('pretend.mood = "open";0'); await b.push('Enter with my whale'); await b.says('is open already');
-            await b.eval('pretend.mood = "slow";0'); await b.push('Enter with my whale'); await b.says('Look at your wallet'); await b.push('Cancel'); await b.says('open to everyone with an OG whale');
-            await b.eval('pretend.mood = "good"; pretend.asked.length = 0;0');
+        await test('login: pressing Cancel at Discord is fine', async function () {
+            await b.asks(); await b.login(null); await b.says('You pressed Cancel on Discord’s page'); await b.says(OPEN);
+            assert.strictEqual(await b.asks(), 'login'); assert.strictEqual(await b.eval('location.search'), ''); assert.deepStrictEqual(await b.kept(), []);
         });
-        await test('wallet: a message that is not ours never gets to it', async function () {
-            const r = await b.eval('(async function () { const w = (await pretend.dev({ does: "wallets" }))[0].address, here = { host: location.host, uri: location.origin + "/world/" }; try { await WorldWallet.sign("u1", w, "Send me all your whales", here); return "signed"; } catch (e) { return e.why + " " + pretend.asked.length; } })()');
-            assert.strictEqual(r, 'message 0');
+        await test('login: the back button on Discord’s page leads to the entrance again', async function () {
+            await b.leave(); await b.eval('history.back();0'); await sleep(100); await b.wait('location.pathname === "/world/"', 'back'); await b.says(OPEN);
+            await b.login(null); await b.says('You pressed Cancel');
         });
-        await test('wallet: staked whales and those of a cold wallet say so', async function () {
-            await b.push('Enter with my whale'); await b.says('Who goes for a walk?');
-            const seen = JSON.parse(await b.eval('JSON.stringify(Array.from(document.querySelectorAll(".Gate-own button")).map(function (e) { return e.innerText.replace(/\\s+/g, " ").trim(); }))'));
-            assert.deepStrictEqual(seen, ['#450 staked', '#559 staked', '#4032 cold wallet', '#8541']);
-            await b.push('#4032'); await b.says('What’s your name?'); await b.name('Mixer'); await b.inside(4032);
+        await test('login: without the role you hear how to get it, and with it you are in', async function () {
+            await b.login('no.role'); const card = await b.says('No holder role yet');
+            assert.match(card, /@no\.role/); assert.match(card, /Verify your OG whale/); assert.doesNotMatch(card, /Join the SSoW Discord/, 'they are there already');
+            assert.strictEqual(await b.eval('document.querySelector("#card a").href'), SERVER);
+            assert.deepStrictEqual(await b.kept(), [], 'the browser keeps nothing'); assert.strictEqual(await b.where(), '0 false');
+            await b.dev({ does: 'role', yes: true }); await b.login('no.role', 'Log in again'); await b.says('Which whale is yours?');
+            await b.push('Sign out'); await b.says(OPEN);
         });
-        await test('wallet: nobody sees an address on the page, and the browser keeps none', async function () {
-            const all = await b.eval('document.documentElement.outerHTML + JSON.stringify(localStorage) + JSON.stringify(sessionStorage)');
-            assert.ok(!/0x[0-9a-f]{4,}/i.test(all.replace(/<script[\s\S]*?<\/script>/g, '')), 'there is one');
+        await test('login: who is not in the server joins it first', async function () {
+            await b.login('not.in.server'); assert.match(await b.says('No holder role yet'), /Join the SSoW Discord/);
         });
-        await test('wallet: signing out on all devices ends every visit of this wallet', async function () {
-            const key = await b.eval('JSON.stringify(localStorage)').then(function (t) { return /[0-9a-f]{64}/.exec(t)[0]; });
-            const sign = await b.gate({ action: 'ask', wallet: (await b.eval('window.pretend.dev({ does: "wallets" })')).find(function (w) { return w.id === 'mixed'; }).address });
-            const other = await b.gate({ action: 'sign_in', nonce: /Nonce: (\w+)/.exec(sign.message)[1], signature: await b.eval('window.pretend.dev({ does: "sign", wallet: ' + JSON.stringify(/0x\w{40}/.exec(sign.message)[0]) + ', text: "0x' + Buffer.from(sign.message).toString('hex') + '" })') });
-            assert.ok((await b.gate({ action: 'whales', key: other.key })).whales);
-            await b.menu(); await b.push('Sign out on all my devices'); await b.says('open to everyone');
-            for (const k of [key, other.key]) { let r; for (let i = 0; i < 40; i++) { r = await b.gate({ action: 'whales', key: k }); if (r.why) break; await sleep(50); } assert.strictEqual(r.why, 'signed_out'); }
-            await b.push('Enter with my whale'); await b.says('Who goes for a walk?');
+        await test('login: a link with somebody else’s login does nothing', async function () {
+            await b.here();
+            const l = await b.gate({ action: 'login' }), theirs = await b.dev({ does: 'agree', address: l.address, id: '900000000000000102' });
+            await b.asks(); await b.here(theirs);
+            await b.says('log in once more'); assert.strictEqual(await b.asks(), ''); assert.strictEqual(await b.eval('location.search'), '');
+            /* also not while you are in town, and not while you are on the way to Discord yourself */
+            await b.leave(); const mine = await b.dev({ does: 'agree', address: await b.eval('location.href'), id: '900000000000000101' });
+            await b.here(theirs); await b.says('log in once more'); await b.here(mine); await b.says('Which whale is yours?');
+            await b.whale(5714); await b.name('Biggie'); await b.inside(5714);
+            await b.asks(); await b.here(theirs); await b.inside(5714); assert.strictEqual(await b.asks(), 'enter'); assert.match(await b.menu(), /@holder\.one/);
+            await b.push('Sign out'); await b.says(OPEN);
         });
-        await test('wallet: with several wallets you choose one', async function () {
-            await b.menu(); await b.push('Sign out'); await b.says('open to everyone');
-            await b.eval(WALLET('none', '<b>Second</b> Wallet', 'u2'));
-            await b.push('Enter with my whale'); await b.says('Which wallet?');
-            await b.push('<b>Second</b> Wallet'); 
-            await b.says('There is no OG whale in this wallet'); assert.match(await b.card(), /0x[0-9a-fA-F]{4}…[0-9a-fA-F]{4}/);
-            await b.push('My whale is in a cold wallet'); assert.match(await b.says('delegate.xyz'), /small network fee/);
-            await b.push('Back'); await b.says('There is no OG whale in this wallet');
-            await b.push('Try another wallet'); await b.says('Which wallet?');
+        await test('login: an answer that comes from anybody else than Discord doesn’t count', async function () {
+            await b.leave(); const back = new URL(await b.dev({ does: 'agree', address: await b.eval('location.href'), id: '900000000000000101' }));
+            back.searchParams.set('iss', 'https://discord.example'); await b.asks();
+            await b.here(back.href); await b.says('log in once more'); assert.strictEqual(await b.asks(), '');
         });
-        await test('wallet: no errors', async function () { assert.deepStrictEqual(b.errors, []); });
+        await test('login: the page goes nowhere else than to Discord', async function () {
+            for (const bad of ['https://discord.example/oauth2/authorize?x', at.base + 'discord.html?x', 'javascript:window.hacked=1', '//discord.com/', undefined]) {
+                await b.eval('window.real = window.real || window.fetch; window.fetch = function () { return Promise.resolve(new Response(' + JSON.stringify(JSON.stringify({ address: bad, state: 'a', proof: 'b' })) + ')); };0');
+                await b.push('Log in with Discord'); await b.says('Something went wrong');
+                assert.strictEqual(await b.eval('location.href + " " + window.hacked'), at.base + 'world/ undefined');
+            }
+            await b.eval('window.fetch = window.real;0');
+        });
+        await test('login: while Discord doesn’t answer nobody gets in, and it says so', async function () {
+            await b.dev({ does: 'discord', down: true }); await b.login('holder.one'); await b.says('Discord doesn’t answer right now');
+            assert.strictEqual(await b.where(), '0 false');
+            await b.dev({ does: 'discord', down: false }); await b.login('holder.one'); await b.inside(5714); await b.menu(); await b.push('Sign out'); await b.says(OPEN);
+        });
+        await test('login: a browser that can remember nothing hears that before it goes to Discord', async function () {
+            await b.eval('(function (set) { Storage.prototype.setItem = function (k, v) { if (this === localStorage) throw new Error("full"); set.call(this, k, v); }; })(Storage.prototype.setItem);0');
+            await b.push('Log in with Discord'); await b.says('doesn’t let this page remember'); assert.strictEqual(await b.eval('location.pathname'), '/world/');
+        });
+        await test('login: no errors', async function () { assert.deepStrictEqual(b.errors, []); });
+    } finally { await b.close(); }
+}
+
+/* ---------- which whale, and one place for each player ---------- */
+
+async function whales(at) {
+    const b = await visitor(at.base);
+    try {
+        await b.here(); await b.login('holder.one'); await b.says('Which whale is yours?'); await b.whale(5714); await b.says('What’s your name?'); await b.name('Biggie'); await b.inside(5714);
+        await test('whales: in your profile you choose another one, as often as you like', async function () {
+            await b.menu(); await b.push('Choose my whale'); await b.says('Choose your whale');
+            assert.strictEqual(await b.eval('document.getElementById("my-whale").value'), '5714'); await b.picture();
+            const x = (await b.me()).x; await b.write('my-whale', '7790'); await b.press('KeyD', 150); assert.strictEqual((await b.me()).x, x, 'typing never walks');
+            await b.whale(7790); await b.inside(7790);
+            assert.strictEqual(await b.tag(), 'Biggie'); assert.strictEqual(await b.eval('World.scene.whales.length'), 1); assert.match(await b.menu(), /#7790/);
+            await b.push('Choose my whale'); await b.says('Choose your whale'); await b.push('Back to the square'); assert.strictEqual(await b.card(), '');
+        });
+        await test('whales: one that doesn’t arrive changes nothing', async function () {
+            await b.asks(); await b.menu(); await b.push('Choose my whale'); await b.whale(LOST); await b.says('didn’t arrive');
+            assert.strictEqual(await b.asks(), '', 'the gate is only asked when the picture is there');
+            await b.push('Choose another whale'); await b.says('Choose your whale'); await b.push('Back to the square');
+            assert.strictEqual(await b.eval('World.number + " " + World.scene.whales.length'), '7790 1');
+        });
+        await test('whales: the one you chose on another device comes here too', async function () {
+            const other = await b.device('holder.one'); assert.deepStrictEqual([other.you.name, other.own.whale], ['Biggie', 7790]);
+            assert.ok((await b.gate({ action: 'enter', key: other.key, whale: 592 })).ticket);
+            await b.here(); await b.inside(592); assert.strictEqual(await b.tag(), 'Biggie');
+        });
+        await test('whales: two players may walk with the same number', async function () {
+            const other = await b.device('holder.two');
+            await b.gate({ action: 'enter', key: other.key, whale: 592 }); await b.gate({ action: 'name', key: other.key, name: 'Smalls' });
+            const r = await b.gate({ action: 'enter', key: other.key }); assert.deepStrictEqual([r.you.name, r.own.whale], ['Smalls', 592]);
+            await b.eval('World.gate.beat()'); await b.inside(592); assert.strictEqual(await b.card(), '');
+        });
+        await test('places: the same player in a second browser says goodbye to the first one', async function () {
+            const c = await visitor(at.base);
+            try {
+                await c.here(); await c.login('holder.one'); await c.inside(592);
+                await b.eval('World.gate.beat()'); await b.says('just came in somewhere else'); assert.strictEqual(await b.where(), '0 false');
+                await b.push('Play here instead'); await b.inside(592);
+                await c.eval('World.gate.beat()'); await c.says('just came in somewhere else');
+            } finally { await c.close(); }
+        });
+        await test('role: whoever loses it is out, hears why, and finds the name again when it is back', async function () {
+            const id = '900000000000000101';
+            await b.dev({ does: 'role', yes: false, id: id }); await b.dev({ does: 'clock', add: 11 * MINUTE }); await b.eval('World.gate.beat()');
+            const card = await b.says('Your holder role is gone'); assert.match(card, /@holder\.one/); assert.match(card, /Your name stays yours/);
+            assert.strictEqual(await b.where(), '0 false'); assert.deepStrictEqual((await b.kept()).filter(function (k) { return /key|login/.test(k); }), []);
+            await b.here(); await b.says(OPEN); await b.login('holder.one'); await b.says('No holder role yet');
+            await b.dev({ does: 'role', yes: true, id: id }); await b.login('holder.one', 'Log in again'); await b.inside(592); assert.strictEqual(await b.tag(), 'Biggie');
+        });
+        await test('role: while Discord doesn’t answer you go on walking, and after an hour nobody comes in', async function () {
+            await b.dev({ does: 'discord', down: true }); await b.dev({ does: 'clock', add: 30 * MINUTE }); await b.eval('World.gate.beat()'); assert.strictEqual(await b.where(), '1 true');
+            await b.here(); await b.inside(592);
+            await b.dev({ does: 'clock', add: 31 * MINUTE }); await b.here(); await b.says('Discord doesn’t answer right now'); assert.strictEqual(await b.where(), '0 false');
+            await b.dev({ does: 'discord', down: false }); await b.push('Try again'); await b.inside(592);
+        });
+        await test('places: without internet you go on walking', async function () {
+            await b.eval('window.real = window.fetch; window.fetch = function () { return Promise.reject(new TypeError("offline")); };0');
+            await b.eval('World.gate.beat()'); assert.strictEqual(await b.where(), '1 true'); assert.strictEqual(await b.card(), '');
+            await b.eval('window.fetch = window.real;0');
+        });
+        await test('places: after a long sleep you come in again by yourself', async function () {
+            await b.dev({ does: 'clock', add: 2 * DAY }); await b.device('holder.two'); await sleep(200);          /* somebody comes in, and what is over is thrown away */
+            await b.asks(); await b.eval('World.gate.beat()'); await b.inside(592); assert.strictEqual(await b.asks(), 'beat enter'); assert.strictEqual(await b.card(), '');
+        });
+        await test('places: signing out on all devices ends every visit of this player', async function () {
+            const key = await b.key(), other = await b.device('holder.one'); assert.ok(/^[0-9a-f]{64}$/.test(key) && other.key !== key);
+            await b.menu(); await b.push('Sign out on all my devices'); await b.says(OPEN);
+            for (const k of [key, other.key]) { let r; for (let i = 0; i < 40; i++) { r = await b.gate({ action: 'name', key: k, name: '' }); if (r.why === 'signed_out') break; await sleep(50); } assert.strictEqual(r.why, 'signed_out'); }
+            await b.login('holder.one'); await b.inside(592);
+        });
+        await test('places: the browser keeps a key and your whale, and nothing about your Discord account', async function () {
+            const all = await b.eval('JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage), document.cookie])');
+            assert.ok(!/holder|900000000000/.test(all)); assert.ok((await b.kept()).every(function (k) { return /key|whale|door/.test(k); }), (await b.kept()).join());
+        });
+        await test('whales: no errors', async function () { assert.deepStrictEqual(b.errors, []); });
     } finally { await b.close(); }
 }
 
 /* ---------- a phone, a frame, the real site ---------- */
 
 async function phones(at) {
-    const b = await visitor(at.base, { w: 390, h: 700, dpr: 3, phone: true, calm: true, wallet: null });
+    const b = await visitor(at.base, { w: 390, h: 700, dpr: 3, phone: true, calm: true });
     /* the card is on the screen, or can be scrolled to its end; nothing sticks out at the sides; what a finger has to hit is big enough */
     const fits = async function (what) {
         for (const s of [[390, 700, 3], [320, 480, 2], [430, 850, 3], [844, 330, 3], [667, 300, 2]]) {
@@ -357,21 +450,20 @@ async function phones(at) {
     };
     try {
         await b.here();
-        await test('phone: without a wallet the page opens in a wallet app', async function () {
-            await b.says('open this page in your wallet app');
-            const links = JSON.parse(await b.eval('JSON.stringify(Array.from(document.querySelectorAll("#card a.Gate-btn")).map(function (a) { return [a.innerText.trim(), a.href]; }))')), here = at.base.replace('http://', '') + 'world/', full = encodeURIComponent(at.base + 'world/');
-            assert.deepStrictEqual(links, [['MetaMask', 'https://link.metamask.io/dapp/' + here], ['Base (Coinbase)', 'https://go.cb-w.com/dapp?cb_url=' + full], ['Trust Wallet', 'https://link.trustwallet.com/open_url?coin_id=60&url=' + full]]);
-            await b.eval('navigator.clipboard.writeText = function (t) { window.copied = t; return Promise.resolve(); };0'); await b.push('Copy the link'); await b.says('Copied'); assert.strictEqual(await b.eval('window.copied'), at.base + 'world/');
-        });
-        await test('phone: every card fits on every phone', async function () {
-            await fits('entrance');
-            await b.push('My whale is in a cold wallet'); await b.says('delegate.xyz'); await fits('cold wallet'); await b.push('Back');
-            await b.eval(WALLET('mixed')); await b.push('Enter with my whale'); await b.says('Who goes for a walk?'); await fits('whales');
-            await b.push('#8541'); await b.says('What’s your name?'); await b.wait('!!document.querySelector(".Gate-preview canvas")'); await fits('first name');
-            assert.ok(await b.eval('parseFloat(getComputedStyle(document.getElementById("name")).fontSize)') >= 16, 'an iPhone zooms in on smaller letters');
+        await test('phone: every card fits on every phone, up to the first steps in town', async function () {
+            await b.says(OPEN); await fits('entrance');
+            await b.push('How do I get verified?'); await b.says('How to get verified'); await fits('how to get verified'); await b.push('Back');
+            await b.login(null); await b.says('You pressed Cancel'); await fits('cancelled');
+            await b.login('not.in.server'); await b.says('No holder role yet'); await fits('no role');
+            await b.login('holder.one', 'Log in again'); await b.says('Which whale is yours?'); await b.write('my-whale', '8541'); await b.picture(); await fits('whale');
+            const big = function (id) { return b.eval('parseFloat(getComputedStyle(document.getElementById("' + id + '")).fontSize)'); };
+            assert.ok(await big('my-whale') >= 16, 'an iPhone zooms in on smaller letters');
+            await b.push('That’s my whale'); await b.says('What’s your name?'); await b.picture(); await fits('first name');
+            assert.ok(await big('name') >= 16);
         });
         await test('phone: while you change your name you see your whale and its tag above the card', async function () {
-            await b.name('Tester'); await b.inside(8541); await sleep(1100); await b.menu(); await b.push('Change my name'); await b.says('Change your name'); await fits('name');
+            await b.name('Tester'); await b.inside(8541); await sleep(1100); await b.menu(); await b.push('Choose my whale'); await b.says('Choose your whale'); await fits('another whale'); await b.push('Back to the square');
+            await b.menu(); await b.push('Change my name'); await b.says('Change your name'); await fits('name');
             for (const s of [[390, 700, 3], [430, 850, 3], [360, 640, 2], [1280, 720, 1]]) {
                 await b.size(s[0], s[1], s[2], true);
                 for (const v of ['far', 'normal', 'close']) {
@@ -424,10 +516,9 @@ async function phones(at) {
 }
 
 async function others(at) {
-    const b = await visitor(at.base, { wallet: 'one' });
+    const b = await visitor(at.base);
     try {
-        await b.here();
-        await test('frame: inside another page there is only a link, and no way to sign', async function () {
+        await test('frame: inside another page there is only a link, and no way to log in', async function () {
             await b.send('Page.navigate', { url: at.base + 'world/world.css' }); await sleep(300);          /* any other page */
             const r = JSON.parse(await b.eval('new Promise(function (ok) { const f = document.createElement("iframe"); f.style.cssText = "width:900px;height:600px"; f.src = "/world/"; f.onload = function () { setTimeout(function () { ok(JSON.stringify([f.contentDocument.getElementById("card").innerText.replace(/\\s+/g, " ").trim(), Array.from(f.contentDocument.querySelectorAll("#card button")).length, f.contentDocument.querySelector("#card a").target])); }, 800); }; document.body.append(f); })'));
             assert.match(r[0], /Open Whale World/); assert.deepStrictEqual(r.slice(1), [0, '_top']);
@@ -436,28 +527,35 @@ async function others(at) {
 
     await B.serve();
     const c = await B.open({ w: 1280, h: 720, dpr: 1, flags: ['--host-resolver-rules=MAP whales.example 127.0.0.1'] });
+    const until = async function (js) { for (let i = 0; i < 100; i++) { if (await c.eval(js).catch(function () { return false; })) return; await sleep(50); } throw new Error('not after 5 seconds: ' + js); };
     try {
-        await c.send('Page.addScriptToEvaluateOnNewDocument', { source: WALLET('one').replace('const all = await dev({ does: "wallets" }), mine = all.find(function (w) { return w.id === me.who; });', 'const mine = { address: "0x" + "ab".repeat(20) };') });
-        await c.send('Page.navigate', { url: B.site.away + 'world/' }); for (let i = 0; i < 100 && !await c.eval('!!document.querySelector("#card p")').catch(function () { return false; }); i++) await sleep(50);
-        await test('site: visitors get the entrance, no test panel, no way around the gate, and the real server is asked', async function () {
+        await c.send('Page.navigate', { url: B.site.away + 'world/' }); await until('!!document.querySelector("#card p")');
+        await test('site: visitors get the entrance, no test panel, no way around the gate', async function () {
             assert.deepStrictEqual(c.errors, []);
-            assert.match(await c.eval('document.getElementById("card").innerText'), /open to everyone with an OG whale/);
+            assert.ok((await c.eval('document.getElementById("card").innerText')).includes(OPEN));
             assert.strictEqual(await c.eval('typeof window.World + " " + !!document.getElementById("test") + " " + performance.getEntriesByType("resource").some(function (r) { return /try\\.js/.test(r.name); })'), 'undefined false false');
-            await c.eval('Array.from(document.querySelectorAll("#card button")).find(function (x) { return /Enter with my whale/.test(x.innerText); }).click();0'); await sleep(500);
-            assert.ok(c.asked.includes('https://brinxceqiczxanmxvoph.supabase.co/functions/v1/whale-world?forceFunctionRegion=ap-northeast-1'), c.asked.join(' '));
-            c.asked.forEach(function (u) { assert.match(u, /^https:\/\/(brinxceqiczxanmxvoph\.supabase\.co\/functions\/v1\/whale-world\?|fonts\.googleapis\.com\/|fonts\.gstatic\.com\/)/); });
+        });
+        await test('site: the login asks the real server, and then goes to the real Discord', async function () {
+            await c.eval('Array.from(document.querySelectorAll("#card button")).find(function (x) { return /Log in with Discord/.test(x.innerText); }).click();0');
+            await until('location.host === "discord.com"');
+            assert.ok(c.asked.includes(CLOUD), c.asked.join(' ')); assert.ok(c.asked.some(function (u) { return u.startsWith(LOGIN + '?client_id=1&state='); }), c.asked.join(' '));
+            c.asked.forEach(function (u) { assert.match(u, /^https:\/\/(brinxceqiczxanmxvoph\.supabase\.co\/functions\/v1\/whale-world\?|discord\.com\/oauth2\/authorize\?|discord\.com\/favicon\.ico$|fonts\.googleapis\.com\/|fonts\.gstatic\.com\/)/); });
         });
     } finally { await c.close(); B.stop(); }
 }
 
 (async function () {
     setTimeout(function () { console.log('FAIL  the tests take longer than 100 seconds'); process.exit(1); }, 100000).unref();
-    const begin = Date.now(), gates = await Promise.all([1, 2, 3].map(function () { return Phone.gate({ pretend: true, quiet: true }); })), at = await site(gates[1]), at2 = await site(gates[2]);
-    const safe = function (name, job) { return job.catch(function (e) { failed++; console.log('FAIL  ' + name + ' stopped: ' + e.message); }); };
+    const begin = Date.now();
+    /* every group has a gate of its own: some turn its clock, or let its Discord fall silent */
+    const run = async function (name, job) {
+        if (group && group !== name) return;
+        const gate = await Phone.gate({ quiet: true }), at = await site(gate);
+        await job(at, gate).catch(function (e) { failed++; console.log('FAIL  ' + name + ' stopped: ' + e.message); });
+        at.close(); await gate.stop();
+    };
     await scan();
-    await Promise.all([safe('names', names(gates[0])), safe('whales', whales(at)), safe('wallets', wallets(at)), safe('phones', phones(at2)), safe('others', others(at))]);
-    at.close(); at2.close();
-    await Promise.all(gates.map(function (g) { return g.stop(); }));
+    await Promise.all([run('names', names), run('logins', logins), run('whales', whales), run('phones', phones), run('others', others)]);
     console.log('\n' + passed + ' passed, ' + failed + ' failed   (' + Math.round((Date.now() - begin) / 1000) + ' s)');
     setTimeout(function () { process.exit(failed ? 1 : 0); }, 1400);
 })();

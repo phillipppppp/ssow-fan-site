@@ -5,9 +5,9 @@
        node tools/test-world-admin.js list     only the tests with that word in their name
 
    The real page in a browser without a window against the real gate
-   (dev-world.ts --pretend: its own database in memory, a pretend
-   Ethereum). Players come in through the gate, as the town does it.
-   Nothing goes to the internet.
+   (dev-world.ts: its own database in memory, a pretend Discord).
+   Players come in through the gate, as the town does it. Nothing goes
+   to the internet.
    ============================================================ */
 
 'use strict';
@@ -34,19 +34,17 @@ function town(base) {
     const dev = function (q) { return post('dev', q); }, gate = function (q) { return post('gate', q); };
     return {
         dev: dev, gate: gate,
-        /* a test wallet signs in, picks a name and walks with a whale */
-        come: async function (who, whale, name) {
-            const wallet = (await dev({ does: 'wallets' })).find(function (w) { return w.id === who; }).address;
-            const ask = await gate({ action: 'ask', wallet: wallet });
-            const text = '0x' + Buffer.from(ask.message, 'utf8').toString('hex');
-            const seen = await gate({ action: 'sign_in', nonce: /^Nonce: (\w+)$/m.exec(ask.message)[1], signature: await dev({ does: 'sign', wallet: wallet, text: text }) });
-            if (name) assert.strictEqual((await gate({ action: 'name', key: seen.key, whale: whale, name: name })).you.name, name);
-            const got = await gate({ action: 'enter', key: seen.key, whale: whale });
-            assert.ok(got.you, JSON.stringify(got));
-            return { wallet: wallet, key: seen.key, whale: whale, ticket: got.ticket, you: got.you };
+        /* a test account logs in, says which whale it has, picks a name and walks */
+        come: async function (id, whale, name) {
+            const login = await gate({ action: 'login' }), code = new URL(await dev({ does: 'agree', address: login.address, id: id })).searchParams.get('code');
+            const seen = await gate({ action: 'sign_in', code: code, proof: login.proof });
+            assert.ok(seen.key, JSON.stringify(seen));
+            let got = await gate({ action: 'enter', key: seen.key, whale: whale });
+            if (name) { assert.strictEqual((await gate({ action: 'name', key: seen.key, name: name })).you.name, name); got = await gate({ action: 'enter', key: seen.key }); }
+            return { key: seen.key, ticket: got.ticket, you: got.you };
         },
-        still: function (p) { return gate({ action: 'beat', key: p.key, whale: p.whale, ticket: p.ticket }); },
-        name: function (p, name) { return gate({ action: 'name', key: p.key, whale: p.whale, ticket: p.ticket, name: name }); }
+        still: function (p) { return gate({ action: 'beat', key: p.key, ticket: p.ticket }); },
+        name: function (p, name) { return gate({ action: 'name', key: p.key, name: name }); }
     };
 }
 
@@ -82,7 +80,8 @@ async function site(gate) {
 
 (async function () {
     setTimeout(function () { console.log('FAIL  the tests take longer than 80 seconds'); process.exit(1); }, 80000).unref();
-    const begin = Date.now(), gate = await Phone.gate({ pretend: true, quiet: true }), at = await site(gate), t = town(at.base);
+    const begin = Date.now(), gate = await Phone.gate({ quiet: true }), at = await site(gate), t = town(at.base);
+    const ONE = '900000000000000101', TWO = '900000000000000102', THREE = '900000000000000103';          /* test accounts: holder.one, holder.two, no.role */
     const html = fs.existsSync(path.join(WORLD, 'admin.html')) ? fs.readFileSync(path.join(WORLD, 'admin.html'), 'utf8') : '';
 
     await test('page: private, not for search engines, and it may only talk to our own server', function () {
@@ -97,8 +96,9 @@ async function site(gate) {
 
     if (!html) { console.log('\nthere is no admin page yet'); await gate.stop(); process.exit(1); }
 
-    const deez = await t.come('one', 4203, 'Deez');
-    let many = await t.come('many', 5714, 'Salty Mo');
+    await t.dev({ does: 'nick', id: ONE, nick: '<img src=x onerror=window.hacked=1>' });
+    const deez = await t.come(ONE, 4203, 'Deez');
+    let mo = await t.come(TWO, 5714, 'Salty Mo');
 
     const b = await owner(at.base);
     try {
@@ -107,24 +107,36 @@ async function site(gate) {
             await b.sign('not the password at all');
             await b.says('Wrong password.');
             assert.strictEqual(await b.eval('document.getElementById("admin").hidden + "|" + document.getElementById("pw").value'), 'true|');
-            assert.ok(!/0x|Deez/.test(await b.page()));
+            assert.ok(!/holder|Deez/.test(await b.page()));
         });
         await b.sign(gate.password);
         await b.says('Salty Mo');
         await test('sign in: the right one shows the names, the newest first; the password itself is kept nowhere', async function () {
             const rows = await b.rows();
-            assert.strictEqual(rows.length, 2); assert.match(rows[0], /^Salty Mo #5714 ?In town/); assert.match(rows[1], /^Deez #4203/);
+            assert.strictEqual(rows.length, 2); assert.match(rows[0], /^Salty Mo ?In town/); assert.match(rows[1], /^Deez/);
             assert.ok(!(await b.eval('JSON.stringify([Object.entries(sessionStorage), Object.entries(localStorage), document.cookie])')).includes(gate.password));
             assert.strictEqual(await b.eval('document.getElementById("pw").value'), '');
         });
+        await test('players: whale number, that nobody has checked it, and all Discord names, as text', async function () {
+            const row = (await b.rows())[1];
+            assert.match(row, /Whale #4203, not verified/); assert.match(row, /@holder\.one/); assert.match(row, /Holder Number One/); assert.match(row, /<img src=x onerror=window\.hacked=1>/); assert.match(row, new RegExp(ONE)); assert.match(row, /Role checked just now/);
+            assert.strictEqual(await b.eval('typeof window.hacked + document.querySelectorAll("#people img").length'), 'undefined0');
+        });
         await test('find: a player by whale number, also with #, and by a part of the name', async function () {
-            await b.find('4203'); await b.wait('document.querySelectorAll("#people > li").length === 1');
-            assert.match((await b.rows())[0], /Deez #4203/); assert.match((await b.rows())[0], new RegExp(deez.wallet, 'i')); assert.match(await b.page(), /Owns whale #4203/);
-            await b.find('salt'); await b.says('Salty Mo'); assert.strictEqual((await b.rows()).length, 1);
+            await b.find('4203'); await b.wait('document.querySelectorAll("#people > li").length === 1'); assert.match((await b.rows())[0], /^Deez/);
+            await b.find('salt'); await b.says('Salty Mo'); await b.wait('document.querySelectorAll("#people > li").length === 1');
             await b.find('#4203'); await b.wait('document.getElementById("people").textContent.includes("Deez")'); assert.strictEqual((await b.rows()).length, 1);
             await b.find('10000'); await b.says('Whale numbers go from 0 to 9999.');
             await b.find('zzz'); await b.says('No player found.');
             await b.push('Show all names'); await b.wait('document.querySelectorAll("#people > li").length === 2');
+        });
+        await test('find: a player by Discord name, with or without @, by the names shown there, and by the number of the account', async function () {
+            for (const [text, who] of [['@holder.one', 'Deez'], ['holder.two', 'Salty Mo'], ['number one', 'Deez'], ['<img', 'Deez'], [TWO, 'Salty Mo'], ['@HOLDER.ONE', 'Deez']]) {
+                await b.find('zzz'); await b.says('No player found.');
+                await b.find(text); await b.wait('document.querySelectorAll("#people > li").length === 1', 'one player for ' + text); assert.ok((await b.rows())[0].startsWith(who), text);
+            }
+            await b.find('holder'); await b.wait('document.querySelectorAll("#people > li").length === 2', 'both');
+            await b.find('zzz'); await b.says('No player found.'); await b.push('Show all names'); await b.says('Deez');
         });
         await test('hide: others see “Whale” instead, until you show it again', async function () {
             await b.push('Hide name', 'Deez'); await b.wait('/Hidden/.test(document.getElementById("people").textContent)');
@@ -134,45 +146,45 @@ async function site(gate) {
         });
         await test('reset: asks first, then the name is gone for good and the player picks a new one', async function () {
             await b.push('Reset name', 'Salty Mo'); await b.says('Take “Salty Mo” away?');
-            await b.push('No', 'Salty Mo'); assert.strictEqual((await t.still(many)).you.name, 'Salty Mo');
+            await b.push('No', 'Salty Mo'); assert.strictEqual((await t.still(mo)).you.name, 'Salty Mo');
             await b.push('Reset name', 'Salty Mo'); await b.push('Yes, reset it', 'Salty Mo');
             await b.wait('!/Salty Mo/.test(document.getElementById("people").textContent)');
-            assert.strictEqual((await t.still(many)).why, 'name_again');
-            many = Object.assign({}, many, { ticket: undefined });
-            assert.strictEqual((await t.name(many, 'Salty Mo')).why, 'banned');
+            assert.strictEqual((await t.still(mo)).why, 'name_again');
+            assert.strictEqual((await t.name(mo, 'Salty Mo')).why, 'banned');
         });
         await test('give: a reserved name with the gold badge goes to the player you found by whale number', async function () {
-            assert.strictEqual((await t.name(many, 'Champ')).why, 'reserved');
-            await b.find('5714'); await b.says('Owns whale #5714');
-            await b.push('Give a name', 'Owns whale #5714');
-            await b.fill('give-name', 'Champ'); await b.push('Gold badge for the team', 'Owns whale #5714'); await b.push('Give this name', 'Owns whale #5714');
-            await b.wait('/Champ #5714/.test(document.getElementById("people").textContent.replace(/\\s+/g, " "))');
+            assert.strictEqual((await t.name(mo, 'Champ')).why, 'reserved');
+            await b.find('5714'); await b.says('Whale #5714'); assert.match((await b.rows())[0], /^No name yet/);
+            await b.push('Give a name', '@holder.two');
+            await b.fill('give-name', 'Champ'); await b.push('Gold badge for the team', '@holder.two'); await b.push('Give this name', '@holder.two');
+            await b.wait('/^Champ/.test(document.getElementById("people").textContent.trim())');
             assert.match((await b.rows())[0], /Team/);
-            many = await t.come('many', 5714); const you = many.you;
+            mo = await t.come(TWO, 5714); const you = mo.you;
             assert.deepStrictEqual([you.name, you.badge], ['Champ', true]);
         });
         await test('give: a name that somebody has can’t be given again, and it says so', async function () {
-            await b.find('5714'); await b.says('Owns whale #5714'); await b.push('Give another name', 'Owns whale #5714');
-            await b.fill('give-name', 'D33z'); await b.push('Give this name', 'Owns whale #5714');
+            await b.find('@holder.two'); await b.says('Champ'); await b.push('Give another name', 'Champ');
+            await b.fill('give-name', 'D33z'); await b.push('Give this name', 'Champ');
             await b.wait('/Deez/.test(document.querySelector("#people .Wa-status").textContent)', 'why it is taken');
-            assert.strictEqual((await t.still(many)).you.name, 'Champ');
+            assert.strictEqual((await t.still(mo)).you.name, 'Champ');
         });
-        await test('give: works for the owner of a whale who was never here', async function () {
-            await b.find('8541'); await b.says('Owns whale #8541');
-            assert.match((await b.rows())[0], /No name yet/);
-            await b.push('Give a name', 'Owns whale #8541'); await b.fill('give-name', 'Doc'); await b.push('Give this name', 'Owns whale #8541');
+        await test('give: also to somebody who has logged in and not picked a name, and never to somebody who wasn’t here', async function () {
+            await b.find('@no.role'); await b.says('No player found.'); assert.match(await b.page(), /after their first login/);
+            await t.dev({ does: 'role', yes: true, id: THREE }); await t.come(THREE, 4203);
+            await b.find('4203'); await b.wait('document.querySelectorAll("#people > li").length === 2', 'two players with the same whale');
+            await b.push('Give a name', '@no.role'); await b.fill('give-name', 'Doc'); await b.push('Give this name', '@no.role');
             await b.wait('/Doc/.test(document.getElementById("people").textContent)');
-            assert.strictEqual((await t.come('mixed', 8541)).you.name, 'Doc');
+            assert.strictEqual((await t.come(THREE, 4203)).you.name, 'Doc');
         });
         await test('badge: off and on again', async function () {
             await b.find('5714'); await b.push('Take the badge away', 'Champ'); await b.wait('!/Team/.test(document.getElementById("people").textContent)');
-            assert.strictEqual((await t.still(many)).you.badge, false);
+            assert.strictEqual((await t.still(mo)).you.badge, false);
             await b.push('Give the gold badge', 'Champ'); await b.wait('/Team/.test(document.getElementById("people").textContent)');
         });
         await test('list: add a reserved name, see who has one like it, and take it off again', async function () {
             await b.push('Reserved names'); await b.says('Whale World');
             await b.fill('word', 'Captain'); await b.push('Add'); await b.wait('/Captain/.test(document.getElementById("words").textContent)');
-            assert.strictEqual((await t.name(await t.come('mixed', 8541), 'Captain')).why, 'reserved');
+            assert.strictEqual((await t.name(await t.come(THREE, 4203), 'Captain')).why, 'reserved');
             await b.fill('word', 'Deez'); await b.push('Add'); await b.says('Deez (#4203) has this name already');
             for (const w of ['Captain', 'Deez']) { await b.push('Take off the list', w); await b.wait('!document.getElementById("words").textContent.includes(' + JSON.stringify(w) + ')'); }
         });
@@ -182,7 +194,8 @@ async function site(gate) {
             assert.strictEqual((await t.still(deez)).you.name, 'Deez');
         });
         await test('town: how many are here, and one switch that closes it for everybody', async function () {
-            await b.push('Town'); await b.says('The town square is open'); await b.says('3 whales are walking around');
+            await b.push('Town'); await b.says('The town square is open'); await b.says('3 whales are walking around'); await b.says('3 players have logged in, 3 of them have a name');
+            await b.says('take the holder role away in Discord');
             await b.push('Close the town square'); await b.push('Yes, close it'); await b.says('The town square is closed');
             assert.strictEqual((await t.still(deez)).why, 'closed');
             await b.push('Open the town square'); await b.push('Yes, open it'); await b.says('The town square is open');

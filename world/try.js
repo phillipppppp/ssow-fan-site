@@ -7,8 +7,9 @@
    the square with whales to see how fast your phone is.
 
    It can also walk any whale past the entrance, on this page only (the
-   gate on the server lets nobody through), and it brings test wallets
-   and a clock for the gate that runs on this computer (tools/dev-world.ts).
+   gate on the server lets nobody through). For the gate that runs on
+   this computer (tools/dev-world.ts) it has another clock, and it can
+   take your holder role away or make the pretend Discord fall silent.
    ============================================================ */
 
 (function () {
@@ -32,7 +33,7 @@
     const NEW_YEAR = new Date(window.WorldParty.YEAR, 0, 1).getTime();
     const newYear = function (ms) { return function () { turnTo(new Date(NEW_YEAR + ms)); }; };      /* ms: from midnight, below 0 before it */
 
-    /* ---------- any whale, without a wallet ---------- */
+    /* ---------- any whale, without a login ---------- */
 
     World.visit = async function (number, name) {
         await World.arrive(number, { name: name || null, hidden: false, badge: false });
@@ -51,21 +52,11 @@
         return fetch('/dev', { method: 'POST', body: JSON.stringify(Object.assign({ does: does }, more)) }).then(function (r) { return r.json().then(function (b) { if (!r.ok) throw new Error(b.error); return b; }); })
             .catch(function (e) { said('The gate says: ' + e.message + '. Start the game with play-whale-world.cmd for this.'); throw e; });
     };
-    /* wallets of their own, that show up beside the real ones. They sign without asking. */
-    async function testWallets() {
-        const all = await dev('wallets');
-        try { localStorage.setItem('ssow-world:test-wallets', '1'); } catch (e) { /* next time again */ }
-        all.forEach(function (w) {
-            const provider = { request: async function (q) { return q.method === 'eth_requestAccounts' ? [w.address] : q.method === 'personal_sign' ? dev('sign', { wallet: w.address, text: q.params[0] }) : null; } };
-            window.dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail: { info: { uuid: 'test-' + w.id, name: 'Test: ' + w.name }, provider: provider } }));
-        });
-        said('Now press “Enter with my whale” and choose a test wallet.');
-    }
-    async function realWallets() { try { localStorage.removeItem('ssow-world:test-wallets'); } catch (e) { /* nothing was kept */ } location.reload(); }
     const later = function (ms) { return async function () { await dev('clock', { add: ms }); await World.gate.beat(); said('The gate thinks it is ' + (ms / HOUR < 24 ? ms / HOUR + ' hours' : ms / HOUR / 24 + ' days') + ' later.'); }; };
-    async function sold() { if (World.number === null) { said('Come in with a test wallet first.'); return; } await dev('sell', { whale: World.number }); await dev('clock', { add: 11 * MINUTE }); await World.gate.beat(); }
-    async function again() { await dev('clock', { set: 0 }); await dev('back'); await dev('ethereum', { down: false }); said('Everything is as before.'); }
-    async function noAnswer() { await dev('ethereum', { down: true }); said('Now nobody can look up whales. Try to come in.'); }
+    /* the gate looks the role up again after ten minutes */
+    async function noRole() { const r = await dev('role', { yes: false }); await dev('clock', { add: 11 * MINUTE }); await World.gate.beat(); said('@' + r.username + ' has no holder role any more.'); }
+    async function silent() { await dev('discord', { down: true }); said('Discord doesn’t answer now. Try to come in.'); }
+    async function again() { await dev('back'); said('Everything is as before.'); }
 
     /* ---------- many whales ---------- */
 
@@ -109,7 +100,7 @@
 
     /* [title, buttons, does it belong to the row above? Then only one button of both can be on. 'does': they only do something, none is on] */
     const ROWS = [
-        ['Gate', [['Test wallets', testWallets], ['Only real wallets', realWallets], ['1 hour later', later(HOUR)], ['3 days later', later(72 * HOUR)], ['7 days later', later(168 * HOUR)], ['My test whale is sold', sold], ['Ethereum doesn’t answer', noAnswer], ['Put it all back', again]], 'does'],
+        ['Gate', [['1 hour later', later(HOUR)], ['3 days later', later(72 * HOUR)], ['7 days later', later(168 * HOUR)], ['Take my role away', noRole], ['Discord doesn’t answer', silent], ['Put it all back', again]], 'does'],
         ['Walk as any whale', TRY.map(function (t) { return [t[1], function () { return walkAs(t[0]); }]; }), 'does'],
         ['Time of day', [
             ['Real time', real],
@@ -174,7 +165,4 @@
     document.head.append(make('style', { textContent: STYLE }));
     document.querySelector('.Bar').append(make('div', { className: 'Test' }, [chip, panel]));
     World.ready.then(function () { requestAnimationFrame(step); });
-    let wanted = null;
-    try { wanted = localStorage.getItem('ssow-world:test-wallets'); } catch (e) { /* only real ones */ }
-    if (wanted) testWallets().then(function () { said(''); }, function () { /* no gate here */ });
 })();

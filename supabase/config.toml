@@ -440,7 +440,7 @@ verify_jwt = false
 [functions.whallion]
 verify_jwt = false
 
-# Whale World: players prove their wallet with a signature, and the
-# function checks everything itself.
+# Whale World: players log in with Discord, and the function checks
+# everything itself.
 [functions.whale-world]
 verify_jwt = false

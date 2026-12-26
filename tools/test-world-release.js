@@ -83,8 +83,8 @@ const tag = function (html, name) { const m = new RegExp('<meta (?:property|name
         for (const m of sql.matchAll(/create table if not exists public\.(ww_\w+) \(([\s\S]*?)\n\);/g)) all[m[1]] = m[2].split('\n').map(function (l) { return (/^ {4}([a-z_]+) +(?:text|timestamptz|integer|boolean|bigint|uuid)/.exec(l) || [])[1]; }).filter(Boolean).join(' ');
         assert.deepStrictEqual(all, {
             ww_players: 'discord handle shown nick at checked_at whale name name_read name_look first_at changed_at fixes hidden badge seen_at',
-            ww_wallets: 'wallet player at whales looked_at',
-            ww_codes: 'player wallet code until whales looked_at',
+            ww_wallets: 'wallet player at whales looked_at staked',
+            ww_codes: 'player wallet code until whales looked_at staked',
             ww_visits: 'id player key_hash token at until',
             ww_seats: 'player visit ticket_hash at beat_at',
             ww_counts: 'what who slot n',

@@ -270,9 +270,9 @@ export function createHandler(db: Any, deps: {
         for (const wallet of theirs || await fits('ours', player) ? wallets : []) {
             const asked = now();
             if (asked - from > LOOKING) break;
-            const whales = await proof.whalesOf(wallet, may(theirs ? player : ''));
-            if (!whales) continue;
-            await run('ww_looked', { p_player: player, p_wallet: wallet, p_whales: whales, p_at: iso(asked) });
+            const found = await proof.whalesOf(wallet, may(theirs ? player : ''));
+            if (!found) continue;
+            await run('ww_looked', { p_player: player, p_wallet: wallet, p_whales: found.whales, p_at: iso(asked), p_staked: found.staked });
             known++;
         }
         if (known < wallets.length) await run('ww_too_old', { p_player: player, p_before: iso(from - TOO_OLD) });
@@ -375,10 +375,10 @@ export function createHandler(db: Any, deps: {
             const player = await forWallets(b), wallet = walletOf(b.wallet);
             await onlyWhenChecking(player);
             await limit('code', '', player);
-            const asked = now(), whales = await proof.atOnce(wallet, may(player));
-            if (whales?.length === 0) throw await refused('no_whales', player);
+            const asked = now(), found = await proof.atOnce(wallet, may(player));
+            if (found?.whales.length === 0) throw await refused('no_whales', player);
             const state = await run('ww_code_new', {
-                p_player: player, p_wallet: wallet, p_code: proof.code(), p_most: WALLETS, p_now: iso(now()), p_until: iso(now() + CODE_LASTS), p_whales: whales, p_asked: whales && iso(asked)
+                p_player: player, p_wallet: wallet, p_code: proof.code(), p_most: WALLETS, p_now: iso(now()), p_until: iso(now() + CODE_LASTS), p_whales: found && found.whales, p_asked: found && iso(asked), p_staked: found && found.staked
             });
             if (state === 'full') throw await refused(state, player);
             if (state === 'mine') await look(player, LOOK_NOW, true);

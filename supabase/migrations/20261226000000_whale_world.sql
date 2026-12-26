@@ -54,7 +54,8 @@ create table if not exists public.ww_wallets (
     player     text not null references public.ww_players (discord) on delete cascade,
     at         timestamptz not null,                                          -- when it was proven
     whales     integer[],                                                     -- the original whales in it, staked ones too. null: nobody could tell us yet
-    looked_at  timestamptz                                                    -- when we asked for them
+    looked_at  timestamptz,                                                   -- when we asked for them
+    staked     integer[]                                                      -- those of them that are staked, only for the label on their card
 );
 create index if not exists ww_wallets_player on public.ww_wallets (player, at);
 
@@ -66,7 +67,8 @@ create table if not exists public.ww_codes (
     code       text not null,
     until      timestamptz not null,
     whales     integer[],
-    looked_at  timestamptz
+    looked_at  timestamptz,
+    staked     integer[]
 );
 
 create table if not exists public.ww_visits (
@@ -364,7 +366,7 @@ $$;
 /* Makes this the open code of the player. When there is one for this wallet already, that one stays: it may be in the bio by now.
    p_whales, p_asked: what is in the wallet, or null, null.
    'ok', 'mine' (this wallet is proven already) or 'full' (the player has as many as one may have) */
-create or replace function public.ww_code_new(p_player text, p_wallet text, p_code text, p_most integer, p_now timestamptz, p_until timestamptz, p_whales jsonb, p_asked timestamptz)
+create or replace function public.ww_code_new(p_player text, p_wallet text, p_code text, p_most integer, p_now timestamptz, p_until timestamptz, p_whales jsonb, p_asked timestamptz, p_staked jsonb default '[]')
 returns text
 language plpgsql security definer set search_path = public as $$
 begin
@@ -372,8 +374,8 @@ begin
     if exists (select 1 from ww_wallets where wallet = p_wallet and player = p_player) then return 'mine'; end if;
     if (select count(*) from ww_wallets where player = p_player) >= p_most then return 'full'; end if;
     delete from ww_codes where player = p_player and (wallet <> p_wallet or until <= p_now);
-    insert into ww_codes as c (player, wallet, code, until, whales, looked_at) values (p_player, p_wallet, p_code, p_until, ww_list(p_whales, p_asked), p_asked)
-    on conflict (player) do update set whales = excluded.whales, looked_at = excluded.looked_at where excluded.looked_at is not null and (c.looked_at is null or c.looked_at < excluded.looked_at);
+    insert into ww_codes as c (player, wallet, code, until, whales, looked_at, staked) values (p_player, p_wallet, p_code, p_until, ww_list(p_whales, p_asked), p_asked, ww_list(p_staked, p_asked))
+    on conflict (player) do update set whales = excluded.whales, looked_at = excluded.looked_at, staked = excluded.staked where excluded.looked_at is not null and (c.looked_at is null or c.looked_at < excluded.looked_at);
     return 'ok';
 end $$;
 
@@ -399,7 +401,7 @@ begin
     if c.player is null then return 'over'; end if;
     insert into ww_wallets (wallet, player, at) values (p_wallet, p_player, p_now)
     on conflict (wallet) do update set player = p_player, at = p_now;
-    update ww_wallets set whales = c.whales, looked_at = c.looked_at where wallet = p_wallet and c.looked_at is not null and (looked_at is null or looked_at < c.looked_at);
+    update ww_wallets set whales = c.whales, looked_at = c.looked_at, staked = c.staked where wallet = p_wallet and c.looked_at is not null and (looked_at is null or looked_at < c.looked_at);
     return 'ok';
 end $$;
 
@@ -417,10 +419,10 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 /* the indexer was asked at p_at and said: these whales are in it. Not when somebody else has the wallet by now, or a newer answer is here. */
-create or replace function public.ww_looked(p_player text, p_wallet text, p_whales jsonb, p_at timestamptz)
+create or replace function public.ww_looked(p_player text, p_wallet text, p_whales jsonb, p_at timestamptz, p_staked jsonb default '[]')
 returns void
 language sql security definer set search_path = public as $$
-    update ww_wallets set whales = ww_list(p_whales, p_at), looked_at = p_at
+    update ww_wallets set whales = ww_list(p_whales, p_at), looked_at = p_at, staked = ww_list(p_staked, p_at)
         where wallet = p_wallet and player = p_player and (looked_at is null or looked_at < p_at);
 $$;
 
@@ -428,7 +430,7 @@ $$;
 create or replace function public.ww_too_old(p_player text, p_before timestamptz)
 returns void
 language sql security definer set search_path = public as $$
-    update ww_wallets set whales = null where player = p_player and looked_at < p_before;
+    update ww_wallets set whales = null, staked = null where player = p_player and looked_at < p_before;
 $$;
 
 -- ------------------------------------------------------------
@@ -447,7 +449,7 @@ language sql stable security definer set search_path = public as $$
                 else extract(epoch from p.changed_at + interval '7 days') * 1000 end,
             'fix', case when p.name is not null and f.typo then extract(epoch from p.first_at + interval '1 hour') * 1000 end),
         'own', jsonb_build_object('whale', p.whale, 'verified', ww_owns(p.discord, p.whale), 'as', p.handle, 'check', ww_when('checked') is not null, 'code', ww_code(p.discord, p_now),
-            'wallets', (select coalesce(jsonb_agg(jsonb_build_object('wallet', w.wallet, 'whales', w.whales) order by w.at, w.wallet), '[]') from ww_wallets w where w.player = p.discord)))
+            'wallets', (select coalesce(jsonb_agg(jsonb_build_object('wallet', w.wallet, 'whales', w.whales, 'staked', w.staked) order by w.at, w.wallet), '[]') from ww_wallets w where w.player = p.discord)))
     from ww_players p, lateral (select coalesce(p.first_at > p_now - interval '1 hour' and p.fixes < 5, false) as typo) f
     where p.discord = p_player;
 $$;

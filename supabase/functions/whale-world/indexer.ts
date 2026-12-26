@@ -3,7 +3,8 @@
 // staked ones too.
 //
 //   createIndexer({ login }).whalesOf(wallet, may)
-//       → whale numbers, or null: it does not know, is too slow, too
+//       → { whales: their numbers, staked: those of them that are staked },
+//         or null: it does not know, is too slow, too
 //         busy, too far behind, or there is no login. Never an error.
 //         Of more than 600 whales in one wallet these are the first 600.
 //   createIndexer({ login }).atOnce(wallet, may)
@@ -37,6 +38,7 @@ const BIG = 2000000;                         // bytes
 // deno-lint-ignore no-explicit-any
 type Any = any;
 
+export type Found = { whales: number[]; staked: number[] };
 type Get = (path: string, about?: Record<string, string>) => Promise<Any>;
 type May = () => Promise<boolean>;
 
@@ -73,8 +75,8 @@ export function createIndexer(o: {
         return state.chain;
     }
 
-    async function pages(wallet: string, get: Get, most: number): Promise<{ whales: number[]; all: boolean }> {
-        const chain = await upToDate(get), out = new Set<number>();
+    async function pages(wallet: string, get: Get, most: number): Promise<Found & { all: boolean }> {
+        const chain = await upToDate(get), out = new Set<number>(), staked = new Set<number>();
         if (!chain) throw new Away('its news are too old');
         let cursor: string | null = null;
         for (let n = 0; n === 0 || (cursor && n < most); n++) {
@@ -83,11 +85,14 @@ export function createIndexer(o: {
             if (!Array.isArray(page.data) || !Array.isArray(page.not_yet_observed) || page.not_yet_observed.length) throw new Away('it has not read everything yet');
             for (const one of page.data) {
                 if (one?.chain !== chain || String(one.contract_address).toLowerCase() !== OG) continue;
-                if (Number.isInteger(one.token_id) && one.token_id >= 0 && one.token_id <= 9999) out.add(one.token_id);
+                if (!Number.isInteger(one.token_id) || one.token_id < 0 || one.token_id > 9999) continue;
+                out.add(one.token_id);
+                if (one.staked === true) staked.add(one.token_id);
             }
             cursor = page.continuation_cursor || null;
         }
-        return { whales: [...out].sort((a, b) => a - b), all: !cursor };
+        const sorted = (all: Set<number>) => [...all].sort((a, b) => a - b);
+        return { whales: sorted(out), staked: sorted(staked), all: !cursor };
     }
 
     async function list(wallet: string, may: May = () => Promise.resolve(true), most = PAGES) {
@@ -101,8 +106,9 @@ export function createIndexer(o: {
         } finally { clearTimeout(timer); }
     }
 
-    async function whalesOf(wallet: string, may?: May): Promise<number[] | null> { return (await list(wallet, may))?.whales ?? null; }
-    async function atOnce(wallet: string, may?: May): Promise<number[] | null> { const it = await list(wallet, may, 1); return it?.all ? it.whales : null; }
+    const found = (it: Found | null): Found | null => it && { whales: it.whales, staked: it.staked };
+    async function whalesOf(wallet: string, may?: May): Promise<Found | null> { return found(await list(wallet, may)); }
+    async function atOnce(wallet: string, may?: May): Promise<Found | null> { const it = await list(wallet, may, 1); return it?.all ? found(it) : null; }
 
     return { whalesOf, atOnce };
 }

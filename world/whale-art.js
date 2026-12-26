@@ -490,5 +490,5 @@
         return guest;
     }
 
-    return { SERVERS: SERVERS, load: load, picture: picture, keep: keep, last: last, forget: forget, guest: makeGuest, from: from, calm: calm, official: official, decode: decode };
+    return { SERVERS: SERVERS, ask: ask, load: load, picture: picture, keep: keep, last: last, forget: forget, guest: makeGuest, from: from, calm: calm, official: official, decode: decode };
 });

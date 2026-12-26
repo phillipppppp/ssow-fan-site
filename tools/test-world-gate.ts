@@ -271,7 +271,7 @@ const state = (more: Any = {}, chain = 'ethereum') => ({ pairs: [{ chain: 'optim
 /* pages: what it answers for a wallet, one after the other, or a function that throws. status: what it says about itself */
 function indexerOf(pages: (Any | ((signal: AbortSignal) => Promise<Any>))[], more: Any = {}, status: Any = state()) {
     const asked: { url: URL; login: string | null }[] = [], about: string[] = [];
-    const indexer = createIndexer({
+    const real = createIndexer({
         login: () => ({ user: 'me', password: 'secret word' }), patience: 60, now: () => Date.UTC(2026, 11, 30, 12), ...more,
         ask: async (url: string, init: RequestInit) => {
             const own = url.endsWith('/api/v1/index-status');
@@ -281,7 +281,9 @@ function indexerOf(pages: (Any | ((signal: AbortSignal) => Promise<Any>))[], mor
             return answer instanceof Response ? answer : new Response(JSON.stringify(answer), { status: 200 });
         }
     });
-    return { indexer, asked, about };
+    /* most tests here only care for the numbers */
+    const indexer = { whalesOf: async (...a: Parameters<typeof real.whalesOf>) => (await real.whalesOf(...a))?.whales ?? null, atOnce: async (...a: Parameters<typeof real.atOnce>) => (await real.atOnce(...a))?.whales ?? null };
+    return { real, indexer, asked, about };
 }
 
 await test('indexer: asks with its login for one wallet, one collection, one chain', async () => {
@@ -291,6 +293,13 @@ await test('indexer: asks with its login for one wallet, one collection, one cha
     same(asked[0].url.origin + asked[0].url.pathname, 'https://indexer.secretsocietyofwhales.com/api/v1/wallets/' + A + '/tokens');
     same([asked[0].url.searchParams.get('chain'), asked[0].url.searchParams.get('contract_address')], ['ethereum', OG]);
     same(asked[0].login, 'Basic ' + btoa('me:secret word'));
+});
+
+await test('indexer: says which of them are staked, and only when it is sure', async () => {
+    const all = [sheet([held(7), held(5, { staked: true }), held(9, { staked: 'yes' })], 'x'), sheet([held(3, { staked: true }), held(5, { staked: true })])];
+    same(await indexerOf(all).real.whalesOf(A), { whales: [3, 5, 7, 9], staked: [3, 5] });
+    same(await indexerOf(all.slice(1)).real.atOnce(A), { whales: [3, 5], staked: [3, 5] });
+    same(await indexerOf([sheet([])]).real.whalesOf(A), { whales: [], staked: [] });
 });
 
 await test('indexer: a login with any letters works', async () => {
@@ -947,6 +956,8 @@ await test('whale number: two players may walk with the same whale', async () =>
 /* ---------- whales in checked wallets ---------- */
 
 const W1 = '0x' + '11'.repeat(20), W2 = '0x' + '22'.repeat(20), W3 = '0x' + '33'.repeat(20);
+/* what you get to see of a wallet: in the pretend indexer every second whale is staked */
+const has = (address: string, whales: number[] | null) => ({ wallet: address, whales, staked: whales && whales.filter((_, i) => i % 2 === 1) });
 const wallet = (address: string, whales: number[], more: Partial<Wallet> = {}) => w.wallets.set(address, { bio: 'Just a whale.', whales, ...more });
 /* the owner turns the switch: only whales in checked wallets count (on), or whatever number is typed in */
 const only_ = (on: boolean) => rows('select ww_mark($1, $2)', ['checked', on ? new Date(clock).toISOString() : null]);
@@ -986,7 +997,7 @@ await test('wallets: paste one, get a code, write it into the bio, check, pick a
     w.wallets.get(W1)!.bio += ' ' + r.own.code.code;
     clock += 14 * M;
     r = await check(key);
-    same([r.status, r.own], [200, mine({ check: true, wallets: [{ wallet: W1, whales: [77, 5915, 9000] }] })]);
+    same([r.status, r.own], [200, mine({ check: true, wallets: [{ ...has(W1, [77, 5915, 9000]), staked: [77] }] })]);
     w.wallets.get(W1)!.bio = 'Just a whale.';
     for (const other of [78, 0]) same((await call('enter', { key, whale: other })).why, 'not_yours', 'only the ones in there');
     const e = await call('enter', { key, whale: 5915 });
@@ -1087,13 +1098,13 @@ await test('wallets: several of them, up to ten, and each can go again', async (
     const key = await signIn(a);
     await prove(key, W1);
     let r = await prove(key, W2);
-    same(r.own.wallets, [{ wallet: W1, whales: [1, 2] }, { wallet: W2, whales: [3] }]);
+    same(r.own.wallets, [has(W1, [1, 2]), has(W2, [3])]);
     same((await call('enter', { key, whale: 3 })).status, 200);
     openseaAsked();
     r = await codeFor(key, W1);
     same([r.status, r.own.code, openseaAsked()], [200, null, 0], 'a wallet that is checked needs no other code');
     r = await call('wallet_drop', { key, wallet: W2 });
-    same([r.status, r.own.wallets, r.own.verified], [200, [{ wallet: W1, whales: [1, 2] }], false]);
+    same([r.status, r.own.wallets, r.own.verified], [200, [has(W1, [1, 2])], false]);
     same((await call('enter', { key })).why, 'whale_first', 'its whales are gone too');
     same((await call('enter', { key, whale: 2 })).status, 200);
     for (let n = 1; n < 10; n++) { const more = '0x' + String(n).repeat(2).padStart(40, 'f'); wallet(more, [100 + n]); clock += H; same((await prove(key, more)).status, 200, String(n)); }
@@ -1123,7 +1134,7 @@ await test('wallets: one belongs to one Discord account: whoever proved it last'
     const inside = await into(a, x, 1);
     same((await call('enter', { key: y, whale: 1 })).why, 'not_yours');
     const r = await prove(y, W1);
-    same([r.status, r.own.wallets, await count('ww_wallets')], [200, [{ wallet: W1, whales: [1] }], 1]);
+    same([r.status, r.own.wallets, await count('ww_wallets')], [200, [has(W1, [1])], 1]);
     yes(!JSON.stringify(r).includes(a.id) && !JSON.stringify(r).includes('anna'), 'without a word about who had it');
     const out = await beat(inside);
     same([out.why, (await call('enter', { key: x })).own.wallets], ['whale_first', []], 'and the other one is out');
@@ -1144,7 +1155,7 @@ await test('wallets: the profile at OpenSea may be missing, or belong to another
     same((await check(key)).why, 'other_wallet', 'OpenSea does not say that it belongs to it');
     w.wallets.get(W2)!.secret = false;
     r = await check(key);
-    same([r.status, r.own.wallets], [200, [{ wallet: W2, whales: [2] }]], 'and now it does');
+    same([r.status, r.own.wallets], [200, [has(W2, [2])]], 'and now it does');
 });
 
 await test('wallets: nobody gets a wallet by watching it at OpenSea', async () => {
@@ -1180,12 +1191,12 @@ await test('wallets: when the indexer does not answer, the check still counts, a
     const key = await signIn(a);
     w.indexer.mood = 'down';
     let r = await prove(key, W1);
-    same([r.status, r.own.wallets], [200, [{ wallet: W1, whales: null }]]);
+    same([r.status, r.own.wallets], [200, [has(W1, null)]]);
     same((await call('enter', { key, whale: 1 })).why, 'not_yours', 'but nobody walks around with a whale that nobody could look up');
     w.indexer.mood = 'good';
     clock += 31 * S;
     r = await call('wallet_look', { key });
-    same([r.status, r.own.wallets], [200, [{ wallet: W1, whales: [1, 2] }]]);
+    same([r.status, r.own.wallets], [200, [has(W1, [1, 2])]]);
     same((await call('enter', { key, whale: 1 })).status, 200);
     w.indexer.mood = 'down';
     for (let n = 0; n < 5; n++) { clock += 5 * H; same((await call('enter', { key: await signIn(a) })).status, 200, 'its last answer goes on counting'); }
@@ -1201,13 +1212,13 @@ await test('wallets: when nobody could look for two days, the old list is over, 
     const beats = async (hours: number) => { let r: Any; for (let n = 0; n < hours; n++) { clock += H; r = await beat(x); if (r.status !== 200) return [n + 1, r.why, r.own.wallets]; } return [hours, r.why]; };
     await logged(async () => {
         same(await beats(47), [47, undefined], 'almost two days');
-        same(await beats(9), [2, 'whale_first', [{ wallet: W1, whales: null }]], 'a whale that was sold in the meantime doesn’t walk on for ever');
+        same(await beats(9), [2, 'whale_first', [has(W1, null)]], 'a whale that was sold in the meantime doesn’t walk on for ever');
         same((await call('enter', { key })).why, 'whale_first');
     });
     w.indexer.mood = 'good';
     clock += M;
     const back = await call('enter', { key });
-    same([back.status, back.own.whale, back.own.wallets], [200, 1, [{ wallet: W1, whales: [1, 2] }]], 'and with the next answer everything is as before');
+    same([back.status, back.own.whale, back.own.wallets], [200, 1, [has(W1, [1, 2])]], 'and with the next answer everything is as before');
 });
 
 await test('wallets: the whales are looked up with the code, so the check needs no other question', async () => {
@@ -1221,7 +1232,7 @@ await test('wallets: the whales are looked up with the code, so the check needs 
     w.wallets.get(W1)!.bio = r.own.code.code;
     clock += 14 * M;
     r = await check(key);
-    same([r.own.wallets, indexerAsked()], [[{ wallet: W1, whales: [1, 2] }], 0]);
+    same([r.own.wallets, indexerAsked()], [[has(W1, [1, 2])], 0]);
     same([(await call('enter', { key, whale: 2 })).status, indexerAsked()], [200, 0]);
     r = await codeFor(key, W2);
     same(indexerAsked(), 1, 'of a long list only the first page');
@@ -1236,7 +1247,7 @@ await test('wallets: of two lists the newer one counts', async () => {
     await fresh(); await only_(true);
     wallet(W1, [1]);
     const x = await signIn(a), y = await signIn(b);
-    const mineIs = async (key: string, whales: number[], what = '') => same((await call('enter', { key })).own.wallets, [{ wallet: W1, whales }], what);
+    const mineIs = async (key: string, whales: number[], what = '') => same((await call('enter', { key })).own.wallets, [has(W1, whales)], what);
     let r = await codeFor(x, W1);
     clock += M;
     w.wallets.get(W1)!.whales = [1, 2];
@@ -1262,7 +1273,7 @@ await test('wallets: of two lists the newer one counts', async () => {
     r = await codeFor(x, W2);
     await rows('select ww_code_new($1, $2, $3, 10, $4, $5, $6, $7)', [a.id, W2, 'another', new Date(clock).toISOString(), new Date(clock + 15 * M).toISOString(), '[8]', new Date(clock - S).toISOString()]);
     w.wallets.get(W2)!.bio = r.own.code.code;
-    same((await check(x)).own.wallets, [{ wallet: W2, whales: [7] }]);
+    same((await check(x)).own.wallets, [has(W2, [7])]);
 });
 
 await test('wallets: a list counts from the question on, also when the answer took long', async () => {
@@ -1288,7 +1299,7 @@ await test('wallets: a new whale is there when you look again, and a sold one is
     clock += 30 * S; indexerAsked();
     same([(await call('wallet_look', { key })).own.wallets[0].whales, indexerAsked()], [[1, 2], 0], 'just looked up');
     clock += 31 * S;
-    same([(await call('wallet_look', { key })).own.wallets, indexerAsked()], [[{ wallet: W1, whales: [1, 3] }, { wallet: W2, whales: [7] }], 2]);
+    same([(await call('wallet_look', { key })).own.wallets, indexerAsked()], [[has(W1, [1, 3]), has(W2, [7])], 2]);
     const out = await beat(x);
     same([out.why, out.own.verified, out.own.wallets[0].whales.includes(2)], ['whale_first', false, false], 'number 2 was sold, and the answer brings the new list');
     same((await call('enter', { key, whale: 3 })).status, 200);
@@ -1307,7 +1318,7 @@ await test('wallets: at the door and in town they are looked up again after an h
     same(indexerAsked(), 0);
     clock += 5 * M + 1;
     const y = await call('enter', { key });
-    same([y.why, y.own.wallets, indexerAsked()], ['whale_first', [{ wallet: W1, whales: [1] }], 1]);
+    same([y.why, y.own.wallets, indexerAsked()], ['whale_first', [has(W1, [1])], 1]);
     const z = await into(a, key, 1);
     w.wallets.get(W1)!.whales = [];
     clock += H + 1;
@@ -1373,7 +1384,7 @@ await test('wallets: one that the indexer says nothing about does not hold up th
     w.indexer.mood = (url) => (url.pathname.includes(W1) ? new Response('', { status: 404 }) : null);
     w.wallets.get(W2)!.whales = [7, 8];
     clock += H + M;
-    await logged(async () => same((await call('enter', { key })).own.wallets, [{ wallet: W1, whales: [1] }, { wallet: W2, whales: [7, 8] }]));
+    await logged(async () => same((await call('enter', { key })).own.wallets, [has(W1, [1]), has(W2, [7, 8])]));
 });
 
 await test('wallets: without the role, a visit or an open gate there is no code and no check', async () => {
@@ -1681,7 +1692,7 @@ await test('limits: one player can not use up all questions to the indexer', asy
     same(await used('indexer hour', a.id), 120, 'enough to look eleven times');
     indexerAsked(); clock += 61 * S;
     same([(await call('wallet_look', { key: x })).status, indexerAsked()], [200, 0], 'and then no more in this hour');
-    same((await prove(y, W2)).own.wallets, [{ wallet: W2, whales: [7777] }], 'the others don’t notice');
+    same((await prove(y, W2)).own.wallets, [has(W2, [7777])], 'the others don’t notice');
     clock += H;
     await call('wallet_look', { key: x });
     same(indexerAsked(), 11, 'and in the next one it goes on');

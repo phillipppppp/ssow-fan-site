@@ -278,7 +278,7 @@
     World.gate = window.WorldGate.start({
         url: LOCAL ? '/gate' : CLOUD, discord: ['https://discord.com/oauth2/authorize'].concat(LOCAL ? location.origin + '/discord' : []),      /* on your own computer also a pretend one */
         opensea: LOCAL ? '/opensea' : 'https://opensea.io/settings/profile',
-        keep: keep, last: Art.last, picture: Art.picture, fetch: Art.load, forget: function () { Art.forget(); keep.forget('door'); },
+        keep: keep, last: Art.last, picture: Art.picture, fetch: Art.load, forget: function () { Art.forget(); window.OgArt.forget(); keep.forget('door'); },
         inside: function () { return !!scene.me; }, arrive: arrive, leave: leave, label: label, room: function (r) { room = r; }
     });
 

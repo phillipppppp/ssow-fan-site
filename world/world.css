@@ -282,8 +282,8 @@ h2 + .Gate-lead { margin-top: 8px; }
 /* your whale, and before you go in also its name */
 .Gate-preview { display: grid; justify-items: center; gap: 5px; margin-top: 12px; }
 .Gate-preview :is(canvas, i) { width: 96px; height: 96px; background: var(--c-turquoise); border: var(--line-thin) solid var(--ink); border-radius: var(--radius-sm); image-rendering: pixelated; }
-.Gate-preview i, .Gate-whales i { display: grid; place-items: center; font: 400 3rem/1 var(--font-display); color: var(--c-ink); }
-.Gate-preview i::before, .Gate-whales i::before { content: '?'; }
+.Gate-preview i { display: grid; place-items: center; font: 400 3rem/1 var(--font-display); color: var(--c-ink); }
+.Gate-preview i::before { content: '?'; }
 
 .Gate-name { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 .Gate-name input { flex: 1 1 150px; height: 52px; font-size: 1.12rem; }
@@ -297,14 +297,42 @@ h2 + .Gate-lead { margin-top: 8px; }
 .Gate-code b { flex: 1 1 0; display: grid; place-items: center; min-height: 52px; padding: 5px 8px; font-size: 1.12rem; font-weight: 900; line-height: 1.2; background: var(--bg-turquoise); border: var(--line-thin) dashed var(--ink); border-radius: var(--radius-sm); -webkit-user-select: all; user-select: all; }
 .Gate-code .Gate-btn { flex: none; width: auto; min-width: 86px; margin: 0; padding: 6px 10px; }
 
-/* the whales in your wallets. Their pictures have 100 dots, so at 100 pixels all dots are the same size */
-.Gate-find { width: 100%; margin-top: 12px; }
-.Gate-whales { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; max-height: min(38vh, 340px); margin-top: 12px; padding: 3px; overflow: hidden auto; touch-action: pan-y; }
-.Gate-whales button { display: grid; justify-items: center; gap: 3px; padding: 5px 3px 6px; font-weight: 900; color: var(--text); background: var(--paper); border: var(--line-thin) solid var(--ink); border-radius: var(--radius-sm); touch-action: manipulation; }
-.Gate-whales button:hover { background: var(--paper-2); }
-.Gate-whales [aria-pressed=true] { color: var(--c-ink); background: var(--gold); }
-.Gate-whales [aria-pressed=true]:hover { background: var(--gold-bright); }
-.Gate-whales :is(canvas, i) { width: 100px; height: 100px; background: var(--c-turquoise); border-radius: 6px; image-rendering: pixelated; }
+/* Choose your whale: the cards with the OG pictures, and the Pixel Whale of the one you tapped, walking (choose.js) */
+.Gate-card.is-wide { width: min(100%, 860px); }
+/* in town the title can't be seen: then this big card gets its room, up to the buttons at the top */
+.is-inside .Gate:has(.is-wide) { padding-top: calc(66px + env(safe-area-inset-top)); }
+.is-inside .Gate:has(.is-wide) .Gate-title { position: absolute; }
+.is-inside .Gate-card.is-wide { margin-top: auto; }
+.Og-choose { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 16px; margin-top: 12px; text-align: center; }
+.Og-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; align-content: start; position: relative; max-height: 314px; padding: 3px; overflow: hidden auto; touch-action: pan-y; }
+.Og-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 22px; margin-top: 10px; }
+.Og-top .Gate-small { margin: 0; }
+.is-wide .Gate-btn.is-gold { position: sticky; bottom: 8px; z-index: 1; }      /* always in sight */
+.Og { position: relative; display: block; aspect-ratio: 1; padding: 0; overflow: hidden; color: #fff; background: var(--c-turquoise); border: 4px solid var(--ink); border-radius: 14px; touch-action: manipulation; }
+button.Og:hover { filter: brightness(1.06); }
+.Og[aria-pressed=true], .Og.is-on { border-color: var(--gold); box-shadow: 0 0 0 2px var(--ink); }
+.Og :is(img, canvas, .Og-shadow) { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.Og canvas { image-rendering: pixelated; }
+.Og-shadow { fill: #21182388; animation: wait 1.6s ease-in-out infinite alternate; }
+@keyframes wait { from { opacity: 0.5; } to { opacity: 0.9; } }
+@media (prefers-reduced-motion: reduce) { .Og-shadow { animation: none; } }
+/* a soft dark fade, so that the name can be read on every picture */
+.Og-name { position: absolute; inset: auto 0 0; padding: 26px 4px 7px; font-size: 0.86rem; font-weight: 900; line-height: 1.1; white-space: nowrap; background: linear-gradient(to top, #120c14e0 25%, #120c1499 55%, #120c1400); }
+.Og-label { position: absolute; top: 6px; padding: 1px 6px; font-size: 0.7rem; font-weight: 900; line-height: 1.35; border: 2px solid var(--c-ink); border-radius: 999px; }
+.Og-current { left: 5px; color: var(--c-ink); background: var(--c-gold); }
+.Og-current + .Og-staked { top: 29px; right: auto; left: 5px; }
+.Og-staked { right: 5px; color: #fff; background: #211823; }
+
+.Og-walk { display: grid; align-content: center; justify-items: center; gap: 4px; padding: 10px 8px; background: var(--paper-2); border: var(--line-thin) solid var(--ink); border-radius: 14px; }
+.Og-walk canvas { width: 88px; height: 124px; image-rendering: pixelated; }
+.Og-walk.is-coming canvas { opacity: 0.45; }
+.Og-walk p { font-size: 0.94rem; font-weight: 800; text-wrap: balance; }
+.Og-walk b { display: block; min-height: 1.3em; font-weight: 900; }
+@media (min-width: 521px) and (min-height: 621px) { .Og-choose .Og-walk canvas { width: 176px; height: 248px; } }
+.Og-one { display: flex; justify-content: center; gap: 12px; margin-top: 12px; }
+.Og-one > * { flex: 0 1 196px; min-width: 0; }
+.Og-one .Og { align-self: center; }
+.Og-one b { font-size: 0.9rem; white-space: nowrap; }
 
 .Gate-wallets { display: grid; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
 .Gate-wallets li { display: flex; align-items: center; flex-wrap: wrap; gap: 0 12px; padding: 4px 12px; font-size: 0.97rem; font-weight: 800; background: var(--paper-2); border: var(--line-thin) solid var(--ink); border-radius: var(--radius-sm); }
@@ -316,6 +344,11 @@ h2 + .Gate-lead { margin-top: 8px; }
     .Gate-title { font-size: clamp(2.8rem, 16vw, 4.2rem); }
     .Gate-card { width: 100%; padding: 18px 16px calc(14px + env(safe-area-inset-bottom)); border-width: 3px 0 0; border-radius: 24px 24px 0 0; box-shadow: none; }
     .Gate-more { gap: 0 18px; }
+    .Og-choose { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .Og-list { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: max(200px, 100vh - 500px); }
+    .Og-choose .Og-walk { grid-template-columns: auto 1fr; align-items: center; justify-items: start; padding: 2px 12px; text-align: left; }
+    .Og-choose .Og-walk { position: sticky; bottom: 76px; z-index: 1; }      /* with the button below it: you always see who you tapped */
+    .Og-choose .Og-walk canvas { height: 104px; width: 74px; }
 }
 
 /* a phone on its side */
@@ -323,6 +356,10 @@ h2 + .Gate-lead { margin-top: 8px; }
     .Gate { gap: 8px; padding-top: 10px; padding-bottom: calc(10px + var(--keys, 0px)); }
     .Gate-title { font-size: 2.6rem; }
     .Gate-card { padding: 12px 20px 8px; }
+    .Og-list { max-height: 136px; }
+    .Og-walk { gap: 0; padding: 2px 8px; }
+    .Og-walk canvas { height: 84px; width: 60px; }
+    .Gate-card.is-wide .Gate-btn.is-gold { min-height: 46px; margin-top: 8px; font-size: 1.2rem; }
 }
 
 /* ------------------------------------------------------------

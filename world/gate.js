@@ -36,8 +36,8 @@
 
 (function (root, factory) {
     if (typeof module === 'object' && module.exports) module.exports = factory(null);
-    else root.WorldGate = factory(root.WorldTags);
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Tags) {
+    else root.WorldGate = factory(root.WorldTags, root.WorldChoose);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Tags, Choose) {
     'use strict';
 
     const MINUTE = 60000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
@@ -47,7 +47,7 @@
        look costs one of our questions at OpenSea. SOONEST: never sooner, also when you come back to the page. REST: until you can press
        it again when only you can change something. */
     const GAPS = [10000, 20000, 30000], SOONEST = 5000, REST = 20000;
-    const MANY = 12, AT_ONCE = 3;        /* so many whales you see at a glance, for more there is a field to find one; pictures on their way at the same time */
+    const MANY = 4;                      /* so many whales you see at a glance, for more there is a field to find one */
     /* The address of a wallet, alone or in a link. Nothing else that somebody pastes ever leaves this page: what opens a wallet is longer. */
     const ADDRESS = /(?:^|[^0-9a-z])(0x[0-9a-f]{40})(?![0-9a-z])/i;
     const DISCORD = 'https://discord.com';                       /* who has to answer a login */
@@ -177,6 +177,7 @@
             over = s.over || null;
             home = home && !!s.home;
             gate.classList.toggle('is-home', home);
+            card.classList.toggle('is-wide', !!s.wide);
             card.replaceChildren.apply(card, parts.filter(Boolean));
             gate.hidden = false;
             gate.scrollTop = 0;
@@ -290,7 +291,7 @@
             openMenu(false);
             const inside = o.inside(), had = own && own.whale !== null ? own.whale : null;
             const field = make('input', { id: 'my-whale', inputMode: 'numeric', maxLength: 6, autocomplete: 'off', placeholder: '0 to 9999', value: had === null ? '' : String(had) });
-            const says = make('p', { className: 'Gate-note', role: 'alert', hidden: why !== 'not_now', textContent: say(why) }), preview = make('div', { className: 'Gate-preview' }), empty = nobody();
+            const says = make('p', { className: 'Gate-note', role: 'alert', hidden: why !== 'not_now', textContent: say(why) }), stage = Choose.walk(), preview = make('div', { className: 'Og-one', hidden: true }, [make('i'), stage.element]);
             field.setAttribute('aria-label', 'Number of your OG whale');
             const typed = function () { const n = /^#?\s*(\d{1,4})$/.exec(field.value.trim()); return n ? Number(n[1]) : null; };
             let shown = null, timer = 0;
@@ -298,8 +299,12 @@
                 const n = typed();
                 if (n === shown) return;
                 shown = n;
-                preview.replaceChildren(empty);
-                if (n !== null) o.picture(n).then(function (p) { if (n === shown) { p.setAttribute('aria-hidden', 'true'); preview.replaceChildren(p); } }, function () { /* the number is enough here */ });
+                preview.hidden = n === null;
+                if (n === null) return;
+                const one = Choose.card(n, { only: true, current: n === had });
+                preview.firstChild.replaceWith(one);
+                stage.show(n);
+                Choose.picture(n).then(function (p) { Choose.put(one, p); }, function () { /* the shadow and the number are enough here */ });
             };
             field.addEventListener('input', function () { says.hidden = true; clearTimeout(timer); timer = setTimeout(see, PAUSE); });
             const form = make('form', { className: 'Gate-name', noValidate: true }, [field, make('button', { type: 'submit', className: 'Gate-btn is-gold', textContent: 'That’s my whale' })]);
@@ -310,7 +315,6 @@
                 says.hidden = false;
                 field.focus();
             });
-            preview.append(empty);
             see();
             show([title(inside ? 'Choose your whale' : 'Which whale is yours?'), preview, line('Type the number of your OG whale.', 'Gate-small is-strong'), form, says,
                 line('We can’t check the number yet, so your profile says “not verified”. Other players never see it.'), links([wayOut()])], closable(field));
@@ -438,11 +442,12 @@
         /* And then the whales in your wallets. done: the check has just worked, and its answer has them. Without it you see what we know
            already, and what is new in there a moment later. */
         function pickWhale(why, done) {
-            const me = ++turn, on = function () { return me === turn; }, list = make('div', { className: 'Gate-whales' }), hints = make('div'), says = make('p', { className: 'Gate-note', role: 'alert', hidden: !why, textContent: say(why) });
+            const me = ++turn, on = function () { return me === turn; }, list = make('div', { className: 'Og-list' }), many = line('', 'Gate-small is-strong'), stage = Choose.walk(), hints = make('div'), says = make('p', { className: 'Gate-note', role: 'alert', hidden: !why, textContent: say(why) });
             const find = make('input', { id: 'find-whale', className: 'Gate-find', inputMode: 'numeric', maxLength: 5, autocomplete: 'off', placeholder: 'Find one by its number' });
             openMenu(false);
             find.setAttribute('aria-label', 'Find one of your whales by its number');
-            let drawn = null, tiles = [], seen = null, dark = [];                /* dark: the wallets that nobody could look into */
+            const go = button('Walk with this whale', function () { if (o.inside() && own.whale === chosen) close(); else enter(chosen); }, 'is-gold');
+            let chosen = null, drawn = null, tiles = [], seen = null, dark = [];                /* dark: the wallets that nobody could look into */
             const none = line('');
             const sift = function () {
                 const text = find.value.replace(/\D/g, '');
@@ -451,28 +456,35 @@
                 none.hidden = tiles.length ? tiles.some(function (b) { return !b.hidden; }) : dark.length > 0;       /* what nobody could look into may have one */
             };
             find.addEventListener('input', sift);
+            const choose = function (n) {
+                chosen = n;
+                go.disabled = n === null;
+                tiles.forEach(function (b) { b.setAttribute('aria-pressed', Number(b.dataset.number) === n); });
+                if (n === null) stage.clear(); else stage.show(n);
+            };
             const again = function () { return small('Look again', function () { look(true); }); };
             const paint = function () {
                 const news = JSON.stringify(own.wallets), numbers = Array.from(new Set(own.wallets.flatMap(function (w) { return w.whales || []; }))).sort(function (a, b) { return a - b; });
+                const staked = new Set(own.wallets.flatMap(function (w) { return w.staked || []; }));
                 if (news === drawn) return;
                 drawn = news;
                 dark = own.wallets.filter(function (w) { return !w.whales; });
                 tiles = numbers.map(function (n) {
-                    const b = make('button', { type: 'button' }, [nobody(), make('span', { textContent: '#' + n })]);
-                    b.dataset.number = n;
-                    b.setAttribute('aria-label', 'Whale #' + n);
-                    b.setAttribute('aria-pressed', o.inside() && own.verified && n === own.whale);
-                    b.addEventListener('click', function () { enter(n); });
+                    const b = Choose.card(n, { current: n === own.whale, staked: staked.has(n) });
+                    b.addEventListener('click', function () { choose(n); });
                     return b;
                 });
                 list.replaceChildren.apply(list, tiles);
-                list.hidden = !tiles.length;
+                many.textContent = 'You have ' + numbers.length + (numbers.length === 1 ? ' OG whale' : ' OG whales') + (staked.size ? ', ' + staked.size + ' staked.' : '.');
+                many.hidden = list.hidden = stage.element.hidden = go.hidden = !tiles.length;
+                /* what you have tapped stays; it begins with the whale you have, or with your only one */
+                choose(numbers.includes(chosen) ? chosen : numbers.includes(own.whale) ? own.whale : numbers.length === 1 ? numbers[0] : null);
                 find.hidden = tiles.length <= MANY;
                 if (find.hidden) find.value = '';
                 hints.replaceChildren.apply(hints, [dark.length ? line('We couldn’t look into ' + dark.map(function (w) { return short(w.wallet); }).join(' and ') + ' yet.') : null, dark.length || !tiles.length ? again() : null].filter(Boolean));
                 sift();
                 if (seen) seen();
-                seen = pictures(list, tiles, on);
+                seen = Choose.pictures(list, tiles, on);
             };
             /* asked: you pressed the button, so there is a word about it when no new whale comes */
             const look = async function (asked) {
@@ -489,32 +501,12 @@
                 if (why) says.textContent = say(why);
             };
             paint();
-            show([title(o.inside() ? 'Choose your whale' : 'Pick your whale'), done ? line('It worked! You can take the code out of your bio now.', 'Gate-lead')
-                : own.whale !== null && !own.verified ? line('#' + own.whale + ' isn’t in your checked wallets.' + (tiles.length ? ' Please pick another one.' : ''), 'Gate-lead') : null, says, find, list, none, hints,
-                links([goOn(), small('Add another wallet', walletCard), small('My wallets', walletsCard), wayOut()])], closable());
+            show([title('Choose your whale'), done ? line('It worked! You can take the code out of your bio now.', 'Gate-lead')
+                : own.whale !== null && !own.verified ? line('#' + own.whale + ' isn’t in your checked wallets.' + (tiles.length ? ' Please pick another one.' : ''), 'Gate-lead') : null, says, make('div', { className: 'Og-top' }, [many, find]), make('div', { className: 'Og-choose' }, [make('div', {}, [list, none, hints]), stage.element]), go,
+                links([goOn(), small('Add another wallet', walletCard), small('My wallets', walletsCard), wayOut()])], Object.assign({ wide: true }, closable()));
+            const mine = list.querySelector('[aria-pressed=true]');
+            if (mine) list.scrollTop = mine.offsetTop - 8;
             if (!done) look(false);
-        }
-
-        /* The pictures of the whales in a list: only of those in sight, and a few at a time. Somebody can have hundreds, and the servers
-           with the pictures say no to whoever asks too fast. → a function that stops it */
-        function pictures(list, tiles, on) {
-            const wanted = new Set(), tried = new Set();
-            let coming = 0, stopped = false;
-            const next = function () {
-                for (const b of wanted) {
-                    if (stopped || !on() || coming >= AT_ONCE) return;
-                    wanted.delete(b);
-                    coming++;
-                    o.picture(Number(b.dataset.number)).then(function (p) {
-                        p.setAttribute('aria-hidden', 'true');
-                        b.firstChild.replaceWith(p);
-                        sight.unobserve(b);
-                    }, function () { if (!tried.has(b)) { tried.add(b); wanted.add(b); } }).then(function () { coming--; next(); });
-                }
-            };
-            const sight = new IntersectionObserver(function (all) { all.forEach(function (one) { if (one.isIntersecting) wanted.add(one.target); else wanted.delete(one.target); }); next(); }, { root: list, rootMargin: '60px' });
-            tiles.forEach(function (b) { sight.observe(b); });
-            return function () { stopped = true; sight.disconnect(); };
         }
 
         /* your wallets, and how many whales are in each */

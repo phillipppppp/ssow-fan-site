@@ -7,7 +7,7 @@ A cosy 2D pixel harbour town at `/world/`, where SSoW holders walk around as the
 - **Branch:** `whale-world`, started from the live version of `main` (e4ec76a), in its own folder `Vibe-Athon-world`.
 - **Not published.** The branch is on GitHub as a backup, only when the owner asks for it: last on 2026-12-26, with Part 1 and the gate. Vercel makes a preview site of every pushed branch, so `vercel.json` switches that off for this one. It goes live only after "publish it".
 - **Off limits:** the live database, the game pages, and the owner's other folders. A Whale 2048 contest runs until about 1 January 2027. The gate may bring new tables of its own, but only after the OK, and only when it is released.
-- **Next step:** the new "Choose your whale" screen, as soon as the owner sends the request (it never arrived), and their test at home. Then the [quiet release](#the-quiet-release-step-by-step) on 28 December, on "publish it". Sound, link picture and privacy note are approved and in.
+- **Next step:** the owner tries the new ["Choose your whale" screen](#choose-your-whale) at home, and then takes the localhost address out of the Discord app. Then the [quiet release](#the-quiet-release-step-by-step) on 28 December, on "publish it". Sound, link picture and privacy note are approved and in. If the screen isn't OK by then, the release goes without it: the version before it is commit e5e9b29.
 - **To walk around:** `world/index.html`. "Test" at the top right turns the clock of the game, also to New Year. With the gate: `tools/play-whale-world.cmd`, and with the real Discord: `tools/play-with-real-discord.cmd`. Pictures: `originals/world-look/index.html`, and of the entrance: `originals/world-look/gate.html`. The sketch of the big map: `originals/world-look/next.html`. The shines: `originals/whale-test/shines-check.html`. The 14 traits: `originals/whale-test/moves-check.html`. All on the owner's computer.
 - **On a phone, same Wi-Fi:** double-click `tools/play-on-phone.cmd` and type the address it shows. It only gives out the files of the game, only to devices at home, and stops when the window closes.
 
@@ -231,13 +231,23 @@ Pictures a second with 40 whales in snow, the computer slowed down 4 times (the 
 
 **2. Discord's own page.** There you log in and say yes. We never see a password. Discord words the second permission wider than we use it, because it has none for a single server. Our code only ever asks about the SSoW server, and who presses Cancel reads exactly that.
 
-**3. Your whale.** With the switch ON: you paste the address of your wallet, put a code into your bio at OpenSea, press "Check", and pick one of your whales from its pictures. More about that [below](#whose-whale-is-it-a-code-in-the-opensea-bio). With the switch OFF: you type the number of your OG and see its picture, and the card says that nobody checks the number.
+**3. Your whale.** With the switch ON: you paste the address of your wallet, put a code into your bio at OpenSea, press "Check", and [choose one of your whales](#choose-your-whale). More about the code [below](#whose-whale-is-it-a-code-in-the-opensea-bio). With the switch OFF: you type the number of your OG and see the same card and the same walking whale, and the text says that nobody checks the number.
 
 **4. Your name.** Without a name nobody goes in, see below.
 
 **5. In.** The card goes away, and the camera glides to your whale.
 
 **Coming back:** for 7 days the same device does not have to log in again, also not after a game behind one of the doors. The server still checks the role. "Sign out" forgets the device at once, and "Sign out on all my devices" is for a lost phone.
+
+### Choose your whale
+
+After the check, and later in your profile under "Choose my whale":
+
+- **Cards with the official OG picture,** head and shoulders, with "OG Whale #1212" on a soft dark fade. Four in a row on a computer, two on a phone. The idea is from the avatar picker of Pixels, the design is our own.
+- **A tap** gives a card a gold border, and next to the cards the Pixel Whale of the same number walks: "You'll walk as this one". Only the big button "Walk with this whale" tells the server anything.
+- **"Current"** marks the whale you walk with now, **"Staked"** the staked ones. The indexer says which are staked in the same answer as the list of whales, so this costs no extra question. At the top: how many whales you have, and the search by number.
+- **The pictures** are not in this repo. The originals are 2400 x 2400 and 1.5 to 2 MB each, so the page asks OpenSea's picture server for small ones (400 x 400, 5 to 22 KB). They only load when their card comes on the screen. The browser keeps them, and remembers where they are, so next time nobody is asked again; signing out forgets that. A whale shadow shows while one loads. If one doesn't come, the card shows the pixel whale.
+- **Nobody else sees any of it.** The pictures load in your own browser only, and which of your whales are staked is only told to you.
 
 ### Without the role
 
@@ -502,7 +512,7 @@ All in Philippine time.
 |---|---|
 | 26 December | Done: the wallet sign-in is out, the Discord login and the check of the whales are built, tested and reviewed. The owner has set up the app at Discord and all secrets, and got in at home with the real Discord |
 | 26 December, evening | The check worked for the owner at home. The sound is made, and the quiet release is prepared and rehearsed |
-| 27 December | The sound is in. The "Choose your whale" screen, if the request arrives in time; the quiet release doesn't wait for it unless the owner wants that |
+| 27 December | The sound and the "Choose your whale" screen are in. The owner tries the screen at home; the quiet release doesn't wait for it |
 | **28 December, 12:00 to 22:00** | **"Publish it": the quiet release, for a few testers.** If the check of the whales makes trouble, its switch stays OFF |
 | 29 December | Fixes. The site's menu and the card for the Minigames page |
 | **30 December, 12:00 to 22:00** | **The card on the Minigames page and the announcement** |
@@ -841,6 +851,8 @@ The normal site menu sits on top and the town fills the rest of the screen. Dark
 | `zoom.js` | The three views, and the keys, wheel, buttons and fingers for them |
 | `party.js` | New Year: when, what is added to the square, the countdown and the fireworks |
 | `gate.js` | The entrance: log in with Discord, your whale, your wallets, your name, your profile. Asks our server and shows the answer |
+| `choose.js` | The cards of "Choose your whale", and the pixel whale that walks next to them |
+| `og-art.js` | The small official pictures of the OG whales, for these cards only |
 | `tags.js` | The names above the whales, and how they make room for each other |
 | `admin.html`, `admin.js`, `admin.css` | The admin page. Linked from nowhere |
 | `try.js` | The test panel, only on the owner's computer and in the home Wi-Fi. Never goes online |
@@ -1007,6 +1019,8 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 
 42. **A quiet release on 28 December** (2026-12-26): live, but not in the menu, for a few testers, with the reserved names, the link picture and the privacy note. Only on "publish it", and Whale 2048 is not touched.
 
+43. **"Choose your whale"** (2026-12-26): cards with the official OG art and the pixel whale walking next to them, see [there](#choose-your-whale). If it isn't finished and tested by 28 December, the quiet release goes without it. The privacy note says now that we also keep which whales are staked, and that pictures also come from OpenSea.
+
 **Decided by Claude while building, the owner can change all of it:** at the entrance it is quiet, the sound begins in town; names that look alike count as the same (D33z = Deez, De_ez = Deez); a name needs at least one letter; five typo fixes in the first hour; Admin, Administrator, Mod, Moderator, Official and Staff are also blocked as a word in longer names; a hidden name shows as "Whale"; a name that was reset is blocked until the owner allows it again; whose name is reset is out of the square until there is a new one; the badge belongs to the Discord account; a given name starts the 7 days; in a very big crowd at most five names stand above each other, and the others wait until there is room. For the login: it lasts 7 days on a device, ten devices at the most; the role is looked up at the door (when the last answer is older than two minutes) and every ten minutes in town; when Discord is down, its last answer counts for an hour; who loses the role keeps the name; who never picked a name is forgotten after 30 days. For the check of the whales: ten wallets at the most; the newest proof of a wallet wins; a wallet is looked into again when the last look is older than an hour; when the indexer is down, its last list counts for two days; of more than 600 whales in one wallet the first 600 show; the switch only goes ON when OpenSea and the indexer answer; after "Check" the page looks at once and after 10, 30 and 60 seconds. The owner said yes to the newest proof and to the test before the switch.
 
 ## Log
@@ -1033,3 +1047,4 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 - **2026-12-26, the second, fresh review:** an agent that knew nothing of the first attacked everything on a copy on this computer, and then once more the fixes, see [the reviewer agent](#the-reviewer-agent). Nobody got in without the role, and nobody walked as somebody else's whale. What it found is fixed, each with a test that failed first. The biggest change: only OpenSea's own list of linked wallets proves whose wallet it is, so there is no backup way any more. The gate has 154 tests now, and all tests of the entrance, the admin page, the page and the starter ran again. The start at home was tried with the saved key and login: the switch is ON there, and OpenSea and the indexer both answer. Pushed as a backup on the owner's word. Not merged, not published, the live server not touched.
 - **2026-12-26, sound and the quiet release:** the owner's check of the whales worked at home. All the sound was made in code, with a page to listen to it; the game stays silent until they say yes. Then the link picture, the privacy note, three more reserved names and the build, and a rehearsal on this computer: all 172 live files stay the same. Committed locally, not pushed, not published, the live server not touched.
 - **2026-12-26, the sound goes in:** approved by the owner and put into the game, with volume settings and a mute button. The link picture shows four whales the owner picked, and the privacy note is approved. All tests ran again. Pushed as a backup on the owner's word. Not merged, not published, the live server not touched.
+- **2026-12-26, "Choose your whale":** the cards with the official OG art, the pixel whale walking next to them, "Current" and "Staked". Tried on five sizes of screen, and once with the real pictures from the internet. All tests ran again, and the rehearsal of the release. Pushed as a backup on the owner's word. Not merged, not published, the live server not touched.

@@ -8,8 +8,9 @@
 
    It can also walk any whale past the entrance, on this page only (the
    gate on the server lets nobody through). For the gate that runs on
-   this computer (tools/dev-world.ts) it has another clock, and it can
-   take your holder role away or make the pretend Discord fall silent.
+   this computer (tools/dev-world.ts) it has another clock, it can turn
+   the owner's switch for checked whales, take your holder role away, and
+   make the pretend Discord or OpenSea fall silent.
    ============================================================ */
 
 (function () {
@@ -56,6 +57,8 @@
     /* the gate looks the role up again after ten minutes */
     async function noRole() { const r = await dev('role', { yes: false }); await dev('clock', { add: 11 * MINUTE }); await World.gate.beat(); said('@' + r.username + ' has no holder role any more.'); }
     async function silent() { await dev('discord', { down: true }); said('Discord doesn’t answer now. Try to come in.'); }
+    const only = function (on) { return async function () { await dev('check', { on: on }); await World.gate.beat(); said(on ? 'Only checked whales count now.' : 'Typed numbers count again.'); }; };
+    async function noSea() { await dev('opensea', { down: true }); said('OpenSea doesn’t answer now. Try to check a wallet.'); }
     async function again() { await dev('back'); said('Everything is as before.'); }
 
     /* ---------- many whales ---------- */
@@ -101,6 +104,7 @@
     /* [title, buttons, does it belong to the row above? Then only one button of both can be on. 'does': they only do something, none is on] */
     const ROWS = [
         ['Gate', [['1 hour later', later(HOUR)], ['3 days later', later(72 * HOUR)], ['7 days later', later(168 * HOUR)], ['Take my role away', noRole], ['Discord doesn’t answer', silent], ['Put it all back', again]], 'does'],
+        ['Checking whales', [['Only checked whales', only(true)], ['Typed numbers', only(false)], ['OpenSea doesn’t answer', noSea]], 'does'],
         ['Walk as any whale', TRY.map(function (t) { return [t[1], function () { return walkAs(t[0]); }]; }), 'does'],
         ['Time of day', [
             ['Real time', real],

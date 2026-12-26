@@ -1,10 +1,14 @@
 // ============================================================
 // Whale World's admin page (world/admin.html): names, the list of
-// reserved names, and the emergency switch.
+// reserved names, and the two switches.
 //
 //   admin_login     { password } → a pass that lasts 2 hours
-//   admin_town      is the gate open, how many are in town
+//   admin_town      is the gate open, do only checked whales count, how
+//                   many are in town
 //   admin_close     { closed }
+//   admin_check     { on }: only whales in checked wallets count from
+//                   now on. Not while something it needs doesn't work:
+//                   nobody could get in any more
 //   admin_find      { whale }, or { name }: a part of the name in town
 //                   or at Discord (also with an @ before it), or { id }:
 //                   the number of the Discord account → players
@@ -31,7 +35,8 @@
 // keep the owner out.
 //
 // This is the only place that sends Discord names and whale numbers of
-// players out, because the owner has to find the right one.
+// players out, because the owner has to find the right one. Wallets never
+// go out, only how many a player has.
 // ============================================================
 
 import { isId } from './discord.ts';
@@ -61,6 +66,7 @@ export function createAdmin(o: {
     run: (fn: string, args?: Record<string, unknown>) => Promise<Any>; now: () => number;
     No: new (status: number, why: string, message?: string) => Error;
     printOfNetwork: (network: string) => Promise<string>;
+    problems: () => Promise<string[]>;                            // what keeps us from checking wallets, in words
     password: () => string | undefined; serverKey: () => string | undefined;
 }) {
     const { run, now, No } = o, iso = (t: number) => new Date(t).toISOString();
@@ -77,7 +83,7 @@ export function createAdmin(o: {
     async function login(b: Any, network: string) {
         const s = secret(), t = now(), slot = iso(Math.floor(t / HOUR) * HOUR);
         const tries = [{ what: 'admin', who: '*', slot, most: TOTAL }, { what: 'admin', who: await o.printOfNetwork(network), slot, most: PER_NETWORK }];
-        if (!await run('ww_count', { p_all: tries })) throw new No(429, 'slow_down', 'Too many tries. Wait for the next hour.');
+        if (await run('ww_count', { p_all: tries })) throw new No(429, 'slow_down', 'Too many tries. Wait for the next hour.');
         if (!same(await digest(typeof b.password === 'string' ? b.password : ''), await digest(s.pw))) throw new No(401, 'signed_out', 'Wrong password.');
         await run('ww_uncount', { p_all: tries });
         const until = t + PASS_MS;
@@ -100,6 +106,12 @@ export function createAdmin(o: {
     const ACTIONS: Record<string, (b: Any) => Promise<unknown>> = {
         admin_town: async () => ({ now: now(), ...await run('ww_admin_town', { p_now: iso(now()) }) }),
         admin_close: async (b) => { await run('ww_mark', { p_what: 'closed', p_at: b.closed === true ? iso(now()) : null }); return { ok: true }; },
+        admin_check: async (b) => {
+            const wrong = b.on === true ? await o.problems() : [];
+            if (wrong.length) throw new No(409, 'not_ready', 'The switch stays off, because nobody could get in now. ' + wrong.join(' '));
+            await run('ww_mark', { p_what: 'checked', p_at: b.on === true ? iso(now()) : null });
+            return { ok: true };
+        },
 
         admin_find: async (b) => {
             if (b.whale !== undefined) return { now: now(), ...await players({ p_whale: whale(b.whale) }) };

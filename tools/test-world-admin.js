@@ -97,7 +97,7 @@ async function site(gate) {
     if (!html) { console.log('\nthere is no admin page yet'); await gate.stop(); process.exit(1); }
 
     await t.dev({ does: 'nick', id: ONE, nick: '<img src=x onerror=window.hacked=1>' });
-    const deez = await t.come(ONE, 4203, 'Deez');
+    let deez = await t.come(ONE, 4203, 'Deez');
     let mo = await t.come(TWO, 5714, 'Salty Mo');
 
     const b = await owner(at.base);
@@ -202,6 +202,26 @@ async function site(gate) {
             assert.strictEqual((await t.still(deez)).why, 'closed');
             await b.push('Open the town square'); await b.push('Yes, open it'); await b.says('The town square is open');
             assert.ok((await t.still(deez)).you || true);
+        });
+        await test('town: the switch for checked whales says what it does, asks first, and stays off while nobody could get in', async function () {
+            await b.push('Town'); await b.says('Players type the number of their whale');
+            await t.dev({ does: 'opensea', down: true });
+            await b.push('Count only checked whales'); await b.says('back at the entrance within 5 minutes'); assert.ok((await t.still(deez)).you, 'nothing happens before the yes');
+            await b.push('Yes, only checked whales'); await b.says('The switch stays off'); await b.says('OpenSea doesn’t answer right now'); assert.ok((await t.still(deez)).you);
+            await t.dev({ does: 'opensea' });
+            await b.push('Yes, only checked whales'); await b.says('Only whales in checked wallets count'); assert.strictEqual((await t.still(deez)).why, 'whale_first');
+        });
+        await test('players: whose whale is checked, and how many wallets somebody has, but never which', async function () {
+            const wallet = '0x' + '1a'.repeat(20), code = (await t.gate({ action: 'wallet_code', key: deez.key, wallet: wallet })).own.code.code;
+            await t.dev({ does: 'bio', wallet: wallet, bio: code }); assert.strictEqual((await t.gate({ action: 'wallet_check', key: deez.key })).own.wallets.length, 1);
+            deez = Object.assign(deez, { ticket: (await t.gate({ action: 'enter', key: deez.key, whale: 5714 })).ticket });
+            await b.push('Players'); await b.find('Deez'); await b.says('Whale #5714, checked. 1 checked wallet'); assert.ok(!(await b.page()).includes('0x'));
+            assert.ok(!/1a1a/.test(await b.eval('document.documentElement.outerHTML')), 'also not hidden somewhere');
+        });
+        await test('town: the switch goes off again, and typed numbers count as before', async function () {
+            await b.push('Town'); await b.says('Only whales in checked wallets count'); await b.push('Let players type their number again'); await b.says('nobody checks it');
+            await b.push('Yes, let them type'); await b.says('Players type the number of their whale');
+            assert.ok((await t.gate({ action: 'enter', key: deez.key, whale: 4203 })).ticket);
         });
         await test('sign out: everything is gone from the page', async function () {
             await b.push('Players'); await b.push('Show all names'); await b.says('Deez'); await b.push('Sign out');

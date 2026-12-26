@@ -326,6 +326,12 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
             for (const s of [[1920, 950, 1], [1536, 730, 1.25], [1024, 600, 1], [2560, 1300, 1], [700, 500, 1.5]]) { await b.size(s[0], s[1], s[2]); await sleep(150); await fits(b, s.join('x')); }
             await b.size(1280, 720, 1);
         });
+        await test('on a second screen with another sharpness the town adapts, although the window keeps its size', browser, async function () {
+            const at = async function (dpr) { await b.size(1280, 720, dpr); await sleep(150); await b.settle(); return JSON.parse(await b.eval('(function (s) { return JSON.stringify({ pixel: s.pixel, css: s.css, camera: World.scene.zoom / devicePixelRatio }); })(World.view.size)')); };
+            const one = await at(1), two = await at(2), back = await at(1);
+            assert.deepStrictEqual([two.pixel, two.css, two.camera], [2 * one.pixel, one.css, one.css], JSON.stringify([one, two]));
+            assert.deepStrictEqual(back, one);
+        });
         /* ---------- zoom ---------- */
         const pixel = function () { return b.eval('World.view.size.pixel + (World.scene.zoom === World.view.size.pixel ? "" : " moving")'); };
         await test('zoom: Z goes to the next view and round again, the wheel and the buttons go in and out', browser, async function () {

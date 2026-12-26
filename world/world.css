@@ -262,7 +262,8 @@ h2 + .Gate-lead { margin-top: 8px; }
 /* your whale, and before you go in also its name */
 .Gate-preview { display: grid; justify-items: center; gap: 5px; margin-top: 12px; }
 .Gate-preview :is(canvas, i) { width: 96px; height: 96px; background: var(--c-turquoise); border: var(--line-thin) solid var(--ink); border-radius: var(--radius-sm); image-rendering: pixelated; }
-.Gate-preview i { display: grid; place-items: center; font: 400 3rem/1 var(--font-display); color: var(--c-ink); }
+.Gate-preview i, .Gate-whales i { display: grid; place-items: center; font: 400 3rem/1 var(--font-display); color: var(--c-ink); }
+.Gate-preview i::before, .Gate-whales i::before { content: '?'; }
 
 .Gate-name { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 .Gate-name input { flex: 1 1 150px; height: 52px; font-size: 1.12rem; }
@@ -270,6 +271,25 @@ h2 + .Gate-lead { margin-top: 8px; }
 .Gate-ideas { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 10px; }
 .Gate-ideas button { min-height: 44px; padding: 0 0.85rem; font-weight: 900; color: var(--text); background: var(--bg-turquoise); border: var(--line-thin) solid var(--ink); border-radius: 999px; touch-action: manipulation; }
 .Gate-ideas button:hover { background: var(--paper-2); }
+
+/* the code for the bio, and its button */
+.Gate-code { display: flex; gap: 8px; margin-top: 14px; }
+.Gate-code b { flex: 1 1 0; display: grid; place-items: center; min-height: 52px; padding: 5px 8px; font-size: 1.12rem; font-weight: 900; line-height: 1.2; background: var(--bg-turquoise); border: var(--line-thin) dashed var(--ink); border-radius: var(--radius-sm); -webkit-user-select: all; user-select: all; }
+.Gate-code .Gate-btn { flex: none; width: auto; min-width: 86px; margin: 0; padding: 6px 10px; }
+
+/* the whales in your wallets. Their pictures have 100 dots, so at 100 pixels all dots are the same size */
+.Gate-find { width: 100%; margin-top: 12px; }
+.Gate-whales { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; max-height: min(38vh, 340px); margin-top: 12px; padding: 3px; overflow: hidden auto; touch-action: pan-y; }
+.Gate-whales button { display: grid; justify-items: center; gap: 3px; padding: 5px 3px 6px; font-weight: 900; color: var(--text); background: var(--paper); border: var(--line-thin) solid var(--ink); border-radius: var(--radius-sm); touch-action: manipulation; }
+.Gate-whales button:hover { background: var(--paper-2); }
+.Gate-whales [aria-pressed=true] { color: var(--c-ink); background: var(--gold); }
+.Gate-whales [aria-pressed=true]:hover { background: var(--gold-bright); }
+.Gate-whales :is(canvas, i) { width: 100px; height: 100px; background: var(--c-turquoise); border-radius: 6px; image-rendering: pixelated; }
+
+.Gate-wallets { display: grid; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
+.Gate-wallets li { display: flex; align-items: center; flex-wrap: wrap; gap: 0 12px; padding: 4px 12px; font-size: 0.97rem; font-weight: 800; background: var(--paper-2); border: var(--line-thin) solid var(--ink); border-radius: var(--radius-sm); }
+.Gate-wallets b { font-weight: 900; }
+.Gate-wallets .Gate-link { margin-left: auto; }
 
 @media (max-width: 520px) {
     .Gate { padding: calc(24px + env(safe-area-inset-top)) 0 var(--keys, 0px); }

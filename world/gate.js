@@ -1,12 +1,17 @@
 /* ============================================================
    Whale World — the entrance: Discord, whale, name.
 
-       const gate = WorldGate.start({ url, discord, keep, last, forget, picture, fetch, inside, arrive, leave, label, room })
+       const gate = WorldGate.start({ url, discord, opensea, keep, last, forget, picture, fetch, inside, arrive, leave, label, room })
 
-   Shows one card at a time (#card): log in with Discord, type the
-   number of your whale, pick a name; without these nobody gets in.
-   Inside, the button with your name opens your profile (#menu): change
-   your name, choose your whale, sign out.
+   Shows one card at a time (#card): log in with Discord, choose your
+   whale, pick a name; without these nobody gets in. Inside, the button
+   with your name opens your profile (#menu): change your name, choose
+   your whale, your wallets, sign out.
+
+   How you choose your whale depends on the owner's switch. Off: you type
+   its number in. On: you paste the address of the wallet it is in, put a
+   code from us into its bio at OpenSea and press Check. Then you pick
+   one of the whales in there, by its picture.
 
    Nothing is decided here. The gate on our server (supabase/functions/
    whale-world) asks Discord who you are and whether you have the holder
@@ -23,7 +28,7 @@
 
    This browser keeps the key of your visit (it works for 7 days and can
    do nothing but enter the town), and nothing about your Discord
-   account. Everything that comes from outside goes on the page as text,
+   account or your wallets. Everything that comes from outside goes on the page as text,
    never as HTML.
 
    wait() and WORDS are for tools/test-world-gate.ts too.
@@ -38,6 +43,10 @@
     const MINUTE = 60000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
     const BEAT = 5 * MINUTE, SOON = MINUTE, FRESH = 30000;       /* "still here"; after trouble; not again so soon when you come back to the page */
     const PATIENCE = 45000, PAUSE = 300; /* ms: for an answer; until you have typed a whole number */
+    const REST = 20000;                  /* ms until you can check your bio again: OpenSea needs a moment, and every check costs one of our questions there */
+    const MANY = 12, AT_ONCE = 3;        /* so many whales you see at a glance, for more there is a field to find one; pictures on their way at the same time */
+    /* The address of a wallet, alone or in a link. Nothing else that somebody pastes ever leaves this page: what opens a wallet is longer. */
+    const ADDRESS = /(?:^|[^0-9a-z])(0x[0-9a-f]{40})(?![0-9a-z])/i;
     const DISCORD = 'https://discord.com';                       /* who has to answer a login */
     const COLLECTION = 'https://opensea.io/collection/secretsocietyofwhales';
     const SERVER = 'https://discord.com/invite/bbjkvw29VY';      /* the SSoW Discord, the same link as in ../footer.js */
@@ -59,6 +68,18 @@
         slow_down: 'It is very busy right now. Please try again in a minute, or use another network, like mobile data.',
         too_often: 'That was a lot in a short time. Please try again a little later, in an hour at the latest.',
         broken: 'Something went wrong on our side. Please try again.',
+        /* checking whales */
+        not_now: 'Wallets aren’t checked right now. Just type the number of your whale.',
+        not_yours: 'That whale isn’t in your checked wallets.',
+        wallet: 'That doesn’t look like the address of a wallet. It begins with 0x and has 42 characters.',
+        no_whales: 'There is no OG whale in this wallet right now. Is it in another one?',
+        full: 'You have 10 wallets here already. Please remove one first.',
+        code_over: 'This code is over. Please get a new one.',
+        not_there: 'The code isn’t in your bio yet. Did you save it there? OpenSea can need a moment until it shows.',
+        no_profile: 'This wallet has no profile at OpenSea yet. Log in there with it, and put the code in the bio.',
+        other_wallet: 'OpenSea doesn’t show that this wallet belongs to your profile. Please make it public in your OpenSea settings, or use your main wallet.',
+        opensea: 'OpenSea doesn’t answer right now. Your code stays good, so please try again in a minute.',
+        tomorrow: 'There were too many checks today. Please try again tomorrow.',
         /* only here */
         offline: 'We can’t reach the town. Please check your internet and try again.',
         picture: 'The picture of this whale didn’t arrive. Please try again.',
@@ -88,13 +109,15 @@
     const title = function (text) { return make('h2', { textContent: text }); };
     const line = function (text, look) { return make('p', { className: look || 'Gate-small', textContent: text }); };
     const links = function (all) { return make('p', { className: 'Gate-more' }, all); };
-    const nobody = function () { const e = make('i', { textContent: '?' }); e.setAttribute('aria-hidden', 'true'); return e; };          /* until the picture of a whale is there */
-    const steps = function (all) {                              /* the name of a channel stays in one piece */
-        return make('ol', { className: 'Gate-steps' }, all.map(function (s) { return make('li', {}, s.split(/(#[\w-]+)/).map(function (part) { return part[0] === '#' ? make('b', { textContent: part }) : part; })); }));
+    const nobody = function () { const e = make('i'); e.setAttribute('aria-hidden', 'true'); return e; };          /* a question mark, until the picture of a whale is there */
+    const short = function (wallet) { return wallet.slice(0, 6) + '…' + wallet.slice(-4); };
+    const steps = function (all) {                              /* the name of a channel stays in one piece, and so does a wallet */
+        return make('ol', { className: 'Gate-steps' }, all.map(function (s) { return make('li', {}, s.split(/(#[\w-]+|0x\w+…\w+)/).map(function (part, i) { return i % 2 ? make('b', { textContent: part }) : part; })); }));
     };
 
     /* ------------------------------------------------------------
        o: url      where the gate is; discord: the addresses a login may begin at, Discord's own page
+          opensea  the page at OpenSea where you change your bio
           keep     { get, set, forget }: what this browser remembers
           last     () => the number of the whale you walked with last time, or null; forget: () => forget it
           picture  number => promise of its small picture; fetch: number => promise that the whale can walk
@@ -106,12 +129,14 @@
     function start(o) {
         const $ = function (id) { return document.getElementById(id); }, gate = $('gate'), sign = gate.querySelector('.Gate-title'), card = $('card'), menu = $('menu'), chip = $('who');
 
-        /* you: your name tag, { name, hidden, badge, next, fix }. own: what only you get to see, { whale, verified, as: your name at Discord } */
+        /* you: your name tag, { name, hidden, badge, next, fix }. own: what only you get to see, { whale, verified, as: your name at Discord,
+           check: only checked whales count, code: { wallet, code, until } or null, wallets: [{ wallet, whales: their numbers, or null when nobody could tell yet }] } */
         let key = o.keep.get('key'), ticket = null, you = null, own = null;
         let turn = 0;                    /* goes up when something new begins; an answer to something older is ignored */
         let clock = { now: Date.now(), at: performance.now() }, last = 0, due = BEAT;
         let over = null;                 /* a card over the town that you can close again: 'name' or 'whale' */
         let away = false;                /* on the way to Discord */
+        let returned = null;             /* what a card does when you come back to this page from another one */
         let home = false;                /* you were here before, and will be in town in a moment: no title, and the camera waits where your whale will stand */
 
         const now = function () { return clock.now + performance.now() - clock.at; };
@@ -145,6 +170,7 @@
             if (back) (s.focus || card).focus({ preventScroll: true });       /* for who listens to the page or uses the keyboard */
         }
         function close() {
+            turn++;
             if (over === 'name' && you && ticket) o.label(you);
             over = null;
             card.replaceChildren();
@@ -230,15 +256,27 @@
             } catch (e) { if (!on()) return; if (e.why === 'no_role') noRole(e); else entrance(e.why || 'broken'); }
         }
 
-        /* ---------- which whale ----------
-           You type its number, and nobody can check that yet: the card says so. */
+        /* ---------- which whale ---------- */
 
-        function whaleCard() {
+        /* the last link on a card: out of it again */
+        const wayOut = function () { return o.inside() ? small('Back to the square', close) : small('Sign out', signOut); };
+        const closable = function (field) { return { over: o.inside() ? 'whale' : null, focus: onPhone() ? null : field }; };
+
+        /* our server says whether only checked whales count, and how far you are */
+        function whaleCard(why) {
+            if (!own || !own.check) typeWhale(why);
+            else if (own.wallets.length) pickWhale(why);
+            else if (own.code) codeCard();
+            else walletCard(why);
+        }
+
+        /* the switch is off: you type its number, and nobody can check that. The card says so. */
+        function typeWhale(why) {
             turn++;
             openMenu(false);
             const inside = o.inside(), had = own && own.whale !== null ? own.whale : null;
             const field = make('input', { id: 'my-whale', inputMode: 'numeric', maxLength: 6, autocomplete: 'off', placeholder: '0 to 9999', value: had === null ? '' : String(had) });
-            const says = make('p', { className: 'Gate-note', role: 'alert', hidden: true }), preview = make('div', { className: 'Gate-preview' }), empty = nobody();
+            const says = make('p', { className: 'Gate-note', role: 'alert', hidden: why !== 'not_now', textContent: say(why) }), preview = make('div', { className: 'Gate-preview' }), empty = nobody();
             field.setAttribute('aria-label', 'Number of your OG whale');
             const typed = function () { const n = /^#?\s*(\d{1,4})$/.exec(field.value.trim()); return n ? Number(n[1]) : null; };
             let shown = null, timer = 0;
@@ -261,8 +299,187 @@
             preview.append(empty);
             see();
             show([title(inside ? 'Choose your whale' : 'Which whale is yours?'), preview, line('Type the number of your OG whale.', 'Gate-small is-strong'), form, says,
-                line('We can’t check the number yet, so your profile says “not verified”. Other players never see it.'),
-                links([inside ? small('Back to the square', close) : small('Sign out', signOut)])], { over: inside ? 'whale' : null, focus: onPhone() ? null : field });
+                line('We can’t check the number yet, so your profile says “not verified”. Other players never see it.'), links([wayOut()])], closable(field));
+        }
+
+        /* the switch is on: first the address of the wallet */
+        function walletCard(why) {
+            turn++;
+            openMenu(false);
+            const field = make('input', { id: 'my-wallet', maxLength: 300, autocomplete: 'off', spellcheck: false, placeholder: '0x…' }), old = own.whale !== null && !own.verified;
+            field.setAttribute('autocapitalize', 'off');
+            field.setAttribute('autocorrect', 'off');
+            field.setAttribute('aria-label', 'Address of your wallet');
+            const says = make('p', { className: 'Gate-note', role: 'alert', hidden: !why || why === 'not_yours', textContent: say(why) });
+            const form = make('form', { className: 'Gate-name', noValidate: true }, [field, make('button', { type: 'submit', className: 'Gate-btn is-gold', textContent: 'Next' })]);
+            form.addEventListener('submit', function (e) {
+                e.preventDefault();
+                const found = ADDRESS.exec(field.value);
+                if (found) { newCode(found[1].toLowerCase()); return; }
+                field.value = '';
+                says.textContent = say('wallet');
+                says.hidden = false;
+                field.focus();
+            });
+            show([title('Which wallet has your whale?'), old || why === 'not_yours' ? line('Only checked whales can come in now.' + (old ? ' #' + own.whale + ' isn’t checked yet.' : ''), 'Gate-lead') : null,
+                line('Paste its address. Then you get a code for your OpenSea bio, to show that it’s yours.', 'Gate-small is-strong'), form, says,
+                line('Only the address: you connect nothing and you sign nothing. Other players never see it.'),
+                links([own.code ? small('Go on with ' + short(own.code.wallet), codeCard) : null, own.wallets.length ? small('My wallets', walletsCard) : null, wayOut()])], closable(field));
+        }
+
+        const isMine = function (wallet) { return own.wallets.some(function (w) { return w.wallet === wallet; }); };
+
+        async function newCode(wallet) {
+            const me = ++turn, on = function () { return me === turn; };
+            show([title('One moment'), busy('We look for OG whales in ' + short(wallet) + '…'), links([small('Back', walletCard)])]);
+            try {
+                await call('wallet_code', { key: key, wallet: wallet });
+                if (on()) { if (isMine(wallet)) pickWhale(); else codeCard(); }
+            } catch (e) { if (on()) refused(e, function () { newCode(wallet); }); }
+        }
+
+        /* Then the code. Our server knows it too: it is still here when a phone has loaded the page again. why: what the last check said. */
+        function codeCard(why) {
+            const me = ++turn, c = own.code, code = make('b', { id: 'code', textContent: c.code }), left = line(''), check = button('Check', function () { checkBio(c.wallet); }, 'is-gold');
+            let rest = performance.now() + (why && why !== 'offline' ? REST : 0);
+            openMenu(false);
+            const copy = button('Copy', async function () {
+                getSelection().selectAllChildren(code);
+                let done = false;
+                /* a page in your own Wi-Fi may only do it the old way */
+                try { await navigator.clipboard.writeText(c.code); done = true; } catch (e) { try { done = document.execCommand('copy'); } catch (e2) { /* it is selected: by hand then */ } }
+                copy.textContent = done ? 'Copied' : 'Copy it by hand';
+            });
+            const step = function () {
+                if (me !== turn) { clearInterval(timer); return; }
+                const ms = c.until - now(), minutes = Math.ceil(ms / MINUTE), seconds = Math.ceil((rest - performance.now()) / 1000);
+                if (ms <= 0) { codeOver(c.wallet); return; }
+                left.textContent = 'It works for ' + minutes + ' more minute' + (minutes === 1 ? '' : 's') + '. After the check you can delete it.';
+                check.disabled = seconds > 0;
+                check.textContent = seconds > 0 ? 'Check again in ' + seconds + ' s' : 'Check';
+            };
+            const timer = setInterval(step, 1000);
+            returned = function () { if (me === turn) { rest = 0; step(); } };
+            show([title('Put this code in your OpenSea bio'), note(why), make('div', { className: 'Gate-code' }, [code, copy]),
+                why ? line('It goes in the bio of ' + short(c.wallet) + '.') : steps(['Log in to OpenSea with ' + short(c.wallet) + '.', 'Put the code in your bio and save it.', 'Come back here and press Check.']),
+                out('Open OpenSea', o.opensea, 'Gate-btn'), check, left, line('Never use a code from somebody else.'),
+                links([small('Another wallet', walletCard), wayOut()])], closable());
+            step();
+        }
+
+        function codeOver(wallet) {
+            turn++;
+            show([title('This code is over'), line('A code only works for 15 minutes.', 'Gate-lead'), button('Get a new code', function () { newCode(wallet); }, 'is-gold'), links([small('Another wallet', walletCard), wayOut()])], closable());
+        }
+
+        async function checkBio(wallet) {
+            const me = ++turn, on = function () { return me === turn; };
+            show([title('One moment'), busy('We look into your OpenSea bio…'), links([small('Back', codeCard)])]);
+            try {
+                await call('wallet_check', { key: key });
+                if (on()) pickWhale(null, true);
+            } catch (e) {
+                if (!on()) return;
+                if (own && isMine(wallet)) pickWhale(null, true);                  /* the check before this one was fine, only its answer got lost */
+                else if (e.why === 'code_over') codeOver(wallet);
+                else if (own && own.code && !['signed_out', 'no_role', 'closed', 'not_now', 'full'].includes(e.why)) codeCard(e.why);
+                else refused(e, function () { checkBio(wallet); });
+            }
+        }
+
+        /* And then the whales in your wallets. done: the check has just worked. What we know comes at once, and what is new in there a
+           moment later. */
+        function pickWhale(why, done) {
+            const me = ++turn, on = function () { return me === turn; }, list = make('div', { className: 'Gate-whales' }), hints = make('div'), says = make('p', { className: 'Gate-note', role: 'alert', hidden: !why, textContent: say(why) });
+            const find = make('input', { id: 'find-whale', className: 'Gate-find', inputMode: 'numeric', maxLength: 5, autocomplete: 'off', placeholder: 'Find one by its number' });
+            openMenu(false);
+            find.setAttribute('aria-label', 'Find one of your whales by its number');
+            let drawn = null, tiles = [], seen = null;
+            const none = line('');
+            const sift = function () {
+                const text = find.value.replace(/\D/g, '');
+                tiles.forEach(function (b) { b.hidden = !b.dataset.number.startsWith(text); });
+                none.textContent = tiles.length ? 'None of your whales begins with ' + text + '.' : 'There is no OG whale in your wallets right now.';
+                none.hidden = tiles.some(function (b) { return !b.hidden; });
+            };
+            find.addEventListener('input', sift);
+            const again = function () { return small('Look again', function () { look(true); }); };
+            const paint = function () {
+                const news = JSON.stringify(own.wallets), numbers = Array.from(new Set(own.wallets.flatMap(function (w) { return w.whales || []; }))).sort(function (a, b) { return a - b; }), dark = own.wallets.filter(function (w) { return !w.whales; });
+                if (news === drawn) return;
+                drawn = news;
+                tiles = numbers.map(function (n) {
+                    const b = make('button', { type: 'button' }, [nobody(), make('span', { textContent: '#' + n })]);
+                    b.dataset.number = n;
+                    b.setAttribute('aria-label', 'Whale #' + n);
+                    b.setAttribute('aria-pressed', o.inside() && own.verified && n === own.whale);
+                    b.addEventListener('click', function () { enter(n); });
+                    return b;
+                });
+                list.replaceChildren.apply(list, tiles);
+                list.hidden = !tiles.length;
+                find.hidden = tiles.length <= MANY;
+                if (find.hidden) find.value = '';
+                hints.replaceChildren.apply(hints, dark.length ? [line('We couldn’t look into ' + dark.map(function (w) { return short(w.wallet); }).join(' and ') + ' yet.'), again()] : []);
+                sift();
+                if (seen) seen();
+                seen = pictures(list, tiles, on);
+            };
+            const look = async function (asked) {
+                says.hidden = says.hidden || asked;
+                hints.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+                try { await call('wallet_look', { key: key }); } catch (e) { if (on() && asked) { says.textContent = say(e.why); says.hidden = false; } }
+                if (!on()) return;
+                hints.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
+                if (own) paint();
+            };
+            paint();
+            show([title(o.inside() ? 'Choose your whale' : 'Pick your whale'), done ? line('It worked! You can take the code out of your bio now.', 'Gate-lead')
+                : own.whale !== null && !own.verified ? line('#' + own.whale + ' isn’t in your checked wallets.' + (tiles.length ? ' Please pick another one.' : ''), 'Gate-lead') : null, says, find, list, none, hints,
+                links([own.code ? small('Go on with ' + short(own.code.wallet), codeCard) : null, small('Add another wallet', walletCard), small('My wallets', walletsCard), wayOut()])], closable());
+            look(false);
+        }
+
+        /* The pictures of the whales in a list: only of those in sight, and a few at a time. Somebody can have hundreds, and the servers
+           with the pictures say no to whoever asks too fast. → a function that stops it */
+        function pictures(list, tiles, on) {
+            const wanted = new Set(), tried = new Set();
+            let coming = 0, stopped = false;
+            const next = function () {
+                for (const b of wanted) {
+                    if (stopped || !on() || coming >= AT_ONCE) return;
+                    wanted.delete(b);
+                    coming++;
+                    o.picture(Number(b.dataset.number)).then(function (p) {
+                        p.setAttribute('aria-hidden', 'true');
+                        b.firstChild.replaceWith(p);
+                        sight.unobserve(b);
+                    }, function () { if (!tried.has(b)) { tried.add(b); wanted.add(b); } }).then(function () { coming--; next(); });
+                }
+            };
+            const sight = new IntersectionObserver(function (all) { all.forEach(function (one) { if (one.isIntersecting) wanted.add(one.target); else wanted.delete(one.target); }); next(); }, { root: list, rootMargin: '60px' });
+            tiles.forEach(function (b) { sight.observe(b); });
+            return function () { stopped = true; sight.disconnect(); };
+        }
+
+        /* your wallets, and how many whales are in each */
+        function walletsCard() {
+            turn++;
+            openMenu(false);
+            show([title('Your wallets'), make('ul', { className: 'Gate-wallets' }, own.wallets.map(function (w) {
+                let sure = false;
+                const n = w.whales && w.whales.length, b = small('Remove', function () { if (sure) dropWallet(w.wallet); sure = true; b.textContent = 'Really remove it?'; });
+                return make('li', {}, [make('b', { textContent: short(w.wallet) }), make('span', { textContent: n === null ? 'not looked up yet' : n + (n === 1 ? ' OG whale' : ' OG whales') }), b]);
+            })), line('Nobody else gets to see them.'), links([own.check ? small('Add another wallet', walletCard) : null, o.inside() ? wayOut() : small('Back', whaleCard)])], closable());
+        }
+
+        async function dropWallet(wallet) {
+            const me = ++turn;
+            show([title('Your wallets'), busy('One moment…')]);
+            try { await call('wallet_drop', { key: key, wallet: wallet }); } catch (e) { if (me === turn) refused(e, function () { dropWallet(wallet); }); return; }
+            if (me !== turn) return;
+            if (own.wallets.length) walletsCard(); else whaleCard();
+            if (o.inside() && own.check && !own.verified) beat();                /* that was your whale: you need another one */
         }
 
         /* number: the one you have just typed in; without it you go in with the whale you had. Its picture comes first: a whale that
@@ -302,9 +519,11 @@
             if (why === 'no_role') { noRole(e, true); return; }
             if (why === 'signed_out') { forgetKey(); o.leave(); entrance(why); return; }
             if (why === 'whale_first') { o.leave(); whaleCard(); return; }
+            if (['not_now', 'not_yours'].includes(why)) { whaleCard(why); return; }
+            if (['no_whales', 'full', 'wallet'].includes(why)) { walletCard(why); return; }
             if (NAMELESS.includes(why)) { o.leave(); nameCard(why); return; }
             show([title(why === 'offline' ? 'No connection' : why === 'closed' ? 'Closed for a moment' : 'Just a moment'), line(say(why), 'Gate-lead'), button('Try again', again, 'is-gold'),
-                why === 'picture' ? button('Choose another whale', whaleCard) : null, links([o.inside() ? small('Back to the square', close) : small('Sign out', signOut)])]);
+                why === 'picture' ? button('Choose another whale', whaleCard) : null, links([wayOut()])]);
         }
 
         /* ---------- on a walk ---------- */
@@ -344,7 +563,7 @@
         }
 
         setInterval(function () { if (ticket && !document.hidden && performance.now() - last > due) beat(); if (!menu.hidden) fill(); }, 10000);
-        const awake = function () { if (!document.hidden && ticket && performance.now() - last > FRESH) beat(); };
+        const awake = function () { if (document.hidden) return; if (returned) returned(); if (ticket && performance.now() - last > FRESH) beat(); };
         window.addEventListener('focus', awake);
         window.addEventListener('pageshow', function (e) { if (e.persisted && away) entrance(); awake(); });       /* the back button on Discord's page */
         document.addEventListener('visibilitychange', awake);
@@ -435,6 +654,7 @@
                 can || typos ? item('Change my name', function () { nameCard(); }) : null,
                 line('You walk with whale #' + own.whale + (own.verified ? '' : ' (not verified)') + '. Only you see this number here.'),
                 item('Choose my whale', whaleCard),
+                own.wallets.length ? item('My wallets', walletsCard) : null,
                 line('Logged in with Discord as @' + own.as + '.')
             ];
             menu.replaceChildren.apply(menu, parts.concat(item(ticket ? 'Sign out' : 'To the entrance', signOut), ticket ? item('Sign out on all my devices', function () { signOut(true); }) : null).filter(Boolean));

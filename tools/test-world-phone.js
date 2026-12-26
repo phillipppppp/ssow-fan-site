@@ -137,6 +137,19 @@ async function test(name, run) {
         assert.strictEqual((await fetch('http://127.0.0.1:' + alone.address().port + '/discord')).status, 404);
         alone.close(); alone.closeAllConnections();
     });
+    await test('the pretend OpenSea has its page here too; with the real one the same address leads there', async function () {
+        guest = '192.168.1.7';
+        const r = await ask('/opensea'); guest = null;
+        assert.deepStrictEqual([r.code, r.head['content-type']], [200, 'text/html; charset=utf-8']);
+        assert.match(r.body.toString('utf8'), /<title>Pretend OpenSea<\/title>/); assert.match(r.body.toString('utf8'), /only for testing/);
+        assert.strictEqual((await ask('/tools/world-opensea.html')).code, 404);
+        const real = Phone.serve({ gate: 9, real: true });
+        await new Promise(function (ok) { real.listen(0, '127.0.0.1', ok); });
+        const at = 'http://127.0.0.1:' + real.address().port, to = await fetch(at + '/opensea', { redirect: 'manual' });
+        assert.deepStrictEqual([to.status, to.headers.get('location')], [302, 'https://opensea.io/settings/profile']);
+        assert.strictEqual((await fetch(at + '/discord')).status, 404, 'and there is no pretend Discord next to the real one');
+        real.close(); real.closeAllConnections();
+    });
     await test('the gate starts from the copy of deno that is here, and only without one npx has to fetch it', function () {
         const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-deno-'));
         const put = function (name, version, file) { const home = path.join(cache, name, 'node_modules', 'deno'); fs.mkdirSync(home, { recursive: true }); fs.writeFileSync(path.join(home, 'package.json'), JSON.stringify({ version: version })); if (file) fs.writeFileSync(path.join(home, 'deno.exe'), 'x'); };
@@ -170,10 +183,18 @@ async function test(name, run) {
             assert.strictEqual(to.origin + to.pathname, 'https://discord.com/oauth2/authorize');
             assert.deepStrictEqual([to.searchParams.get('client_id'), to.searchParams.get('redirect_uri')], [NUMBERS.client, 'http://localhost:8080/world/']);
             for (const other of ['http://localhost:8081', 'http://127.0.0.1:8080', 'http://192.168.1.20:8080']) assert.strictEqual((await say('/', { action: 'login' }, other)).code, 403, other + ': Discord would not come back there');
-            for (const does of ['people', 'agree', 'role', 'nick', 'discord']) assert.match((await say('/dev', { does: does })).body.error, /real Discord/, does);
+            for (const does of ['people', 'agree', 'role', 'nick', 'discord', 'opensea', 'indexer', 'wallets', 'bio', 'whales']) assert.match((await say('/dev', { does: does })).body.error, /real Discord/, does);
             assert.deepStrictEqual((await say('/dev', { does: 'clock', add: 3600000 })).body, { ahead: 3600000 });
             assert.ok((await say('/', { action: 'login' })).body.now > Date.now() + 3500000, 'the clock of the gate can still be turned');
         } finally { await real.stop(); }
+    });
+    await test('checked whales: with the real Discord they count from the start when the key and the login are here, and none of these is ever told', async function () {
+        const secrets = { OPENSEA_API_KEY: 'not-a-key-of-anybody', WORLD_INDEXER_USER: 'nobody', WORLD_INDEXER_PASSWORD: 'not a password' };
+        const gates = await Promise.all([Phone.gate({ quiet: true, real: NUMBERS, secrets: secrets }), Phone.gate({ quiet: true, real: NUMBERS, secrets: Object.assign({}, secrets, { OPENSEA_API_KEY: '' }) }), Phone.gate({ quiet: true, secrets: secrets })]);
+        try {
+            assert.deepStrictEqual(gates.map(function (g) { return g.checks; }), [true, false, false]);
+            assert.ok(!/anybody|nobody|not a password/.test(JSON.stringify(gates)));
+        } finally { await Promise.all(gates.map(function (g) { return g.stop(); })); }
     });
     await test('the phone always gets the newest version', async function () { assert.strictEqual((await ask('/world/world.js')).head['cache-control'], 'no-store'); });
     await test('only for devices at home', function () {

@@ -34,7 +34,7 @@
 // other number goes to the log, and counts as no answer.
 // ============================================================
 
-import { readUpTo } from './read.ts';
+import { Away, Off, readUpTo } from './read.ts';
 
 const HOST = 'https://discord.com', API = HOST + '/api/v10', TOKEN = HOST + '/api/oauth2/token';
 const SCOPES = ['identify', 'guilds.members.read'];
@@ -49,9 +49,6 @@ const NO_ACCESS = 50001, UNKNOWN = [10004, 10007];           // Discord's number
 type Any = any;
 export type Settings = { client: string; secret: string; server: string; role: string };
 export type Member = { state: 'holder' | 'member' | 'stranger' | 'signed_out'; nick: string | null };
-
-export class Away extends Error {}
-export class Off extends Error {}
 
 export const isId = (v: unknown): v is string => typeof v === 'string' && /^\d{15,20}$/.test(v) && v.length <= 20;
 const SECRETS: [keyof Settings, string, (v: string, all: Settings) => boolean][] = [

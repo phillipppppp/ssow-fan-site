@@ -7,10 +7,13 @@
 --   ww_players    everybody who has come in with the holder role: one
 --                 Discord account is one player, with one username and
 --                 one whale number
+--   ww_wallets    wallets that players have proven to be theirs, and the
+--                 whales in them. Only their owner ever gets to see one
+--   ww_codes      codes that are on their way into a bio at OpenSea
 --   ww_visits     who is logged in, on which device, for 7 days
 --   ww_seats      who is in town, on which device: one place per player
 --   ww_counts     how often something was asked, for the limits
---   ww_state      the emergency switch, and when things ran last
+--   ww_state      the owner's two switches, and when things ran last
 --   ww_old_names  names that rest: 30 days after a change, or for
 --                 good when the admin took them away
 --   ww_reserved   the names that are kept for the team
@@ -31,8 +34,7 @@ create table if not exists public.ww_players (
     nick         text check (char_length(nick) <= 40),                        --   for everybody, and in our server
     at           timestamptz not null,                                        -- the first login
     checked_at   timestamptz not null,                                        -- when Discord was asked last and said: has the role
-    whale        integer check (whale between 0 and 9999),                    -- typed in by the player
-    verified     boolean not null default false,                              -- can somebody prove that? See proof.ts
+    whale        integer check (whale between 0 and 9999),                    -- typed in, or picked from the checked wallets
     name         text check (char_length(name) between 2 and 16),             -- the username in town. null: none, or taken away by the admin
     name_read    text unique,                                                 -- what makes two names the same: see keys() in names.ts
     name_look    text unique,
@@ -45,6 +47,24 @@ create table if not exists public.ww_players (
 );
 create index if not exists ww_players_whale on public.ww_players (whale);
 create index if not exists ww_players_changed on public.ww_players (changed_at desc);
+
+/* one wallet belongs to one player: whoever proved it last. How that is done: proof.ts */
+create table if not exists public.ww_wallets (
+    wallet     text primary key check (wallet ~ '^0x[0-9a-f]{40}$'),
+    player     text not null references public.ww_players (discord) on delete cascade,
+    at         timestamptz not null,                                          -- when it was proven
+    whales     integer[],                                                     -- the original whales in it, staked ones too. null: nobody could tell us yet
+    looked_at  timestamptz                                                    -- when we asked for them
+);
+create index if not exists ww_wallets_player on public.ww_wallets (player, at);
+
+/* a player has one code at a time. It is no secret: it only works for this player and this wallet */
+create table if not exists public.ww_codes (
+    player  text primary key references public.ww_players (discord) on delete cascade,
+    wallet  text not null check (wallet ~ '^0x[0-9a-f]{40}$'),
+    code    text not null,
+    until   timestamptz not null
+);
 
 create table if not exists public.ww_visits (
     id        uuid primary key default gen_random_uuid(),
@@ -106,41 +126,45 @@ insert into public.ww_reserved (name, inside) values
 on conflict (name) do nothing;
 
 alter table public.ww_players   enable row level security;
+alter table public.ww_wallets   enable row level security;
+alter table public.ww_codes     enable row level security;
 alter table public.ww_visits    enable row level security;
 alter table public.ww_seats     enable row level security;
 alter table public.ww_counts    enable row level security;
 alter table public.ww_state     enable row level security;
 alter table public.ww_old_names enable row level security;
 alter table public.ww_reserved  enable row level security;
-revoke all on public.ww_players, public.ww_visits, public.ww_seats, public.ww_counts, public.ww_state, public.ww_old_names, public.ww_reserved
+revoke all on public.ww_players, public.ww_wallets, public.ww_codes, public.ww_visits, public.ww_seats, public.ww_counts, public.ww_state, public.ww_old_names, public.ww_reserved
     from public, anon, authenticated;
 revoke all on sequence public.ww_old_names_id_seq from public, anon, authenticated;
-grant select, insert, update, delete on public.ww_players, public.ww_visits, public.ww_seats, public.ww_counts, public.ww_state, public.ww_old_names, public.ww_reserved
+grant select, insert, update, delete on public.ww_players, public.ww_wallets, public.ww_codes, public.ww_visits, public.ww_seats, public.ww_counts, public.ww_state, public.ww_old_names, public.ww_reserved
     to service_role;
 
 -- ------------------------------------------------------------
--- Limits, the emergency switch, and jobs that only one request
--- at a time should do.
+-- Limits, the owner's switches, and jobs that only one request at
+-- a time should do.
 -- ------------------------------------------------------------
 
-/* Counts one more for each of these, [{ what, who, slot, most }], or for none of them and false when one is full: who is refused
-   uses up nothing, neither their own tries nor those of others. Everybody together ('*') comes first in the list, then one
-   player, then their network: always in this order, so that nobody waits for each other. */
+/* Counts one more for each of these, [{ what, who, slot, most }] → 0. Or for none of them, and says which one is full (the first is
+   1): who is refused uses up nothing, neither their own tries nor those of others. Everybody together ('*') comes first in the
+   list, then one player, then their network: always in this order, so that nobody waits for each other. */
 create or replace function public.ww_count(p_all jsonb)
-returns boolean
+returns integer
 language plpgsql security definer set search_path = public as $$
 declare
     one record;
+    at_ integer := 0;
 begin
-    for one in select e.x ->> 'what' as what, e.x ->> 'who' as who, (e.x ->> 'slot')::timestamptz as slot, (e.x ->> 'most')::int as most
+    for one in select e.nr, e.x ->> 'what' as what, e.x ->> 'who' as who, (e.x ->> 'slot')::timestamptz as slot, (e.x ->> 'most')::int as most
         from jsonb_array_elements(p_all) with ordinality as e(x, nr) order by e.nr loop
+        at_ := one.nr;
         insert into ww_counts as c (what, who, slot, n) values (one.what, one.who, one.slot, 1)
         on conflict (what, who, slot) do update set n = c.n + 1 where c.n < one.most;
         if not found then raise exception 'full'; end if;       -- takes back what was counted before it
     end loop;
-    return true;
+    return 0;
 exception when raise_exception then
-    return false;
+    return at_;
 end $$;
 
 /* gives tries back: the password was right, or somebody with the role came in */
@@ -165,7 +189,8 @@ begin
     return found;
 end $$;
 
-/* since when the gate is closed (null: it is open), and what ran when */
+/* since when the gate is 'closed' (null: it is open), since when only whales in 'checked' wallets count (null: any number does), and
+   what ran when */
 create or replace function public.ww_when(p_what text)
 returns timestamptz
 language sql stable security definer set search_path = public as $$
@@ -187,7 +212,8 @@ language plpgsql security definer set search_path = public as $$
 begin
     delete from ww_visits where until <= p_now;
     delete from ww_seats where beat_at < p_now - interval '1 day';
-    delete from ww_counts where slot < p_now - interval '2 hours';
+    delete from ww_codes where until <= p_now;
+    delete from ww_counts where slot < p_now - case when what like '% day' then interval '1 day' else interval '2 hours' end;
     delete from ww_old_names where until <= p_now;
     delete from ww_players p where p.first_at is null and p.seen_at < p_now - interval '30 days' and not exists (select 1 from ww_visits v where v.player = p.discord);
 end $$;
@@ -258,17 +284,29 @@ end $$;
 -- of life a player does not count as "in town" any more.
 -- ------------------------------------------------------------
 
-create or replace function public.ww_whale_set(p_player text, p_whale integer, p_verified boolean)
-returns void
-language sql security definer set search_path = public as $$
-    update ww_players set whale = p_whale, verified = p_verified where discord = p_player;
+/* is this whale in a wallet that the player has proven? */
+create or replace function public.ww_owns(p_player text, p_whale integer)
+returns boolean
+language sql stable security definer set search_path = public as $$
+    select exists (select 1 from ww_wallets where player = p_player and p_whale = any (whales));
 $$;
 
-/* no whale or no name, no place in town: null, or 'whale_first', 'name_first', or 'name_again' when the owner took the name away */
+/* false: only checked whales count, and this one is not in the player's wallets. Then nothing changes. */
+create or replace function public.ww_whale_set(p_player text, p_whale integer)
+returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+    if ww_when('checked') is not null and not ww_owns(p_player, p_whale) then return false; end if;
+    update ww_players set whale = p_whale where discord = p_player;
+    return true;
+end $$;
+
+/* no whale or no name, no place in town: null, or 'whale_first', 'name_first', or 'name_again' when the owner took the name away.
+   While only checked whales count, any other one is as good as none. */
 create or replace function public.ww_missing(p_player text)
 returns text
 language sql stable security definer set search_path = public as $$
-    select case when whale is null then 'whale_first' when name is not null then null when first_at is not null then 'name_again' else 'name_first' end
+    select case when whale is null or (ww_when('checked') is not null and not ww_owns(discord, whale)) then 'whale_first' when name is not null then null when first_at is not null then 'name_again' else 'name_first' end
     from ww_players where discord = p_player;
 $$;
 
@@ -308,11 +346,73 @@ begin
 end $$;
 
 -- ------------------------------------------------------------
+-- Wallets, and the codes that prove them
+-- ------------------------------------------------------------
+
+/* Makes this the open code of the player. When there is one for this wallet already, that one stays: it may be in the bio by now.
+   'ok', 'mine' (this wallet is proven already) or 'full' (the player has as many as one may have) */
+create or replace function public.ww_code_new(p_player text, p_wallet text, p_code text, p_most integer, p_now timestamptz, p_until timestamptz)
+returns text
+language plpgsql security definer set search_path = public as $$
+begin
+    perform ww_lock(p_player);
+    if exists (select 1 from ww_wallets where wallet = p_wallet and player = p_player) then return 'mine'; end if;
+    if (select count(*) from ww_wallets where player = p_player) >= p_most then return 'full'; end if;
+    insert into ww_codes as c (player, wallet, code, until) values (p_player, p_wallet, p_code, p_until)
+    on conflict (player) do update set wallet = p_wallet, code = p_code, until = p_until where c.wallet <> p_wallet or c.until <= p_now;
+    return 'ok';
+end $$;
+
+/* the open code: { wallet, code, until }, or null */
+create or replace function public.ww_code(p_player text, p_now timestamptz)
+returns jsonb
+language sql stable security definer set search_path = public as $$
+    select jsonb_build_object('wallet', wallet, 'code', code, 'until', extract(epoch from until) * 1000) from ww_codes where player = p_player and until > p_now;
+$$;
+
+/* This code was in the bio of this wallet: the wallet is theirs now, whoever had it before. Every code works once.
+   'ok', 'full', or 'over': it is not the open code any more */
+create or replace function public.ww_wallet_add(p_player text, p_wallet text, p_code text, p_most integer, p_now timestamptz)
+returns text
+language plpgsql security definer set search_path = public as $$
+begin
+    perform ww_lock(p_player);
+    if (select count(*) from ww_wallets where player = p_player and wallet <> p_wallet) >= p_most then return 'full'; end if;
+    delete from ww_codes where player = p_player and wallet = p_wallet and code = p_code;
+    if not found then return 'over'; end if;
+    insert into ww_wallets (wallet, player, at) values (p_wallet, p_player, p_now)
+    on conflict (wallet) do update set player = p_player, at = p_now;
+    return 'ok';
+end $$;
+
+create or replace function public.ww_wallet_drop(p_player text, p_wallet text)
+returns void
+language sql security definer set search_path = public as $$
+    delete from ww_wallets where wallet = p_wallet and player = p_player;
+$$;
+
+/* the wallets of this player whose whales were last looked up before p_before, or never */
+create or replace function public.ww_to_look(p_player text, p_before timestamptz)
+returns jsonb
+language sql stable security definer set search_path = public as $$
+    select coalesce(jsonb_agg(wallet order by at, wallet), '[]') from ww_wallets where player = p_player and (looked_at is null or looked_at < p_before);
+$$;
+
+/* the indexer was asked at p_at and said: these whales are in it. Not when somebody else has the wallet by now, or a newer answer is here. */
+create or replace function public.ww_looked(p_player text, p_wallet text, p_whales jsonb, p_at timestamptz)
+returns void
+language sql security definer set search_path = public as $$
+    update ww_wallets set whales = array(select w::int from jsonb_array_elements_text(p_whales) w), looked_at = p_at
+        where wallet = p_wallet and player = p_player and (looked_at is null or looked_at < p_at);
+$$;
+
+-- ------------------------------------------------------------
 -- Usernames
 -- ------------------------------------------------------------
 
 /* What a player gets to know about themselves. you: the name tag, which others will see too. next: from when it can be changed
-   (null: now); fix: until when typos can be corrected (null: that time is over). own: only for this player, never for others. */
+   (null: now); fix: until when typos can be corrected (null: that time is over). own: only for this player, never for others.
+   check: do only checked whales count right now? */
 create or replace function public.ww_you(p_player text, p_now timestamptz)
 returns jsonb
 language sql stable security definer set search_path = public as $$
@@ -321,7 +421,8 @@ language sql stable security definer set search_path = public as $$
             'next', case when p.name is null or f.typo or p.changed_at + interval '7 days' <= p_now then null
                 else extract(epoch from p.changed_at + interval '7 days') * 1000 end,
             'fix', case when p.name is not null and f.typo then extract(epoch from p.first_at + interval '1 hour') * 1000 end),
-        'own', jsonb_build_object('whale', p.whale, 'verified', p.verified, 'as', p.handle))
+        'own', jsonb_build_object('whale', p.whale, 'verified', ww_owns(p.discord, p.whale), 'as', p.handle, 'check', ww_when('checked') is not null, 'code', ww_code(p.discord, p_now),
+            'wallets', (select coalesce(jsonb_agg(jsonb_build_object('wallet', w.wallet, 'whales', w.whales) order by w.at, w.wallet), '[]') from ww_wallets w where w.player = p.discord)))
     from ww_players p, lateral (select coalesce(p.first_at > p_now - interval '1 hour' and p.fixes < 5, false) as typo) f
     where p.discord = p_player;
 $$;
@@ -404,7 +505,8 @@ create or replace function public.ww_admin_row(p public.ww_players, p_now timest
 returns jsonb
 language sql stable security definer set search_path = public as $$
     select jsonb_build_object('id', p.discord, 'discord', jsonb_build_object('name', p.handle, 'shown', p.shown, 'nick', p.nick),
-        'name', p.name, 'hidden', p.hidden, 'badge', p.badge, 'whale', p.whale, 'verified', p.verified,
+        'name', p.name, 'hidden', p.hidden, 'badge', p.badge, 'whale', p.whale, 'verified', ww_owns(p.discord, p.whale),
+        'wallets', (select count(*) from ww_wallets w where w.player = p.discord),
         'changed', extract(epoch from p.changed_at) * 1000, 'seen', extract(epoch from p.seen_at) * 1000, 'checked', extract(epoch from p.checked_at) * 1000,
         'here', exists (select 1 from ww_seats s where s.player = p.discord and s.beat_at > p_now - interval '12 minutes'));
 $$;
@@ -517,7 +619,7 @@ $$;
 create or replace function public.ww_admin_town(p_now timestamptz)
 returns jsonb
 language sql stable security definer set search_path = public as $$
-    select jsonb_build_object('closed', extract(epoch from (select at from ww_state where what = 'closed')) * 1000,
+    select jsonb_build_object('closed', extract(epoch from ww_when('closed')) * 1000, 'check', extract(epoch from ww_when('checked')) * 1000,
         'here', (select count(*) from ww_seats where beat_at > p_now - interval '12 minutes'),
         'names', (select count(*) from ww_players where name is not null),
         'players', (select count(*) from ww_players));

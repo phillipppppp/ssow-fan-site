@@ -13,12 +13,15 @@
    The gate, with the usernames, runs here too: tools/dev-world.ts, the
    real code with a database that only lives as long as this window.
    Discord is a pretend one (/discord) with a few test accounts, because
-   the real one sends you back only to addresses that are in our app. The
-   admin page opens only on this computer itself.
+   the real one sends you back only to addresses that are in our app, and
+   so is OpenSea (/opensea), with a few made-up wallets. The admin page
+   opens only on this computer itself.
 
    --real: the real Discord, with your own account. For this test the app
    has the address http://localhost:8080/world/, so it works only here
    and only on that port. Which app, server and role: see numbers().
+   OpenSea and the SSoW indexer are the real ones then too, if their key
+   and login are on this computer: see kept().
 
    The doors of the town open real pages: poker, Whale Pool and the
    minigames play on the real servers there, like on the site.
@@ -26,7 +29,7 @@
 
 'use strict';
 
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const dgram = require('dgram');
 const fs = require('fs');
 const http = require('http');
@@ -42,7 +45,8 @@ const FOLDERS = ['world', 'data', 'images'];                    /* like tools/bu
 const PAGES = /\.(html|js|css)$/;                               /* ... and the pages beside them */
 const NEVER = /^config\.|admin.*\.(html|js)$/;                  /* no settings, and no admin pages */
 const PRIVATE = /^\/world\/admin\./;                             /* the one of the town: only on this computer itself */
-const DISCORD = path.join(__dirname, 'world-discord.html');
+const PRETEND = { '/discord': path.join(__dirname, 'world-discord.html'), '/opensea': path.join(__dirname, 'world-opensea.html') };
+const OPENSEA = 'https://opensea.io/settings/profile';          /* and the real page, where the bio is */
 const PORT = 8080;                                              /* the address in our Discord app has this one too */
 const NUMBERS = path.join(process.env.LOCALAPPDATA || '', 'whale-world', 'discord.json');
 const ASKED = [['client', 'Client ID (discord.com/developers, your app, OAuth2)'], ['server', 'Server ID (right-click the server in Discord)'], ['role', 'Role ID (right-click the holder role)']];
@@ -72,7 +76,8 @@ function isHome(address) {
 
 function isMe(address) { return /^(::1|(::ffff:)?127(\.\d+){3})$/.test(String(address || '')); }
 
-/* o: gate, the port of tools/dev-world.ts on this computer; who: says where a visit comes from (only tests change it) */
+/* o: gate, the port of tools/dev-world.ts on this computer; real: is it the real Discord and OpenSea?; who: says where a visit comes
+   from (only tests change it) */
 function serve(o) {
     const gate = o && o.gate, who = o && o.who || function (req) { return req.socket.remoteAddress; };
 
@@ -108,7 +113,8 @@ function serve(o) {
         if (req.method !== 'GET' && req.method !== 'HEAD') { say(405, 'only for looking', { Allow: 'GET, HEAD' }); return; }
         const asked = req.url.split('?')[0];
         if (asked === '/' || asked === '/world') { say(302, '', { Location: '/world/' }); return; }
-        const file = gate && asked === '/discord' ? DISCORD : files().get(asked);
+        if (o && o.real && asked === '/opensea') { say(302, '', { Location: OPENSEA }); return; }
+        const file = gate && !o.real && PRETEND[asked] || files().get(asked);
         if (!file || PRIVATE.test(asked) && !isMe(from)) { say(404, 'not here'); return; }
         fs.readFile(file, function (error, data) {
             if (error) { say(404, 'not here'); return; }
@@ -162,11 +168,23 @@ async function numbers(say, file) {
     return all;
 }
 
-/* starts tools/dev-world.ts and waits until it is there: { port, password, stop }, or null. o.real: the numbers for the real Discord */
+/* The key for OpenSea and the login for the indexer, if you typed them into the boxes of tools/world-login.ps1: Windows keeps them, only
+   for you, outside of this folder. They go to the gate in its environment, and nowhere else. */
+function kept() {
+    const read = function (more) {
+        const got = process.platform === 'win32' ? spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'world-login.ps1'), '-Read'].concat(more), { encoding: 'utf8', windowsHide: true }).stdout : '';
+        try { return JSON.parse(got) || {}; } catch (e) { return {}; }
+    };
+    const login = read([]), sea = read(['-OpenSea']);
+    return { OPENSEA_API_KEY: sea.key || '', WORLD_INDEXER_USER: login.user || '', WORLD_INDEXER_PASSWORD: login.password || '' };
+}
+
+/* Starts tools/dev-world.ts and waits until it is there: { port, password, checks: do only checked whales count?, stop }, or null.
+   o.real: the numbers for the real Discord, o.secrets: what kept() gives */
 function gate(o) {
     return new Promise(function (ok) {
         const real = o && o.real ? ['--real=' + [o.real.client, o.real.server, o.real.role]] : [];
-        const here = deno(), what = ['run', '-A', 'tools/dev-world.ts', '--with-parent', '--port=0'].concat(real), how = { cwd: ROOT, windowsHide: true, stdio: ['pipe', 'pipe', o && o.quiet ? 'ignore' : 'inherit'] };
+        const here = deno(), what = ['run', '-A', 'tools/dev-world.ts', '--with-parent', '--port=0'].concat(real), how = { cwd: ROOT, windowsHide: true, stdio: ['pipe', 'pipe', o && o.quiet ? 'ignore' : 'inherit'], env: Object.assign({}, process.env, o && o.secrets) };
         const child = here ? spawn(here, what, how) : spawn('npx --yes deno@2 ' + what.join(' '), Object.assign({ shell: true }, how));
         let heard = '';
         const stop = function () { return new Promise(function (gone) { child.on('exit', gone); child.stdin.end(); }); };
@@ -192,9 +210,9 @@ function question(text) {
 async function start(open, real) {
     const app = real ? await numbers(question) : null, found = real ? null : await address(), here = found && isHome(found) ? found : null;
     console.log('\n  Starting Whale World' + (real ? ' with the real Discord' : '') + '...');
-    const door = await gate({ real: app });
+    const door = await gate({ real: app, secrets: real ? kept() : {} });
     if (!door) console.log('  The gate did not start, so nobody can log in. The town itself works.');
-    const servers = ['127.0.0.1'].concat(here && here !== '127.0.0.1' ? here : []).map(function (host) { return { host: host, server: serve({ gate: door && door.port }) }; });
+    const servers = ['127.0.0.1'].concat(here && here !== '127.0.0.1' ? here : []).map(function (host) { return { host: host, server: serve({ gate: door && door.port, real: real }) }; });
     let port = PORT;
     for (; ; port++) {
         try { for (const s of servers) await listen(s.server, port, s.host); break; } catch (e) {
@@ -208,11 +226,12 @@ async function start(open, real) {
         + (real ? '\n  On your phone:      not with the real Discord. Use play-on-phone.cmd for that.' : here ? '\n  On your phone:      http://' + here + ':' + port + '   (in the same Wi-Fi)' : '\n  On your phone:      not now. This computer is not on a home network. If a VPN is on, turn it off and start again.')
         + (door ? '\n  The admin page:     ' + mine + '/world/admin.html\n                      password for this test: ' + door.password : '')
         + (real ? '\n\n  "Log in with Discord" opens the REAL Discord: log in with your own account.\n  If Discord says "Invalid OAuth2 redirect_uri", this address is missing in your app\n  (OAuth2, Redirects): ' + mine + '/world/'
-            : '\n\n  "Log in with Discord" opens a pretend Discord here, with test accounts.')
+                + (door && door.checks ? '\n\n  Only checked whales count, with the REAL OpenSea and the real SSoW indexer.\n  You can turn that off on the admin page, under Town.' : '\n\n  Whale numbers are typed in, nobody checks them: the OpenSea key or the login for the\n  indexer is not on this computer yet (tools/try-opensea-bio.cmd and tools/world-login.cmd ask for them).')
+            : '\n\n  "Log in with Discord" opens a pretend Discord here, with test accounts. OpenSea is a pretend one\n  too. That only checked whales count, you turn on in the Test panel or on the admin page.')
         + '\n  Leave this window open while you play. Close it to stop: all test names are gone then.\n  If Windows asks, allow Node.js on private networks.\n');
     if (open && process.platform === 'win32') spawn('cmd', ['/c', 'start', '', mine + '/world/'], { stdio: 'ignore', windowsHide: true });
 }
 
-module.exports = { serve: serve, isHome: isHome, gate: gate, deno: deno, numbers: numbers };
+module.exports = { serve: serve, isHome: isHome, gate: gate, deno: deno, numbers: numbers, kept: kept };
 
 if (require.main === module) start(process.argv.includes('--open'), process.argv.includes('--real'));

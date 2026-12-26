@@ -63,6 +63,7 @@
         const past = now - last;
         if (past < HURRY) return;
         last = now;
+        if (sharp !== window.devicePixelRatio) measure();      /* now it is on another screen. Nobody tells us when the window keeps its size */
         const time = World.time();
         celebrate(time);
         scene.clock.hour = time.getHours();
@@ -205,7 +206,8 @@
         World.view = Draw.town($('town'), pictures, art, town);
         measure();
     }
-    function measure() { zoom.set(World.view.resize()); viewed(); }
+    let sharp = 0;                       /* the devicePixelRatio when the window was measured */
+    function measure() { sharp = window.devicePixelRatio; zoom.set(World.view.resize()); viewed(); }
 
     function celebrate(time) {
         const party = Party.at(time), on = !!(party && extra);
@@ -262,6 +264,7 @@
 
     World.gate = window.WorldGate.start({
         url: LOCAL ? '/gate' : CLOUD, discord: ['https://discord.com/oauth2/authorize'].concat(LOCAL ? location.origin + '/discord' : []),      /* on your own computer also a pretend one */
+        opensea: LOCAL ? '/opensea' : 'https://opensea.io/settings/profile',
         keep: keep, last: Art.last, picture: Art.picture, fetch: Art.load, forget: function () { Art.forget(); keep.forget('door'); },
         inside: function () { return !!scene.me; }, arrive: arrive, leave: leave, label: label, room: function (r) { room = r; }
     });

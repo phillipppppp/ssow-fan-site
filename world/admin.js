@@ -193,7 +193,7 @@
         if (p.here) chip('In town', 'is-today');
         li.append(name);
         if (chips.childNodes.length) li.append(chips);
-        li.append(el('p', 'Wa-meta', p.whale === null ? 'No whale number yet' : 'Whale #' + p.whale + (p.verified ? ', verified' : ', not verified')));
+        li.append(el('p', 'Wa-meta', (p.whale === null ? 'No whale number yet' : 'Whale #' + p.whale + (p.verified ? ', checked' : ', not verified')) + (p.wallets ? '. ' + plural(p.wallets, 'checked wallet', 'checked wallets') : '')));
         /* Only the @name belongs to one account. The others anybody can pick, also those of somebody else: so it says which is which. A
            name may be written from right to left: <bdi> keeps it from turning the text around it. */
         const who = el('p', 'Ad-who', 'Discord: '), shown = el('p', 'Wa-meta', 'Shown as “'), id = el('p', 'Wa-meta', 'Discord ID ');
@@ -275,16 +275,22 @@
     async function town(mine) {
         const r = await ask('admin_town');
         if (!mine()) return;
-        const part = $('town'), status = el('p', 'Wa-status'), acts = el('div', 'Wa-actions');
-        const turnTo = function (closed) { return async function () { await ask('admin_close', { closed: closed }); await load(town); }; };
-        acts.append(r.closed
-            ? asking(part, 'Open the town square', 'Open the town square for everybody again?', 'Yes, open it', status, turnTo(false))
-            : asking(part, 'Close the town square', 'Close the town square? Nobody can come in, and whoever is inside is back at the entrance within 5 minutes.', 'Yes, close it', status, turnTo(true)));
-        part.replaceChildren(
-            el('h2', 'Wa-title', r.closed ? 'The town square is closed' : 'The town square is open'),
+        /* a switch: how it stands, and the one button that changes it. It asks first */
+        const part = function (head, texts, label, question, yes, action, set) {
+            const box = el('div', 'Ad-switch'), status = el('p', 'Wa-status'), acts = el('div', 'Wa-actions');
+            status.setAttribute('role', 'status');
+            acts.append(asking(box, label, question, yes, status, async function () { await ask(action, set); await load(town); }));
+            box.append.apply(box, [el('h2', 'Wa-title', head)].concat(texts, acts, status));
+            return box;
+        };
+        const about = [
             el('p', '', plural(r.here, 'whale is', 'whales are') + ' walking around right now. ' + plural(r.players, 'player has', 'players have') + ' logged in, ' + Number(r.names).toLocaleString('en-US') + ' of them ' + (r.names === 1 ? 'has' : 'have') + ' a name.'),
-            el('p', 'Wa-meta', 'To keep one player out, take the holder role away in Discord. The town notices that within 15 minutes.'),
-            acts, status);
+            el('p', 'Wa-meta', 'To keep one player out, take the holder role away in Discord. The town notices that within 15 minutes.')];
+        $('town').replaceChildren(
+            r.closed ? part('The town square is closed', about, 'Open the town square', 'Open the town square for everybody again?', 'Yes, open it', 'admin_close', { closed: false })
+                : part('The town square is open', about, 'Close the town square', 'Close the town square? Nobody can come in, and whoever is inside is back at the entrance within 5 minutes.', 'Yes, close it', 'admin_close', { closed: true }),
+            r.check ? part('Only whales in checked wallets count', [el('p', '', 'Players show that a wallet is theirs with a code in their OpenSea bio, and pick one of the OG whales in it.')], 'Let players type their number again', 'Whoever has the holder role can type any whale number then, and nobody checks it. The checked wallets stay saved.', 'Yes, let them type', 'admin_check', { on: false })
+                : part('Players type the number of their whale', [el('p', '', 'Nobody checks it, so their profile says “not verified”.')], 'Count only checked whales', 'Whoever has no checked wallet yet is back at the entrance within 5 minutes, and gets a code for the OpenSea bio there. First we try whether OpenSea and the SSoW indexer answer.', 'Yes, only checked whales', 'admin_check', { on: true }));
     }
 
     if (session && session.expires > Date.now()) signedIn(); else signedOut('');

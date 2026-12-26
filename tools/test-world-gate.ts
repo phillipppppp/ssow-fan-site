@@ -27,8 +27,11 @@ let passed = 0, failed = 0, nr = 0;
 async function test(name: string, run: () => unknown) {
     if (share ? nr++ % Number(share[2]) !== Number(share[1]) - 1 : !name.includes(only)) return;
     const from = performance.now();
-    try { await run(); passed++; console.log('ok    ' + name + (performance.now() - from > 1500 ? '   (' + Math.round((performance.now() - from) / 100) / 10 + ' s)' : '')); }
-    catch (e) { failed++; console.log('FAIL  ' + name + '\n        ' + String((e as Error).stack ?? e).split('\n').slice(0, 6).join('\n        ')); }
+    let wrong: Any = null;
+    const log = await logged(async () => { try { await run(); } catch (e) { wrong = e ?? 'nothing'; } });      /* what the server writes into its log only matters when a test fails */
+    if (!wrong) { passed++; console.log('ok    ' + name + (performance.now() - from > 1500 ? '   (' + Math.round((performance.now() - from) / 100) / 10 + ' s)' : '')); return; }
+    failed++;
+    console.log('FAIL  ' + name + '\n        ' + String(wrong.stack ?? wrong).split('\n').slice(0, 6).join('\n        ') + (log ? '\n        the log: ' + log.slice(0, 500) : ''));
 }
 /* the order of the fields does not count: the database has its own */
 const sorted = (_: string, v: Any) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v);
@@ -64,6 +67,8 @@ type Setup = ReturnType<typeof discordOf>;
 /* goes to Discord and comes back with a code */
 const codeOf = async (x: Setup, uri = URI, proof = PROOF) => new URL(x.d.agree(x.discord.address({ uri, state: 'st', challenge: await challenge(proof) }), x.p.id)).searchParams.get('code')!;
 const tokenOf = async (x: Setup) => (await x.discord.login({ code: await codeOf(x), proof: PROOF, uri: URI }))!.token;
+/* a server that has just started and remembers nothing */
+const discordFor = (x: Setup) => createDiscord({ settings: () => APP, ask: x.d.ask, now: () => NOW, patience: 60 });
 
 await test('discord: we ask who you are and for your roles in one server, and for nothing else', () => {
     const url = new URL(discordOf().discord.address({ uri: URI, state: 'abc', challenge: 'xyz' }));
@@ -90,6 +95,13 @@ await test('discord: holder, in the server without the role, or not in the serve
     const x = discordOf(), token = await tokenOf(x);
     x.d.mood = (url: URL) => url.pathname.endsWith('/member') ? Response.json({ message: 'Missing Access', code: 50001 }, { status: 403 }) : null;
     same((await x.discord.member(token)).state, 'stranger', 'the other way to say that somebody is not there');
+    const says = async (status: number, code: number) => { x.d.mood = () => Response.json({ message: 'No.', code }, { status }); return (await x.discord.member(token)).state; };
+    same([await says(404, 10004), await says(404, 10007)], ['stranger', 'stranger'], 'unknown server, unknown member');
+    for (const [status, code] of [[404, 0], [404, 20001], [403, 0], [400, 50035]]) {
+        let text = '';
+        try { await says(status, code); } catch (e) { if (e instanceof Away) text = e.message; }
+        same(text, 'which roles: HTTP ' + status + ', number ' + code, 'any other number is no answer, and our log gets to know it');
+    }
 });
 
 await test('discord: whoever took the permission back is signed out, and so is whoever we give it back for', async () => {
@@ -107,7 +119,7 @@ await test('discord: no answer is not a “no”', async () => {
         ['nothing in it', odd(200, '{}')], ['null', odd(200, 'null')], ['a list', odd(200, '[]')], ['far too long', odd(200, JSON.stringify({ id: x.p.id, username: 'x', roles: [APP.role], access_token: 'x'.repeat(30), pad: 'x'.repeat(3000000) }))], ['an error of its own', odd(500, '{"message":"x","code":0}')]];
     for (const [what, mood] of moods) {
         x.d.mood = mood;
-        await ends(Away, () => x.discord.login({ code, proof: PROOF, uri: URI }), 'login, ' + what);
+        await ends(Away, () => discordFor(x).login({ code, proof: PROOF, uri: URI }), 'login, ' + what);
         await ends(Away, () => x.discord.who(token), 'who, ' + what);
         await ends(Away, () => x.discord.member(token), 'member, ' + what);
     }
@@ -115,6 +127,19 @@ await test('discord: no answer is not a “no”', async () => {
     await ends(Away, () => x.discord.who(token), 'an ID that is none');
     x.d.mood = odd(200, JSON.stringify({ roles: APP.role }));
     await ends(Away, () => x.discord.member(token), 'roles that are no list');
+});
+
+await test('discord: the reason for no answer says what it was, and nothing about the player', async () => {
+    const x = discordOf(), token = await tokenOf(x), code = await codeOf(x);
+    const why = async (mood: Any, run: () => Promise<unknown> = () => x.discord.member(token)) => { x.d.mood = mood; try { await run(); } catch (e) { return (e as Error).message; } return 'an answer'; };
+    const full = () => new Response('<html>', { status: 429, headers: { 'retry-after': '3600' } }), login = () => x.discord.login({ code, proof: PROOF, uri: URI });
+    const all: [string, RegExp][] = [
+        [await why('down'), /member: TypeError/], [await why('slow'), /member: TimeoutError/], [await why('broken'), /member: HTTP 502$/], [await why(full), /member: HTTP 429, wait 3600 s$/],
+        [await why(() => new Response('<html>' + token)), /member: HTTP 200/], [await why(() => new Response('{"access_token":"' + token)), /member: HTTP 200/], [await why(() => Response.json([token])), /member: HTTP 200/],
+        [await why(() => Response.json({ id: x.p.id, username: 5 }), () => x.discord.who(token)), /HTTP 200/], [await why(() => Response.json({ access_token: 5, scope: token }), login), /HTTP 200/],
+        [await why(full, login), /oauth2\/token: HTTP 429, wait 3600 s$/], [await why('good', login), /oauth2\/token: .*no logins/]
+    ];
+    for (const [text, like] of all) yes(like.test(text) && ![token, code, x.p.id, APP.server].some((secret) => text.includes(secret)), text + ' is not like ' + like);
 });
 
 await test('discord: when it is busy for a moment, it is asked once more', async () => {
@@ -129,6 +154,29 @@ await test('discord: when it is busy for a moment, it is asked once more', async
     n = 0; x.d.mood = busy(1, '9');
     await ends(Away, () => x.discord.member(token));
     same(n, 1, 'nobody waits for so long');
+});
+
+await test('discord: when it wants no logins for a while, we ask for none, and look up the others as always', async () => {
+    let time = NOW;
+    const x = discordOf(undefined, { now: () => time }), token = await tokenOf(x), heard = () => x.d.asked.splice(0).length;
+    const full = (wait: string | null) => (url: URL) => (url.pathname.endsWith('/token') ? new Response('{}', { status: 429, headers: wait === null ? {} : { 'retry-after': wait } }) : null);
+    const no = async () => { const code = await codeOf(x); await ends(Away, () => x.discord.login({ code, proof: PROOF, uri: URI }), 'a login while Discord wants none'); };
+    heard();
+    x.d.mood = full('30');
+    await no(); await no(); await no();
+    same(heard(), 1, 'asked once, not three times');
+    x.d.mood = 'good';
+    same([(await x.discord.member(token)).state, (await x.discord.who(token))!.name], ['holder', 'deez.nuts']);
+    time += 29000; heard(); await no(); same(heard(), 0, 'not a second too early');
+    time += 1000; yes(await tokenOf(x), 'and then it works again');
+    for (const [wait, most] of [['86400', 600000], [null, 60000]] as [string | null, number][]) {
+        x.d.mood = full(wait); await no(); x.d.mood = 'good';
+        time += most - 1; await no();
+        time += 1; yes(await tokenOf(x), wait + ': never longer than ' + most / 60000 + ' minutes');
+    }
+    let n = 0;
+    x.d.mood = (url) => (n++ ? null : full('0.01')(url));
+    yes(await tokenOf(x), 'a wait that nobody notices is over at once');
 });
 
 await test('discord: without the right settings it is off, asks nobody, and names the wrong one in the log', async () => {
@@ -324,7 +372,8 @@ await test('names: a rude word can not hide behind the length, or behind l and i
 await test('names: signs that only look like a letter are no letters', () => {
     for (const bad of ['SS\u3007W', 'M\u3007D', '\u3007fficial', 'Adm\u4e28n', 'Adm\u3021n', 'Champ\u4e36', 'Admin\u30fcSSoW', 'Team\u30fc', 'Tita T\u4e28de', '\u3007\u3007\u3007', '854\u4e28', '\u4e36\u4e36', '\u30fc\u30fc', 'Deez \u{20000}', '\u{201a2}\u{201a2}',
         '\u0421\u041d\u0410\u041c\u048e', '\u0421\u041d\u0410\u04cd\u0420', '\u04aa\u041d\u0410\u041c\u0420', '\u04ac\u0415\u0410\u041c', '\u0405\u0405\u043e\u0461',
-        '\u0650 \u0650', '\u0652.\u0652', '. \u0650', '\u0e3a \u0e3a', '9\u0650']) same(whyOf(bad), 'signs', JSON.stringify(bad));
+        '\u0650 \u0650', '\u0652.\u0652', '. \u0650', '\u0e3a \u0e3a', '9\u0650',
+        '\u1e9feez', 'Di\u1e9ck', '\u1e9d\u1e9d', '\u038b\u038d', 'Α\u03a2Ω', '\u1f16\u1f1e', '\u1f7e\u1fb5', '\u1fd4\u1fdc']) same(whyOf(bad), 'signs', JSON.stringify(bad));
     for (const good of ['ラーメン', 'スーパー', 'らーめん', '鯨一', 'Қайрат', 'Ґанок', 'Ўзбек', 'Јован', 'ปลาวาฬ', 'مُحَمد', 'सागर']) same(whyOf(good), 'ok ' + good.normalize('NFKC'), good);
 });
 
@@ -386,7 +435,7 @@ for (const part of [0, 1, 2, 3]) await test('names: every idea is allowed, part 
 
 await test('names: none keeps the server busy for long', () => {
     Names.ideas('warm up', LIST);
-    for (const raw of [...TRIES, '\ufdfa'.repeat(100), 'a.b c_d e-f g.h.', 'M.o.d A.d.m.i.n S']) {
+    for (const raw of [...TRIES, '\ufdfa'.repeat(100), 'a.b c_d e-f g.h.', 'M.o.d A.d.m.i.n S', 'aB'.repeat(50), 'a b '.repeat(25), 'A.d.m.i.n '.repeat(10)]) {
         const from = performance.now();
         for (let i = 0; i < 3; i++) Names.ideas(raw, LIST);
         const took = (performance.now() - from) / 3;
@@ -442,8 +491,8 @@ function restart(now = () => clock) {
         proof: { whalesOf: (id: string) => Promise.resolve(proven ? proven(id) : null) }, password: () => password, serverKey: () => SERVER_KEY
     });
 }
-async function call(action: string, body: Any = {}, o: { origin?: string | null; ip?: string; cf?: string } = {}): Promise<Any> {
-    const headers: Record<string, string> = { 'content-type': 'text/plain', 'x-forwarded-for': (o.ip ?? '203.0.113.7') + ', 10.0.0.1' };
+async function call(action: string, body: Any = {}, o: { origin?: string | null; ip?: string | null; cf?: string } = {}): Promise<Any> {
+    const headers: Record<string, string> = { 'content-type': 'text/plain', ...(o.ip === null ? {} : { 'x-forwarded-for': (o.ip ?? '203.0.113.7') + ', 10.0.0.1' }) };
     if (o.origin !== null) headers.origin = o.origin ?? SITE;
     if (o.cf) headers['cf-connecting-ip'] = o.cf;
     const res = await handle(new Request('https://x.test/functions/v1/whale-world', { method: 'POST', headers, body: JSON.stringify({ action, ...body }) }));
@@ -567,7 +616,8 @@ await test('gate: when Discord does not answer, nobody new gets in', async () =>
     await fresh();
     for (const part of ['/token', '/@me', '/member']) {
         d.mood = (url: URL) => { if (url.pathname.endsWith(part)) throw new TypeError('nobody there'); return null; };
-        same((await logIn(a)).why, 'trouble', part);
+        const log = await logged(async () => same((await logIn(a)).why, 'trouble', part));
+        yes(log.includes('Discord') && log.includes(part + ': TypeError') && !log.includes(a.id), 'and our log says why: ' + log);
     }
     same([await count('ww_players'), await count('ww_visits')], [0, 0], 'and we keep nothing');
     d.mood = 'good';
@@ -615,6 +665,28 @@ await test('gate: seven days, or until you sign out', async () => {
     same([(await beat(y)).why, (await call('enter', { key: y.key })).why], ['signed_out', 'signed_out']);
     same(await count('ww_seats'), 0, 'the place is free');
     for (const key of [undefined, null, '', 'x', 'f'.repeat(64), a.id, { a: 1 }]) same((await call('enter', { key })).why, 'signed_out');
+});
+
+await test('gate: after seven days it is over, also when Discord would let it go on', async () => {
+    await fresh();
+    const x = await into(a);
+    d.tokens.forEach((t) => { t.until += 30 * DAY; });
+    clock += 7 * DAY - 1;
+    same((await call('enter', { key: x.key })).status, 200);
+    clock += 1;
+    same((await call('enter', { key: x.key })).why, 'signed_out');
+});
+
+await test('gate: what went wrong inside stays inside', async () => {
+    await fresh();
+    const x = await into(a), rpc = client.rpc;
+    for (const wrong of [() => Promise.resolve({ data: null, error: { code: '42P01', message: 'no table ww_hidden_thing' } }), () => { throw new Error('ww_hidden_thing is broken'); }]) {
+        let r: Any;
+        client.rpc = wrong as Any;
+        const text = await logged(async () => { try { r = await beat(x); } finally { client.rpc = rpc; } });
+        same(r, { status: 500, why: 'broken', error: 'Something went wrong on our side. Please try again.' });
+        yes(text.includes('ww_hidden_thing'), 'but the log has it');
+    }
 });
 
 await test('gate: sign out everywhere ends the visits on all your devices, and only yours', async () => {
@@ -705,6 +777,25 @@ await test('role: looked up again regularly, and whoever lost it is out on all d
     same((await logIn(a)).why, 'no_role');
     a.roles = [APP.role];
     same((await into(a)).you.name, 'T' + a.id.slice(-8), 'and with the role everything is back');
+});
+
+await test('role: a new login that finds no role any more puts the other devices out at once', async () => {
+    await fresh();
+    const phone = await into(a), other = await into(b);
+    a.roles = [];
+    clock += S;
+    same((await logIn(a, ELSEWHERE)).why, 'no_role');
+    same([(await beat(phone)).why, (await beat(other)).status, await count('ww_visits')], ['signed_out', 200, 1]);
+});
+
+await test('role: a last answer from the future is none (the clock of a server was wrong)', async () => {
+    await fresh();
+    const x = await into(a);
+    roleAsked();
+    await rows('update ww_players set checked_at = $1', [new Date(clock + 5 * DAY).toISOString()]);
+    same([(await beat(x)).status, roleAsked()], [200, 1]);
+    a.roles = [];
+    same((await beat(x)).why, 'no_role');
 });
 
 await test('role: whoever left the server is out too', async () => {
@@ -827,7 +918,7 @@ await test('the emergency switch closes the gate for everybody', async () => {
 const used = async (what: string, who = '*') => (await rows('select coalesce(sum(n), 0)::int as n from ww_counts where what = $1 and who = $2', [what, who]))[0].n;
 const fill = (what: string, n: number) => rows("insert into ww_counts (what, who, slot, n) values ($1, '*', $2, $3) on conflict (what, who, slot) do update set n = $3", [what, new Date(Math.floor(clock / M) * M).toISOString(), n]);
 /* a login with a code that nobody ever gave: it costs one question at Discord */
-const guess = (o: { ip?: string; cf?: string } = {}) => call('sign_in', { code: 'x'.repeat(30), proof: 'ab'.repeat(32) }, o);
+const guess = (o: { ip?: string | null; cf?: string } = {}) => call('sign_in', { code: 'x'.repeat(30), proof: 'ab'.repeat(32) }, o);
 
 await test('limits: per network and per player, and a flood is stopped before the database', async () => {
     await fresh();
@@ -841,10 +932,32 @@ await test('limits: per network and per player, and a flood is stopped before th
     for (n = 0; n < 900; n++) if ((await call('enter', { key: 'f'.repeat(64) })).why === 'slow_down') break;
     yes(n >= 200 && n < 900, 'a flood is stopped: ' + n);
     clock += M;
-    const x = await into(a), more = async (action: string, body: Any) => { let k = 0; for (; k < 400; k++) { if (k % 200 === 0) clock += M; if ((await call(action, { key: x.key, ...body })).why === 'slow_down') break; } return k; };
+    const x = await into(a), more = async (action: string, body: Any) => { let k = 0; for (; k < 400; k++) { if (k % 200 === 0) clock += M; if ((await call(action, { key: x.key, ...body })).why === 'too_often') break; } return k; };
     clock = Math.ceil(clock / H) * H;
     same([await more('beat', { ticket: 'f'.repeat(64) }), await more('name', { name: '!' }), await more('enter', {})], [240, 60, 120], '“still here”, names and coming in, by one player in an hour');
     same((await call('enter', { key: await signIn(b), whale: 1 })).status, 200, 'the others don’t notice');
+    const r = await call('name', { key: x.key, name: 'Santa' });
+    same([r.status, /hour/.test(r.error), /network/.test(r.error)], [429, true, false], 'another network would not help here: ' + r.error);
+});
+
+await test('limits: made-up logins from one network are over after sixty in an hour, and the others go on', async () => {
+    await fresh();
+    for (let minute = 0; minute < 3; minute++) {
+        for (let n = 0; n < 20; n++) same((await guess()).why, 'old_login', minute + ' ' + n);
+        clock += M;
+    }
+    same([(await guess()).why, (await guess(ELSEWHERE)).why], ['slow_down', 'old_login']);
+    clock += H;
+    same((await guess()).why, 'old_login', 'and in the next hour it goes on');
+});
+
+await test('limits: a login that gets in costs nothing, however many players share a network', async () => {
+    await fresh();
+    const network = async () => (await rows("select coalesce(sum(n), 0)::int as n from ww_counts where what like 'sign_in%'"))[0].n;
+    for (let n = 0; n < 70; n++) same((await logIn(n % 2 ? a : b)).status, 200, n + ' in the same minute');
+    same(await network(), 0);
+    await logIn(person('no.role', []));
+    same(await network(), 3, 'one that doesn’t get in counts: for everybody, for this minute and for this hour');
 });
 
 await test('limits: who is refused uses up nothing, so one network can not keep the others out', async () => {
@@ -853,7 +966,7 @@ await test('limits: who is refused uses up nothing, so one network can not keep 
     same(await used('sign_in'), 20);
     await fill('sign_in', 600);
     for (let n = 0; n < 20; n++) same((await guess({ ip: '10.0.1.' + n })).why, 'slow_down');
-    same(await count('ww_counts'), 2, 'and a flood from everywhere writes nothing new into the database');
+    same(await count('ww_counts'), 3, 'and a flood from everywhere writes nothing new into the database');
     clock += M;
     same((await logIn(a)).status, 200, 'over after a minute at most');
 });
@@ -880,6 +993,10 @@ await test('limits: a made-up address in front does not help when Cloudflare nam
     clock += M;
     for (let i = 0; i < 20; i++) await go('198.51.100.30, ', '');
     same(await go('198.51.100.30', ''), 'slow_down', 'the first one still counts');
+    /* without a way there is only the one that Cloudflare names */
+    clock += M;
+    for (let i = 0; i < 20; i++) await guess({ ip: null, cf: '198.51.100.50' });
+    same([(await guess({ ip: null, cf: '198.51.100.50' })).why, (await guess({ ip: null, cf: '198.51.100.51' })).why], ['slow_down', 'old_login']);
 });
 
 await test('limits: made-up addresses do not help, and a flood from everywhere stops before the database', async () => {
@@ -920,6 +1037,14 @@ await test('what is over is thrown away once in an hour, and nothing else', asyn
     clock += 31 * DAY;
     await signIn(person('sweeper3'));
     same((await rows('select handle from ww_players order by handle')).map((p) => p.handle), ['anna.sea', 'coralie', 'sweeper', 'sweeper2', 'sweeper3'], 'but whoever never picked a name is forgotten after 30 days');
+});
+
+await test('what is over is thrown away also when nobody gets in', async () => {
+    await fresh();
+    await into(a);
+    clock += 25 * H;
+    await guess();
+    same([await count('ww_seats'), (await rows('select count(*)::int as n from ww_counts where slot < $1', [new Date(clock - 2 * H).toISOString()]))[0].n], [0, 0]);
 });
 
 await test('only our own pages may ask, and only in the right form', async () => {
@@ -1060,8 +1185,10 @@ await test('admin: its own password, few tries, and a pass for two hours', async
     for (let n = 0; n < 5; n++) same((await login('wrong')).status, 401);
     same((await login()).status, 429, 'after five wrong ones not even the right one, for this hour');
     same((await login(PASSWORD, '192.0.2.2')).status, 200, 'from another network it still works');
-    for (let n = 0; n < 25; n++) await login('wrong', '192.0.2.' + (50 + n));
-    same((await login(PASSWORD, '192.0.2.200')).status, 429, 'thirty wrong ones from everywhere');
+    for (let n = 0; n < 60; n++) await login('wrong', '192.0.2.' + (50 + n));
+    same((await login(PASSWORD, '192.0.2.200')).status, 200, 'a stranger with a few networks can not keep the owner out');
+    await fill('admin', 600);
+    same((await login(PASSWORD, '192.0.2.201')).status, 429, 'six hundred wrong ones from everywhere');
     clock += H;
     same((await login()).status, 200);
     clock += H + 1;
@@ -1110,6 +1237,13 @@ await test('admin: find a player by the name in town or at Discord, also before 
     Object.assign(c, { username: 'new.reef' });
     await signIn(c);
     same([await find('coralie'), await find('new.reef')], [[], ['T' + c.id.slice(-8)]], 'a new name at Discord counts from the next login on');
+});
+
+await test('admin: the account with that very username comes first, whatever others call themselves', async () => {
+    await fresh();
+    await guest(c);
+    for (const n of ['Coral One', 'Coral Two', 'Coral Six']) { clock += M; await name(await guest(person('poser.' + n.slice(6).toLowerCase(), [APP.role], { global_name: 'coralie', nick: '@coralie' })), n); }
+    for (const typed of ['coralie', '@coralie', ' CORALIE ']) { const r = await admin('admin_find', { name: typed }); same([r.total, r.rows[0].id], [4, c.id], typed); }
 });
 
 await test('admin: hide a name, and show it again', async () => {

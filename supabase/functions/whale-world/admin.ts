@@ -25,8 +25,10 @@
 // time, never logged, kept or sent back. A pass is "<expiry in ms>.<HMAC
 // of it>", keyed from the password mixed with a server-only key: a new
 // password signs everybody out. Tries are counted before the password
-// is checked, 5 an hour from one network and 30 in all; a right one
-// gives its try back.
+// is checked, 5 an hour from one network and 600 in all; a right one
+// gives its try back. 600 are far too few to guess 16 random letters,
+// and too many for a stranger with a few networks who only wants to
+// keep the owner out.
 //
 // This is the only place that sends Discord names and whale numbers of
 // players out, because the owner has to find the right one.
@@ -39,7 +41,7 @@ import * as Names from './names.ts';
 type Any = any;
 
 const PASSWORD_MIN = 16, PASS_MS = 2 * 3600000, HOUR = 3600000;
-const PER_NETWORK = 5, TOTAL = 30;
+const PER_NETWORK = 5, TOTAL = 600;
 
 const enc = new TextEncoder();
 const digest = async (text: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(text)));

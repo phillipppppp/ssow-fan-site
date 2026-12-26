@@ -116,10 +116,12 @@ async function site(gate) {
             assert.strictEqual(rows.length, 2); assert.match(rows[0], /^Salty Mo ?In town/); assert.match(rows[1], /^Deez/);
             assert.ok(!(await b.eval('JSON.stringify([Object.entries(sessionStorage), Object.entries(localStorage), document.cookie])')).includes(gate.password));
             assert.strictEqual(await b.eval('document.getElementById("pw").value'), '');
+            const pass = JSON.parse(await b.eval('sessionStorage.getItem("ssow-world-admin")')).pass;
+            assert.ok(pass.length > 40 && !(await b.eval('JSON.stringify([Object.entries(localStorage), document.cookie])')).includes(pass), 'the pass belongs to this tab only');
         });
         await test('players: whale number, that nobody has checked it, and all Discord names, as text', async function () {
             const row = (await b.rows())[1];
-            assert.match(row, /Whale #4203, not verified/); assert.match(row, /@holder\.one/); assert.match(row, /Holder Number One/); assert.match(row, /<img src=x onerror=window\.hacked=1>/); assert.match(row, new RegExp(ONE)); assert.match(row, /Role checked just now/);
+            assert.match(row, /Whale #4203, not verified/); assert.match(row, /Discord: @holder\.one/); assert.match(row, /Shown as “Holder Number One” at Discord, and as “<img src=x onerror=window\.hacked=1>” in our server/); assert.match(row, new RegExp(ONE)); assert.match(row, /Role checked just now/);
             assert.strictEqual(await b.eval('typeof window.hacked + document.querySelectorAll("#people img").length'), 'undefined0');
         });
         await test('find: a player by whale number, also with #, and by a part of the name', async function () {
@@ -155,7 +157,7 @@ async function site(gate) {
         await test('give: a reserved name with the gold badge goes to the player you found by whale number', async function () {
             assert.strictEqual((await t.name(mo, 'Champ')).why, 'reserved');
             await b.find('5714'); await b.says('Whale #5714'); assert.match((await b.rows())[0], /^No name yet/);
-            await b.push('Give a name', '@holder.two');
+            await b.push('Give a name', '@holder.two'); await b.says('Look at the @name first');
             await b.fill('give-name', 'Champ'); await b.push('Gold badge for the team', '@holder.two'); await b.push('Give this name', '@holder.two');
             await b.wait('/^Champ/.test(document.getElementById("people").textContent.trim())');
             assert.match((await b.rows())[0], /Team/);

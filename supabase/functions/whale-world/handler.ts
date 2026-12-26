@@ -59,14 +59,14 @@ const FLOOD = 240, FLOOD_ALL = 3000;         // requests a minute from one netwo
 const BODY = 8192;                           // bytes
 /* How often: [so many times, in this time]. Everybody together, one player, and one network. A whole neighbourhood can share one
    network on the phone, and a stranger may want to keep others out: so what many people share is over soon, and one network never
-   gets everything there is. */
+   gets everything there is. A login that gets in gives back what it counted: only the others fill up the hour of a network (longer). */
 type Most = [most: number, within: number];
 const LIMITS = {
-    sign_in: { all: [600, MINUTE], network: [20, MINUTE] },
+    sign_in: { all: [600, MINUTE], network: [20, MINUTE], longer: [60, HOUR] },
     enter: { player: [120, HOUR] },
     name: { player: [60, HOUR] },
     beat: { player: [240, HOUR] }
-} as Record<string, { all?: Most; player?: Most; network?: Most }>;
+} as Record<string, { all?: Most; player?: Most; network?: Most; longer?: Most }>;
 type Count = { what: string; who: string; slot: string; most: number };
 const IDEAS = 3;
 
@@ -83,6 +83,7 @@ const WORDS: Record<string, string> = {
     gone: 'Please come in again.',
     trouble: 'Discord doesn’t answer right now. Please try again in a few minutes.',
     slow_down: 'It is very busy right now. Please try again in a minute, or use another network, like mobile data.',
+    too_often: 'That was a lot in a short time. Please try again a little later, in an hour at the latest.',
     broken: 'Something went wrong on our side. Please try again.'
 };
 
@@ -136,7 +137,7 @@ export function createHandler(db: Any, deps: {
        visitors would be one network then. With IPv6 a home gets up to 65,536 networks: the first three groups name them all. */
     function networkOf(req: Request): string {
         const way = (req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || '').toLowerCase().split(',').map((s) => s.trim().slice(0, 45));
-        const real = (req.headers.get('cf-connecting-ip') ?? '').trim().toLowerCase(), ip = real && way.includes(real) && !real.startsWith('2a06:98c0:') ? real : way[0];
+        const real = (req.headers.get('cf-connecting-ip') ?? '').trim().toLowerCase(), ip = real && way.includes(real) && !real.startsWith('2a06:98c0:') ? real : way[0] || real;
         if (!ip.includes(':') || ip.startsWith('::ffff:')) return ip || 'unknown';
         const [head, tail] = ip.split('::').map((s) => s.split(':').filter(Boolean)), gap = tail ? 8 - head.length - tail.length : 0;
         return [...head, ...Array(Math.max(0, gap)).fill('0'), ...(tail ?? [])].slice(0, 3).join(':');
@@ -154,15 +155,17 @@ export function createHandler(db: Any, deps: {
         if (n > FLOOD || ++crowd.all > FLOOD_ALL) throw new No(429, 'slow_down');
         crowd.seen.set(network, n);
     }
-    /* Counts for everybody, the player and the network, or for none of them: who is refused uses up nothing. Everybody first:
-       then a flood from many networks writes nothing new into the database. */
-    async function limit(what: string, network: string, player = ''): Promise<void> {
-        const { all, player: one, network: near } = LIMITS[what], t = now(), counts: Count[] = [];
-        const add = (who: string, [most, within]: Most) => counts.push({ what, who, slot: iso(Math.floor(t / within) * within), most });
+    /* Counts for everybody, the player and the network, or for none of them: who is refused uses up nothing. Everybody first: once
+       that is full, a flood from many networks writes nothing new into the database. → what was counted */
+    async function limit(what: string, network: string, player = ''): Promise<Count[]> {
+        const { all, player: one, network: near, longer } = LIMITS[what], t = now(), counts: Count[] = [];
+        const add = (who: string, [most, within]: Most, name = what) => counts.push({ what: name, who, slot: iso(Math.floor(t / within) * within), most });
         if (all) add('*', all);
         if (one) add(player, one);
         if (near) add(await printOfNetwork(network), near);
-        if (!await run('ww_count', { p_all: counts })) throw new No(429, 'slow_down');
+        if (longer) add(await printOfNetwork(network), longer, what + ' hour');
+        if (!await run('ww_count', { p_all: counts })) throw new No(429, one ? 'too_often' : 'slow_down');
+        return counts;
     }
 
     async function visitOf(b: Any): Promise<Visit> {
@@ -176,7 +179,7 @@ export function createHandler(db: Any, deps: {
 
     async function orTrouble<T>(does: () => T | Promise<T>): Promise<T> {
         try { return await does(); } catch (e) {
-            if (e instanceof Away) throw new No(503, 'trouble');
+            if (e instanceof Away) { console.error('No answer from Discord.', e.message); throw new No(503, 'trouble'); }
             if (e instanceof Off) throw new No(503, 'off');
             throw e;
         }
@@ -184,12 +187,12 @@ export function createHandler(db: Any, deps: {
 
     /* Has this player the role? Discord is asked again when its last answer is older than `age`. */
     async function holder(key: string, visit: Visit, age: number): Promise<void> {
-        const asked = now(), last = Number(visit.checked_at);
-        if (last > asked - age) return;
+        const asked = now(), last = Number(visit.checked_at), counts = (most: number) => last > asked - most && last <= asked + MINUTE;      // an answer from the future is none: a clock was wrong
+        if (counts(age)) return;
         const token = await unlocked(visit.token, key);
         let member;
         try { member = token ? await orTrouble(() => discord.member(token)) : null; } catch (e) {
-            if (e instanceof No && last > asked - AWAY) return;                  // its last answer still counts
+            if (e instanceof No && counts(AWAY)) return;                         // its last answer still counts
             throw e;
         }
         if (!token || !member || member.state === 'signed_out') {
@@ -234,7 +237,8 @@ export function createHandler(db: Any, deps: {
         async sign_in(b, at) {
             await isOpen();
             if (typeof b.code !== 'string' || !/^[\w-]{10,200}$/.test(b.code) || !isSecret(b.proof)) throw new No(400, 'old_login');
-            await limit('sign_in', at.network);
+            const counted = await limit('sign_in', at.network);
+            later(sweep().catch(() => { /* the next one tries again */ }));
             const asked = now(), pass = await orTrouble(() => discord.login({ code: b.code, proof: b.proof, uri: at.uri }));
             if (!pass) throw new No(400, 'old_login');
             const [who, member] = await orTrouble(() => Promise.all([discord.who(pass.token), discord.member(pass.token)]));
@@ -249,7 +253,7 @@ export function createHandler(db: Any, deps: {
                 p_player: who.id, p_handle: who.name, p_shown: who.shown, p_nick: member.nick, p_key_hash: await print(key), p_token: await locked(pass.token, key),
                 p_asked: iso(asked), p_now: iso(now()), p_until: iso(until)
             });
-            later(sweep().catch(() => { /* the next one tries again */ }));
+            later(run('ww_uncount', { p_all: counted }).catch(() => { /* then this login has cost something */ }));
             return { key, until, ...await aboutYou(who.id), now: now() };
         },
 

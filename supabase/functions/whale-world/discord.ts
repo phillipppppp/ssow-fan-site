@@ -21,12 +21,17 @@
 //                  Never an error.
 //
 // No answer, or a strange one, is an Away: it must never count as "has
-// no role". Off: something is wrong with the four secrets. The log says
-// which one, never what is in it.
+// no role". Its message is for our log: which question, and what came
+// back, but nothing about the player. (Discord can also refuse us for
+// what others do: many programs ask from the same address as our
+// server. Then the log says HTTP 429 at the very first login.)
+// Off: something is wrong with the four secrets. The log says which
+// one, never what is in it.
 //
 // Checked in Discord's documentation on 2026-12-26. What it doesn't say
-// is how it answers for somebody who isn't in the server: we take a 404
-// for that, and "Missing Access".
+// is how it answers for somebody who isn't in the server: we take
+// "Unknown Guild", "Unknown Member" and "Missing Access" for that. Any
+// other number goes to the log, and counts as no answer.
 // ============================================================
 
 import { readUpTo } from './read.ts';
@@ -36,8 +41,9 @@ const SCOPES = ['identify', 'guilds.members.read'];
 const AGENT = 'DiscordBot (https://deno.com, 2.0)';                      // the form Discord wants: which program asks. It is no bot
 const PATIENCE = 6000;                       // ms for one question
 const SHORT = 2000;                          // ms: when Discord is busy for no longer than this, we ask once more
+const LONG = 600000, UNSAID = 60000;         // ms: how long we stay quiet when it wants no logins: this at the most, and this when it doesn't say
 const BIG = 200000;                          // bytes: no honest answer is longer
-const NO_ACCESS = 50001;                     // Discord's number for "Missing Access"
+const NO_ACCESS = 50001, UNKNOWN = [10004, 10007];           // Discord's numbers for "Missing Access", "Unknown Guild" and "Unknown Member"
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -66,6 +72,7 @@ export function createDiscord(o: {
     ask?: (url: string, init: RequestInit) => Promise<Response>;
 }) {
     const ask = o.ask ?? fetch, now = o.now ?? Date.now;
+    let quiet = 0;                           // until then Discord wants no logins from us. Who goes on asking is shut out for much longer
 
     function settings(): Settings {
         const given = o.settings(), all = Object.fromEntries(SECRETS.map(([field]) => [field, String(given[field] ?? '').trim()])) as Settings;
@@ -76,20 +83,25 @@ export function createDiscord(o: {
 
     /* one question; an answer that Discord itself would not give is none */
     async function question(url: string, init: RequestInit): Promise<{ status: number; body: Any }> {
+        const away = (why: string) => new Away(new URL(url).pathname.replace(/\d{9,}/, '…') + ': ' + why);
         for (let again = false; ; again = true) {
+            if (url === TOKEN && now() < quiet) throw away('it wants no logins right now');
+            let status = 0, wait = NaN, body: Any = null;
             try {
                 const res = await ask(url, { ...init, headers: { ...init.headers, 'user-agent': AGENT, accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(o.patience ?? PATIENCE) });
-                if (res.status === 429 || res.status >= 500) {
-                    await res.body?.cancel();
-                    const wait = res.status === 429 ? Number(res.headers.get('retry-after') ?? NaN) * 1000 : NaN;
-                    if (again || !(wait >= 0 && wait <= SHORT)) throw new Error('HTTP ' + res.status);
-                    await new Promise((ok) => setTimeout(ok, wait));
-                    continue;
-                }
-                const body = JSON.parse(await readUpTo(res, BIG));
-                if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('that is no answer');
-                return { status: res.status, body };
-            } catch (e) { throw new Away((e as Error)?.message); }
+                status = res.status;
+                if (status === 429) wait = Number(res.headers.get('retry-after') ?? NaN) * 1000;
+                if (status === 429 || status >= 500) await res.body?.cancel(); else body = JSON.parse(await readUpTo(res, BIG));
+            } catch (e) { throw away(status ? 'HTTP ' + status + ' without an answer' : (e as Error)?.name); }       // the message of an error can have a piece of the answer in it
+            if (status === 429 || status >= 500) {
+                const soon = wait >= 0 && wait <= SHORT;
+                if (url === TOKEN && status === 429 && !soon) quiet = now() + Math.min(wait || UNSAID, LONG);
+                if (again || !soon) throw away('HTTP ' + status + (wait > 0 ? ', wait ' + Math.ceil(wait / 1000) + ' s' : ''));
+                await new Promise((ok) => setTimeout(ok, wait));
+                continue;
+            }
+            if (!body || typeof body !== 'object' || Array.isArray(body)) throw away('HTTP ' + status + ' without an answer');
+            return { status, body };
         }
     }
     const form = (url: string, s: Settings, fields: Record<string, string>) => question(url, {
@@ -118,7 +130,7 @@ export function createDiscord(o: {
                 return null;
             }
             const token = body.access_token, lasts = Number(body.expires_in) * 1000;
-            if (status !== 200 || typeof token !== 'string' || !/^[\x21-\x7e]{10,4000}$/.test(token) || !(lasts > 0)) throw new Away('no token');
+            if (status !== 200 || typeof token !== 'string' || !/^[\x21-\x7e]{10,4000}$/.test(token) || !(lasts > 0)) throw new Away('a login: HTTP ' + status + ' without a token');
             const may = String(body.scope ?? '').split(' ');
             if (SCOPES.every((one) => may.includes(one))) return { token, until: now() + lasts };
             await bye(token);
@@ -129,15 +141,15 @@ export function createDiscord(o: {
             const { status, body } = await get('/users/@me', token);
             if (status === 401) return null;
             const name = tidy(body.username);
-            if (status !== 200 || !isId(body.id) || !name) throw new Away('nobody');
+            if (status !== 200 || !isId(body.id) || !name) throw new Away('who is it: HTTP ' + status + ' without a name');
             return { id: body.id, name, shown: tidy(body.global_name) };
         },
 
         async member(token: string): Promise<Member> {
             const s = settings(), { status, body } = await get('/users/@me/guilds/' + s.server + '/member', token);
             if (status === 401) return { state: 'signed_out', nick: null };
-            if ((status === 404 && Number.isInteger(body.code)) || (status === 403 && body.code === NO_ACCESS)) return { state: 'stranger', nick: null };
-            if (status !== 200 || !Array.isArray(body.roles)) throw new Away('no roles');
+            if ((status === 404 && UNKNOWN.includes(body.code)) || (status === 403 && body.code === NO_ACCESS)) return { state: 'stranger', nick: null };
+            if (status !== 200 || !Array.isArray(body.roles)) throw new Away('which roles: HTTP ' + status + ', number ' + Number(body.code));
             return { state: body.roles.includes(s.role) ? 'holder' : 'member', nick: tidy(body.nick) };
         },
 

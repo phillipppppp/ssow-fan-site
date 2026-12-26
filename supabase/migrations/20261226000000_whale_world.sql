@@ -143,7 +143,7 @@ exception when raise_exception then
     return false;
 end $$;
 
-/* gives a try back: the password was right */
+/* gives tries back: the password was right, or somebody with the role came in */
 create or replace function public.ww_uncount(p_all jsonb)
 returns void
 language plpgsql security definer set search_path = public as $$
@@ -410,20 +410,21 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 /* Players by the number of the whale, by the ID of the Discord account, or by a part of a name: in town, also of what it looks like
-   (p_read, p_look), or at Discord. With none of these all who have a name, the newest names first. */
+   (p_read, p_look), or at Discord. With none of these all who have a name. The newest names first, but before them the account with
+   that very username: only one can have it, while everybody can call themselves like that. */
 create or replace function public.ww_admin_players(p_whale integer, p_id text, p_text text, p_read text, p_look text, p_offset integer, p_now timestamptz)
 returns jsonb
 language sql stable security definer set search_path = public as $$
     with fits as (
-        select p.* from ww_players p
+        select p.*, coalesce(lower(p.handle) = lower(p_text), false) as exact from ww_players p
         where (p_whale is null and p_id is null and p_text is null and p.name is not null)
             or p.whale = p_whale or p.discord = p_id
             or (p_text is not null and exists (select 1 from unnest(array[p.name, p.handle, p.shown, p.nick]) n where strpos(lower(n), lower(p_text)) > 0))
             or strpos(p.name_read, p_read) > 0 or strpos(p.name_look, p_look) > 0
     )
     select jsonb_build_object('total', (select count(*) from fits), 'rows', coalesce((
-        select jsonb_agg(ww_admin_row(f, p_now) order by f.changed_at desc nulls last, f.discord)
-        from (select * from fits order by changed_at desc nulls last, discord limit 50 offset p_offset) f), '[]'));
+        select jsonb_agg(ww_admin_row(p, p_now) order by f.exact desc, f.changed_at desc nulls last, f.discord)
+        from (select * from fits order by exact desc, changed_at desc nulls last, discord limit 50 offset p_offset) f join ww_players p on p.discord = f.discord), '[]'));
 $$;
 
 create or replace function public.ww_admin_hide(p_player text, p_hidden boolean)

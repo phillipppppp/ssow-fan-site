@@ -194,12 +194,15 @@
         li.append(name);
         if (chips.childNodes.length) li.append(chips);
         li.append(el('p', 'Wa-meta', p.whale === null ? 'No whale number yet' : 'Whale #' + p.whale + (p.verified ? ', verified' : ', not verified')));
-        /* a name may be written from right to left: <bdi> keeps it from turning the others around */
-        const who = el('p', 'Ad-who', 'Discord: ');
-        ['@' + p.discord.name, p.discord.shown, p.discord.nick].filter(Boolean).forEach(function (text, i) { if (i) who.append(' / '); who.append(el('bdi', '', text)); });
-        const id = el('p', 'Wa-meta', 'Discord ID ');
+        /* Only the @name belongs to one account. The others anybody can pick, also those of somebody else: so it says which is which. A
+           name may be written from right to left: <bdi> keeps it from turning the text around it. */
+        const who = el('p', 'Ad-who', 'Discord: '), shown = el('p', 'Wa-meta', 'Shown as “'), id = el('p', 'Wa-meta', 'Discord ID ');
+        who.append(el('bdi', '', '@' + p.discord.name));
+        [[p.discord.shown, '” at Discord'], [p.discord.nick, '” in our server']].filter(function (n) { return n[0]; }).forEach(function (n, i) { if (i) shown.append(', and as “'); shown.append(el('bdi', '', n[0]), n[1]); });
         id.append(el('span', 'Ad-id', p.id));
-        li.append(who, id, el('p', 'Wa-meta', (p.name && p.changed ? 'Name from ' + ago(now - p.changed) + '. ' : '') + 'Last here ' + ago(now - p.seen) + '. Role checked ' + ago(now - p.checked) + '.'));
+        li.append(who);
+        if (shown.children.length) li.append(shown);
+        li.append(id, el('p', 'Wa-meta', (p.name && p.changed ? 'Name from ' + ago(now - p.changed) + '. ' : '') + 'Last here ' + ago(now - p.seen) + '. Role checked ' + ago(now - p.checked) + '.'));
 
         acts.append(button(p.name ? 'Give another name' : 'Give a name', function () { giving(li, p, status, again); }));
         if (p.name) {
@@ -224,7 +227,7 @@
         const go = button('Give this name', function () { /* the form does it */ }, 'Btn--primary');
         go.type = 'submit';
         row.append(go, button('Cancel', function () { form.remove(); status.textContent = ''; }));
-        form.append(label, field, el('p', 'Wa-hint', 'A reserved name is fine here. It belongs to this Discord account, and the 7 days start now.'), check, row);
+        form.append(label, field, el('p', 'Wa-hint', 'A reserved name is fine here. It belongs to this Discord account, and the 7 days start now. Look at the @name first: the other names at Discord can be picked by anybody.'), check, row);
         form.noValidate = true;
         form.addEventListener('submit', function (e) {
             e.preventDefault();

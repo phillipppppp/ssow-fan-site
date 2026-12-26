@@ -57,6 +57,7 @@
         gone: 'Please come in again.',
         trouble: 'Discord doesn’t answer right now. Please try again in a few minutes.',
         slow_down: 'It is very busy right now. Please try again in a minute, or use another network, like mobile data.',
+        too_often: 'That was a lot in a short time. Please try again a little later, in an hour at the latest.',
         broken: 'Something went wrong on our side. Please try again.',
         /* only here */
         offline: 'We can’t reach the town. Please check your internet and try again.',
@@ -65,7 +66,7 @@
         cancelled: 'You pressed Cancel on Discord’s page, so nothing happened. We only ever ask about the SSoW server, even if that page sounds like more.',
         forgetful: 'This browser doesn’t let this page remember anything, so the login can’t work. Please allow cookies for it, or use another browser.'
     };
-    const CALM_DOWN = ['offline', 'trouble', 'off', 'broken', 'slow_down', 'bad'];      /* on a walk these are no reason to stop */
+    const CALM_DOWN = ['offline', 'trouble', 'off', 'broken', 'slow_down', 'too_often', 'bad'];      /* on a walk these are no reason to stop */
     const NAMELESS = ['name_first', 'name_again'];                                      /* first a name, then the town */
 
     const say = function (why) { return Object.prototype.hasOwnProperty.call(WORDS, why) ? WORDS[why] : WORDS.broken; };
@@ -206,12 +207,13 @@
         }
 
         /* Discord brings you back with ?code=... or, after Cancel, ?error=..., and always with our state. → { code, proof }, { why }, or
-           null: you don't come from there. The address is cleaned at once, so nobody copies your login and a reload doesn't use it twice. */
+           null: you don't come from there. The address is cleaned at once, so nobody copies your login and a reload doesn't use it twice.
+           A token behind a # is another kind of login, which we never ask for: it is cleaned away too. */
         function fromDiscord() {
-            const q = new URLSearchParams(location.search), mine = begun();
-            if (!q.has('code') && !q.has('error')) return null;
+            const q = new URLSearchParams(location.search), mine = begun(), token = /[#&]access_token=/.test(location.hash);
+            if (!q.has('code') && !q.has('error') && !token) return null;
             history.replaceState(null, '', location.pathname);
-            if (!mine || !mine.state || q.get('state') !== mine.state || (q.has('iss') && q.get('iss') !== DISCORD)) return { why: 'old_login' };
+            if (token || !mine || !mine.state || q.get('state') !== mine.state || (q.has('iss') && q.get('iss') !== DISCORD)) return { why: 'old_login' };
             o.keep.forget('login');
             return q.has('code') ? { code: q.get('code'), proof: mine.proof } : { why: q.get('error') === 'access_denied' ? 'cancelled' : 'old_login' };
         }
@@ -282,9 +284,12 @@
                 refused(e.why ? e : wrong('broken'), function () { enter(number); });
             }
         }
-        /* takes your place in town. One player has one: from now on the ticket before this one is worth nothing. */
+        /* takes your place in town. One player has one: from now on the ticket before this one is worth nothing. An answer that comes
+           after you have signed out is worth nothing either. */
         async function sit(number) {
-            ticket = (await call('enter', number === undefined ? { key: key } : { key: key, whale: number })).ticket;
+            const mine = key, r = await call('enter', number === undefined ? { key: mine } : { key: mine, whale: number });
+            if (mine !== key) return;
+            ticket = r.ticket;
             last = performance.now();
             due = BEAT;
         }
@@ -306,7 +311,7 @@
         function beat() {
             if (!ticket) return Promise.resolve();
             return beating = beating || (async function () {
-                const with_ = ticket, had = you;
+                const with_ = ticket, had = you, mine = key;
                 last = performance.now();
                 try {
                     await call('beat', { key: key, ticket: ticket });
@@ -318,7 +323,7 @@
                     if (e.why !== 'gone') { goodbye(e); return; }
                     /* away for a while, and nobody else took the place */
                     ticket = null;
-                    await sit().then(function () { heard(had); }, function (e2) { if (CALM_DOWN.includes(e2.why)) ticket = with_; else goodbye(e2); });
+                    await sit().then(function () { if (mine === key) heard(had); }, function (e2) { if (mine !== key) return; if (CALM_DOWN.includes(e2.why)) ticket = with_; else goodbye(e2); });
                 }
             })().finally(function () { beating = null; });
         }
@@ -336,15 +341,23 @@
             show([title('You’re playing somewhere else'), line(say(e.why), 'Gate-lead'), button('Play here instead', function () { enter(); }, 'is-gold'), links([small('Sign out', signOut)])]);
         }
 
-        setInterval(function () { if (ticket && performance.now() - last > due) beat(); if (!menu.hidden) fill(); }, 10000);
+        setInterval(function () { if (ticket && !document.hidden && performance.now() - last > due) beat(); if (!menu.hidden) fill(); }, 10000);
         const awake = function () { if (!document.hidden && ticket && performance.now() - last > FRESH) beat(); };
         window.addEventListener('focus', awake);
         window.addEventListener('pageshow', function (e) { if (e.persisted && away) entrance(); awake(); });       /* the back button on Discord's page */
         document.addEventListener('visibilitychange', awake);
 
-        function forgetKey() { key = ticket = null; o.keep.forget('key'); }
-        function signOut(everywhere) {
-            if (key) call('sign_out', { key: key, everywhere: everywhere === true }).catch(function () { /* it ends by itself in 7 days at the latest */ });
+        /* another tab may have a newer one by now: that one stays */
+        function forgetKey() { if (o.keep.get('key') === key) o.keep.forget('key'); key = ticket = null; }
+        /* Here, or on all your devices. That one you need when somebody else has one of them: so it is only over when our server says so. */
+        async function signOut(everywhere) {
+            const me = ++turn, mine = key;
+            openMenu(false);
+            if (mine && everywhere === true) {
+                show([title('Signing out'), busy('On all your devices…')]);
+                try { await call('sign_out', { key: mine, everywhere: true }); } catch (e) { if (me === turn) refused(e, function () { signOut(true); }); return; }
+                if (mine !== key) return;
+            } else if (mine) call('sign_out', { key: mine }).catch(function () { /* it ends by itself in 7 days at the latest */ });
             forgetKey();
             o.keep.forget('login');
             you = own = null;

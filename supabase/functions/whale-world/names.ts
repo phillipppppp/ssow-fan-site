@@ -45,7 +45,7 @@ export const START: Reserved[] = [
    letters nobody writes today, the Asian zero and single strokes), blanks that count as letters, and signs. Marks only where an
    alphabet needs them. Every letter here is one unit long, so 16 letters are 16 for the word filter too. */
 const ALPHABETS: [string, RegExp][] = [
-    ['latin', /[A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u017e\u01a0\u01a1\u01af\u01b0\u0218-\u021b\u1e00-\u1ef9]/u],
+    ['latin', /[A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u017e\u01a0\u01a1\u01af\u01b0\u0218-\u021b\u1e00-\u1e99\u1e9e\u1ea0-\u1ef9]/u],
     ['cyrillic', /[\u0400-\u045f\u0490-\u0493\u0496\u0497\u049a\u049b\u04a2\u04a3\u04ae-\u04b3\u04b6\u04b7\u04ba\u04bb\u04c0\u04cf\u04d8\u04d9\u04e2\u04e3\u04e8\u04e9\u04ee\u04ef]/u],
     ['greek', /[\u0386\u0388-\u03ce\u1f00-\u1fbc\u1fc2-\u1fcc\u1fd0-\u1fdb\u1fe0-\u1fec\u1ff2-\u1ffc]/u],
     ['asian', /[\u3005\u3400-\u4dbf\u4e00-\u4e27\u4e29-\u4e35\u4e37-\u4e3e\u4e42-\u4e84\u4e86-\u9fff\u3041-\u3096\u30a1-\u30fa\u30fc\uac00-\ud7a3]/u],
@@ -54,6 +54,8 @@ const ALPHABETS: [string, RegExp][] = [
     ['hebrew', /[\u05d0-\u05ea]/u],
     ['hindi', /[\u0901-\u0939\u093c\u093e-\u094d]/u]
 ];
+/* in which one is this letter? Some numbers between the Greek ones belong to no letter at all. */
+const alphabetOf = (c: string): string | undefined => (/[\p{L}\p{M}]/u.test(c) ? ALPHABETS.find((a) => a[1].test(c))?.[0] : undefined);
 /* A letter with its marks. Mostly one, and more only as people write them: in Thai a vowel and then a tone, in Arabic a vowel and the
    doubling, in Hindi the dot, a vowel and the nasal sign. */
 const MARKED_LETTER = /\p{L}(?:[\u0e31\u0e34-\u0e39\u0e47][\u0e48-\u0e4c]|[\u064b-\u0650]\u0651|\u093c?[\u093e-\u094c][\u0901-\u0903]|\u093c[\u0901-\u0903\u093e-\u094d]|\p{M})/gu;
@@ -171,8 +173,8 @@ export function check(raw: unknown, list: Reserved[], free = false): { name: str
     if (letters.length < LEAST) return no('short');
     const used = new Set<string>();
     for (const c of letters) {
-        const one = ALPHABETS.find((a) => a[1].test(c));
-        if (one) used.add(one[0]);
+        const one = alphabetOf(c);
+        if (one) used.add(one);
         else if (!OTHER.test(c)) return no('signs');
     }
     if (letters.length > MOST) return no('long');
@@ -211,7 +213,7 @@ function shorter(name: string): string[] {
 /* with signs or mixed letters: the same name without them */
 function clean(name: string): string {
     const letters = Array.from(plain(name.replace(/@/g, 'a').replace(/\$/g, 's').replace(/!/g, '')));
-    return tidy(letters.map((c) => (ALPHABETS.some((a) => a[1].test(c)) || OTHER.test(c) ? c : ' ')).join(''));
+    return tidy(letters.map((c) => (alphabetOf(c) || OTHER.test(c) ? c : ' ')).join(''));
 }
 
 export function ideas(raw: unknown, list: Reserved[]): string[] {
@@ -223,7 +225,7 @@ export function ideas(raw: unknown, list: Reserved[]): string[] {
         if (!base) all = playful(one.name);
     }
     if (isRude(base)) base = base.split(GAPS).filter((w) => w.length > 1 && !isRude(w)).join(' ');
-    const bare = Array.from(base).filter((c) => ALPHABETS.some((a) => a[1].test(c)));
+    const bare = Array.from(base).filter(alphabetOf);
     if (!base) { /* nothing left to build on */ }
     else if (!bare.length) all = /\d/.test(base) ? mix(['Whale', 'Captain', 'Lucky', 'Agent', 'Sailor', 'Skipper']).map((w) => w + ' ' + base.replace(/\D/g, '').slice(0, 7)) : [];
     else if (bare.some((c) => c.charCodeAt(0) > 0x24f)) all = [base, ...counted([...base].slice(0, MOST - 4).join('').trim())];

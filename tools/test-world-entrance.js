@@ -3,7 +3,7 @@
 
        node tools/test-world-entrance.js
        node tools/test-world-entrance.js name     only the tests with that word in their name
-       node tools/test-world-entrance.js :logins  only that group: names, logins, whales, phones or others
+       node tools/test-world-entrance.js :logins  only that group: names, logins, whales, places, phones or others
 
    The real page in a browser without a window (world-browser.js)
    against the real gate (dev-world.ts: its own database in memory and
@@ -334,6 +334,10 @@ async function logins(at) {
             await b.asks(); await b.here(theirs); await b.inside(5714); assert.strictEqual(await b.asks(), 'enter'); assert.match(await b.menu(), /@holder\.one/);
             await b.push('Sign out'); await b.says(OPEN);
         });
+        await test('login: a token in the address is thrown away, because we never ask for one', async function () {
+            await b.send('Page.navigate', { url: 'about:blank' }); await sleep(100); await b.here(at.base + 'world/#access_token=abc.def&token_type=Bearer&state=1');
+            await b.says('log in once more'); assert.strictEqual(await b.eval('location.href'), at.base + 'world/');
+        });
         await test('login: an answer that comes from anybody else than Discord doesn’t count', async function () {
             await b.leave(); const back = new URL(await b.dev({ does: 'agree', address: await b.eval('location.href'), id: '900000000000000101' }));
             back.searchParams.set('iss', 'https://discord.example'); await b.asks();
@@ -423,17 +427,65 @@ async function whales(at) {
             await b.dev({ does: 'clock', add: 2 * DAY }); await b.device('holder.two'); await sleep(200);          /* somebody comes in, and what is over is thrown away */
             await b.asks(); await b.eval('World.gate.beat()'); await b.inside(592); assert.strictEqual(await b.asks(), 'beat enter'); assert.strictEqual(await b.card(), '');
         });
-        await test('places: signing out on all devices ends every visit of this player', async function () {
-            const key = await b.key(), other = await b.device('holder.one'); assert.ok(/^[0-9a-f]{64}$/.test(key) && other.key !== key);
-            await b.menu(); await b.push('Sign out on all my devices'); await b.says(OPEN);
-            for (const k of [key, other.key]) { let r; for (let i = 0; i < 40; i++) { r = await b.gate({ action: 'name', key: k, name: '' }); if (r.why === 'signed_out') break; await sleep(50); } assert.strictEqual(r.why, 'signed_out'); }
-            await b.login('holder.one'); await b.inside(592);
-        });
         await test('places: the browser keeps a key and your whale, and nothing about your Discord account', async function () {
             const all = await b.eval('JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage), document.cookie])');
             assert.ok(!/holder|900000000000/.test(all)); assert.ok((await b.kept()).every(function (k) { return /key|whale|door/.test(k); }), (await b.kept()).join());
         });
         await test('whales: no errors', async function () { assert.deepStrictEqual(b.errors, []); });
+    } finally { await b.close(); }
+}
+
+/* ---------- "still here", and signing out ---------- */
+
+/* the clock of the page can jump ahead (window.skip, in ms), its slow timer looks at it all the time, and window.unseen: nobody looks at this tab */
+const CLOCK = '(function () { const every = window.setInterval, now = performance.now.bind(performance); window.skip = 0; performance.now = function () { return now() + window.skip; }; window.setInterval = function (f, ms) { return every(f, ms === 10000 ? 40 : ms); }; Object.defineProperty(document, "hidden", { configurable: true, get: function () { return !!window.unseen; } }); })();';
+
+async function places(at) {
+    const b = await visitor(at.base), over = async function (key) { return (await b.gate({ action: 'name', key: key, name: '' })).why === 'signed_out'; };
+    try {
+        await b.here(); await b.login('holder.one'); await b.whale(5714); await b.name('Biggie'); await b.inside(5714);
+        await test('places: every five minutes the gate hears that you are still here, but not from a tab that nobody looks at', async function () {
+            const clock = await b.send('Page.addScriptToEvaluateOnNewDocument', { source: CLOCK }), after = async function (minutes) { await b.eval('window.skip += ' + minutes * MINUTE + ';0'); await sleep(250); return b.asks(); };
+            await b.here(); await b.inside(5714); await b.asks();
+            assert.deepStrictEqual([await after(0), await after(4.9), await after(0.2), await after(1)], ['', '', 'beat', '']);
+            await b.hold(-1); assert.deepStrictEqual([await after(4.1), await after(0.5), await after(0.6)], ['beat', '', 'beat'], 'without internet it tries again after a minute');
+            await b.hold(0); assert.strictEqual(await after(1.1), 'beat');
+            await b.eval('window.unseen = true;0'); assert.strictEqual(await after(30), '');
+            await b.eval('window.unseen = false; document.dispatchEvent(new Event("visibilitychange"));0'); await sleep(250); assert.strictEqual(await b.asks(), 'beat');
+            assert.strictEqual(await b.where(), '1 true');
+            await b.send('Page.removeScriptToEvaluateOnNewDocument', clock); await b.here(); await b.inside(5714);
+        });
+        await test('places: signing out here leaves your other devices in', async function () {
+            const key = await b.key(), other = await b.device('holder.one'); assert.ok(/^[0-9a-f]{64}$/.test(key) && other.key !== key);
+            await b.menu(); await b.push('Sign out'); await b.says(OPEN);
+            for (let i = 0; i < 40 && !await over(key); i++) await sleep(50);
+            assert.deepStrictEqual([await over(key), await over(other.key), await b.key()], [true, false, null]);
+            await b.login('holder.one'); await b.inside(5714);
+        });
+        await test('places: signing out on all devices waits for the answer; when none comes it says so, and you can try again', async function () {
+            const key = await b.key(), other = await b.device('holder.one');
+            await b.hold(-1); await b.menu(); await b.push('Sign out on all my devices'); await b.says('We can’t reach the town');
+            assert.deepStrictEqual([await b.key(), await b.where()], [key, '1 true'], 'nothing has changed');
+            await b.push('Back to the square'); assert.strictEqual(await b.card(), '');
+            await b.menu(); await b.push('Sign out on all my devices'); await b.says('We can’t reach the town'); await b.hold(0);
+            await b.push('Try again'); await b.says(OPEN);
+            assert.deepStrictEqual([await over(key), await over(other.key), await b.key(), await b.where()], [true, true, null, '0 false']);
+            await b.login('holder.one'); await b.inside(5714);
+        });
+        await test('places: an old tab doesn’t throw away the login of a newer one', async function () {
+            const key = await b.key(), newer = (await b.device('holder.one')).key;
+            await b.eval('localStorage.setItem("ssow-world:key", ' + JSON.stringify(newer) + ');0'); await b.gate({ action: 'sign_out', key: key });
+            await b.eval('World.gate.beat()'); await b.says('Your visit is over'); assert.strictEqual(await b.key(), newer);
+            await b.here(); await b.inside(5714);
+        });
+        await test('places: whoever signs out while the whale is on its way stays outside', async function () {
+            await b.menu(); await b.push('Choose my whale'); await b.write('my-whale', '7790'); await b.picture(); await b.hold(400); await b.asks();
+            await b.push('That’s my whale'); await b.wait('(sessionStorage.getItem("spy") || "").includes("enter")', 'the gate is asked');
+            await b.menu(); await b.push('Sign out'); await b.says(OPEN); await sleep(1000); await b.hold(0);
+            await b.eval('World.gate.beat()'); await sleep(100); assert.strictEqual(await b.asks(), 'enter sign_out');
+            assert.match(await b.card(), /^The town square is open/); assert.strictEqual(await b.where(), '0 false');
+        });
+        await test('places: no errors', async function () { assert.deepStrictEqual(b.errors, []); });
     } finally { await b.close(); }
 }
 
@@ -577,7 +629,7 @@ async function others(at) {
         at.close(); await gate.stop();
     };
     await scan();
-    await Promise.all([run('names', names), run('logins', logins), run('whales', whales), run('phones', phones), run('others', others)]);
+    await Promise.all([run('names', names), run('logins', logins), run('whales', whales), run('places', places), run('phones', phones), run('others', others)]);
     console.log('\n' + passed + ' passed, ' + failed + ' failed   (' + Math.round((Date.now() - begin) / 1000) + ' s)');
     setTimeout(function () { process.exit(failed ? 1 : 0); }, 1400);
 })();

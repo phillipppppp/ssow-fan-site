@@ -5,7 +5,9 @@
 //
 //   OpenSea  /api/v2/accounts/{wallet}?include=wallets, with our key
 //            (docs.opensea.io, "Get account"): the profile that this
-//            wallet belongs to, or 404
+//            wallet belongs to, or 404. Without include=wallets it
+//            doesn't name the other wallets, and it hands out the same
+//            copy for a minute
 //   indexer  /api/v1/index-status and /api/v1/wallets/{wallet}/tokens,
 //            with our login; 20 whales on a page
 //
@@ -30,7 +32,7 @@ const PAGE = 20;
 const say = (status: number, body: unknown, head = {}) => Response.json(body, { status, headers: head });
 
 export function pretendWallets(now: () => number = Date.now) {
-    const wallets = new Map<string, Wallet>();
+    const wallets = new Map<string, Wallet>(), copies = new Map<string, { at: number; answer: unknown }>();
 
     function profile(url: URL, head: Headers): Response {
         if (url.origin !== 'https://api.opensea.io') throw new Error('that is not OpenSea: ' + url.href);
@@ -38,7 +40,12 @@ export function pretendWallets(now: () => number = Date.now) {
         const asked = /^\/api\/v2\/accounts\/(0x[0-9a-f]{40})$/i.exec(url.pathname)?.[1].toLowerCase() ?? '', w = wallets.get(asked), main = w?.of ?? asked, p = wallets.get(main);
         if (!w || !p || p.bio === null) return say(404, { errors: ['Account not found'] });
         const shown = [...wallets].filter(([a, x]) => a === main || (x.of === main && !x.secret)).map(([a]) => a);
-        return say(200, { address: main, username: '', bio: p.bio, website: '', profile_image_url: '', banner_image_url: '', social_media_accounts: [], joined_date: '2023-01-01', ...(url.searchParams.get('include') === 'wallets' ? { wallets: shown } : {}) });
+        const answer = { address: main, username: '', bio: p.bio, website: '', profile_image_url: '', banner_image_url: '', social_media_accounts: [], joined_date: '2023-01-01' };
+        if (url.searchParams.get('include') === 'wallets') return say(200, { ...answer, wallets: shown });
+        const copy = copies.get(asked);
+        if (copy && now() - copy.at < 60000) return say(200, copy.answer);
+        copies.set(asked, { at: now(), answer });
+        return say(200, answer);
     }
 
     function sheet(url: URL, head: Headers): Response {

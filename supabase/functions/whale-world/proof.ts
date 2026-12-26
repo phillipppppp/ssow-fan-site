@@ -3,11 +3,12 @@
 // and which whales are in it?
 //
 //   code()               a new code, like WhaleWorld-7K2M-9QXP
-//   shows(wallet, code)  is it in the bio of this wallet's profile at
-//                        OpenSea? Only who can log in there with the
+//   shows(wallet, code, may)  is it in the bio of this wallet's profile
+//                        at OpenSea? Only who can log in there with the
 //                        wallet can write it. 'yes', 'no', 'nobody'
 //                        (there is no profile) or 'other' (see
-//                        opensea.ts). No answer: Away or Off
+//                        opensea.ts). No answer: Away or Off. may(): may
+//                        it ask a second time, in another way?
 //   whalesOf(wallet, may)  the numbers of the original whales in it,
 //                        staked ones too, or null: nobody can tell now.
 //                        may() counts the questions (indexer.ts)
@@ -38,8 +39,8 @@ export function createProof(o: { opensea: OpenSea; indexer: Indexer }) {
         while (out.length < 8) for (const b of crypto.getRandomValues(new Uint8Array(16))) if (b < 248 && out.length < 8) out += SIGNS[b % 31];
         return NAME + '-' + out.slice(0, 4) + '-' + out.slice(4);
     }
-    async function shows(wallet: string, code: string): Promise<'yes' | 'no' | 'nobody' | 'other'> {
-        const it = await o.opensea.bio(wallet);
+    async function shows(wallet: string, code: string, may?: May): Promise<'yes' | 'no' | 'nobody' | 'other'> {
+        const it = await o.opensea.bio(wallet, may);
         return it.state !== 'ok' ? it.state : plain(it.bio).includes(plain(code)) ? 'yes' : 'no';
     }
     async function problems(may: May): Promise<string[]> {

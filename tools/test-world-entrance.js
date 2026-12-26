@@ -446,7 +446,7 @@ async function whales(at) {
 
 /* the made-up wallets of dev-world.ts */
 const THREE = '0x' + '1a'.repeat(20), ONE = '0x' + '2b'.repeat(20), MANY = '0x' + '3c'.repeat(20), NONE = '0x' + '4d'.repeat(20), NO_PROFILE = '0x' + '5e'.repeat(20);
-const YOURS = 'Which wallet has your whale?', BIO = 'Put this code in your OpenSea bio';
+const YOURS = 'Which wallet has your whale?', BIO = 'Put this code in your OpenSea bio', LOOKING = 'OpenSea can take up to a minute. We keep checking for you.';
 
 /* what a visitor does with wallets */
 function walleter(b) {
@@ -464,6 +464,9 @@ function walleter(b) {
 
 async function checks(at) {
     const b = await visitor(at.base), w = walleter(b);
+    const button = function () { return b.eval('(function (e) { return e.innerText + " " + e.disabled; })(document.querySelector("#card .Gate-btn.is-gold"))'); };
+    const after = async function (seconds) { await b.eval('window.skip += ' + seconds * 1000 + ';0'); await sleep(250); return b.asks(); };          /* needs CLOCK. → what the page asks in that time */
+    const back = 'window.dispatchEvent(new Event("focus"));0';                /* the player was at OpenSea, and is here again */
     try {
         await b.here(); await b.dev({ does: 'check', on: true }); await b.login('holder.one');
         await test('checks: after the login you paste your wallet, and nothing but an address ever leaves the page', async function () {
@@ -485,25 +488,36 @@ async function checks(at) {
             await b.push('Copy'); await b.wait('/Copied|Copy it by hand/.test(document.getElementById("card").innerText)');
             assert.strictEqual(await b.eval('getSelection().toString()'), await w.code(), 'it is selected, so copying by hand works too');
         });
-        await test('checks: when the code isn’t in the bio yet it says so, and gives OpenSea a moment', async function () {
-            await b.asks(); await b.push('Check'); assert.match(await b.says('The code isn’t in your bio yet'), /in the bio of 0x1a1a…1a1a/);
-            const button = function () { return b.eval('(function (e) { return e.innerText + " " + e.disabled; })(document.querySelector("#card .Gate-btn.is-gold"))'); };
-            assert.match(await button(), /^Check again in \d+ s true$/);
-            await b.eval('window.dispatchEvent(new Event("focus"));0'); assert.strictEqual(await button(), 'Check false', 'whoever comes back from OpenSea can check at once');
-            assert.strictEqual(await b.asks(), 'wallet_check');
-        });
         await test('checks: the same code is still there when the phone has loaded the page again', async function () {
-            const code = await w.code(); await b.here(); await b.says(BIO); assert.strictEqual(await w.code(), code);
+            const code = await w.code(); await b.send('Page.addScriptToEvaluateOnNewDocument', { source: CLOCK }).then(function (r) { w.clock = r; });
+            await b.here(); await b.says(BIO); assert.strictEqual(await w.code(), code);
+        });
+        await test('checks: you press Check once, then it goes on by itself for a minute, and says that OpenSea can take so long', async function () {
+            await b.asks(); await b.push('Check'); const card = await b.says(LOOKING); assert.match(card, /in the bio of 0x1a1a…1a1a/); assert.match(card, /WhaleWorld-/, 'you can still see the code');
+            assert.strictEqual(await b.asks(), 'wallet_check'); assert.match(await button(), /^Next check in \d+ s true$/);
+            assert.deepStrictEqual([await after(9), await after(1), await after(19), await after(1), await after(29)], ['', 'wallet_check', '', 'wallet_check', '']);
+            await b.says(LOOKING); assert.strictEqual(await after(1), 'wallet_check');
+            const end = await b.says('The code still isn’t there. Did you save it'); assert.ok(!end.includes('We keep')); assert.match(end, /in the bio of 0x1a1a…1a1a/);
+            assert.strictEqual(await button(), 'Check false', 'now you can press it again'); assert.strictEqual(await after(100), '');
+        });
+        await test('checks: it asks nothing while you are at OpenSea, and at once when you are back', async function () {
+            await b.push('Check'); await b.says(LOOKING); await b.asks(); await b.eval('window.unseen = true;0');
+            assert.deepStrictEqual([await after(11), await after(100)], ['', '']);
+            await b.eval('window.unseen = false; document.dispatchEvent(new Event("visibilitychange"));0'); await sleep(250); assert.strictEqual(await b.asks(), 'wallet_check'); await b.says(LOOKING);
+            await b.eval(back); assert.strictEqual(await after(2), '', 'however often you come and go, five seconds lie between two of them');
+            assert.strictEqual(await after(3), 'wallet_check');
+            assert.deepStrictEqual([await after(10), await after(20), await after(30), await after(60)], ['wallet_check', 'wallet_check', 'wallet_check', ''], 'and there is a whole minute again'); await b.says('The code still isn’t there');
         });
         await test('checks: with the code in the bio you see your whales and pick one', async function () {
-            await w.bio(THREE, 'I like to swim. ' + (await w.code()).toLowerCase());
-            /* the first time only the answer gets lost on the way */
+            await b.push('Check'); await b.says(LOOKING); await w.bio(THREE, 'I like to swim. ' + (await w.code()).toLowerCase());
+            /* it finds the code by itself, but this time the answer gets lost on the way */
             await b.eval('(function (real) { window.fetch = function (u, o) { window.fetch = real; return real(u, o).then(function () { throw new TypeError("lost"); }); }; })(window.fetch);0');
-            await b.push('Check'); await b.says('We can’t reach the town'); await b.push('Check');
+            await after(10); await b.says('We can’t reach the town. We keep trying for you.'); await after(20);
             assert.match(await b.says('Pick your whale'), /You can take the code out of your bio now/);
             assert.strictEqual(await w.whales(), '#4203 #5714 #7790');
             await b.wait('document.querySelectorAll(".Gate-whales canvas").length === 3', 'the three pictures');
             assert.strictEqual(await b.eval('document.querySelector(".Gate-whales button").getAttribute("aria-label")'), 'Whale #4203');
+            await b.send('Page.removeScriptToEvaluateOnNewDocument', w.clock); await b.here(); await b.says('Pick your whale');
             await b.push('#5714'); await b.says('What’s your name?'); await b.name('Tidewalker'); await b.inside(5714);
             assert.deepStrictEqual(b.errors, []);
         });
@@ -539,12 +553,13 @@ async function checks(at) {
             await b.push('#100'); await b.inside(100);
         });
         await test('checks: without a profile at OpenSea it says what to do', async function () {
-            await b.menu(); await b.push('Choose my whale'); await b.push('Add another wallet'); await w.paste(NO_PROFILE); await b.says(BIO); await b.push('Check'); await b.says('has no profile at OpenSea yet');
+            await b.menu(); await b.push('Choose my whale'); await b.push('Add another wallet'); await w.paste(NO_PROFILE); await b.says(BIO); await b.push('Check'); assert.ok(!(await b.says('has no profile at OpenSea yet')).includes('We keep'), 'nobody has to wait for that');
+            assert.match(await button(), /^Check again in \d+ s true$/); await b.eval(back); assert.strictEqual(await button(), 'Check false', 'whoever comes back from OpenSea can check at once');
         });
         await test('checks: when OpenSea doesn’t answer the code stays good', async function () {
-            const code = await w.code(), rest = 'window.dispatchEvent(new Event("focus"));0'; await w.bio(NO_PROFILE, code); await b.dev({ does: 'opensea', down: true });
-            await b.eval(rest); await b.push('Check'); await b.says('OpenSea doesn’t answer'); assert.strictEqual(await w.code(), code); await b.dev({ does: 'opensea' });
-            await b.eval(rest); await b.push('Another wallet'); await b.push('Back to the square'); await b.menu(); await b.push('Choose my whale'); await b.push('Go on with 0x5e5e…5e5e'); assert.strictEqual(await w.code(), code, 'and it isn’t lost when you look at something else');
+            const code = await w.code(); await w.bio(NO_PROFILE, code); await b.dev({ does: 'opensea', down: true });
+            await b.push('Check'); await b.says('OpenSea doesn’t answer right now. We keep trying for you.'); assert.strictEqual(await w.code(), code); await b.dev({ does: 'opensea' });
+            await b.push('Another wallet'); await b.push('Back to the square'); await b.menu(); await b.push('Choose my whale'); await b.push('Go on with 0x5e5e…5e5e'); assert.strictEqual(await w.code(), code, 'and it isn’t lost when you look at something else');
         });
         await test('checks: when nobody knows the whales of a wallet right now, you can look again', async function () {
             await b.dev({ does: 'indexer', down: true }); await b.push('Check'); await b.says('We couldn’t look into 0x5e5e…5e5e yet');
@@ -572,7 +587,7 @@ async function checks(at) {
             const panel = async function (text, note) { await b.eval('document.getElementById("test-panel").hidden && document.getElementById("test").click();0'); await b.push(text); await b.wait('document.getElementById("test-note").textContent.includes(' + JSON.stringify(note) + ')', note); };
             await panel('Typed numbers', 'Typed numbers count'); await b.here(); await b.inside(5714);
             await panel('Only checked whales', 'Only checked whales count'); await b.says(YOURS);
-            await panel('OpenSea doesn’t answer', 'OpenSea doesn’t answer now'); await w.paste(MANY); await b.says(BIO); await b.push('Check'); await b.says('Your code stays good');
+            await panel('OpenSea doesn’t answer', 'OpenSea doesn’t answer now'); await w.paste(MANY); await b.says(BIO); await b.push('Check'); await b.says('OpenSea doesn’t answer right now');
         });
         await test('checks: no errors', async function () { assert.deepStrictEqual(b.errors, []); });
     } finally { await b.close(); }
@@ -580,8 +595,8 @@ async function checks(at) {
 
 /* ---------- "still here", and signing out ---------- */
 
-/* the clock of the page can jump ahead (window.skip, in ms), its slow timer looks at it all the time, and window.unseen: nobody looks at this tab */
-const CLOCK = '(function () { const every = window.setInterval, now = performance.now.bind(performance); window.skip = 0; performance.now = function () { return now() + window.skip; }; window.setInterval = function (f, ms) { return every(f, ms === 10000 ? 40 : ms); }; Object.defineProperty(document, "hidden", { configurable: true, get: function () { return !!window.unseen; } }); })();';
+/* the clock of the page can jump ahead (window.skip, in ms), its timers look at it all the time, and window.unseen: nobody looks at this tab */
+const CLOCK = '(function () { const every = window.setInterval, now = performance.now.bind(performance); window.skip = 0; performance.now = function () { return now() + window.skip; }; window.setInterval = function (f, ms) { return every(f, ms === 10000 || ms === 1000 ? 40 : ms); }; Object.defineProperty(document, "hidden", { configurable: true, get: function () { return !!window.unseen; } }); })();';
 
 async function places(at) {
     const b = await visitor(at.base), over = async function (key) { return (await b.gate({ action: 'name', key: key, name: '' })).why === 'signed_out'; };
@@ -679,8 +694,11 @@ async function phones(at) {
                 assert.ok(r.text[0] >= r.box[0] && r.text[1] <= r.box[1] && r.box[1] <= r.copy && r.lines <= 2, s + ': the whole code can be seen, ' + JSON.stringify(r));
             }
             await b.size(390, 700, 3, true); await b.eval('document.getElementById("code").textContent = "' + real + '";0');
-            await b.push('Check'); await b.says('isn’t in your bio yet'); await fits('not there yet');
-            await w.bio(MANY, await w.code()); await b.eval('window.dispatchEvent(new Event("focus"));0'); await b.push('Check'); await b.says('Pick your whale'); await fits('many whales'); assert.ok(await big('find-whale') >= 16);
+            const clock = await b.send('Page.addScriptToEvaluateOnNewDocument', { source: CLOCK }); await b.here(); await b.says(BIO);
+            await b.push('Check'); await b.says(LOOKING); await fits('looking for the code');
+            for (const s of [10, 20, 30]) { await b.eval('window.skip += ' + s * 1000 + ';0'); await sleep(250); }
+            await b.says('The code still isn’t there'); await fits('not there'); await b.send('Page.removeScriptToEvaluateOnNewDocument', clock);
+            await w.bio(MANY, await w.code()); await b.push('Check'); await b.says('Pick your whale'); await fits('many whales'); assert.ok(await big('find-whale') >= 16);
             await b.push('My wallets'); await b.says('Your wallets'); await b.push('Remove'); await fits('wallets');
             await b.dev({ does: 'check', on: false }); await b.here(); await b.says('What’s your name?');
         });

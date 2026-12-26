@@ -425,6 +425,40 @@ await test('opensea: no answer is not a “no”, and the reason says nothing ab
     }
 });
 
+await test('opensea: the fast way first; the normal way only when the fast one fails, and only when we may ask once more', async () => {
+    const heard: string[] = [], { p, W, opensea } = openseaOf({ ask: (url: string, init: RequestInit) => { heard.push(new URL(url).search || 'normal'); return p.opensea.ask(url, init); } }), F = '?include=wallets';
+    const only = (fast: Any, normal: Any = null) => (url: URL) => { const how = url.search ? fast : normal; if (how === 'down') throw new TypeError('nobody there'); return how; };
+    const odd = (status: number, body = '{}') => new Response(body, { status });
+    let left = 9;
+    const may = () => Promise.resolve(left-- > 0), said = async (mood: Any, wallet = A) => { p.opensea.mood = mood; let r = ''; try { const it = await opensea.bio(wallet, may); r = it.state === 'ok' ? it.bio : it.state; } catch (e) { r = (e as Error).constructor.name; } return [r, ...heard.splice(0)]; };
+    same(await said('good'), ['Just a whale.', F], 'the fast one is enough');
+    W(B, { bio: '' });
+    same([await said('good', B), await said('good', D)], [['', F], ['nobody', F]], 'without the code, or without a profile, the normal one knows nothing more');
+    same(left, 9);
+    for (const fast of ['down', odd(400), odd(500), odd(503), odd(200), odd(200, '<html>')] as Any[]) same(await said(only(fast)), ['Just a whale.', F, 'normal'], String(fast?.status ?? fast));
+    same(left, 3, 'every second question is counted');
+    same(await said('down'), ['Away', F, 'normal'], 'both are gone');
+    same(await said(only(odd(500), Response.json({ address: B, bio: 'x' }))), ['Away', F, 'normal'], 'the normal way doesn’t say which other wallets belong to a profile, so this is no “other”');
+    same(await said(only(odd(500), odd(404))), ['nobody', F, 'normal']);
+    same(left, 0);
+    same(await said(only(odd(500))), ['Away', F], 'that was often enough');
+    left = 9;
+    let text = '';
+    for (const status of [401, 429]) text += await logged(async () => same(await said(only(odd(status))), [status === 401 ? 'Off' : 'Away', F], 'after ' + status + ' nobody asks once more'));
+    same(left, 9);
+});
+
+await test('opensea: what the normal way says can be a minute old', async () => {
+    let time = NOW;
+    const { p, W, opensea } = openseaOf({ now: () => time }), old = pretendWallets(() => time);
+    W(A, { bio: 'one' }); old.wallets.set(A, { bio: 'one', whales: [] });
+    const slow = createOpenSea({ key: () => KEY, now: () => time, patience: 60, ask: (url: string, init: RequestInit) => url.includes('include') ? Promise.resolve(new Response('', { status: 503 })) : old.opensea.ask(url, init) }), says = async (from: typeof slow) => { const it = await from.bio(A); return it.state === 'ok' ? it.bio : it.state; };
+    same([await says(slow), await says(opensea)], ['one', 'one']);
+    for (const x of [old, p]) x.wallets.get(A)!.bio = 'two';
+    time += 30000; same([await says(slow), await says(opensea)], ['one', 'two']);
+    time += 31000; same(await says(slow), 'two');
+});
+
 await test('opensea: when it wants no questions for a while, we ask none', async () => {
     let time = NOW;
     const { p, opensea } = openseaOf({ now: () => time }), heard = () => p.opensea.asked.splice(0).length;
@@ -434,7 +468,7 @@ await test('opensea: when it wants no questions for a while, we ask none', async
         p.opensea.mood = full(wait); await no(); p.opensea.mood = 'good';
         await no();
         time += most - 1; await no();
-        same(heard(), 1, wait + ': asked once');
+        same(heard(), 1, wait + ': asked once, also not the other way');
         time += 1; same((await opensea.bio(A)).state, 'ok', wait + ': and then it works again');
         heard();
     }
@@ -1115,7 +1149,9 @@ await test('wallets: when OpenSea does not answer, the code stays good, and the 
     const log = await logged(async () => same((await check(k)).why, 'opensea', 'our mistake, not the player’s'));
     yes(log.includes('OPENSEA_API_KEY') && !log.includes(key), log);
     key = KEY;
-    same((await check(k)).status, 200);
+    w.opensea.mood = (url: URL) => (url.search ? new Response('<html>' + W1, { status: 502 }) : null);
+    const half = await logged(async () => same((await check(k)).status, 200, 'the normal way is enough'));
+    yes(/fast way.*HTTP 502/.test(half) && !half.includes(W1) && !half.includes(r.own.code.code) && !half.includes(a.id), half);
 });
 
 await test('wallets: when the indexer does not answer, the check still counts, and the whales come later', async () => {
@@ -1433,24 +1469,24 @@ await test('limits: who is refused uses up nothing, so one network can not keep 
 await test('limits: checks cost our key at OpenSea, so there are only so many of them', async () => {
     await fresh(); await only_(true);
     wallet(W1, [1]);
-    const p = Array.from({ length: 4 }, (_, n) => person('many.' + n)), keys = [];
+    const p = Array.from({ length: 4 }, (_, n) => person('many.' + n)), keys: string[] = [];
     for (const one of p) { const key = await signIn(one); keys.push(key); await codeFor(key, W1); }
     openseaAsked();
     const go = async (key: string, most: number) => { let n = 0, r; for (; n < most; n++) if ((r = await check(key)).why !== 'not_there') break; return [n, r.why]; };
     clock = Math.ceil(clock / H) * H;
     for (const one of keys) await codeFor(one, W1);
-    same(await go(keys[0], 25), [20, 'slow_down'], 'everybody together, in a minute');
+    same(await go(keys[0], 45), [40, 'slow_down'], 'everybody together, in a minute');
     clock += M;
-    same(await go(keys[0], 25), [10, 'too_often'], 'one player, in an hour');
+    same(await go(keys[0], 45), [20, 'too_often'], 'one player, in an hour');
     same((await go(keys[1], 1))[1], 'not_there', 'the others go on');
-    same(openseaAsked(), 31, 'whoever is refused costs nothing');
+    same(openseaAsked(), 61, 'whoever is refused costs nothing');
     clock += H; await codeFor(keys[0], W1);
-    same(await go(keys[0], 20), [20, 'not_there']); clock += M;
-    same(await go(keys[0], 20), [10, 'tomorrow'], 'and in a day');
+    same(await go(keys[0], 40), [40, 'not_there']); clock += M;
+    same(await go(keys[0], 40), [20, 'tomorrow'], 'and in a day');
     clock += H; await codeFor(keys[0], W1);
     same((await check(keys[0])).why, 'tomorrow');
-    same((await rows("select n from ww_counts where what = 'check day' and who = '*'"))[0].n, 61);
-    await rows("update ww_counts set n = 2000 where what = 'check day' and who = '*'");
+    same((await rows("select n from ww_counts where what = 'check day' and who = '*'"))[0].n, 121);
+    await rows("update ww_counts set n = 5000 where what = 'check day' and who = '*'");
     await codeFor(keys[2], W1);
     openseaAsked();
     const r = await check(keys[2]);
@@ -1458,6 +1494,14 @@ await test('limits: checks cost our key at OpenSea, so there are only so many of
     clock = Math.ceil(clock / DAY) * DAY;
     await codeFor(keys[0], W1);
     same((await check(keys[0])).why, 'not_there', 'and then it begins again');
+    /* with its fast way gone, every check costs two questions */
+    w.opensea.mood = (url: URL) => (url.search ? new Response('', { status: 503 }) : null);
+    openseaAsked(); clock += H; await codeFor(keys[1], W1);
+    await logged(async () => {
+        same(await go(keys[1], 25), [20, 'slow_down']); clock += M;
+        same(await go(keys[1], 25), [10, 'too_often']);
+    });
+    same(openseaAsked(), 60, 'and none that wasn’t counted');
 });
 
 await test('limits: codes and looks ask the indexer, so there are only so many of them too', async () => {

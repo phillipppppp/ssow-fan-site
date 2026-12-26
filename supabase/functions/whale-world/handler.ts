@@ -80,7 +80,8 @@ const BODY = 8192;                           // bytes
 /* How often: [so many times, in this time]. Everybody together, one player, and one network. A whole neighbourhood can share one
    network on the phone, and a stranger may want to keep others out: so what many people share is over soon, and one network never
    gets everything there is. A login that gets in gives back what it counted: only the others fill up the hour of a network.
-   A check costs one question at OpenSea with our key, and codes and looks cost the indexer some.
+   A check costs one question at OpenSea with our key, or two when the first one fails, and all games of the site together may ask it
+   120 times a minute. Codes and looks cost the indexer some.
    The order counts: see ww_count. When two are full, the one that lasts longer has to come first. */
 type Who = 'all' | 'player' | 'network';
 const LIMITS: Record<string, [who: Who, most: number, within: number][]> = {
@@ -90,7 +91,7 @@ const LIMITS: Record<string, [who: Who, most: number, within: number][]> = {
     beat: [['player', 240, HOUR]],
     code: [['player', 30, HOUR]],
     look: [['player', 60, HOUR]],
-    check: [['all', 2000, DAY], ['all', 20, MINUTE], ['player', 60, DAY], ['player', 30, HOUR]],
+    check: [['all', 5000, DAY], ['all', 40, MINUTE], ['player', 120, DAY], ['player', 60, HOUR]],
     indexer: [['all', INDEXER, MINUTE]]
 };
 type Count = { what: string; who: string; slot: string; most: number };
@@ -368,7 +369,7 @@ export function createHandler(db: Any, deps: {
             if (!open) throw await refused('code_over', player);
             await limit('check', '', player);
             let is;
-            try { is = await proof.shows(open.wallet, open.code); } catch (e) {
+            try { is = await proof.shows(open.wallet, open.code, () => limit('check', '', player).then(() => true, () => false)); } catch (e) {
                 if (e instanceof Away) console.error('No answer from OpenSea.', e.message); else if (!(e instanceof Off)) throw e;       // opensea.ts has told our log why it is off
                 throw new No(503, 'opensea');
             }

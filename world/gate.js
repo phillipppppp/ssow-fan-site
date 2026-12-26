@@ -43,7 +43,10 @@
     const MINUTE = 60000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
     const BEAT = 5 * MINUTE, SOON = MINUTE, FRESH = 30000;       /* "still here"; after trouble; not again so soon when you come back to the page */
     const PATIENCE = 45000, PAUSE = 300; /* ms: for an answer; until you have typed a whole number */
-    const REST = 20000;                  /* ms until you can check your bio again: OpenSea needs a moment, and every check costs one of our questions there */
+    /* Looking for the code in your bio, in ms: you press Check once, then the page looks again by itself, so long after each time. Every
+       look costs one of our questions at OpenSea. SOONEST: never sooner, also when you come back to the page. REST: until you can press
+       it again when only you can change something. */
+    const GAPS = [10000, 20000, 30000], SOONEST = 5000, REST = 20000;
     const MANY = 12, AT_ONCE = 3;        /* so many whales you see at a glance, for more there is a field to find one; pictures on their way at the same time */
     /* The address of a wallet, alone or in a link. Nothing else that somebody pastes ever leaves this page: what opens a wallet is longer. */
     const ADDRESS = /(?:^|[^0-9a-z])(0x[0-9a-f]{40})(?![0-9a-z])/i;
@@ -75,7 +78,7 @@
         no_whales: 'There is no OG whale in this wallet right now. Is it in another one?',
         full: 'You have 10 wallets here already. Please remove one first.',
         code_over: 'This code is over. Please get a new one.',
-        not_there: 'The code isn’t in your bio yet. Did you save it there? OpenSea can need a moment until it shows.',
+        not_there: 'The code still isn’t there. Did you save it, and with the right wallet?',
         no_profile: 'This wallet has no profile at OpenSea yet. Log in there with it, and put the code in the bio.',
         other_wallet: 'OpenSea doesn’t show that this wallet belongs to your profile. Please make it public in your OpenSea settings, or use your main wallet.',
         opensea: 'OpenSea doesn’t answer right now. Your code stays good, so please try again in a minute.',
@@ -86,6 +89,13 @@
         number: 'Whale numbers go from 0 to 9999.',
         cancelled: 'You pressed Cancel on Discord’s page, so nothing happened. We only ever ask about the SSoW server, even if that page sounds like more.',
         forgetful: 'This browser doesn’t let this page remember anything, so the login can’t work. Please allow cookies for it, or use another browser.'
+    };
+    /* with these the page goes on looking for the code by itself, and says so */
+    const GOING_ON = {
+        not_there: 'OpenSea can take up to a minute. We keep checking for you.',
+        opensea: 'OpenSea doesn’t answer right now. We keep trying for you.',
+        offline: 'We can’t reach the town. We keep trying for you.',
+        slow_down: 'It is very busy right now. We keep trying for you.'
     };
     const CALM_DOWN = ['offline', 'trouble', 'off', 'broken', 'slow_down', 'too_often', 'bad'];      /* on a walk these are no reason to stop */
     const NAMELESS = ['name_first', 'name_again'];                                      /* first a name, then the town */
@@ -338,11 +348,22 @@
             } catch (e) { if (on()) refused(e, function () { newCode(wallet); }); }
         }
 
-        /* Then the code. Our server knows it too: it is still here when a phone has loaded the page again. why: what the last check said. */
-        function codeCard(why) {
-            const me = ++turn, c = own.code, code = make('b', { id: 'code', textContent: c.code }), left = line(''), check = button('Check', function () { checkBio(c.wallet); }, 'is-gold');
-            let rest = performance.now() + (why && why !== 'offline' ? REST : 0);
+        /* Then the code. Our server knows it too: it is still here when a phone has loaded the page again. You press Check once, and from
+           then on the page looks into your bio by itself, for a minute. It never does while you look at something else: then it goes on as
+           soon as you are back. */
+        function codeCard() {
+            const me = ++turn, c = own.code, code = make('b', { id: 'code', textContent: c.code }), left = line(''), says = make('p', { className: 'Gate-note', role: 'alert' }), goes = busy('');
+            const how = steps(['Log in to OpenSea with ' + short(c.wallet) + '.', 'Put the code in your bio and save it.', 'Come back here and press Check.']), where = line('It goes in the bio of ' + short(c.wallet) + '.');
+            let why = null, next = null, rest = 0;                               /* what the last look said; when the next one is due, null: when you press Check; until then you can't */
+            let looks = 0, asked = 0, asking = false;
             openMenu(false);
+            const check = button('Check', function () {
+                why = null;
+                looks = 0;
+                next = performance.now();
+                card.focus({ preventScroll: true });                             /* the button rests now, and what rests can't have the focus */
+                step();
+            }, 'is-gold');
             const copy = button('Copy', async function () {
                 getSelection().selectAllChildren(code);
                 let done = false;
@@ -350,18 +371,50 @@
                 try { await navigator.clipboard.writeText(c.code); done = true; } catch (e) { try { done = document.execCommand('copy'); } catch (e2) { /* it is selected: by hand then */ } }
                 copy.textContent = done ? 'Copied' : 'Copy it by hand';
             });
+            const paint = function () {
+                const minutes = Math.max(1, Math.ceil((c.until - now()) / MINUTE)), looking = next !== null, seconds = Math.ceil(((looking ? next : rest) - performance.now()) / 1000);
+                says.hidden = looking || !why;
+                if (!says.hidden) says.textContent = say(why);
+                goes.hidden = !looking;
+                if (looking) goes.lastChild.textContent = GOING_ON[why] || 'We look into your OpenSea bio…';
+                how.hidden = looking || !!why;
+                where.hidden = !how.hidden;
+                check.disabled = looking || seconds > 0;
+                check.textContent = !looking ? seconds > 0 ? 'Check again in ' + seconds + ' s' : 'Check' : asking || seconds <= 0 ? 'Checking…' : 'Next check in ' + seconds + ' s';
+                left.textContent = 'It works for ' + minutes + ' more minute' + (minutes === 1 ? '' : 's') + '. After the check you can delete it.';
+            };
+            const look = async function () {
+                let e = null;
+                asking = true;
+                asked = performance.now();
+                paint();
+                try { await call('wallet_check', { key: key }); } catch (e2) { e = e2; }
+                asking = false;
+                if (me !== turn) return;
+                if (!e || own && isMine(c.wallet)) { pickWhale(null, true); return; }              /* also when a look before this one was fine, and only its answer got lost */
+                if (e.why === 'code_over') { codeOver(c.wallet); return; }
+                if (!own || !own.code || ['signed_out', 'no_role', 'closed', 'not_now', 'full'].includes(e.why)) { refused(e, whaleCard); return; }
+                if (own.code.code !== c.code) { codeCard(); return; }                              /* there is a newer one, from another tab */
+                why = e.why;
+                const on = GOING_ON[why] && looks < GAPS.length;
+                next = on ? performance.now() + GAPS[looks++] : null;
+                rest = GOING_ON[why] ? 0 : performance.now() + REST;
+                paint();
+            };
             const step = function () {
                 if (me !== turn) { clearInterval(timer); return; }
-                const ms = c.until - now(), minutes = Math.ceil(ms / MINUTE), seconds = Math.ceil((rest - performance.now()) / 1000);
-                if (ms <= 0) { codeOver(c.wallet); return; }
-                left.textContent = 'It works for ' + minutes + ' more minute' + (minutes === 1 ? '' : 's') + '. After the check you can delete it.';
-                check.disabled = seconds > 0;
-                check.textContent = seconds > 0 ? 'Check again in ' + seconds + ' s' : 'Check';
+                if (asking) return;
+                if (c.until <= now()) { codeOver(c.wallet); return; }
+                if (next !== null && performance.now() >= next && !document.hidden) look(); else paint();
             };
             const timer = setInterval(step, 1000);
-            returned = function () { if (me === turn) { rest = 0; step(); } };
-            show([title('Put this code in your OpenSea bio'), note(why), make('div', { className: 'Gate-code' }, [code, copy]),
-                why ? line('It goes in the bio of ' + short(c.wallet) + '.') : steps(['Log in to OpenSea with ' + short(c.wallet) + '.', 'Put the code in your bio and save it.', 'Come back here and press Check.']),
+            returned = function () {
+                if (me !== turn) return;
+                rest = 0;
+                if (next !== null) { looks = 0; next = Math.max(performance.now(), asked + SOONEST); }
+                step();
+            };
+            show([title('Put this code in your OpenSea bio'), says, goes, make('div', { className: 'Gate-code' }, [code, copy]), how, where,
                 out('Open OpenSea', o.opensea, 'Gate-btn'), check, left, line('Never use a code from somebody else.'),
                 links([small('Another wallet', walletCard), wayOut()])], closable());
             step();
@@ -370,21 +423,6 @@
         function codeOver(wallet) {
             turn++;
             show([title('This code is over'), line('A code only works for 15 minutes.', 'Gate-lead'), button('Get a new code', function () { newCode(wallet); }, 'is-gold'), links([small('Another wallet', walletCard), wayOut()])], closable());
-        }
-
-        async function checkBio(wallet) {
-            const me = ++turn, on = function () { return me === turn; };
-            show([title('One moment'), busy('We look into your OpenSea bio…'), links([small('Back', codeCard)])]);
-            try {
-                await call('wallet_check', { key: key });
-                if (on()) pickWhale(null, true);
-            } catch (e) {
-                if (!on()) return;
-                if (own && isMine(wallet)) pickWhale(null, true);                  /* the check before this one was fine, only its answer got lost */
-                else if (e.why === 'code_over') codeOver(wallet);
-                else if (own && own.code && !['signed_out', 'no_role', 'closed', 'not_now', 'full'].includes(e.why)) codeCard(e.why);
-                else refused(e, function () { checkBio(wallet); });
-            }
         }
 
         /* And then the whales in your wallets. done: the check has just worked. What we know comes at once, and what is new in there a

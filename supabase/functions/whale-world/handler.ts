@@ -237,11 +237,10 @@ export function createHandler(db: Any, deps: {
             await limit('sign_in', at.network);
             const asked = now(), pass = await orTrouble(() => discord.login({ code: b.code, proof: b.proof, uri: at.uri }));
             if (!pass) throw new No(400, 'old_login');
-            const giveBack = () => later(discord.bye(pass.token));
-            const [who, member] = await orTrouble(() => Promise.all([discord.who(pass.token), discord.member(pass.token)])).catch((e) => { giveBack(); throw e; });
+            const [who, member] = await orTrouble(() => Promise.all([discord.who(pass.token), discord.member(pass.token)]));
             if (!who || member.state === 'signed_out') throw new No(400, 'old_login');
             if (member.state !== 'holder') {
-                giveBack();
+                later(discord.bye(pass.token));
                 await run('ww_role_lost', { p_player: who.id, p_asked: iso(asked) });
                 throw new No(403, 'no_role', undefined, { member: member.state === 'member', as: who.name });
             }

@@ -16,7 +16,9 @@
 //   member(token)  { state, nick }: 'holder' has the role, 'member' is
 //                  in the server without it, 'stranger' is not in the
 //                  server, 'signed_out' means the token is over
-//   bye(token)     gives back what the player allowed. Never an error.
+//   bye(token)     gives back what the player allowed. Discord ends all
+//                  logins of this player with it, on every device.
+//                  Never an error.
 //
 // No answer, or a strange one, is an Away: it must never count as "has
 // no role". Off: something is wrong with the four secrets. The log says
@@ -31,7 +33,7 @@ import { readUpTo } from './read.ts';
 
 const HOST = 'https://discord.com', API = HOST + '/api/v10', TOKEN = HOST + '/api/oauth2/token';
 const SCOPES = ['identify', 'guilds.members.read'];
-const AGENT = 'DiscordBot (https://ssow-fan-site.vercel.app, 1.0)';      // the form Discord wants; it is no bot
+const AGENT = 'DiscordBot (https://deno.com, 2.0)';                      // the form Discord wants: which program asks. It is no bot
 const PATIENCE = 6000;                       // ms for one question
 const SHORT = 2000;                          // ms: when Discord is busy for no longer than this, we ask once more
 const BIG = 200000;                          // bytes: no honest answer is longer

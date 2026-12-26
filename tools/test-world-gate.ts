@@ -175,6 +175,7 @@ await test('discord: every question goes to discord.com only, and follows nobody
     const pass = await discord.login({ code: await codeOf(x), proof: PROOF, uri: URI });
     await discord.who(pass!.token); await discord.member(pass!.token); await discord.bye(pass!.token);
     same(inits, Array(4).fill(['https://discord.com', 'error', true]));
+    same(x.d.asked.map((q) => q.head.get('user-agent')).filter((agent) => !agent || /ssow|whale|phillipp/i.test(agent)), [], 'and the name of the program says nothing about us');
 });
 
 /* ---------- the SSoW indexer ---------- */
@@ -568,9 +569,19 @@ await test('gate: when Discord does not answer, nobody new gets in', async () =>
         d.mood = (url: URL) => { if (url.pathname.endsWith(part)) throw new TypeError('nobody there'); return null; };
         same((await logIn(a)).why, 'trouble', part);
     }
-    same([await count('ww_players'), d.tokens.size], [0, 0], 'and nothing is left lying around');
+    same([await count('ww_players'), await count('ww_visits')], [0, 0], 'and we keep nothing');
     d.mood = 'good';
     same((await logIn(a)).status, 200);
+});
+
+await test('gate: a login that breaks off in the middle leaves your other devices alone', async () => {
+    await fresh();
+    const phone = await into(a);
+    d.mood = (url: URL) => { if (url.pathname.endsWith('/member')) throw new TypeError('nobody there'); return null; };
+    same((await logIn(a, ELSEWHERE)).why, 'trouble');
+    d.mood = 'good';
+    clock += 11 * M;
+    same((await beat(phone)).status, 200, 'Discord ends all logins of a player together, so nothing may be given back here');
 });
 
 await test('gate: before the settings are there the login says so', async () => {

@@ -12,7 +12,8 @@
    They are elements of the page and not part of the picture, so they
    have the same size in every view and are easy to read. A tag sits
    right above the hat, ears or flames of its whale (whale.high). Where
-   names would lie on each other they go up a bit; yours never moves.
+   names would lie on each other, those of the whales behind make room:
+   up, or a bit to the side, whatever is nearer. Yours never moves.
    ============================================================ */
 
 (function () {
@@ -21,7 +22,9 @@
     const GAP = 5;                       /* CSS pixels between a whale and its tag */
     const TIGHT = 4;                     /* this close to the sign at a door a tag makes room */
     const ROOM = 2, EDGE = 4;            /* between two tags; to the upper end of the screen */
-    const PILE = 4;                      /* so many tags above each other; who finds no room has no tag for a moment */
+    const PILE = 7;                      /* so many tags above each other; who finds no room has no tag for a moment */
+    const ASIDE = 1.4;                   /* a pixel to the side counts more than one up */
+    const STAY = 16;                     /* so much better a new place has to be, and so far in front somebody has to come, or the names would dance */
 
     /* our own drawing: a gold medal with the tail of a whale */
     const SVG = 'http://www.w3.org/2000/svg';
@@ -41,7 +44,7 @@
         let now = '';
         e.className = 'Tag';
         return {
-            element: e, lift: 0, wide: 0, high: 0,
+            element: e, lift: 0, aside: 0, up: 0, side: 0, front: null, wide: 0, high: 0,      /* lift, aside: where it is, on its way to up, side */
             set: function (t) {
                 const next = (t.badge ? '*' : ' ') + t.name;
                 if (next === now) return;
@@ -68,7 +71,7 @@
                 t.element.classList.toggle('is-mine', w === me);
                 t.x = s.left + (w.x - c.x) * s.css;
                 t.y = s.top + (w.y - (w.up || 0) - w.whale.high - c.y) * s.css - GAP;
-                t.front = w === me ? Infinity : w.y;
+                if (w === me || t.front === null || t.front === Infinity || Math.abs(w.y - t.front) > STAY / 2) t.front = w === me ? Infinity : w.y;
                 const on = t.x > -120 && t.x < window.innerWidth + 120 && t.y > -10 && t.y < window.innerHeight + 60;
                 t.element.hidden = !on;
                 if (on) seen.push(t);
@@ -76,23 +79,39 @@
             /* first all sizes, then all places: the browser measures only once */
             seen.forEach(function (t) { t.wide = t.element.offsetWidth; t.high = t.element.offsetHeight; });
 
-            /* yours has its place first, then the whales in front: who comes later goes up until there is room */
+            /* yours has its place first, then the whales in front: who comes later takes the nearest one that is free */
             const placed = [];
             seen.sort(function (a, b) { return b.front - a.front; }).forEach(function (t) {
-                const least = t.high + EDGE, y = Math.max(least, t.y), half = t.wide / 2;
-                let low = y, away = !!sign && t.x + half > sign.left - TIGHT && t.x - half < sign.right + TIGHT && y - t.high < sign.bottom + TIGHT && y > sign.top - TIGHT;
-                for (let n = 0; !away && n <= placed.length; n++) {
-                    const other = placed.find(function (p) { return Math.abs(p.x - t.x) < (p.wide + t.wide) / 2 + ROOM && low > p.top - ROOM && low - t.high < p.low + ROOM; });
-                    if (!other) break;
-                    low = other.top - ROOM;
-                    away = low < least || y - low > PILE * (t.high + ROOM);
-                }
-                if (!away) placed.push({ x: t.x, wide: t.wide, top: low - t.high, low: low });
-                const lift = away ? 0 : y - low;
-                t.lift = t.front === Infinity || Math.abs(lift - t.lift) < 1 ? lift : t.lift + (lift - t.lift) * 0.3;
-                t.element.classList.toggle('is-away', away);
-                t.element.style.transform = 'translate(' + Math.round(t.x) + 'px,' + Math.round(y - t.lift) + 'px) translate(-50%,-100%)';
+                const y = Math.max(t.high + EDGE, t.y), half = t.wide / 2;
+                let to = null;
+                if (!sign || t.x + half <= sign.left - TIGHT || t.x - half >= sign.right + TIGHT || y - t.high >= sign.bottom + TIGHT || y <= sign.top - TIGHT) to = place(t, y, placed, sign);
+                if (to) { placed.push({ x: t.x + to.side, wide: t.wide, top: y - to.up - t.high, low: y - to.up }); t.up = to.up; t.side = to.side; }
+                t.lift = glide(t.lift, t.up, t.front === Infinity);
+                t.aside = glide(t.aside, t.side, t.front === Infinity);
+                t.element.classList.toggle('is-away', !to);
+                t.element.style.transform = 'translate(' + Math.round(t.x + t.aside) + 'px,' + Math.round(y - t.lift) + 'px) translate(-50%,-100%)';
             });
+        }
+        const glide = function (from, to, now) { return now || Math.abs(to - from) < 1 ? to : from + (to - from) * 0.3; };
+
+        /* The nearest free place for a tag: { up, side }, in CSS pixels from its own one, or null. It fits right above another tag, right
+           beside one, or both; y: its lower edge */
+        function place(t, y, placed, sign) {
+            const most = PILE * (t.high + ROOM), wide = t.wide / 2 + 8, near = placed.filter(function (p) { return Math.abs(p.x - t.x) < (p.wide + t.wide) / 2 + wide + ROOM && p.low > y - most - t.high && p.top < y + ROOM; });
+            const free = function (side, up) {
+                const x = t.x + side, low = y - up, half = t.wide / 2;
+                if (low - t.high < EDGE || up > most || up < 0 || Math.abs(side) > wide) return false;
+                if (sign && side + up && x + half > sign.left && x - half < sign.right && low - t.high < sign.bottom && low > sign.top) return false;
+                return !near.some(function (p) { return Math.abs(p.x - x) < (p.wide + t.wide) / 2 + ROOM - 0.01 && low > p.top - ROOM + 0.01 && low - t.high < p.low + ROOM - 0.01; });
+            };
+            if (free(0, 0)) return { up: 0, side: 0 };
+            const ups = [0], sides = [0];
+            near.forEach(function (p) { ups.push(y - p.top + ROOM); [-1, 1].forEach(function (k) { sides.push(p.x + k * ((p.wide + t.wide) / 2 + ROOM) - t.x); }); });
+            let best = null, cost = Infinity;
+            const look = function (side, up, less) { const c = up + ASIDE * Math.abs(side) - less; if (c < cost && free(side, up)) { best = { up: up, side: side }; cost = c; } };
+            if (t.up || t.side) look(t.side, t.up, STAY);
+            sides.forEach(function (side) { ups.forEach(function (up) { look(side, up, 0); }); });
+            return best;
         }
         return { step: step };
     }

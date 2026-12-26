@@ -557,6 +557,11 @@ Built since 27 December 2026. **Nothing of it is live.** The town works without 
 - **What others get:** a made-up word for this visit, the username, the gold badge, where the whale is, which way it looks and whether it walks. To draw it, a browser needs its picture and its traits, so the room sends those. **It doesn't send the number, but the official picture shows which whale it is:** who really wants to can look it up in the collection. That can't be avoided when others see a whale.
 - **Steps the room doesn't believe** (too fast, through a wall, off the map) are not passed on. After too many of them the line is cut. A slow line gets some slack.
 - **Limits:** five messages a second per player are normal; who sends many more, or nonsense, is out. One line per player: a second device closes the first.
+- **How the others walk:** a whale follows the way it is told about 0.3 seconds later than it really was, and a bit faster or slower to stay that far behind. So it stays smooth when messages come unevenly. Who stands lower in the picture is in front. Everybody leaves footprints in the snow.
+- **Names in a crowd:** a name looks for the nearest free place above its whale, up or a little to the side, and stays there for a while. Names never lie on each other; yours comes first. When 22 whales stand on one spot, all names fit on a computer and 17 on a phone; the rest come back when the whales spread out.
+- **Arriving:** with others in town, people arrive spread around the fountain, not all on one spot.
+- **When the line breaks,** the others stay 5 seconds, then you walk alone, and the page tries again by itself, less and less often.
+- **Hiding:** a button in the profile, always there. Who hides still sees the others.
 - **It costs nothing.** The free plan has 100,000 requests a day (20 messages from players count as one) and 13,000 GB-s, about 28 hours of a room that is awake. When it is used up, Cloudflare refuses until 08:00 Philippine time; there is no card, so there is no bill.
 
 ### The sessions
@@ -564,25 +569,30 @@ Built since 27 December 2026. **Nothing of it is live.** The town works without 
 | When | What |
 |---|---|
 | 27 December, session 1 | **Done:** the room and the pass, with all checks. Only on the owner's computer |
-| 28 December, session 2 | The other whales in the town, hiding in the profile, the line at the first time, the switch and the testers on the admin page, the privacy note. A test with 20 pretend whales, also as slow as a phone. The test of the privacy note then has to know the two new columns, `unseen` and `tester` |
+| 27 December, session 2 | **Done, waiting for the owner's look:** the other whales in the town, hiding in the profile, the line at the first time, the switch and the testers on the admin page, the privacy note, and a town with 20 pretend whales to try at home |
 | 29 December, session 3 | Only small fixes, and going live with the switch OFF, after the owner's yes. If session 2 isn't finished that evening, it waits for January |
 | 30 December | The launch, with it OFF |
 | 31 December, from 01:00 | The big security review by a fresh agent, fixes, a test with at least three testers for 20 minutes, on iPhone and Android. All good by 15:00: ON. If not, January |
 
 ### What the owner does
 
-1. Two-step login at Cloudflare on, if it isn't yet.
+1. Two-step login at Cloudflare. Done, it is on.
 2. When it is time: double-click `tools/cloudflare-login.cmd` and press Allow. The window says what Cloudflare's page may ask for. `tools\cloudflare-login.cmd out` takes it back.
 3. The secret for the two servers, with a double-click. The file for it comes in session 3; nobody sees the secret.
 4. Say yes before anything goes live, find the testers, and turn the switch.
 
-The address will be `whale-town.ssow-town.workers.dev`, if `ssow-town` is free.
+The address will be `whale-town.ssow-town.workers.dev`, if `ssow-town` is free. If it isn't, the address in the first lines of `world/index.html` has to change with it, or the browser refuses the line.
+
+**To see it at home:** double-click `tools/play-with-20-whales.cmd`. The town opens with 20 pretend whales, without a login; the window shows the address for a phone in the same Wi-Fi. The computer and the phone see each other there too. It needs nothing that is live.
 
 ### The tests
 
 - `node tools/test-world-room.mjs`: the rules of the room, 19 tests, one of them a minute with 20 whales that all walk.
 - `node tools/test-world-cloud.mjs`: the real program in Cloudflare's own test server on this computer, 12 tests, with pretend pictures.
 - `tools/test-world-gate.ts`: the pass, the switch, the testers and hiding, in the tests of the gate.
+- `node tools/test-world-others.mjs`: how the others come, walk and go, and what happens when the line breaks, 24 tests with the real rules of the room.
+- `node tools/test-world-together.js`: invisible browsers that see each other, hiding, the admin switch, and the 20 whales, also 4 times slower. `:two`, `:admin` or `:crowd` for one part.
+- `tools/world-room.ts` is the room at home, with the same `room.js` as at Cloudflare.
 
 ## The whales
 
@@ -901,6 +911,7 @@ The normal site menu sits on top and the town fills the rest of the screen. Dark
 | `choose.js` | The cards of "Choose your whale", and the pixel whale that walks next to them |
 | `og-art.js` | The small official pictures of the OG whales, for these cards only |
 | `tags.js` | The names above the whales, and how they make room for each other |
+| `others.js` | The other whales: the line to the room, and how they walk |
 | `admin.html`, `admin.js`, `admin.css` | The admin page. Linked from nowhere |
 | `try.js` | The test panel, only on the owner's computer and in the home Wi-Fi. Never goes online |
 | `whale-art.js` | Whale number to finished frames. The only file that knows where whales come from |
@@ -1101,3 +1112,4 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 - **2026-12-26, "Choose your whale":** the cards with the official OG art, the pixel whale walking next to them, "Current" and "Staked". Tried on five sizes of screen, and once with the real pictures from the internet. All tests ran again, and the rehearsal of the release. Pushed as a backup on the owner's word. Not merged, not published, the live server not touched.
 - **2026-12-26, the quiet release:** on the owner's "publish it", two days earlier than planned. All 172 files that were live stayed the same on both sites, and 626 other things in the database too. A stranger can't read or write our tables. The owner tried it live: login on the computer, on an iPhone from Safari and from a link inside Discord, Cancel, an account outside the server, two devices, the admin page, and the check of their own wallet. Everything worked, and the switch for checked whales is ON. The 21st made-up login within a minute is refused, and home and mobile data count as two networks. Not tried: an account that is in the server without the role. The exception for `2a06:98c0:` is out of the code and tested, but this change is **not on the live server yet**. After it goes there: 21 made-up logins again, and the home network has to keep its fingerprint in `ww_counts`.
 - **2026-12-27, seeing each other, session 1:** the room at Cloudflare and the pass from our login server, see [Part 3](#part-3-seeing-each-other). 41 new tests, and all older ones of the gate, the entrance, the admin page and the release ran again. Also ready: the file for the login at Cloudflare, not used yet. Pushed as a backup, which the owner allows after every session. Not merged, not live, nothing at Cloudflare or Supabase touched.
+- **2026-12-27, seeing each other, session 2:** the other whales walk in the town, on the owner's computer only, see [Part 3](#part-3-seeing-each-other). Slowed down 4 times it still shows about 70 to 140 pictures a second with 20 whales; while they arrive, single pictures take up to 0.2 seconds, once 0.6. Not tried on a real phone yet. All tests of the gate, the entrance, the admin page, the art, the town and the release ran again. Pushed as a backup. Not merged, not live, nothing at Cloudflare or Supabase touched.

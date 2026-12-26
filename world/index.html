@@ -16,9 +16,9 @@
     <meta property="og:image:height" content="630">
     <meta property="og:image:alt" content="Pixel Whales by the whale fountain on the town square at sunset">
     <meta name="twitter:card" content="summary_large_image">
-    <!-- what this page may load, and from where: only our own scripts, the gate, the fonts and the pictures of the whales -->
+    <!-- what this page may load, and from where: only our own scripts, the gate, the room where whales see each other, the fonts and the pictures of the whales -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:;
-        connect-src 'self' https://brinxceqiczxanmxvoph.supabase.co https://ipfs.filebase.io https://ipfs2.seadn.io https://gateway.pinata.cloud; base-uri 'none'; form-action 'none'">
+        connect-src 'self' https://brinxceqiczxanmxvoph.supabase.co wss://whale-town.ssow-town.workers.dev https://ipfs.filebase.io https://ipfs2.seadn.io https://gateway.pinata.cloud; base-uri 'none'; form-action 'none'">
     <link rel="icon" type="image/png" sizes="32x32" href="../images/favicon-32.png">
     <!-- found from /world too, without the slash at the end: see first.js -->
     <script src="../world/first.js"></script>
@@ -52,6 +52,9 @@
 
     <p class="Hint" id="hint" hidden>Walk with the arrow keys</p>
 
+    <!-- once, the first time that others can see you -->
+    <div class="Seen" id="seen" role="status" hidden><span>Other holders can see your whale and name. You can hide in your profile.</span><button type="button" id="seen-ok">OK</button></div>
+
     <div class="Stick" id="stick" aria-hidden="true"><i></i></div>
 
     <!-- the entrance, and the card for your name: filled by gate.js -->
@@ -80,6 +83,7 @@
     <script src="party.js"></script>
     <script src="input.js"></script>
     <script src="game.js"></script>
+    <script src="others.js"></script>
     <script src="draw.js"></script>
     <script src="tags.js"></script>
     <script src="og-art.js"></script>

@@ -4,8 +4,8 @@
    map.js says what is where, game.js walks, input.js reads the keys
    and the joystick, zoom.js knows the three views, sky.js the light of
    every hour, party.js what happens at New Year, draw.js draws,
-   whale-art.js brings the whales, tags.js the names above them and
-   gate.js lets you in: until then the camera strolls over the square and
+   whale-art.js brings the whales, others.js those of the other players,
+   tags.js the names above them and gate.js lets you in: until then the camera strolls over the square and
    nobody walks. This file starts them, keeps the clock and works the
    buttons.
 
@@ -17,7 +17,7 @@
 (function () {
     'use strict';
 
-    const Art = window.WhaleArt, Town = window.WorldMap, Game = window.WorldGame, Draw = window.WorldDraw, Zoom = window.WorldZoom, Sky = window.WorldSky, Party = window.WorldParty, Tags = window.WorldTags;
+    const Art = window.WhaleArt, Town = window.WorldMap, Game = window.WorldGame, Draw = window.WorldDraw, Zoom = window.WorldZoom, Sky = window.WorldSky, Party = window.WorldParty, Tags = window.WorldTags, Others = window.WorldOthers;
     const $ = function (id) { return document.getElementById(id); };
 
     /* only on the owner's computer (also in its Wi-Fi), never on the site */
@@ -82,8 +82,9 @@
         if (scene.me) {
             Game.step(me, input.way(), Math.min(past, 1000), World.town);
             me.view = me.whale.turn(me.way, me.view);
-            prints.walk(me, now, scene.snow && Town.snowy(me.x, me.y));
         }
+        others.step(Math.min(past, 1000));
+        scene.whales.forEach(function (w) { prints.walk(w, now, scene.snow && Town.snowy(w.x, w.y)); });
         scene.zoom = zoom.step(past, scene.calm);
         look(past);
         flock.step(scene.whales, Math.min(past, 1000));
@@ -93,6 +94,26 @@
         atDoor(past);
         names.step(scene.whales, World.view, shown && scene.me ? $('door').getBoundingClientRect() : null, scene.me);
         if (me.move === 'walk') $('hint').hidden = true;
+    }
+
+    /* ---------- the others ----------
+       They come and go as others.js says. The first time that somebody can see you, a line tells you so. */
+
+    let hides = false;                   /* you don't want to be seen */
+    const others = Others.start({
+        me: function () { return scene.me; }, map: function () { return World.town; },
+        add: function (w) { scene.whales.push(w); }, remove: function (w) { const i = scene.whales.indexOf(w); if (i >= 0) scene.whales.splice(i, 1); },
+        make: Art.fromRoom, guest: Art.guest,
+        shown: function () { if (!hides && !keep.get('seen')) $('seen').hidden = false; }
+    });
+    World.others = others;
+    $('seen-ok').addEventListener('click', function () { keep.set('seen', 'yes'); $('seen').hidden = true; });
+    document.addEventListener('visibilitychange', function () { if (document.hidden) others.rest(); });
+    /* town: the way to them from the gate, or null. On your own computer it is that computer, by whatever address you came. */
+    function way(town, unseen) {
+        hides = unseen;
+        if (hides) $('seen').hidden = true;
+        others.town(town && LOCAL ? { url: location.origin, pass: town.pass } : town);
     }
 
     /* ---------- in and out ----------
@@ -130,6 +151,7 @@
         label(you);
         if (number !== null) Art.keep(number).catch(function () { /* then it is fetched again next time */ });
         if (scene.me) return;
+        if (others.open() && me.x === Town.start.x && me.y === Town.start.y) nextTo();
         Object.assign(me, Party.aside(World.town, me.x, me.y), { move: 'idle' });
         glide = { x: scene.eye.x, y: scene.eye.y, ms: 0 };
         scene.me = me;
@@ -139,10 +161,19 @@
         if (sound) sound.town(true);
         if (document.activeElement) document.activeElement.blur();      /* so the arrow keys walk */
     }
+    /* everybody arrives at the fountain: not all on the same spot */
+    function nextTo() {
+        for (let n = 0; n < 20; n++) {
+            const x = Math.round(Town.start.x + (Math.random() - 0.5) * 240), y = Math.round(Town.start.y + (Math.random() - 0.5) * 44);
+            if (Town.free(x, y) && Town.free((x + Town.start.x) / 2, (y + Town.start.y) / 2)) { me.x = x; me.y = y; me.up = Town.up(x, y); return; }
+        }
+    }
     function leave() {
         if (!scene.me) return;
         scene.eye = { x: me.x, y: me.y };
         World.round = 0;
+        others.leave();
+        $('seen').hidden = true;
         scene.me = glide = null;
         scene.whales.splice(scene.whales.indexOf(me), 1);
         document.body.classList.remove('is-inside');
@@ -279,7 +310,7 @@
         url: LOCAL ? '/gate' : CLOUD, discord: ['https://discord.com/oauth2/authorize'].concat(LOCAL ? location.origin + '/discord' : []),      /* on your own computer also a pretend one */
         opensea: LOCAL ? '/opensea' : 'https://opensea.io/settings/profile',
         keep: keep, last: Art.last, picture: Art.picture, fetch: Art.load, forget: function () { Art.forget(); window.OgArt.forget(); keep.forget('door'); },
-        inside: function () { return !!scene.me; }, arrive: arrive, leave: leave, label: label, room: function (r) { room = r; }
+        inside: function () { return !!scene.me; }, arrive: arrive, leave: leave, label: label, room: function (r) { room = r; }, town: way
     });
 
     if (LOCAL) {

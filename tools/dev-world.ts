@@ -23,6 +23,13 @@
 // environment, under the names they have in Supabase. When all of them
 // are there, only checked whales count from the start.
 //
+// Whales see each other here too: world-room.ts is our room at
+// Cloudflare, with the same rules. It begins with off, like the real one;
+// the switch is on the admin page. --crowd turns it on, with 20 pretend
+// whales in it, and nobody has to log in: the page gets a visit of a
+// test account that is ready to walk (try.js asks for it). This computer
+// gets the first one, every other device the second.
+//
 // POST /dev { does, ... } is what that page and the test panel (try.js)
 // can do:
 //   people                    → the test accounts
@@ -30,6 +37,10 @@
 //                               (id: null, Cancel) → where it leads
 //   role { yes, id? }         → gives or takes the holder role; without
 //                               an id from whoever logged in last
+//   crowd                     → { key } of a visit, only with --crowd
+//   ready { n }               → { key } of a visit with a checked whale and
+//                               a name, of the first (0) or second (1)
+//                               test account
 //   nick { id, nick }         → another name in the SSoW server
 //   discord { down }          → Discord doesn't answer any more; the same
 //                               with opensea and indexer
@@ -50,6 +61,7 @@ import { createProof } from '../supabase/functions/whale-world/proof.ts';
 import { makeLocalDb } from './dev-backend.ts';
 import { APP, pretendDiscord, withoutSecret } from './world-discord.ts';
 import { KEY, LOGIN, pretendWallets, type Wallet } from './world-opensea.ts';
+import { homeRoom } from './world-room.ts';
 
 const given = (name: string) => Deno.args.find((a) => a.startsWith('--' + name + '='))?.slice(name.length + 3);
 const port = Number(given('port') ?? 8790), numbers = given('real')?.split(',');
@@ -100,11 +112,33 @@ const proof = createProof({
     indexer: createIndexer({ login: () => ({ user: secrets.WORLD_INDEXER_USER, password: secrets.WORLD_INDEXER_PASSWORD }), now, ...(real ? {} : { ask: sea.indexer.ask }) })
 });
 const discord = createDiscord(real ? { settings: () => real, ask: withoutSecret(real.client), now } : { settings: () => APP, ask: pretend.ask, now });
+const crowded = Deno.args.includes('--crowd') && !real, room = homeRoom({ now, home, crowd: crowded });
 const handle = createHandler(client, {
-    now, home, proof, password: () => password, serverKey: () => serverKey,
+    now, home, proof, room: room.deps, password: () => password, serverKey: () => serverKey,
     /* the pretend login begins on our own page instead of Discord's */
     discord: real ? discord : { ...discord, address: (x) => new URL(x.uri).origin + '/discord' + new URL(discord.address(x)).search }
 });
+
+/* ---------- with --crowd: a visit that is ready to walk ---------- */
+
+/* the way in that a player goes, without the pages: Discord, the code in the bio, a whale, a name */
+async function ready(n: number) {
+    const [person, wallet, whale, name] = [[PEOPLE[0], WALLETS[0][0], 5714, 'You'], [PEOPLE[1], WALLETS[1][0], 8541, 'Your phone']][n] as [typeof PEOPLE[0], string, number, string];
+    const ask = async (action: string, more = {}) => {
+        const r = await handle(new Request('http://127.0.0.1/', { method: 'POST', headers: { Origin: 'http://127.0.0.1:8080', 'X-Forwarded-For': '10.0.0.' + (n + 1) }, body: JSON.stringify({ action, ...more }) })), b = await r.json();
+        if (!r.ok && b.why !== 'name_first') throw new Error(action + ': ' + (b.why ?? r.status));
+        return b;
+    };
+    await turn(true);
+    const login = await ask('login'), code = new URL(pretend.agree(login.address, person.id)).searchParams.get('code'), { key } = await ask('sign_in', { code, proof: login.proof });
+    walletAt(wallet).bio = (await ask('wallet_code', { key, wallet })).own.code.code;
+    await ask('wallet_check', { key, wallet });
+    await ask('enter', { key, whale });
+    await ask('name', { key, name });
+    return key as string;
+}
+const visits: Promise<string>[] = [], visit = async (n: 0 | 1) => ({ key: await (visits[n] ??= ready(n)) });
+if (crowded) { await client.rpc('ww_together', { p_mode: 'everybody', p_now: new Date(now()).toISOString() }); room.fill(); }
 
 /* ---------- the pretend page and the test panel ---------- */
 
@@ -132,6 +166,9 @@ const DOES: Record<string, (b: any) => unknown> = {
         p.roles = b.yes === true ? [APP.role] : [];
         return { username: p.username };
     },
+    /* a page that has one of the two visits already keeps it */
+    async crowd(b) { return !crowded ? { key: null } : b.key && (await Promise.all(visits)).includes(b.key) ? { key: b.key } : await visit(b.mine ? 0 : 1); },
+    ready: (b) => visit(b.n ? 1 : 0),
     nick(b) { account(b.id).nick = b.nick; return true; },
     discord(b) { pretend.mood = b.down === true ? 'down' : 'good'; return { down: b.down === true }; },
     opensea(b) { sea.opensea.mood = b.down === true ? 'down' : 'good'; return { down: b.down === true }; },
@@ -148,11 +185,13 @@ Deno.serve({
     port, hostname: '127.0.0.1',
     onListen: (at) => console.log('ready ' + JSON.stringify({ port: at.port, password, checks }))
 }, async (req) => {
+    if (new URL(req.url).pathname === '/walk') return await room.walk(req);
     if (new URL(req.url).pathname !== '/dev') return await handle(req);
     const say = (status: number, o: unknown) => Response.json(o, { status });
     if (req.method !== 'POST' || !home(req.headers.get('origin') ?? '')) return say(403, { error: 'only from the test panel' });
     try {
         const b = await req.json();
+        b.mine = /^(::1|127(\.\d+){3})$/.test(req.headers.get('x-forwarded-for') ?? '');
         if (real && !['clock', 'back', 'check'].includes(b.does)) return say(400, { error: 'this time it is the real Discord' });
         return Object.hasOwn(DOES, b.does) ? say(200, await DOES[b.does](b)) : say(400, { error: 'unknown' });
     } catch (e) { return say(400, { error: (e as Error).message }); }

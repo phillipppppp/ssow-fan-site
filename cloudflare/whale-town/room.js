@@ -1,7 +1,7 @@
 /* ============================================================
    Whale World — the room where whales see each other walk.
 
-       const room = createRoom({ now, map, speed, look, wake });
+       const room = createRoom({ now, map, speed, look, wake, seats });
        room.turn('everybody');             'off' (it begins with that), 'testers' or 'everybody'
        const seat = room.come(line, pass);  somebody comes in; null: not now, and the line is closed
        room.hear(seat, text);               what they say about where they are
@@ -12,7 +12,8 @@
 
    No Cloudflare in here: worker.js does that part. A line has send(text)
    and close(code). `pass` has been opened and is real. look(number) →
-   { art, traits }. wake() is called when a tick is due.
+   { art, traits }. wake() is called when a tick is due. seats: only for
+   a try at home with more whales than really fit in.
 
    What a player says:     [x * 10, y * 10, way, walking]
    What a player hears:    in    [[id, name, badge, x, y, way, walking]]
@@ -45,6 +46,7 @@ const MODES = ['off', 'testers', 'everybody'];
 export function createRoom(o) {
     const now = o.now, ways = createWays(o.map), seats = new Map();      /* who → seat */
     const comes = new Map(), banned = new Map(), looks = new Map();      /* who → times; who → until when; number → its look */
+    const most = o.seats || LIMITS.seats;
     let mode = 'off';
 
     const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -77,7 +79,7 @@ export function createRoom(o) {
         comes.set(pass.who, times.slice(-LIMITS.comes - 1));
         if (times.length > LIMITS.comes) return no(CODES.often);
         const before = seats.get(pass.who);
-        if (!before && seats.size >= LIMITS.seats) return no(CODES.full);
+        if (!before && seats.size >= most) return no(CODES.full);
         if (before) close(before, CODES.elsewhere);
         const s = { line, pass, id: newId(), open: true, at: t, placed: false, x: 0, y: 0, way: 0, walking: 0, moved: false, news: {}, words: LIMITS.burst, spoke: t, far: 0, walked: t, strikes: [], wants: false };
         seats.set(pass.who, s);

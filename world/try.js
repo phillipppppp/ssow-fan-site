@@ -11,6 +11,9 @@
    this computer (tools/dev-world.ts) it has another clock, it can turn
    the owner's switch for checked whales, take your holder role away, and
    make the pretend Discord or OpenSea fall silent.
+
+   When the gate was started with 20 pretend whales, this page logs in by
+   itself, as a test account (tools/play-with-20-whales.cmd).
    ============================================================ */
 
 (function () {
@@ -60,6 +63,14 @@
     const only = function (on) { return async function () { await dev('check', { on: on }); await World.gate.beat(); said(on ? 'Only checked whales count now.' : 'Typed numbers count again.'); }; };
     async function noSea() { await dev('opensea', { down: true }); said('OpenSea doesn’t answer now. Try to check a wallet.'); }
     async function again() { await dev('back'); said('Everything is as before.'); }
+
+    /* with 20 pretend whales: a visit that is ready to walk. The line about being seen shows again after every new start. */
+    if (/^http/.test(location.protocol)) fetch('/dev', { method: 'POST', body: JSON.stringify({ does: 'crowd', key: localStorage.getItem('ssow-world:key') }) }).then(function (r) { return r.json(); }).then(function (b) {
+        if (!b.key || localStorage.getItem('ssow-world:key') === b.key) return;
+        localStorage.setItem('ssow-world:key', b.key);
+        localStorage.removeItem('ssow-world:seen');
+        location.reload();
+    }).catch(function () { /* there is no gate */ });
 
     /* ---------- many whales ---------- */
 

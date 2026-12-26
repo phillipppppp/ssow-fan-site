@@ -1,12 +1,12 @@
 /* ============================================================
    Whale World — the entrance: Discord, whale, name.
 
-       const gate = WorldGate.start({ url, discord, opensea, keep, last, forget, picture, fetch, inside, arrive, leave, label, room })
+       const gate = WorldGate.start({ url, discord, opensea, keep, last, forget, picture, fetch, inside, arrive, leave, label, room, town })
 
    Shows one card at a time (#card): log in with Discord, choose your
    whale, pick a name; without these nobody gets in. Inside, the button
    with your name opens your profile (#menu): change your name, choose
-   your whale, your wallets, sign out.
+   your whale, hide it from the others, your wallets, sign out.
 
    How you choose your whale depends on the owner's switch. Off: you type
    its number in. On: you paste the address of the wallet it is in, put a
@@ -144,7 +144,7 @@
         const $ = function (id) { return document.getElementById(id); }, gate = $('gate'), sign = gate.querySelector('.Gate-title'), card = $('card'), menu = $('menu'), chip = $('who');
 
         /* you: your name tag, { name, hidden, badge, next, fix }. own: what only you get to see, { whale, verified, as: your name at Discord,
-           check: only checked whales count, code: { wallet, code, until } or null, wallets: [{ wallet, whales: their numbers, or null when nobody could tell yet }] } */
+           unseen: hidden from the others, check: only checked whales count, code: { wallet, code, until } or null, wallets: [{ wallet, whales: their numbers, or null when nobody could tell yet }] } */
         let key = o.keep.get('key'), ticket = null, you = null, own = null;
         let turn = 0;                    /* goes up when something new begins; an answer to something older is ignored */
         let clock = { now: Date.now(), at: performance.now() }, last = 0, due = BEAT;
@@ -166,6 +166,7 @@
             } catch (e) { throw wrong('offline'); } finally { clearTimeout(timer); }
             if (b && typeof b.now === 'number') clock = { now: b.now, at: performance.now() };
             if (b && b.own) { you = b.you; own = b.own; }
+            if (r.ok && b && b.town !== undefined && more && more.key === key) o.town(b.town, own.unseen);      /* the way to the others, see others.js */
             if (!r.ok || !b) throw wrong(b && b.why || 'broken', b);
             return b;
         }
@@ -661,6 +662,7 @@
                 try {
                     await call('name', { key: key, name: want });
                     if (first) { if (me === turn) enter(); return; }
+                    beat();                                                      /* the others see it then too */
                     fill();
                     if (me === turn && over === 'name') { close(); chip.focus({ preventScroll: true }); chip.blur(); }
                     o.label(you);
@@ -701,11 +703,20 @@
                 can || typos ? item('Change my name', function () { nameCard(); }) : null,
                 line('You walk with whale #' + own.whale + (own.verified ? '' : ' (not verified)') + '. Only you see this number here.'),
                 item('Choose my whale', whaleCard),
+                own.unseen ? line('The others don’t see your whale. You still see theirs.') : null,
+                item(own.unseen ? 'Show my whale to others' : 'Hide my whale from others', hide),
                 own.wallets.length ? item('My wallets', walletsCard) : null,
                 line('Logged in with Discord as @' + own.as + '.')
             ];
             menu.replaceChildren.apply(menu, parts.concat(item(ticket ? 'Sign out' : 'To the entrance', signOut), ticket ? item('Sign out on all my devices', function () { signOut(true); }) : null).filter(Boolean));
             if (focus) { const same = Array.from(menu.querySelectorAll('button')).find(function (b) { return b.textContent === focus; }); if (same) same.focus(); }
+        }
+        /* the profile stays open and shows how it is now */
+        async function hide() {
+            const want = !own.unseen;
+            openMenu(true);
+            try { await call('unseen', { key: key, unseen: want }); fill(); }
+            catch (e) { if (['signed_out', 'no_role', 'closed'].includes(e.why)) { goodbye(e); return; } fill(); if (!menu.hidden) menu.prepend(make('p', { className: 'Gate-note', role: 'alert', textContent: say(e.why) })); }
         }
         function openMenu(yes) {
             menu.hidden = !yes;

@@ -9,6 +9,7 @@
        WhaleArt.keep(1145)                          you walk with this one: next time it is there at once
        WhaleArt.last()                              the number of the whale that was kept, or null
        WhaleArt.forget()                            nothing is kept any more
+       await WhaleArt.fromRoom(picture, traits);    the whale of another player, see others.js
 
        view = whale.turn('up', view);               which side it shows when it walks up
        whale.draw(ctx, view, 'walk', ms, x, y, 1);  with its feet on x, y
@@ -87,7 +88,7 @@
        so every art pixel is a block of 10 x 10. We read the file ourselves because
        some browsers (Brave, for one) slip small errors into pictures that a page
        reads back from a canvas, and one wrong shade leaves dirt around a whale. */
-    async function decode(bytes) {
+    async function decode(bytes, rest) {
         const at32 = function (at) { return (bytes[at] << 24 | bytes[at + 1] << 16 | bytes[at + 2] << 8 | bytes[at + 3]) >>> 0; };
         const parts = [];
         let size = 0, height = 0, step = 0;
@@ -128,8 +129,17 @@
                 }
             }
             above = row;
+            if (rest && y % 100 === 99) await rest();
         }
         return art;
+    }
+
+    /* A whale of somebody else, as our room for them sends it: its official picture as text (base64) and its traits, without a number.
+       It is made in small pieces of work, so that the town goes on smoothly while somebody comes in. */
+    function breathe() { return new Promise(function (ok) { setTimeout(ok, 0); }); }
+    async function fromRoom(text, traits) {
+        const file = atob(text), art = await decode(Uint8Array.from(file, function (c) { return c.charCodeAt(0); }), breathe);
+        return from(art, traits, Math.floor(Math.random() * (LAST + 1)));      /* the number only says when its smoke, ears and so on begin */
     }
 
     /* ---------- saved in this browser: the last whale, so it is there at once next time ---------- */
@@ -490,5 +500,5 @@
         return guest;
     }
 
-    return { SERVERS: SERVERS, ask: ask, load: load, picture: picture, keep: keep, last: last, forget: forget, guest: makeGuest, from: from, calm: calm, official: official, decode: decode };
+    return { SERVERS: SERVERS, ask: ask, load: load, picture: picture, keep: keep, last: last, forget: forget, guest: makeGuest, from: from, calm: calm, official: official, decode: decode, fromRoom: fromRoom };
 });

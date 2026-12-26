@@ -124,7 +124,7 @@ button { cursor: pointer; touch-action: none; }
 .Volume input::-moz-range-thumb { width: 22px; height: 22px; background: var(--gold); border: 2px solid var(--ink); border-radius: 50%; }
 
 /* at the entrance there is nobody to steer */
-body:not(.is-inside) :is(.Me, .Sound, .Zoom, .Hint, .Stick, .Door, .Count, .Wish) { display: none; }
+body:not(.is-inside) :is(.Me, .Sound, .Zoom, .Hint, .Stick, .Door, .Count, .Wish, .Seen) { display: none; }
 
 /* ------------------------------------------------------------
    The names above the whales: always the same size, see tags.js
@@ -552,6 +552,39 @@ button.Og:hover { filter: brightness(1.06); }
 
 .has-touch .Stick { display: grid; }
 .has-touch .Hint { display: none; }
+
+/* the others can see you: below the buttons at the top, where neither the joystick nor your whale is */
+.Seen {
+    position: fixed;
+    left: 50%;
+    top: calc(68px + env(safe-area-inset-top));
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: max-content;
+    max-width: min(44rem, calc(100vw - 20px));
+    padding: 0.5rem 0.55rem 0.5rem 0.95rem;
+    line-height: 1.3;
+    background: var(--paper);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: var(--radius-sm);
+    box-shadow: 3px 3px 0 var(--shadow-ink);
+}
+.Seen[hidden] { display: none; }
+body:has(#menu:not([hidden])) .Seen { visibility: hidden; }        /* the open profile lies there on a phone */
+.Seen button {
+    flex: none;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    font: inherit;
+    font-weight: 800;
+    color: var(--c-ink);
+    background: var(--gold);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+}
 
 /* ------------------------------------------------------------
    Small windows

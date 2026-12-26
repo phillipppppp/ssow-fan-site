@@ -1749,9 +1749,11 @@ await test('limits: a made-up address in front does not help when Cloudflare nam
     for (let i = 0; i < 20; i++) same(await go('10.9.8.' + i + ', 198.51.100.20', '198.51.100.20'), 'old_login');
     same(await go('10.9.8.77, 198.51.100.20', '198.51.100.20'), 'slow_down');
     same(await go('198.51.100.21', '198.51.100.21'), 'old_login', 'the neighbour is somebody else');
-    /* an address that everybody would share is nobody's: Cloudflare's own one, or one that the request did not come through */
+    /* the programs that run at Cloudflare itself all have this one address: together they are one network, whatever they make up */
     clock += M;
-    for (let i = 0; i < 25; i++) same(await go('10.1.1.' + i + ', 2a06:98c0:3600::103', '2a06:98c0:3600::103'), 'old_login', 'its own ' + i);
+    for (let i = 0; i < 20; i++) same(await go('10.1.1.' + i + ', 2a06:98c0:3600::103', '2a06:98c0:3600::103'), 'old_login');
+    same(await go('10.1.1.77, 2a06:98c0:3600::103', '2a06:98c0:3600::103'), 'slow_down', 'a program at Cloudflare');
+    /* an address that the request did not come through is nobody's */
     clock += M;
     for (let i = 0; i < 25; i++) same(await go('10.1.2.' + i, '192.0.2.1'), 'old_login', 'not on the way ' + i);
     /* and an empty piece is no address, also when Cloudflare names none */

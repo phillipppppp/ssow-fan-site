@@ -177,11 +177,10 @@ export function createHandler(db: Any, deps: {
     }
 
     /* The network a request comes from. The first address on its way can be made up by the visitor, the one that Cloudflare names
-       can not. But that one only counts when the request really came through it, and never when it is Cloudflare's own: all
-       visitors would be one network then. With IPv6 a home gets up to 65,536 networks: the first three groups name them all. */
+       can not. But that one only counts when the request really came through it. With IPv6 a home gets up to 65,536 networks: the first three groups name them all. */
     function networkOf(req: Request): string {
         const way = (req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || '').toLowerCase().split(',').map((s) => s.trim().slice(0, 45));
-        const real = (req.headers.get('cf-connecting-ip') ?? '').trim().toLowerCase(), ip = real && way.includes(real) && !real.startsWith('2a06:98c0:') ? real : way[0] || real;
+        const real = (req.headers.get('cf-connecting-ip') ?? '').trim().toLowerCase(), ip = real && way.includes(real) ? real : way[0] || real;
         if (!ip.includes(':') || ip.startsWith('::ffff:')) return ip || 'unknown';
         const [head, tail] = ip.split('::').map((s) => s.split(':').filter(Boolean)), gap = tail ? 8 - head.length - tail.length : 0;
         return [...head, ...Array(Math.max(0, gap)).fill('0'), ...(tail ?? [])].slice(0, 3).join(':');

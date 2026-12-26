@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Whale World | Secret Society of Whales</title>
+    <meta name="robots" content="noindex">
+    <!-- what Discord and X show under a link; the picture is made by tools/world-link.js -->
+    <meta name="description" content="A cosy pixel town where you walk around as your own Pixel Whale. For OG whale holders of the Secret Society of Whales.">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Whale World">
+    <meta property="og:description" content="A cosy pixel town where you walk around as your own Pixel Whale. For OG whale holders of the Secret Society of Whales.">
+    <meta property="og:url" content="https://ssow-fan-site.vercel.app/world/">
+    <meta property="og:image" content="https://ssow-fan-site.vercel.app/images/world-link.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Pixel Whales by the whale fountain on the town square at sunset">
+    <meta name="twitter:card" content="summary_large_image">
+    <!-- what this page may load, and from where: only our own scripts, the gate, the fonts and the pictures of the whales -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:;
+        connect-src 'self' https://brinxceqiczxanmxvoph.supabase.co https://ipfs.filebase.io https://ipfs2.seadn.io https://gateway.pinata.cloud; base-uri 'none'; form-action 'none'">
+    <link rel="icon" type="image/png" sizes="32x32" href="../images/favicon-32.png">
+    <!-- found from /world too, without the slash at the end: see first.js -->
+    <script src="../world/first.js"></script>
+    <link rel="stylesheet" href="../theme.css">
+    <link rel="stylesheet" href="world.css">
+</head>
+<body>
+    <canvas class="Town" id="town" role="img" aria-label="A town square by the water, with a whale fountain, the Cigar Lounge, the Whale Arcade and the Pool Hall. Your whale walks around in it."></canvas>
+
+    <!-- the names above the whales, see tags.js -->
+    <div class="Tags" id="tags"></div>
+
+    <div class="Door" id="door" role="status" hidden><a id="enter" href="../minigames.html"></a></div>
+
+    <!-- New Year: ten seconds to midnight, and the wish -->
+    <div class="Count" id="count" aria-hidden="true" hidden></div>
+    <p class="Wish" id="wish" role="status" hidden></p>
+
+    <header class="Bar">
+        <div class="Me">
+            <button class="Chip" id="who" type="button" title="Your profile" aria-expanded="false" aria-controls="menu"><bdi id="who-name"></bdi></button>
+            <div class="Menu" id="menu" hidden></div>
+        </div>
+    </header>
+
+    <div class="Zoom" role="group" aria-label="Zoom">
+        <button type="button" id="further" aria-label="Zoom out"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/></svg></button>
+        <kbd class="Zoom-key" title="The Z key goes to the next view">Z</kbd>
+        <button type="button" id="closer" aria-label="Zoom in"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M8 3v10"/></svg></button>
+    </div>
+
+    <p class="Hint" id="hint" hidden>Walk with the arrow keys</p>
+
+    <div class="Stick" id="stick" aria-hidden="true"><i></i></div>
+
+    <!-- the entrance, and the card for your name: filled by gate.js -->
+    <main class="Gate" id="gate" hidden>
+        <h1 class="Gate-title">Whale World</h1>
+        <section class="Gate-card" id="card" tabindex="-1" aria-label="Entrance"></section>
+    </main>
+    <noscript><p class="Gate-card Gate-noscript">Whale World needs JavaScript.</p></noscript>
+
+    <script src="../game-config.js"></script>
+    <script src="whale-parts.js"></script>
+    <script src="whale-poses.js"></script>
+    <script src="whale-walk.js"></script>
+    <script src="whale-behind.js"></script>
+    <script src="whale-effects.js"></script>
+    <script src="whale-marks.js"></script>
+    <script src="whale-shines.js"></script>
+    <script src="whale-moves.js"></script>
+    <script src="whale-whole.js"></script>
+    <script src="whale-art.js"></script>
+    <script src="art/town.js"></script>
+    <script src="art/party.js"></script>
+    <script src="map.js"></script>
+    <script src="zoom.js"></script>
+    <script src="sky.js"></script>
+    <script src="party.js"></script>
+    <script src="input.js"></script>
+    <script src="game.js"></script>
+    <script src="draw.js"></script>
+    <script src="tags.js"></script>
+    <script src="og-art.js"></script>
+    <script src="choose.js"></script>
+    <script src="gate.js"></script>
+    <!-- the sound: how it is made, the notes, when and how loud, the buttons -->
+    <script src="sound-make.js"></script>
+    <script src="music.js"></script>
+    <script src="sound.js"></script>
+    <script src="sound-panel.js"></script>
+    <script src="world.js"></script>
+</body>
+</html>

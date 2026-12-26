@@ -1,0 +1,17 @@
+/* ============================================================
+   Whale World — the privacy note: one sheet of paper to read.
+   Colours and fonts come from ../theme.css.
+   ============================================================ */
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body { padding: 24px 16px 48px; font-family: var(--font-body); font-size: 1.05rem; font-weight: 600; line-height: 1.55; color: var(--text); background: var(--paper-2); }
+.Note { max-width: 42rem; margin: 0 auto; padding: 24px clamp(18px, 5vw, 40px) 32px; background: var(--paper); border: 3px solid var(--ink); border-radius: var(--radius); box-shadow: 5px 5px 0 var(--shadow-ink); }
+h1, h2 { font-family: var(--font-display); font-weight: 400; line-height: 1.15; }
+h1 { margin: 14px 0 12px; font-size: clamp(1.9rem, 7vw, 2.6rem); }
+h2 { margin: 26px 0 6px; font-size: 1.4rem; }
+ul { display: grid; gap: 6px; padding-left: 1.2em; }
+a { color: inherit; font-weight: 800; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+p:first-child a { display: inline-block; min-height: 44px; padding: 9px 0; }
+:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+.Note-date { margin-top: 26px; color: var(--text-2); }

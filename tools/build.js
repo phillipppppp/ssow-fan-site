@@ -28,7 +28,9 @@ const OUT = path.join(ROOT, '_site');
 /* What ships. Top-level pages, scripts and styles, plus these folders. */
 const TOP_LEVEL = /\.(html|js|css)$/;
 const NEVER = new Set(['config.js', 'config.example.js']);
-const FOLDERS = ['data', 'images'];
+const FOLDERS = ['data', 'images', 'world'];
+/* ...without the page of tests for the whales of Whale World */
+const NOT = new Set(['world/try.js']);
 
 function walk(dir) {
     return fs.readdirSync(dir, { withFileTypes: true }).flatMap(function (e) {
@@ -40,7 +42,8 @@ function walk(dir) {
 const files = fs.readdirSync(ROOT, { withFileTypes: true })
     .filter(function (e) { return e.isFile() && TOP_LEVEL.test(e.name) && !NEVER.has(e.name); })
     .map(function (e) { return path.join(ROOT, e.name); })
-    .concat(FOLDERS.flatMap(function (f) { return walk(path.join(ROOT, f)); }));
+    .concat(FOLDERS.flatMap(function (f) { return walk(path.join(ROOT, f)); }))
+    .filter(function (f) { return !NOT.has(path.relative(ROOT, f).replace(/\\/g, '/')); });
 
 fs.rmSync(OUT, { recursive: true, force: true });
 

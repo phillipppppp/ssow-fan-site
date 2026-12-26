@@ -1,0 +1,571 @@
+/* ============================================================
+   Whale World — the page around the town
+
+   The town fills the whole window. On top of it lie the names of the
+   whales, a button with your whale, the sign at a door, + and - for
+   zooming, on a phone the joystick, and at first the entrance. Colours and fonts come from ../theme.css.
+   ============================================================ */
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body { height: 100%; overflow: hidden; touch-action: none; }      /* two fingers make the game bigger, not the page: see zoom.js */
+
+body {
+    font-family: var(--font-body);
+    font-size: 0.95rem;
+    font-weight: 800;
+    line-height: 1.2;
+    color: var(--text);
+    background: var(--c-ink);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+}
+
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; touch-action: none; }
+
+[hidden] { display: none !important; }
+
+:focus-visible { outline: 3px solid var(--c-paper); outline-offset: 0; box-shadow: 0 0 0 6px var(--c-ink); }
+
+/* whole art pixels, made bigger without blurring them */
+.Town {
+    position: fixed;
+    top: 0;
+    left: 0;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    transform-origin: 0 0;
+    image-rendering: -webkit-optimize-contrast;
+    image-rendering: pixelated;
+}
+
+/* ------------------------------------------------------------
+   The bar: your whale on the left (the test panel sits on the right)
+   ------------------------------------------------------------ */
+
+.Bar {
+    position: fixed;
+    top: calc(10px + env(safe-area-inset-top));
+    left: calc(10px + env(safe-area-inset-left));
+    right: calc(10px + env(safe-area-inset-right));
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+    z-index: 1;                                       /* what opens here lies over the joystick */
+    pointer-events: none;
+}
+
+.Bar button, .Menu, .Pick { pointer-events: auto; }
+
+.Bar button {
+    min-height: 44px;
+    padding: 0 0.85rem;
+    font-weight: 900;
+    white-space: nowrap;
+    background: var(--paper);
+    border: var(--line-thin) solid var(--ink);
+}
+
+.Chip { min-width: 56px; max-width: min(60vw, 260px); overflow: hidden; text-overflow: ellipsis; border-radius: var(--radius-sm); box-shadow: 3px 3px 0 var(--shadow-ink); }
+
+.Bar button:hover { background: var(--paper-2); }
+
+/* ------------------------------------------------------------
+   What opens below a button of the bar: the menu of your whale, and
+   the test panel (Pick)
+   ------------------------------------------------------------ */
+
+.Me { position: relative; }
+
+.Menu, .Pick {
+    position: absolute;
+    top: calc(100% + 10px);
+    left: 0;
+    z-index: 2;
+    width: min(290px, calc(100vw - 20px));
+    max-height: calc(100vh - 84px);
+    overflow-y: auto;
+    touch-action: pan-y;
+    padding: 0.9rem;
+    background: var(--paper);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--pop);
+}
+
+.Menu { display: grid; gap: 8px; }
+.Bar .Menu button { width: 100%; padding: 0 0.9rem; text-align: left; border-radius: var(--radius-sm); }
+.Menu .Gate-small { margin: 0 0 2px; }
+.Menu-name { display: flex; align-items: center; gap: 7px; font-size: 1.15rem; font-weight: 900; overflow-wrap: anywhere; }
+
+.Pick-note { min-height: 1.2em; margin-top: 0.5rem; font-weight: 700; color: var(--text-2); }
+
+/* ------------------------------------------------------------
+   The sound: off and on, and two sliders (sound-panel.js)
+   ------------------------------------------------------------ */
+
+.Sound { position: relative; display: flex; margin-left: auto; border-radius: var(--radius-sm); box-shadow: 3px 3px 0 var(--shadow-ink); pointer-events: auto; }
+.Bar .Sound > button { display: grid; place-items: center; padding: 0; width: 44px; }
+.Bar .Sound > #mute { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.Bar .Sound > #mixer { width: 44px; margin-left: calc(-1 * var(--line-thin)); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.Sound svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.Sound #mute path:first-child { fill: currentColor; }
+.Sound .Menu { left: auto; right: 0; width: min(250px, calc(100vw - 20px)); }
+
+.Volume { display: grid; grid-template-columns: 4.2rem 1fr; align-items: center; min-height: 44px; font-weight: 900; }
+.Volume input { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; background: none; cursor: pointer; touch-action: none; }
+.Volume input::-webkit-slider-runnable-track { height: 12px; background: linear-gradient(to right, var(--gold) var(--at), var(--paper-2) var(--at)); border: 2px solid var(--ink); border-radius: 6px; }
+.Volume input::-moz-range-track { height: 8px; background: linear-gradient(to right, var(--gold) var(--at), var(--paper-2) var(--at)); border: 2px solid var(--ink); border-radius: 6px; }
+.Volume input::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -9px; background: var(--gold); border: 2px solid var(--ink); border-radius: 50%; }
+.Volume input::-moz-range-thumb { width: 22px; height: 22px; background: var(--gold); border: 2px solid var(--ink); border-radius: 50%; }
+
+/* at the entrance there is nobody to steer */
+body:not(.is-inside) :is(.Me, .Sound, .Zoom, .Hint, .Stick, .Door, .Count, .Wish) { display: none; }
+
+/* ------------------------------------------------------------
+   The names above the whales: always the same size, see tags.js
+   ------------------------------------------------------------ */
+
+.Tags { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+
+.Tag {
+    display: flex;
+    align-items: center;
+    padding: 0.1rem 0.55rem 0.15rem;
+    font-size: 0.875rem;
+    font-weight: 800;
+    line-height: 1.25;
+    white-space: pre;
+    color: #fffaf1;
+    background: rgba(29, 27, 32, 0.84);
+    border-radius: 7px;
+}
+.Tags .Tag { position: absolute; top: 0; left: 0; z-index: 0; transition: opacity 0.16s; }
+.Tags .Tag.is-mine { z-index: 1; }
+.Tags .Tag.is-away { opacity: 0; }
+
+.Badge { flex: none; width: 17px; height: 17px; margin: 1px 5px 0 -3px; }
+.Menu-name .Badge { width: 22px; height: 22px; margin: 0; }
+
+/* ------------------------------------------------------------
+   The entrance (gate.js): the name of the town over the square, and
+   one card. On a phone the card is a sheet at the bottom.
+   --keys: how much the keyboard of a phone covers.
+   ------------------------------------------------------------ */
+
+.Gate {
+    position: fixed;
+    inset: 0;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+    overflow: hidden auto;
+    touch-action: pan-y;
+    padding: calc(26px + env(safe-area-inset-top)) 20px calc(26px + env(safe-area-inset-bottom) + var(--keys, 0px));
+}
+
+/* on the square the card leaves the rest of the screen to the game */
+.is-inside .Gate { pointer-events: none; }
+.is-inside .Gate-title, .is-home .Gate-title { visibility: hidden; }
+
+.Gate-title {
+    --o: 0.045em;
+    margin-bottom: auto;
+    font-family: var(--font-display);
+    font-size: clamp(3.2rem, min(8.7vw, 16vh), 6.5rem);
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: 0.01em;
+    text-align: center;
+    color: #ffce61;
+    text-shadow:
+        var(--o) 0 #211823, calc(var(--o) * -1) 0 #211823, 0 var(--o) #211823, 0 calc(var(--o) * -1) #211823,
+        calc(var(--o) * 0.7) calc(var(--o) * 0.7) #211823, calc(var(--o) * -0.7) calc(var(--o) * 0.7) #211823, calc(var(--o) * 0.7) calc(var(--o) * -0.7) #211823, calc(var(--o) * -0.7) calc(var(--o) * -0.7) #211823,
+        0 calc(var(--o) * 2.6) #211823;
+}
+
+.Gate-card {
+    flex: none;
+    width: min(100%, 500px);
+    padding: 20px 24px 16px;
+    font-size: 1rem;
+    line-height: 1.35;
+    text-align: center;
+    color: var(--text);
+    background: var(--paper);
+    border: 3px solid var(--ink);
+    border-radius: 20px;
+    box-shadow: 5px 5px 0 var(--shadow-ink);
+    pointer-events: auto;
+}
+.Gate-card:focus { outline: none; }
+.Gate-noscript { position: fixed; left: 20px; bottom: 26px; }
+
+.Gate-card h2 { font-family: var(--font-display); font-size: 1.65rem; font-weight: 400; line-height: 1.15; text-wrap: balance; }
+.Gate-lead { font-size: 1.12rem; font-weight: 800; text-wrap: balance; }
+h2 + .Gate-lead { margin-top: 8px; }
+.Gate-small { margin-top: 9px; font-size: 0.94rem; font-weight: 700; color: var(--text-2); text-wrap: pretty; }
+.Gate-small.is-strong { margin-top: 12px; font-size: 1rem; font-weight: 900; color: var(--text); }
+.Gate-note { margin-top: 10px; padding: 8px 12px; font-size: 0.95rem; font-weight: 800; color: var(--text); background: var(--paper-2); border: var(--line-thin) solid var(--error); border-radius: var(--radius-sm); }
+
+.Gate-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 48px;
+    margin-top: 11px;
+    padding: 8px 14px;
+    font-size: 1rem;
+    font-weight: 900;
+    line-height: 1.2;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+    color: var(--text);
+    background: var(--paper);
+    border: 3px solid var(--ink);
+    border-radius: 13px;
+    box-shadow: 3px 3px 0 var(--shadow-ink);
+    touch-action: manipulation;
+}
+.Gate-btn:hover { background: var(--paper-2); }
+.Gate-btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--shadow-ink); }
+.Gate-btn.is-gold { min-height: 56px; margin-top: 14px; font-family: var(--font-display); font-size: 1.4rem; font-weight: 400; color: var(--c-ink); background: var(--gold); }
+.Gate-btn.is-gold:hover { background: var(--gold-bright); }
+.Gate-btn:disabled { cursor: default; opacity: 0.6; }
+
+.Gate-more { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 2px 22px; margin-top: 10px; }
+.Gate-link {
+    min-height: 44px;
+    padding: 10px 2px;
+    font-size: 0.94rem;
+    font-weight: 900;
+    color: var(--text);
+    background: none;
+    border: 0;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+    touch-action: manipulation;
+}
+.Gate-link:hover { text-decoration-thickness: 3px; }
+
+.Gate-steps { display: grid; gap: 5px; margin: 11px 0 2px; padding-left: 1.4em; font-size: 0.97rem; font-weight: 800; text-align: left; }
+.Gate-steps b { font-weight: inherit; white-space: nowrap; }
+
+/* it takes a moment */
+.Gate-busy { display: flex; align-items: center; justify-content: center; gap: 11px; margin: 12px 0 6px; font-weight: 800; }
+.Gate-busy span { max-width: 16em; text-wrap: balance; }
+.Gate-busy i { flex: none; width: 22px; height: 22px; border: 4px solid var(--paper-2); border-top-color: var(--c-turquoise); border-right-color: var(--c-turquoise); border-radius: 50%; animation: turn 0.9s linear infinite; }
+@keyframes turn { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .Gate-busy i { animation-duration: 4s; } }
+
+.Gate-card input, .Pick input {
+    min-width: 0;
+    height: 48px;
+    padding: 0 0.8rem;
+    font-size: 1rem;                                  /* smaller text makes an iPhone zoom in */
+    font-weight: 800;
+    background: var(--c-white);
+    color: var(--c-ink);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: var(--radius-sm);
+}
+
+/* your whale, and before you go in also its name */
+.Gate-preview { display: grid; justify-items: center; gap: 5px; margin-top: 12px; }
+.Gate-preview :is(canvas, i) { width: 96px; height: 96px; background: var(--c-turquoise); border: var(--line-thin) solid var(--ink); border-radius: var(--radius-sm); image-rendering: pixelated; }
+.Gate-preview i { display: grid; place-items: center; font: 400 3rem/1 var(--font-display); color: var(--c-ink); }
+.Gate-preview i::before { content: '?'; }
+
+.Gate-name { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.Gate-name input { flex: 1 1 150px; height: 52px; font-size: 1.12rem; }
+.Gate-name .Gate-btn { flex: 0 0 auto; width: auto; min-height: 52px; margin: 0; padding: 6px 18px; font-size: 1.2rem; }
+.Gate-ideas { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 10px; }
+.Gate-ideas button { min-height: 44px; padding: 0 0.85rem; font-weight: 900; color: var(--text); background: var(--bg-turquoise); border: var(--line-thin) solid var(--ink); border-radius: 999px; touch-action: manipulation; }
+.Gate-ideas button:hover { background: var(--paper-2); }
+
+/* the code for the bio, and its button */
+.Gate-code { display: flex; gap: 8px; margin-top: 14px; }
+.Gate-code b { flex: 1 1 0; display: grid; place-items: center; min-height: 52px; padding: 5px 8px; font-size: 1.12rem; font-weight: 900; line-height: 1.2; background: var(--bg-turquoise); border: var(--line-thin) dashed var(--ink); border-radius: var(--radius-sm); -webkit-user-select: all; user-select: all; }
+.Gate-code .Gate-btn { flex: none; width: auto; min-width: 86px; margin: 0; padding: 6px 10px; }
+
+/* Choose your whale: the cards with the OG pictures, and the Pixel Whale of the one you tapped, walking (choose.js) */
+.Gate-card.is-wide { width: min(100%, 860px); }
+/* in town the title can't be seen: then this big card gets its room, up to the buttons at the top */
+.is-inside .Gate:has(.is-wide) { padding-top: calc(66px + env(safe-area-inset-top)); }
+.is-inside .Gate:has(.is-wide) .Gate-title { position: absolute; }
+.is-inside .Gate-card.is-wide { margin-top: auto; }
+.Og-choose { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 16px; margin-top: 12px; text-align: center; }
+.Og-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; align-content: start; position: relative; max-height: 314px; padding: 3px; overflow: hidden auto; touch-action: pan-y; }
+.Og-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 22px; margin-top: 10px; }
+.Og-top .Gate-small { margin: 0; }
+.is-wide .Gate-btn.is-gold { position: sticky; bottom: 8px; z-index: 1; }      /* always in sight */
+.Og { position: relative; display: block; aspect-ratio: 1; padding: 0; overflow: hidden; color: #fff; background: var(--c-turquoise); border: 4px solid var(--ink); border-radius: 14px; touch-action: manipulation; }
+button.Og:hover { filter: brightness(1.06); }
+.Og[aria-pressed=true], .Og.is-on { border-color: var(--gold); box-shadow: 0 0 0 2px var(--ink); }
+.Og :is(img, canvas, .Og-shadow) { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.Og canvas { image-rendering: pixelated; }
+.Og-shadow { fill: #21182388; animation: wait 1.6s ease-in-out infinite alternate; }
+@keyframes wait { from { opacity: 0.5; } to { opacity: 0.9; } }
+@media (prefers-reduced-motion: reduce) { .Og-shadow { animation: none; } }
+/* a soft dark fade, so that the name can be read on every picture */
+.Og-name { position: absolute; inset: auto 0 0; padding: 26px 4px 7px; font-size: 0.86rem; font-weight: 900; line-height: 1.1; white-space: nowrap; background: linear-gradient(to top, #120c14e0 25%, #120c1499 55%, #120c1400); }
+.Og-label { position: absolute; top: 6px; padding: 1px 6px; font-size: 0.7rem; font-weight: 900; line-height: 1.35; border: 2px solid var(--c-ink); border-radius: 999px; }
+.Og-current { left: 5px; color: var(--c-ink); background: var(--c-gold); }
+.Og-current + .Og-staked { top: 29px; right: auto; left: 5px; }
+.Og-staked { right: 5px; color: #fff; background: #211823; }
+
+.Og-walk { display: grid; align-content: center; justify-items: center; gap: 4px; padding: 10px 8px; background: var(--paper-2); border: var(--line-thin) solid var(--ink); border-radius: 14px; }
+.Og-walk canvas { width: 88px; height: 124px; image-rendering: pixelated; }
+.Og-walk.is-coming canvas { opacity: 0.45; }
+.Og-walk p { font-size: 0.94rem; font-weight: 800; text-wrap: balance; }
+.Og-walk b { display: block; min-height: 1.3em; font-weight: 900; }
+@media (min-width: 521px) and (min-height: 621px) { .Og-choose .Og-walk canvas { width: 176px; height: 248px; } }
+.Og-one { display: flex; justify-content: center; gap: 12px; margin-top: 12px; }
+.Og-one > * { flex: 0 1 196px; min-width: 0; }
+.Og-one .Og { align-self: center; }
+.Og-one b { font-size: 0.9rem; white-space: nowrap; }
+
+.Gate-wallets { display: grid; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
+.Gate-wallets li { display: flex; align-items: center; flex-wrap: wrap; gap: 0 12px; padding: 4px 12px; font-size: 0.97rem; font-weight: 800; background: var(--paper-2); border: var(--line-thin) solid var(--ink); border-radius: var(--radius-sm); }
+.Gate-wallets b { font-weight: 900; }
+.Gate-wallets .Gate-link { margin-left: auto; }
+
+@media (max-width: 520px) {
+    .Gate { padding: calc(24px + env(safe-area-inset-top)) 0 var(--keys, 0px); }
+    .Gate-title { font-size: clamp(2.8rem, 16vw, 4.2rem); }
+    .Gate-card { width: 100%; padding: 18px 16px calc(14px + env(safe-area-inset-bottom)); border-width: 3px 0 0; border-radius: 24px 24px 0 0; box-shadow: none; }
+    .Gate-more { gap: 0 18px; }
+    .Og-choose { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .Og-list { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: max(200px, 100vh - 500px); }
+    .Og-choose .Og-walk { grid-template-columns: auto 1fr; align-items: center; justify-items: start; padding: 2px 12px; text-align: left; }
+    .Og-choose .Og-walk { position: sticky; bottom: 76px; z-index: 1; }      /* with the button below it: you always see who you tapped */
+    .Og-choose .Og-walk canvas { height: 104px; width: 74px; }
+}
+
+/* a phone on its side */
+@media (max-height: 420px) {
+    .Gate { gap: 8px; padding-top: 10px; padding-bottom: calc(10px + var(--keys, 0px)); }
+    .Gate-title { font-size: 2.6rem; }
+    .Gate-card { padding: 12px 20px 8px; }
+    .Og-list { max-height: 136px; }
+    .Og-walk { gap: 0; padding: 2px 8px; }
+    .Og-walk canvas { height: 84px; width: 60px; }
+    .Gate-card.is-wide .Gate-btn.is-gold { min-height: 46px; margin-top: 8px; font-size: 1.2rem; }
+}
+
+/* ------------------------------------------------------------
+   The sign at a door: like the board of the lounge itself, and a
+   link to the game behind it. world.js puts it above the door.
+   ------------------------------------------------------------ */
+
+.Door { position: fixed; top: 0; left: 0; }
+
+.Door a {
+    display: block;
+    position: relative;
+    padding: 0.42rem 0.95rem 0.5rem;
+    font-family: var(--font-display);
+    font-size: 1.05rem;
+    font-weight: 400;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    text-decoration: none;
+    color: #ffe9a8;
+    background: #17343c;
+    border: 3px solid #bf8124;
+    border-radius: 8px;
+    box-shadow: 0 0 0 2px #211823, 0 5px 0 2px rgba(33, 24, 35, 0.45);
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.Door a:hover { background: #1f4650; }
+.Door a:focus-visible { outline-color: #ffe9a8; }
+
+/* room for a finger around it */
+.Door a::before { content: ''; position: absolute; inset: -9px -7px; }
+
+/* the key that opens it, for who has a keyboard */
+.Door a::after { content: '\21B5'; content: '\21B5' / ''; margin-left: 0.5rem; font-family: var(--font-body); font-size: 1.25em; font-weight: 900; line-height: 0; opacity: 0.8; }
+.has-touch .Door a::after { content: none; }
+
+/* where the town is small, the sign has to fit between the letters above the door and a tall hat */
+@media (max-width: 720px), (max-height: 660px) {
+    .Door a { padding: 0.26rem 0.85rem 0.32rem; font-size: 1rem; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .Door:not([hidden]) { animation: appear 0.16s ease-out; }
+    @keyframes appear { from { opacity: 0; margin-top: 6px; } }
+}
+
+/* ------------------------------------------------------------
+   New Year: big golden numbers and the wish, at the top in the middle.
+   --room: what is free there above the head of your whale (world.js).
+   ------------------------------------------------------------ */
+
+.Count, .Wish {
+    --o: 0.045em;                                     /* the dark edge around the letters */
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: var(--font-display);
+    font-weight: 400;
+    line-height: 1;
+    text-align: center;
+    color: #ffce61;
+    text-shadow:
+        var(--o) 0 #211823, calc(var(--o) * -1) 0 #211823, 0 var(--o) #211823, 0 calc(var(--o) * -1) #211823,
+        calc(var(--o) * 0.7) calc(var(--o) * 0.7) #211823, calc(var(--o) * -0.7) calc(var(--o) * 0.7) #211823, calc(var(--o) * 0.7) calc(var(--o) * -0.7) #211823, calc(var(--o) * -0.7) calc(var(--o) * -0.7) #211823,
+        0 calc(var(--o) * 2.6) #211823;
+    pointer-events: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.Count { top: calc(8px + env(safe-area-inset-top)); font-size: clamp(3.5rem, min(26vh, var(--room, 12rem) - 14px), 13rem); }
+.Count span { display: block; }
+
+.Wish { top: calc(max(5vh, 66px) + env(safe-area-inset-top)); width: min(94vw, 60rem); font-size: clamp(2.2rem, 7.4vw, 5rem); text-wrap: balance; }
+
+/* a phone: below the button with your name, which can be long */
+@media (max-width: 820px) {
+    .Count { top: calc(62px + env(safe-area-inset-top)); font-size: clamp(3.5rem, min(26vh, var(--room, 12rem) - 66px), 13rem); }
+}
+
+/* a phone on its side: the numbers beside your whale, the wish between the two buttons at the top */
+@media (max-height: 420px) {
+    .Count { top: 58px; left: 28%; font-size: 5rem; }
+    .Wish { top: 12px; width: auto; font-size: 1.9rem; white-space: nowrap; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .Count span { animation: jump 0.32s cubic-bezier(0.2, 1.6, 0.4, 1); }
+    .Wish:not([hidden]) { animation: jump 0.5s cubic-bezier(0.2, 1.5, 0.4, 1); }
+    @keyframes jump { from { opacity: 0; scale: 0.6; } }
+}
+
+/* ------------------------------------------------------------
+   Closer and further away: in the lower right corner, where no whale
+   can stand in any view (below the quay there is only water)
+   ------------------------------------------------------------ */
+
+.Zoom {
+    position: fixed;
+    right: calc(16px + env(safe-area-inset-right));
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.Zoom button {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    color: var(--text);
+    background: var(--paper);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: var(--radius-sm);
+    box-shadow: 3px 3px 0 var(--shadow-ink);
+}
+
+.Zoom button:hover { background: var(--paper-2); }
+.Zoom button:disabled { cursor: default; background: var(--paper-2); box-shadow: none; transform: translate(3px, 3px); }
+.Zoom button:disabled svg { opacity: 0.35; }
+.Zoom svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
+
+/* like the key on a keyboard */
+.Zoom-key {
+    min-width: 26px;
+    padding: 0.12rem 0.3rem 0.2rem;
+    font-family: inherit;
+    font-size: 0.85rem;
+    font-weight: 900;
+    text-align: center;
+    color: var(--c-ink);
+    background: var(--c-paper);
+    border: 2px solid var(--c-ink);
+    border-bottom-width: 4px;
+    border-radius: 6px;
+}
+
+.has-touch .Zoom { right: calc(14px + env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom)); gap: 10px; }
+.has-touch .Zoom button { width: 50px; height: 50px; }
+.has-touch .Zoom svg { width: 24px; height: 24px; }
+.has-touch .Zoom-key { display: none; }
+
+/* ------------------------------------------------------------
+   How to walk
+   ------------------------------------------------------------ */
+
+.Hint {
+    position: fixed;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%);
+    padding: 0.5rem 1rem;
+    white-space: nowrap;
+    background: var(--paper);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: 999px;
+    box-shadow: 3px 3px 0 var(--shadow-ink);
+    pointer-events: none;
+}
+
+.Stick {
+    position: fixed;
+    left: calc(20px + env(safe-area-inset-left));
+    bottom: calc(24px + env(safe-area-inset-bottom));
+    display: none;
+    place-items: center;
+    width: 124px;
+    height: 124px;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    background: rgba(255, 250, 241, 0.42);
+    border: 3px solid var(--c-ink);
+    border-radius: 50%;
+}
+
+.Stick i {
+    width: 56px;
+    height: 56px;
+    background: var(--c-gold);
+    border: 3px solid var(--c-ink);
+    border-radius: 50%;
+    box-shadow: inset 0 -5px 0 var(--c-gold-lo);
+    pointer-events: none;
+}
+
+.has-touch .Stick { display: grid; }
+.has-touch .Hint { display: none; }
+
+/* ------------------------------------------------------------
+   Small windows
+   ------------------------------------------------------------ */
+
+@media (max-width: 520px) {
+    body { font-size: 0.88rem; }
+    .Bar button { padding: 0 0.6rem; }
+    .Bar { gap: 6px; }
+}
+
+/* a phone on its side: a smaller joystick, so it hides less */
+@media (max-height: 420px) {
+    .Chip { max-width: 158px; }                       /* the New Year wish is beside it */
+    .Stick { width: 104px; height: 104px; bottom: calc(14px + env(safe-area-inset-bottom)); }
+    .Stick i { width: 48px; height: 48px; }
+}

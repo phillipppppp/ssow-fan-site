@@ -3,5 +3,10 @@
   "framework": null,
   "installCommand": "npm install --no-save --no-package-lock esbuild@0.25.12",
   "buildCommand": "node tools/build.js",
-  "outputDirectory": "_site"
+  "outputDirectory": "_site",
+  "git": {
+    "deploymentEnabled": {
+      "whale-world": false
+    }
+  }
 }

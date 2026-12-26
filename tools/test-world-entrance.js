@@ -156,7 +156,7 @@ async function names(at, gate) {
             const card = await b.card();
             assert.match(card, /No wallet connection needed/);
             assert.match(card, /your Discord name and your roles in the SSoW server\. Never your email, messages or friends/);
-            assert.strictEqual(await b.eval('Array.from(document.querySelectorAll("#card a")).map(function (a) { return a.href + " " + a.rel; }).join()'), 'https://opensea.io/collection/secretsocietyofwhales noopener noreferrer');
+            assert.strictEqual(await b.eval('Array.from(document.querySelectorAll("#card a")).map(function (a) { return a.href + " " + a.rel; }).join()'), at.base + 'world/privacy.html noopener noreferrer,https://opensea.io/collection/secretsocietyofwhales noopener noreferrer');
             assert.strictEqual(await b.asks(), '', 'just looking asks nobody anything');
         });
         await test('entrance: how to get verified in the server, step by step', async function () {
@@ -261,7 +261,7 @@ async function names(at, gate) {
             await b.login('holder.one'); await b.inside(4203);
             assert.match(await b.menu(), /Change my name/);
             await b.push('Change my name'); assert.match(await b.says('7 days'), /7 days/);
-            await b.name('Sir Splash'); await b.wait('document.querySelector(".Tag").innerText.includes("Sir Splash")');
+            await b.name('Sir Splash'); await b.wait('document.querySelector(".Tag").innerText.includes("Sir Splash") && document.getElementById("gate").hidden', 'the answer to the new name');   /* the tag alone shows it while you type */
             assert.match(await b.menu(), /You can change this in 7 days/);
         });
         await test('name: when the owner takes a bad name away, the player is asked for a new one', async function () {

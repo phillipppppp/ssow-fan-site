@@ -579,14 +579,14 @@ await test('names: a staff word is found in every way of writing two words as on
 
 await test('names: who pretends to be staff or the team is stopped', () => {
     const no = ['admin', 'ADMIN', 'Adm1n', '4dmin', 'a d m i n', 'A.d.m.i.n', 'admin2', '_admin_', 'Admin Deez', 'DeezAdmin', 'Deez the Mod', 'mod', 'M0D', 'Mod Mike', 'ModMike', 'moderator', 'Official', '0ff1c1al', 'Officia1', 'offlcial', 'Official Whale', 'Staff', 'st4ff', 'Staaaff',
-        'SSoW', 'ssow', '5S0W', 'S.S.o.W', 'SSoVV', 'SSoW Team', 'ssowteam', 'Team', 'Support', 'SSoW Support', 'Champ', 'Ch4mp', 'CHAMP', 'Chaamp', 'Champ1', 'Champ 01', 'Champ_', 'The Champ', 'The Real Champ', 'therealchamp', 'realchamp', 'Sir Champ', 'sirchamp', 'S1rChamp', 'ChampOfficial', 'Doc', 'D0C', 'Mr Doc', 'Dooc', 'СНАМР', 'ΤΕΑΜ', 'adrnin', 'Whale World', 'deeznutsron'];
+        'SSoW', 'ssow', '5S0W', 'S.S.o.W', 'SSoVV', 'SSoW Team', 'ssowteam', 'Team', 'Support', 'SSoW Support', 'Champ', 'Ch4mp', 'CHAMP', 'Chaamp', 'Champ1', 'Champ 01', 'Champ_', 'The Champ', 'The Real Champ', 'therealchamp', 'realchamp', 'Sir Champ', 'sirchamp', 'S1rChamp', 'ChampOfficial', 'Doc', 'D0C', 'Mr Doc', 'Dooc', 'СНАМР', 'ΤΕΑΜ', 'adrnin', 'Whale World', 'deeznutsron', 'Owner', '0wner', 'The Owner', 'SSoW Owner', 'Founder', 'F0under', 'Dev', 'D3v', 'The Dev', 'SSoW Dev'];
     no.forEach((n) => same(whyOf(n), 'reserved', n));
     const r = Names.check('Ch4mp', LIST);
     yes('why' in r && r.says.includes('“Champ”') && r.says.includes('SSoW team'), 'and it says why: ' + JSON.stringify(r));
 });
 
 await test('names: and everybody else can pick what they want', () => {
-    for (const n of ['Champion', 'Champs Elysees', 'Champ Whale', 'Doctor', 'Doc Martin', 'Modern', 'Modest Mouse', 'Teamo', 'Supporter', 'Docile', 'Steam', 'Amod', 'SSoW Mike', 'Officer', 'Staffy', 'Realist', 'Sir Deez', 'The Real Deez', 'Mike', 'Commodore', 'Badminton', 'Madmin']) same(whyOf(n), 'ok ' + n, n);
+    for (const n of ['Champion', 'Champs Elysees', 'Champ Whale', 'Doctor', 'Doc Martin', 'Modern', 'Modest Mouse', 'Teamo', 'Supporter', 'Docile', 'Steam', 'Amod', 'SSoW Mike', 'Officer', 'Staffy', 'Realist', 'Sir Deez', 'The Real Deez', 'Mike', 'Commodore', 'Badminton', 'Madmin', 'Devon', 'Devin', 'Whale Owner', 'Boat Owner', 'Foundry', 'Devil Fish']) same(whyOf(n), 'ok ' + n, n);
 });
 
 await test('names: the owner can edit the list', () => {

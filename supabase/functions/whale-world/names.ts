@@ -36,7 +36,7 @@ const LEAST = 2, MOST = 16;
 
 export const START: Reserved[] = [
     ...['Admin', 'Administrator', 'Mod', 'Moderator', 'Official', 'Staff'].map((name) => ({ name, inside: true })),
-    ...['SSoW', 'Secret Society', 'Whale World', 'Team', 'Support', 'Champ', 'Sir Champ', 'Doc', 'deeznutsron'].map((name) => ({ name, inside: false }))
+    ...['SSoW', 'Secret Society', 'Whale World', 'Team', 'Support', 'Owner', 'Founder', 'Dev', 'Champ', 'Sir Champ', 'Doc', 'deeznutsron'].map((name) => ({ name, inside: false }))
 ];
 
 /* ---------- letters ---------- */

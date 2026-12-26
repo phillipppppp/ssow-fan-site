@@ -5,10 +5,16 @@
    is this page shown inside somebody else's page? Then there is no
    entrance here, only a link to the real one (see gate.js), so nobody
    can put a trap around it.
+
+   And at /world, without the slash at the end, the browser would look for
+   everything of this page in the wrong folder: on to /world/.
    ============================================================ */
 
 (function (d) {
     'use strict';
+
+    const at = window.location;
+    if (/\/world$/.test(at.pathname)) { at.replace(at.pathname + '/' + at.search + at.hash); return; }
 
     let t = null;
     try { t = localStorage.getItem('ssow-theme'); } catch (e) { /* as the device likes it */ }

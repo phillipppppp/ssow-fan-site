@@ -126,6 +126,7 @@ create table if not exists public.ww_reserved (
 insert into public.ww_reserved (name, inside) select * from (values
     ('Admin', true), ('Administrator', true), ('Mod', true), ('Moderator', true), ('Official', true), ('Staff', true),
     ('SSoW', false), ('Secret Society', false), ('Whale World', false), ('Team', false), ('Support', false),
+    ('Owner', false), ('Founder', false), ('Dev', false),
     ('Champ', false), ('Sir Champ', false), ('Doc', false), ('deeznutsron', false)
 ) as start (name, inside) where not exists (select 1 from public.ww_reserved);
 

@@ -211,7 +211,7 @@
             show([line('The town square is open to all verified OG whale holders of the SSoW Discord.', 'Gate-lead'), note(why),
                 button('Log in with Discord', login, 'is-gold'), line('No wallet connection needed.', 'Gate-small is-strong'),
                 line('We only ask for your Discord name and your roles in the SSoW server. Never your email, messages or friends.'),
-                links([small('How do I get verified?', how), out('No whale yet? See the OG collection', COLLECTION)])]);
+                links([small('How do I get verified?', how), out('Privacy', 'privacy.html'), out('No whale yet? See the OG collection', COLLECTION)])]);
         }
 
         function how() {

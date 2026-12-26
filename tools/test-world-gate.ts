@@ -17,7 +17,7 @@ import { checkName as whallion } from '../supabase/functions/whallion/names.ts';
 import { createHandler } from '../supabase/functions/whale-world/handler.ts';
 import { createRequire } from 'node:module';
 import { makeLocalDb } from './dev-backend.ts';
-import { APP, challenge, type Person, pretendDiscord } from './world-discord.ts';
+import { APP, challenge, type Person, pretendDiscord, withoutSecret } from './world-discord.ts';
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -206,6 +206,34 @@ await test('discord: with fewer permissions than we need there is no login', asy
     const code = new URL(x.d.agree(less.href, x.p.id)).searchParams.get('code')!;
     same(await x.discord.login({ code, proof: PROOF, uri: URI }), null);
     same(x.d.tokens.size, 0, 'and it is given back');
+});
+
+await test('discord: on your own computer it takes a login without the secret, when the proof is right', async () => {
+    const x = discordOf(), heard: Any[] = [], none = 'this is not the secret of the app';
+    const ask = withoutSecret(APP.client, (url, init) => { heard.push([new URL(url).pathname, new Headers(init.headers).get('authorization')]); return x.d.ask(url, init); });
+    const home = createDiscord({ settings: () => ({ ...APP, secret: none }), ask, now: () => NOW }), at = 'http://localhost:8080/world/';
+    same(await home.login({ code: await codeOf(x, at), proof: 'cd'.repeat(32), uri: at }), null, 'with a wrong proof');
+    const pass = await home.login({ code: await codeOf(x, at), proof: PROOF, uri: at });
+    same([(await home.who(pass!.token))!.name, (await home.member(pass!.token)).state], ['deez.nuts', 'holder']);
+    same(heard.map((h) => h[0].split('/').pop() + ' ' + (h[1] ?? 'nothing').split(' ')[0]), ['token nothing', 'token nothing', '@me Bearer', 'member Bearer']);
+    /* the real server always sends the secret, and Discord refuses a wrong one */
+    await logged(() => ends(Off, async () => createDiscord({ settings: () => ({ ...APP, secret: none }), ask: x.d.ask, now: () => NOW }).login({ code: await codeOf(x), proof: PROOF, uri: URI })));
+});
+
+await test('discord: on the real site the secret is always needed: what does without it stays in tools/', async () => {
+    const at = new URL('../supabase/functions/whale-world/', import.meta.url), files = [...Deno.readDirSync(at)].map((f) => f.name);
+    for (const f of files) {
+        const text = Deno.readTextFileSync(new URL(f, at));
+        yes(!/withoutSecret|world-discord|tools\/|--real/.test(text.replace(/\/\/.*$/gm, '')), f);
+        for (const [, from] of text.matchAll(/from '([^']+)'/g)) yes(/^((\.\/[a-z]+|\.\.\/whallion\/names)\.ts|npm:@supabase\/supabase-js@[\d.]+)$/.test(from), f + ' takes something from ' + from);
+    }
+    const index = Deno.readTextFileSync(new URL('index.ts', at));
+    yes(/secret: secret\('WORLD_DISCORD_CLIENT_SECRET'\)/.test(index) && !/\bask\b/.test(index), 'the real server asks Discord itself, with the secret');
+    for (const secret of ['', undefined, 'too short']) {
+        const x = discordOf(), d = createDiscord({ settings: () => ({ ...APP, secret }), ask: x.d.ask, now: () => NOW });
+        await logged(() => ends(Off, () => Promise.resolve(d.address({ uri: URI, state: 'a', challenge: 'b' })))); await logged(() => ends(Off, () => d.login({ code: 'x', proof: PROOF, uri: URI })));
+        same(x.d.asked.length, 0, 'and Discord is not even asked');
+    }
 });
 
 await test('discord: names come in as they are, without anything that is no letter for a page', async () => {

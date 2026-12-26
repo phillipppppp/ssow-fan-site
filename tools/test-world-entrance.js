@@ -114,7 +114,7 @@ async function scan() {
     const files = fs.readdirSync(WORLD).filter(function (f) { return /\.(js|html)$/.test(f); }), visitors = files.filter(function (f) { return f !== 'try.js'; });
     const text = function (f) { return fs.readFileSync(path.join(WORLD, f), 'utf8'); }, code = function (f) { return text(f).replace(/\/\*[\s\S]*?\*\//g, ''); };
     await test('code: nothing in the town knows a wallet', function () {
-        const left = files.concat(fs.readdirSync(WORLD).filter(function (f) { return /\.css$/.test(f); })).flatMap(function (f) { return (text(f).match(/.{0,30}(\beth_\w+|personal_sign|eip-?6963|delegate\.xyz|\bethereum\b|wallet).{0,30}/gi) || []).map(function (m) { return f + ': ' + m.trim(); }); });
+        const left = files.concat(fs.readdirSync(WORLD).filter(function (f) { return /\.css$/.test(f); })).flatMap(function (f) { return (text(f).replace('in #whale-wallet-verification.', 'in that channel.').match(/.{0,30}(\beth_\w+|personal_sign|eip-?6963|delegate\.xyz|\bethereum\b|wallet).{0,30}/gi) || []).map(function (m) { return f + ': ' + m.trim(); }); });
         assert.strictEqual(left.length, 1, left.join('\n')); assert.match(left[0], /^gate\.js: .*No wallet connection needed/);
     });
     await test('code: no script from another site, and nothing is ever put in as HTML', function () {
@@ -161,6 +161,7 @@ async function names(at, gate) {
         await test('entrance: how to get verified in the server, step by step', async function () {
             await b.push('How do I get verified?'); const card = await b.says('How to get verified');
             assert.ok(card.indexOf('Join the SSoW Discord') < card.indexOf('Verify your OG whale') && card.indexOf('Verify your OG whale') < card.indexOf('log in with the same Discord account'), card);
+            assert.match(card, /#whale-wallet-verification/, 'where in the server');
             assert.strictEqual(await b.eval('document.querySelector("#card a").href'), SERVER);
             await b.push('Back'); await b.says(OPEN);
         });
@@ -344,12 +345,17 @@ async function logins(at) {
             await b.here(back.href); await b.says('log in once more'); assert.strictEqual(await b.asks(), '');
         });
         await test('login: the page goes nowhere else than to Discord', async function () {
+          try {
             for (const bad of ['https://discord.example/oauth2/authorize?x', at.base + 'discord.html?x', 'javascript:window.hacked=1', '//discord.com/', undefined]) {
                 await b.eval('window.real = window.real || window.fetch; window.fetch = function () { return Promise.resolve(new Response(' + JSON.stringify(JSON.stringify({ address: bad, state: 'a', proof: 'b' })) + ')); };0');
                 await b.push('Log in with Discord'); await b.says('Something went wrong');
                 assert.strictEqual(await b.eval('location.href + " " + window.hacked'), at.base + 'world/ undefined');
             }
-            await b.eval('window.fetch = window.real;0');
+            /* the real one is fine too: tools/play-with-real-discord.cmd */
+            await b.eval('window.fetch = function () { return Promise.resolve(new Response(' + JSON.stringify(JSON.stringify({ address: LOGIN + '?client_id=1', state: 'a', proof: 'b' })) + ')); };0');
+            await b.push('Log in with Discord'); for (let i = 0; i < 40 && !b.asked.includes(LOGIN + '?client_id=1'); i++) await sleep(50);
+            assert.ok(b.asked.includes(LOGIN + '?client_id=1'), 'the page doesn’t go to the real Discord');
+          } finally { await b.here(); await b.says(OPEN); }
         });
         await test('login: while Discord doesn’t answer nobody gets in, and it says so', async function () {
             await b.dev({ does: 'discord', down: true }); await b.login('holder.one'); await b.says('Discord doesn’t answer right now');

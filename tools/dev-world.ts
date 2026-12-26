@@ -1,7 +1,7 @@
 // ============================================================
 // Whale World's gate on your own computer.
 //
-//     npx deno@2 run -A tools/dev-world.ts [--port=8790]
+//     npx deno@2 run -A tools/dev-world.ts [--port=8790] [--real=client,server,role]
 //
 // You don't have to start it by hand: tools/world-phone.js does. It
 // runs the real gate (supabase/functions/whale-world) with a database
@@ -9,8 +9,13 @@
 // live project, and nothing goes to the internet.
 //
 // Discord is a pretend one here (world-discord.ts) with a page of its
-// own (world-discord.html), because the real one sends players only to
-// the real site. PEOPLE below are its test accounts.
+// own (world-discord.html). PEOPLE below are its test accounts.
+//
+// --real, with the three numbers of our app, our server and the holder
+// role: the real Discord instead, with your own account. It sends you
+// back to http://localhost:8080 only, because that address is in the
+// app. The secret of the app is not here and not needed for this
+// (withoutSecret); on the real site the server always sends it.
 //
 // POST /dev { does, ... } is what that page and the test panel (try.js)
 // can do:
@@ -23,14 +28,17 @@
 //   discord { down }          → Discord doesn't answer any more
 //   clock { add } or { set }  → the server's clock, ms ahead of now
 //   back                      → roles, clock and Discord as they were
+// With the real Discord only the clock can be turned.
 // ============================================================
 
 import { createDiscord } from '../supabase/functions/whale-world/discord.ts';
 import { createHandler } from '../supabase/functions/whale-world/handler.ts';
 import { makeLocalDb } from './dev-backend.ts';
-import { APP, pretendDiscord } from './world-discord.ts';
+import { APP, pretendDiscord, withoutSecret } from './world-discord.ts';
 
-const port = Number(Deno.args.find((a) => a.startsWith('--port='))?.slice(7) ?? 8790);
+const given = (name: string) => Deno.args.find((a) => a.startsWith('--' + name + '='))?.slice(name.length + 3);
+const port = Number(given('port') ?? 8790), numbers = given('real')?.split(',');
+const real = numbers ? { client: numbers[0], server: numbers[1], role: numbers[2], secret: 'not on this computer' } : null;
 
 /* they belong to nobody */
 const PEOPLE = [
@@ -53,14 +61,14 @@ asBefore();
 /* ---------- the gate ---------- */
 
 const { client } = await makeLocalDb();
-const HOME = /^http:\/\/(localhost|127(\.\d+){3}|10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2})(:\d+)?$/;
+const HOME = real ? /^http:\/\/localhost:8080$/ : /^http:\/\/(localhost|127(\.\d+){3}|10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2})(:\d+)?$/;
 const home = (origin: string) => (HOME.test(origin) ? origin + '/world/' : null);
 const password = Deno.env.get('WORLD_ADMIN_PASSWORD') ?? 'local-' + crypto.randomUUID().slice(0, 13), serverKey = crypto.randomUUID() + crypto.randomUUID();
-const discord = createDiscord({ settings: () => APP, ask: pretend.ask, now });
+const discord = createDiscord(real ? { settings: () => real, ask: withoutSecret(real.client), now } : { settings: () => APP, ask: pretend.ask, now });
 const handle = createHandler(client, {
     now, home, password: () => password, serverKey: () => serverKey,
-    /* the login begins on our own page instead of Discord's */
-    discord: { ...discord, address: (x) => new URL(x.uri).origin + '/discord' + new URL(discord.address(x)).search }
+    /* the pretend login begins on our own page instead of Discord's */
+    discord: real ? discord : { ...discord, address: (x) => new URL(x.uri).origin + '/discord' + new URL(discord.address(x)).search }
 });
 
 /* ---------- the pretend page and the test panel ---------- */
@@ -98,6 +106,7 @@ Deno.serve({
     if (req.method !== 'POST' || !home(req.headers.get('origin') ?? '')) return say(403, { error: 'only from the test panel' });
     try {
         const b = await req.json();
+        if (real && b.does !== 'clock' && b.does !== 'back') return say(400, { error: 'this time it is the real Discord' });
         return Object.hasOwn(DOES, b.does) ? say(200, await DOES[b.does](b)) : say(400, { error: 'unknown' });
     } catch (e) { return say(400, { error: (e as Error).message }); }
 });

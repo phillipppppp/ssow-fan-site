@@ -261,7 +261,7 @@
     /* ---------- the entrance ---------- */
 
     World.gate = window.WorldGate.start({
-        url: LOCAL ? '/gate' : CLOUD, discord: LOCAL ? location.origin + '/discord' : 'https://discord.com/oauth2/authorize',      /* on your own computer: a pretend one */
+        url: LOCAL ? '/gate' : CLOUD, discord: ['https://discord.com/oauth2/authorize'].concat(LOCAL ? location.origin + '/discord' : []),      /* on your own computer also a pretend one */
         keep: keep, last: Art.last, picture: Art.picture, fetch: Art.load, forget: function () { Art.forget(); keep.forget('door'); },
         inside: function () { return !!scene.me; }, arrive: arrive, leave: leave, label: label, room: function (r) { room = r; }
     });

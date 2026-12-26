@@ -42,7 +42,7 @@
     const COLLECTION = 'https://opensea.io/collection/secretsocietyofwhales';
     const SERVER = 'https://discord.com/invite/bbjkvw29VY';      /* the SSoW Discord, the same link as in ../footer.js */
     /* how to get the holder role; who is in the server already begins with the second step */
-    const STEPS = ['Join the SSoW Discord.', 'Verify your OG whale there. Then you get the holder role.', 'Come back here and log in with the same Discord account.'];
+    const STEPS = ['Join the SSoW Discord.', 'Verify your OG whale in #whale-wallet-verification. Then you get the holder role.', 'Come back here and log in with the same Discord account.'];
 
     const WORDS = {
         closed: 'The town square is closed for a moment. Please come back a little later.',
@@ -92,7 +92,7 @@
     const steps = function (all) { return make('ol', { className: 'Gate-steps' }, all.map(function (s) { return make('li', { textContent: s }); })); };
 
     /* ------------------------------------------------------------
-       o: url      where the gate is; discord: the address of Discord's login page
+       o: url      where the gate is; discord: the addresses a login may begin at, Discord's own page
           keep     { get, set, forget }: what this browser remembers
           last     () => the number of the whale you walked with last time, or null; forget: () => forget it
           picture  number => promise of its small picture; fetch: number => promise that the whale can walk
@@ -198,7 +198,7 @@
             try {
                 const r = await call('login');
                 if (!on()) return;
-                if (String(r.address).split('?')[0] !== o.discord) throw wrong('broken');
+                if (!o.discord.includes(String(r.address).split('?')[0])) throw wrong('broken');
                 o.keep.set('login', JSON.stringify({ state: r.state, proof: r.proof }));
                 if (!begun()) throw wrong('forgetful');
                 away = true;

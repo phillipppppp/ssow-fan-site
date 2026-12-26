@@ -3,6 +3,7 @@
 
        node tools/world-phone.js          (or double-click tools/play-on-phone.cmd)
        node tools/world-phone.js --open   opens it on this computer too (tools/play-whale-world.cmd)
+       node tools/world-phone.js --real   with the real Discord, only on this computer (tools/play-with-real-discord.cmd)
 
    Prints an address to type on the phone. It works as long as the
    window is open and this computer is on. Nothing is published: only
@@ -10,10 +11,14 @@
    site itself shows to everybody, nothing else of this folder.
 
    The gate, with the usernames, runs here too: tools/dev-world.ts, the
-   real code with a database that only lives as long as this window. The
-   real Discord sends players only to the real site, so here is a pretend
-   one (/discord) with a few test accounts. The admin page opens only on
-   this computer itself.
+   real code with a database that only lives as long as this window.
+   Discord is a pretend one (/discord) with a few test accounts, because
+   the real one sends you back only to addresses that are in our app. The
+   admin page opens only on this computer itself.
+
+   --real: the real Discord, with your own account. For this test the app
+   has the address http://localhost:8080/world/, so it works only here
+   and only on that port. Which app, server and role: see numbers().
 
    The doors of the town open real pages: poker, Whale Pool and the
    minigames play on the real servers there, like on the site.
@@ -26,6 +31,7 @@ const dgram = require('dgram');
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
+const readline = require('readline');
 
 const ROOT = path.join(__dirname, '..');
 const TYPES = {
@@ -37,7 +43,9 @@ const PAGES = /\.(html|js|css)$/;                               /* ... and the p
 const NEVER = /^config\.|admin.*\.(html|js)$/;                  /* no settings, and no admin pages */
 const PRIVATE = /^\/world\/admin\./;                             /* the one of the town: only on this computer itself */
 const DISCORD = path.join(__dirname, 'world-discord.html');
-const PORT = 8080;
+const PORT = 8080;                                              /* the address in our Discord app has this one too */
+const NUMBERS = path.join(process.env.LOCALAPPDATA || '', 'whale-world', 'discord.json');
+const ASKED = [['client', 'Client ID (discord.com/developers, your app, OAuth2)'], ['server', 'Server ID (right-click the server in Discord)'], ['role', 'Role ID (right-click the holder role)']];
 const LONGEST = 16384;                                          /* a question for the gate: the gate itself takes even less */
 
 /* '/world/map.js' -> the file on this computer: made fresh at every visit, so only names that are on the list can be asked for */
@@ -133,10 +141,32 @@ function deno(cache) {
     return all.length ? all.sort(function (a, b) { return b.age - a.age; })[0].file : null;
 }
 
-/* starts tools/dev-world.ts and waits until it is there: { port, password, stop }, or null */
+/* Our Discord app, our server and the holder role: { client, server, role }. Asked for once, then kept on this computer, outside of
+   the project. They are not secret; the secret of the app is never asked for here. say: shows a question → the answer */
+async function numbers(say, file) {
+    const at = file || NUMBERS, all = {};
+    const isId = function (v) { return typeof v === 'string' && /^\d{15,20}$/.test(v); };
+    let kept = null;
+    try { kept = JSON.parse(fs.readFileSync(at, 'utf8')); } catch (e) { /* not there, or not to be read: ask again */ }
+    if (kept && ASKED.every(function (a) { return isId(kept[a[0]]); }) && kept.role !== kept.server) return { client: kept.client, server: kept.server, role: kept.role };
+    for (const a of ASKED) {
+        for (let hint = ''; !all[a[0]];) {
+            const answer = String(await say(hint + '  ' + a[1] + ': ')).trim();
+            if (!isId(answer)) hint = '  That can’t be it: an ID is a long number, 17 to 20 digits.\n';
+            else if (answer === all.server) hint = '  That is the number of the server. The role has its own.\n';
+            else all[a[0]] = answer;
+        }
+    }
+    fs.mkdirSync(path.dirname(at), { recursive: true });
+    fs.writeFileSync(at, JSON.stringify(all, null, 4) + '\n');
+    return all;
+}
+
+/* starts tools/dev-world.ts and waits until it is there: { port, password, stop }, or null. o.real: the numbers for the real Discord */
 function gate(o) {
     return new Promise(function (ok) {
-        const here = deno(), what = ['run', '-A', 'tools/dev-world.ts', '--with-parent', '--port=0'], how = { cwd: ROOT, windowsHide: true, stdio: ['pipe', 'pipe', o && o.quiet ? 'ignore' : 'inherit'] };
+        const real = o && o.real ? ['--real=' + [o.real.client, o.real.server, o.real.role]] : [];
+        const here = deno(), what = ['run', '-A', 'tools/dev-world.ts', '--with-parent', '--port=0'].concat(real), how = { cwd: ROOT, windowsHide: true, stdio: ['pipe', 'pipe', o && o.quiet ? 'ignore' : 'inherit'] };
         const child = here ? spawn(here, what, how) : spawn('npx --yes deno@2 ' + what.join(' '), Object.assign({ shell: true }, how));
         let heard = '';
         const stop = function () { return new Promise(function (gone) { child.on('exit', gone); child.stdin.end(); }); };
@@ -154,27 +184,35 @@ function listen(server, port, host) {
     return new Promise(function (ok, no) { server.once('error', no); server.listen(port, host, function () { ok(server); }); });
 }
 
-async function start(open) {
-    const found = await address(), here = found && isHome(found) ? found : null;
-    console.log('\n  Starting Whale World...');
-    const door = await gate();
+function question(text) {
+    const window_ = readline.createInterface({ input: process.stdin, output: process.stdout });
+    return new Promise(function (ok) { window_.question(text, function (answer) { window_.close(); ok(answer); }); });
+}
+
+async function start(open, real) {
+    const app = real ? await numbers(question) : null, found = real ? null : await address(), here = found && isHome(found) ? found : null;
+    console.log('\n  Starting Whale World' + (real ? ' with the real Discord' : '') + '...');
+    const door = await gate({ real: app });
     if (!door) console.log('  The gate did not start, so nobody can log in. The town itself works.');
     const servers = ['127.0.0.1'].concat(here && here !== '127.0.0.1' ? here : []).map(function (host) { return { host: host, server: serve({ gate: door && door.port }) }; });
     let port = PORT;
     for (; ; port++) {
         try { for (const s of servers) await listen(s.server, port, s.host); break; } catch (e) {
             await Promise.all(servers.map(function (s) { return new Promise(function (ok) { s.server.close(ok); }); }));
+            if (real && e.code === 'EADDRINUSE') { console.log('\n  Another Whale World window is still open. Close it, then start this one again.\n'); process.exit(1); }
             if (e.code !== 'EADDRINUSE' || port >= PORT + 10) { console.log('It did not start: ' + e.message); process.exit(1); }
         }
     }
     const mine = 'http://localhost:' + port;
     console.log('\n  Whale World is ready.\n\n  On this computer:   ' + mine + '/world/'
-        + (here ? '\n  On your phone:      http://' + here + ':' + port + '   (in the same Wi-Fi)' : '\n  On your phone:      not now. This computer is not on a home network. If a VPN is on, turn it off and start again.')
+        + (real ? '\n  On your phone:      not with the real Discord. Use play-on-phone.cmd for that.' : here ? '\n  On your phone:      http://' + here + ':' + port + '   (in the same Wi-Fi)' : '\n  On your phone:      not now. This computer is not on a home network. If a VPN is on, turn it off and start again.')
         + (door ? '\n  The admin page:     ' + mine + '/world/admin.html\n                      password for this test: ' + door.password : '')
-        + '\n\n  "Log in with Discord" opens a pretend Discord here, with test accounts.\n  Leave this window open while you play. Close it to stop: all test names are gone then.\n  If Windows asks, allow Node.js on private networks.\n');
+        + (real ? '\n\n  "Log in with Discord" opens the REAL Discord: log in with your own account.\n  If Discord says "Invalid OAuth2 redirect_uri", this address is missing in your app\n  (OAuth2, Redirects): ' + mine + '/world/'
+            : '\n\n  "Log in with Discord" opens a pretend Discord here, with test accounts.')
+        + '\n  Leave this window open while you play. Close it to stop: all test names are gone then.\n  If Windows asks, allow Node.js on private networks.\n');
     if (open && process.platform === 'win32') spawn('cmd', ['/c', 'start', '', mine + '/world/'], { stdio: 'ignore', windowsHide: true });
 }
 
-module.exports = { serve: serve, isHome: isHome, gate: gate, deno: deno };
+module.exports = { serve: serve, isHome: isHome, gate: gate, deno: deno, numbers: numbers };
 
-if (require.main === module) start(process.argv.includes('--open'));
+if (require.main === module) start(process.argv.includes('--open'), process.argv.includes('--real'));

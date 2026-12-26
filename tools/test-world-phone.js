@@ -146,6 +146,35 @@ async function test(name, run) {
             assert.strictEqual(Phone.deno(cache), path.join(cache, 'b', 'node_modules', 'deno', 'deno.exe'));
         } finally { fs.rmSync(cache, { recursive: true, force: true }); }
     });
+    const NUMBERS = { client: '900000000000000001', server: '900000000000000002', role: '900000000000000003' };
+    await test('the real Discord: it asks for the three numbers once, until they can be right, and keeps them outside of the project', async function () {
+        const home = fs.mkdtempSync(path.join(os.tmpdir(), 'world-numbers-')), file = path.join(home, 'deeper', 'discord.json'), asked = [];
+        const answers = ['SSoW', ' 900000000000000001 ', '900000000000000002\r', '900000000000000002', '900000000000000003'];
+        try {
+            assert.deepStrictEqual(await Phone.numbers(function (what) { asked.push(what); return Promise.resolve(answers.shift()); }, file), NUMBERS);
+            assert.deepStrictEqual(JSON.parse(fs.readFileSync(file, 'utf8')), NUMBERS);
+            assert.deepStrictEqual(asked.map(function (a) { return /Client ID|Server ID|Role ID/.exec(a)[0]; }), ['Client ID', 'Client ID', 'Server ID', 'Role ID', 'Role ID'], 'the role can’t have the number of the server');
+            assert.deepStrictEqual(await Phone.numbers(function () { throw new Error('asked again'); }, file), NUMBERS);
+            for (const bad of ['{ broken', 'null', JSON.stringify(Object.assign({}, NUMBERS, { role: NUMBERS.server })), JSON.stringify(Object.assign({}, NUMBERS, { client: 900000000000000001 }))]) {
+                fs.writeFileSync(file, bad);
+                const more = Object.values(NUMBERS); assert.deepStrictEqual(await Phone.numbers(function () { return Promise.resolve(more.shift()); }, file), NUMBERS, bad);
+                assert.deepStrictEqual(JSON.parse(fs.readFileSync(file, 'utf8')), NUMBERS, bad);
+            }
+        } finally { fs.rmSync(home, { recursive: true }); }
+    });
+    await test('the real Discord: the gate at home sends you to it and back to this computer, and pretends nothing', async function () {
+        const real = await Phone.gate({ quiet: true, real: NUMBERS });
+        try {
+            const say = async function (where, q, from) { const r = await fetch('http://127.0.0.1:' + real.port + where, { method: 'POST', headers: { Origin: from || 'http://localhost:8080' }, body: JSON.stringify(q) }); return { code: r.status, body: await r.json() }; };
+            const l = await say('/', { action: 'login' }), to = new URL(l.body.address);
+            assert.strictEqual(to.origin + to.pathname, 'https://discord.com/oauth2/authorize');
+            assert.deepStrictEqual([to.searchParams.get('client_id'), to.searchParams.get('redirect_uri')], [NUMBERS.client, 'http://localhost:8080/world/']);
+            for (const other of ['http://localhost:8081', 'http://127.0.0.1:8080', 'http://192.168.1.20:8080']) assert.strictEqual((await say('/', { action: 'login' }, other)).code, 403, other + ': Discord would not come back there');
+            for (const does of ['people', 'agree', 'role', 'nick', 'discord']) assert.match((await say('/dev', { does: does })).body.error, /real Discord/, does);
+            assert.deepStrictEqual((await say('/dev', { does: 'clock', add: 3600000 })).body, { ahead: 3600000 });
+            assert.ok((await say('/', { action: 'login' })).body.now > Date.now() + 3500000, 'the clock of the gate can still be turned');
+        } finally { await real.stop(); }
+    });
     await test('the phone always gets the newest version', async function () { assert.strictEqual((await ask('/world/world.js')).head['cache-control'], 'no-store'); });
     await test('only for devices at home', function () {
         ['127.0.0.1', '::1', '192.168.50.20', '::ffff:192.168.1.7', '10.0.0.4', '172.16.3.1', '172.31.0.9'].forEach(function (a) { assert.strictEqual(Phone.isHome(a), true, a); });

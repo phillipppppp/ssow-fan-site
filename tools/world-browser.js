@@ -31,11 +31,12 @@ const types = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/cs
 const server = http.createServer(function (req, res) {
     const file = path.join(ROOT, decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/\/$/, '/index.html'));
     if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end(); return; }
-    res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'text/plain' });
-    res.end(fs.readFileSync(file));
+    const answer = function () { res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'text/plain' }); res.end(fs.readFileSync(file)); };
+    if (site.late && !req.url.startsWith('/world/')) setTimeout(answer, site.late); else answer();
 });
-/* where the page is: base, on this computer; away: the same server under a name like that of a real site */
-const site = { base: '', away: '' };
+/* where the page is: base, on this computer; away: the same server under a name like that of a real site.
+   late: so many ms everything outside of world/ takes, like the games behind the doors on a slow connection */
+const site = { base: '', away: '', late: 0 };
 
 /* what the page asks from outside: whales 5969 and 6494 are there, nothing else is. A test with more whales has its own
    answer in site.outside. */

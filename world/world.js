@@ -162,7 +162,20 @@
         sign.style.transform = 'translate(' + Math.round(Math.max(wide, Math.min(window.innerWidth - wide, x))) + 'px,' + Math.round(Math.max(high + RING, y)) + 'px) translate(-50%,-100%)';
     }
 
-    $('enter').addEventListener('click', function () { keep.set('door', shown.name); });
+    /* The game behind a door takes a moment to load, and until then the town goes on. Who walks on in the meantime has still gone through that door. */
+    const LOADS = 60000;                 /* ms: a game that is not here by then doesn't come any more */
+    let through = null;
+    $('enter').addEventListener('click', function (e) {
+        keep.set('door', shown.name);
+        if (!e.ctrlKey && !e.metaKey && !e.shiftKey) through = { door: shown, at: performance.now() };      /* with these it opens next to the town */
+    });
+    window.addEventListener('pagehide', function () {
+        if (through && scene.me && performance.now() - through.at < LOADS) {
+            keep.set('door', through.door.name);
+            Object.assign(me, { x: through.door.back.x, y: through.door.back.y, up: Town.up(through.door.back.x, through.door.back.y) });
+        }
+        through = null;
+    });
     window.addEventListener('keydown', function (e) {
         /* on a button or in a field Enter has its own work to do */
         if (e.key !== 'Enter' || e.repeat || !shown || e.ctrlKey || e.metaKey || e.altKey || Zoom.typing(e) || (e.target.closest && e.target.closest('button, a'))) return;

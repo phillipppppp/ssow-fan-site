@@ -70,7 +70,8 @@ async function visitor(base, o) {
         asked6: function () { return b.eval('JSON.stringify(pretend.asked.map(function (q) { return q.method; }))').then(JSON.parse); },
         dev: function (does) { return b.eval('fetch("/dev", { method: "POST", body: ' + JSON.stringify(JSON.stringify(does)) + ' }).then(function (r) { return r.json(); }).then(JSON.stringify)').then(JSON.parse); },
         gate: function (q) { return b.eval('fetch("/gate", { method: "POST", body: ' + JSON.stringify(JSON.stringify(q)) + ' }).then(function (r) { return r.json(); }).then(JSON.stringify)').then(JSON.parse); },
-        tag: function () { return b.eval('(function (t) { return t ? t.innerText.replace(/\\s+/g, " ").trim() : ""; })(document.querySelector("#tags .Tag"))'); },
+        /* the names above the whales change with the next picture */
+        tag: async function () { await b.settle(); return b.eval('(function (t) { return t ? t.innerText.replace(/\\s+/g, " ").trim() : ""; })(document.querySelector("#tags .Tag"))'); },
         sample: function () { return b.eval('document.querySelector(".Gate-preview .Tag").innerText.trim()'); },
         write: async function (text) { await b.eval('(function (f) { f.focus(); f.select(); })(document.getElementById("name"))'); await b.type(text); await b.settle(); },
         name: async function (text) { await b.write(text); await b.push('That’s me'); },

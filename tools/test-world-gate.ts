@@ -1333,6 +1333,49 @@ await test('wallets: somebody with very many whales', async () => {
     same((await call('enter', { key, whale: 432 })).status, 200);
 });
 
+await test('wallets: two very big ones that need more questions than a minute has get their new lists one after the other', async () => {
+    await fresh(); await only_(true);
+    const many = (from: number) => Array.from({ length: 420 }, (_, n) => from + n);       /* 21 pages each */
+    wallet(W1, many(0)); wallet(W2, many(5000));
+    const key = await signIn(a), how = async () => (await rows('select cardinality(whales) as n from ww_wallets order by wallet')).map((r) => r.n);
+    clock = Math.ceil(clock / M) * M;
+    await prove(key, W2); clock += 10 * M; await prove(key, W1);
+    await into(a, key, 5);
+    same(await how(), [420, 420]);
+    clock += DAY;
+    w.wallets.get(W1)!.whales.pop(); w.wallets.get(W2)!.whales.pop();
+    await logged(async () => {
+        const x = await into(a, key, 5);
+        same(await how(), [420, 419], 'at the door: the one whose last look is older');
+        clock += 5 * M;
+        same([(await beat(x)).status, await how()], [200, [419, 419]], 'and the other one with the next sign of life');
+    });
+});
+
+await test('wallets: when the indexer is slow nobody waits for all of them, and the others come first the next time', async () => {
+    await fresh(); await only_(true);
+    const key = await signIn(a), all = Array.from({ length: 10 }, (_, n) => '0x' + String(n + 10).repeat(20));
+    for (const [n, one] of all.entries()) { wallet(one, [n + 1]); await prove(key, one); clock += 10 * S; }
+    await into(a, key, 1);
+    clock += H + 2 * M;
+    const from = clock, news = async () => (await rows('select wallet from ww_wallets where looked_at >= $1 order by wallet', [new Date(from).toISOString()])).map((r) => all.indexOf(r.wallet));
+    w.indexer.mood = () => { clock += 4 * S; return null; };
+    same([(await call('enter', { key })).status, (clock - from) / S, await news()], [200, 12, [0, 1]], 'after ten seconds it begins with no other one');
+    for (let n = 0; n < 4; n++) { clock += 2 * H; await call('enter', { key }); same((await news()).length, 4 + 2 * n, 'the ones that have waited longest, also when all of them are due again'); }
+});
+
+await test('wallets: one that the indexer says nothing about does not hold up the others', async () => {
+    await fresh(); await only_(true);
+    wallet(W1, [1]); wallet(W2, [7]);
+    const key = await signIn(a);
+    await prove(key, W1); await prove(key, W2);
+    await into(a, key, 7);
+    w.indexer.mood = (url) => (url.pathname.includes(W1) ? new Response('', { status: 404 }) : null);
+    w.wallets.get(W2)!.whales = [7, 8];
+    clock += H + M;
+    await logged(async () => same((await call('enter', { key })).own.wallets, [{ wallet: W1, whales: [1] }, { wallet: W2, whales: [7, 8] }]));
+});
+
 await test('wallets: without the role, a visit or an open gate there is no code and no check', async () => {
     await fresh(); await only_(true);
     wallet(W1, [1]);
@@ -1656,6 +1699,30 @@ await test('limits: nobody keeps a sold whale by using up their questions', asyn
     await logged(async () => same((await call('wallet_look', { key: x })).own.wallets[0].whales, [1, 2], 'what they ask for themselves has to wait'));
     const before = await used('indexer hour', a.id);
     same([(await beat(inside)).why, await used('indexer hour', a.id)], ['whale_first', before], 'at the door and in town we look all the same, and that doesn’t count for them');
+});
+
+await test('limits: what we look up ourselves is free for the player, so it happens once a minute', async () => {
+    await fresh(); await only_(true);
+    wallet(W1, [1, 2]);
+    const key = await signIn(a), asked = () => w.indexer.asked.splice(0).length;
+    await prove(key, W1);
+    const x = await into(a, key, 1);
+    clock = Math.ceil((clock + H) / M) * M + S; asked();
+    w.indexer.mood = async () => { await new Promise((ok) => setTimeout(ok, 20)); return null; };
+    const all = await Promise.all(Array.from({ length: 40 }, () => beat(x)));
+    same([all.filter((r) => r.status === 200).length, asked()], [40, 2], 'forty signs of life at once, just when the wallet is due: how old its news are, and the wallet');
+    same((await rows('select looked_at from ww_wallets'))[0].looked_at.getTime(), clock);
+    w.indexer.mood = 'down';
+    clock += H + 6 * M; asked();
+    await logged(async () => {
+        const many = async () => { for (let n = 0; n < 3; n++) same((await call('enter', { key })).status, 200, 'the last list counts'); return asked(); };
+        same(await many(), 1, 'also when there was no answer');
+        clock += M;
+        same(await many(), 1, 'and a minute later it tries again');
+        clock += 2 * DAY;
+        await rows("insert into ww_counts (what, who, slot, n) values ('ours', $1, $2, 1)", [a.id, new Date(Math.floor(clock / M) * M).toISOString()]);
+        same([(await call('enter', { key: await signIn(a) })).why, asked()], ['whale_first', 0], 'a list that is too old is over, also when it wasn’t our turn to look');
+    });
 });
 
 await test('limits: one home with IPv6 is one network', async () => {

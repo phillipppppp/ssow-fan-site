@@ -341,10 +341,10 @@
                 links([goOn(), own.wallets.length ? small('My wallets', walletsCard) : null, wayOut()])], closable(field));
         }
 
-        /* back to the code that you have already, if you have one. It can be over by the time you press this. */
+        /* back to the code that you have already, if you have one. By the time you press this its check can have worked, or it is over. */
         const goOn = function () {
             const wallet = own.code && own.code.wallet;
-            return wallet && small('Go on with ' + short(wallet), function () { if (own.code && own.code.wallet === wallet) codeCard(); else codeOver(wallet); });
+            return wallet && small('Go on with ' + short(wallet), function () { if (own.code && own.code.wallet === wallet) codeCard(); else if (isMine(wallet)) pickWhale(null, true); else codeOver(wallet); });
         };
 
         const isMine = function (wallet) { return own.wallets.some(function (w) { return w.wallet === wallet; }); };

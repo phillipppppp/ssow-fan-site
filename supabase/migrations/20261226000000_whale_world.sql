@@ -408,11 +408,11 @@ language sql security definer set search_path = public as $$
     delete from ww_wallets where wallet = p_wallet and player = p_player;
 $$;
 
-/* the wallets of this player whose whales were last looked up before p_before, or never */
+/* the wallets of this player whose whales were last looked up before p_before, or never. The one that waits longest comes first */
 create or replace function public.ww_to_look(p_player text, p_before timestamptz)
 returns jsonb
 language sql stable security definer set search_path = public as $$
-    select coalesce(jsonb_agg(wallet order by at, wallet), '[]') from ww_wallets where player = p_player and (looked_at is null or looked_at < p_before);
+    select coalesce(jsonb_agg(wallet order by looked_at nulls first, at, wallet), '[]') from ww_wallets where player = p_player and (looked_at is null or looked_at < p_before);
 $$;
 
 /* the indexer was asked at p_at and said: these whales are in it. Not when somebody else has the wallet by now, or a newer answer is here. */

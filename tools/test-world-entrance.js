@@ -572,6 +572,15 @@ async function wallets(at) {
             await b.write('find-whale', '77'); await b.says('None of your whales begins with 77'); await b.write('find-whale', '');
             await b.push('#100'); await b.inside(100);
         });
+        await test('checks: “Go on with” a wallet whose check has worked in the meantime leads to your whales', async function () {
+            await b.menu(); await b.push('Choose my whale'); await b.push('Add another wallet'); await w.paste(THREE); await b.says(BIO); await w.bio(THREE, await w.code());
+            /* the answer is there, but the page gets it later */
+            await b.eval('(function (real) { window.fetch = function (u, o) { if (u !== "/gate") return real(u, o); window.fetch = real; return real(u, o).then(function (r) { return new Promise(function (ok) { window.hand = function () { ok(r); }; }); }); }; })(window.fetch);0');
+            await b.push('Check'); await b.wait('!!window.hand', 'the answer'); await b.push('Another wallet'); await b.says(YOURS);
+            await b.eval('window.hand(); new Promise(function (ok) { setTimeout(ok, 150); })'); await b.push('Go on with 0x1a1a…1a1a');
+            await b.says('It worked! You can take the code out of your bio now.'); assert.match(await w.whales(), /^#100 .*#4203/); await b.push('Back to the square');
+            await b.gate({ action: 'wallet_drop', key: await b.key(), wallet: THREE });
+        });
         await test('checks: without a profile at OpenSea it says what to do', async function () {
             await b.menu(); await b.push('Choose my whale'); await b.push('Add another wallet'); await b.dev({ does: 'indexer', down: true }); await w.paste(NO_PROFILE); await b.says(BIO); await b.dev({ does: 'indexer' }); await b.push('Check'); assert.ok(!(await b.says('has no profile at OpenSea yet')).includes('We keep'), 'nobody has to wait for that');
             assert.match(await w.button(), /^Check again in \d+ s true$/); await b.eval(BACK); assert.strictEqual(await w.button(), 'Check false', 'whoever comes back from OpenSea can check at once');

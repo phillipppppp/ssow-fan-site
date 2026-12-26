@@ -76,6 +76,7 @@ const AWAY = HOUR;                           // and how old while Discord doesn'
 const CODE_LASTS = 15 * MINUTE, WALLETS = 10;                // a code for the bio; wallets of one player
 const LOOK = HOUR, LOOK_NOW = MINUTE;        // how old the last look into the wallets may be, at the door and in town, and when the player wants to see the newest
 const TOO_OLD = 2 * DAY;                     // and how old while the indexer doesn't answer
+const LOOKING = 10000;                       // ms: after that we begin with no other wallet. One can take 20 seconds, and the page waits 45
 const INDEXER = 40;                          // questions a minute. The indexer allows 60
 const FLOOD = 240, FLOOD_ALL = 3000;         // requests a minute from one network, and from all; counted before the database is asked
 const BODY = 8192;                           // bytes
@@ -84,7 +85,7 @@ const BODY = 8192;                           // bytes
    gets everything there is. A login that gets in gives back what it counted: only the others fill up the hour of a network.
    A check costs one question at OpenSea with our key, and all games of the site together may ask it 120 times a minute. The page
    looks again by itself, four times in a minute, and more often when somebody goes back and forth. Codes and looks cost the indexer
-   some questions.
+   some questions. The looks at the door and in town are ours: they are free for the player, so there is one in a minute.
    The order counts: see ww_count. When two are full, the one that lasts longer has to come first. */
 type Who = 'all' | 'player' | 'network';
 const LIMITS: Record<string, [who: Who, most: number, within: number][]> = {
@@ -95,7 +96,8 @@ const LIMITS: Record<string, [who: Who, most: number, within: number][]> = {
     code: [['player', 30, HOUR]],
     look: [['player', 60, HOUR]],
     check: [['all', 5000, DAY], ['all', 40, MINUTE], ['player', 120, DAY], ['player', 60, HOUR], ['player', 8, MINUTE]],
-    indexer: [['all', INDEXER, MINUTE], ['player', 120, HOUR]]
+    indexer: [['all', INDEXER, MINUTE], ['player', 120, HOUR]],
+    ours: [['player', 1, MINUTE]]
 };
 type Count = { what: string; who: string; slot: string; most: number };
 const IDEAS = 3;
@@ -251,20 +253,29 @@ export function createHandler(db: Any, deps: {
 
     /* do only checked whales count? */
     const checking = async () => await run('ww_when', { p_what: 'checked' }) !== null;
+    /* does one more fit into this limit? Then it is counted */
+    const fits = (what: string, player = '') => limit(what, '', player).then(() => true, () => false);
     /* One more question to the indexer? It counts for everybody, and for the player who wants to know something. What we have to know
        ourselves counts for nobody: or a player could use up their questions and go on with a whale that is sold. */
-    const may = (player = '') => () => limit('indexer', '', player).then(() => true, () => false);
+    const may = (player = '') => () => fits('indexer', player);
 
-    /* Looks the whales in this player's wallets up again when the last look is older than `age`. No answer: the last one goes on
-       counting, until it is too old. An answer counts from the question on. theirs: it is the player who wants to know. */
+    /* Looks the whales in this player's wallets up again when the last look is older than `age`. One wallet after the other, the
+       oldest look first: somebody with very many whales gets one list to the end, instead of a piece of each, and the others the next
+       time. No answer: the last one goes on counting, until it is too old. An answer counts from the question on. theirs: it is the
+       player who wants to know. */
     async function look(player: string, age: number, theirs = false): Promise<void> {
-        const asked = now(), wallets: string[] = await run('ww_to_look', { p_player: player, p_before: iso(asked - age) });
-        const known = await Promise.all(wallets.map(async (wallet) => {
+        const from = now(), wallets: string[] = await run('ww_to_look', { p_player: player, p_before: iso(from - age) });
+        if (!wallets.length) return;
+        let known = 0;
+        for (const wallet of theirs || await fits('ours', player) ? wallets : []) {
+            const asked = now();
+            if (asked - from > LOOKING) break;
             const whales = await proof.whalesOf(wallet, may(theirs ? player : ''));
-            if (whales) await run('ww_looked', { p_player: player, p_wallet: wallet, p_whales: whales, p_at: iso(asked) });
-            return !!whales;
-        }));
-        if (known.includes(false)) await run('ww_too_old', { p_player: player, p_before: iso(asked - TOO_OLD) });
+            if (!whales) continue;
+            await run('ww_looked', { p_player: player, p_wallet: wallet, p_whales: whales, p_at: iso(asked) });
+            known++;
+        }
+        if (known < wallets.length) await run('ww_too_old', { p_player: player, p_before: iso(from - TOO_OLD) });
     }
     function walletOf(v: unknown): string {
         const wallet = typeof v === 'string' && v.length === 42 ? v.toLowerCase() : '';

@@ -111,7 +111,7 @@ button { cursor: pointer; touch-action: none; }
 .Sound { position: relative; display: flex; margin-left: auto; border-radius: var(--radius-sm); box-shadow: 3px 3px 0 var(--shadow-ink); pointer-events: auto; }
 .Bar .Sound > button { display: grid; place-items: center; padding: 0; width: 44px; }
 .Bar .Sound > #mute { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
-.Bar .Sound > #mixer { width: 38px; margin-left: calc(-1 * var(--line-thin)); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.Bar .Sound > #mixer { width: 44px; margin-left: calc(-1 * var(--line-thin)); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
 .Sound svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .Sound #mute path:first-child { fill: currentColor; }
 .Sound .Menu { left: auto; right: 0; width: min(250px, calc(100vw - 20px)); }
@@ -124,7 +124,7 @@ button { cursor: pointer; touch-action: none; }
 .Volume input::-moz-range-thumb { width: 22px; height: 22px; background: var(--gold); border: 2px solid var(--ink); border-radius: 50%; }
 
 /* at the entrance there is nobody to steer */
-body:not(.is-inside) :is(.Me, .Zoom, .Hint, .Stick, .Door, .Count, .Wish) { display: none; }
+body:not(.is-inside) :is(.Me, .Sound, .Zoom, .Hint, .Stick, .Door, .Count, .Wish) { display: none; }
 
 /* ------------------------------------------------------------
    The names above the whales: always the same size, see tags.js
@@ -241,7 +241,7 @@ h2 + .Gate-lead { margin-top: 8px; }
 .Gate-btn.is-gold:hover { background: var(--gold-bright); }
 .Gate-btn:disabled { cursor: default; opacity: 0.6; }
 
-.Gate-more { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 22px; margin-top: 10px; }
+.Gate-more { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 2px 22px; margin-top: 10px; }
 .Gate-link {
     min-height: 44px;
     padding: 10px 2px;

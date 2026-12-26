@@ -69,13 +69,14 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
         });
         await test('the arrow keys walk, and it stops when you let go', browser, async function () {
             await b.put(STREET.x, STREET.y);
+            const from = await b.eval('performance.now()');
             await b.down('ArrowRight'); await sleep(500);
-            const on = await b.me();
+            const on = await b.me(), ms = await b.eval('performance.now()') - from;       /* on a busy computer it is more than 500 */
             await b.up('ArrowRight'); await b.settle();
             const off = await b.me();
             await sleep(150);
             const still = await b.me();
-            assert.ok(on.x > STREET.x + 25 && on.x < STREET.x + 90, 'after half a second at ' + on.x + ', from ' + STREET.x);
+            assert.ok(on.x > STREET.x + 25 && on.x < STREET.x + 0.18 * ms, 'after ' + Math.round(ms) + ' ms at ' + on.x + ', from ' + STREET.x);
             assert.deepStrictEqual([on.move, on.view, off.move], ['walk', 'right', 'idle']);
             assert.strictEqual(still.x, off.x);
         });
@@ -642,7 +643,7 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
                         await b.view(v);
                         for (const t of [[() => eve(23, 59, 50, 500), 'count'], [() => day(0, 0, 3), 'wish']]) {
                             await t[0](); await sleep(260);
-                            const r = JSON.parse(await b.eval('(function () { const s = World.view.size, c = World.view.cam, e = document.getElementById("' + t[1] + '"), g = document.createRange(); g.selectNodeContents(e); const box = function (r) { return [r.left, r.top, r.right, r.bottom].map(Math.round); }, wide = g.getBoundingClientRect(), high = e.getBoundingClientRect(); return JSON.stringify({ at: box({ left: wide.left, right: wide.right, top: high.top, bottom: high.bottom }), whale: Math.round(s.left + (World.me.x - c.x) * s.css), half: 24 * s.css, head: Math.round(s.top + (World.me.y - 86 - c.y) * s.css), size: parseFloat(getComputedStyle(e).fontSize), others: ["who", "test", "closer", "further", "stick"].filter(function (id) { return document.getElementById(id); }).map(function (id) { return [id].concat(box(document.getElementById(id).getBoundingClientRect())); }) }); })()'));
+                            const r = JSON.parse(await b.eval('(function () { const s = World.view.size, c = World.view.cam, e = document.getElementById("' + t[1] + '"), g = document.createRange(); g.selectNodeContents(e); const box = function (r) { return [r.left, r.top, r.right, r.bottom].map(Math.round); }, wide = g.getBoundingClientRect(), high = e.getBoundingClientRect(); return JSON.stringify({ at: box({ left: wide.left, right: wide.right, top: high.top, bottom: high.bottom }), whale: Math.round(s.left + (World.me.x - c.x) * s.css), half: 24 * s.css, head: Math.round(s.top + (World.me.y - 86 - c.y) * s.css), size: parseFloat(getComputedStyle(e).fontSize), others: ["who", "mute", "mixer", "test", "closer", "further", "stick"].filter(function (id) { return document.getElementById(id); }).map(function (id) { return [id].concat(box(document.getElementById(id).getBoundingClientRect())); }) }); })()'));
                             const what = s.join('x') + ' ' + v + ' ' + t[1] + ' ' + JSON.stringify(r.at);
                             assert.ok(r.at[0] >= 0 && r.at[2] <= s[0] && r.at[1] >= 0, what + ' is not on the screen');
                             assert.ok(r.at[3] <= r.head + 4 || r.at[2] <= r.whale - r.half || r.at[0] >= r.whale + r.half, what + ' lies on the whale, whose head begins at ' + r.head);

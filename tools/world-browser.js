@@ -55,7 +55,7 @@ function outside(url) {
    o: { w, h, dpr, phone, calm, flags, own: the address of another server than ours } */
 async function open(o) {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-page-')), portFile = path.join(home, 'DevToolsActivePort');
-    const edge = spawn(EDGE, ['--headless=new', '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--user-data-dir=' + home].concat(o.flags || [], 'about:blank'), { stdio: 'ignore' });
+    const edge = spawn(EDGE, ['--headless=new', '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-audio-output', '--user-data-dir=' + home].concat(o.flags || [], 'about:blank'), { stdio: 'ignore' });
     for (let i = 0; i < 150 && !fs.existsSync(portFile); i++) await sleep(60);
     await sleep(60);
     const port = Number(fs.readFileSync(portFile, 'utf8').split('\n')[0]);

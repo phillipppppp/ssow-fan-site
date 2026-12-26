@@ -5,8 +5,8 @@
 
    The real town with its sound, and a list of everything there is to
    hear. The buttons turn the clock, walk your whale to a place, or play
-   one sound alone. The game itself has no sound until the owner has said
-   yes. It never goes online: tools/world-phone.js serves it on this
+   one sound alone. The owner said yes to them on 26 December 2026.
+   This page never goes online: tools/world-phone.js serves it on this
    computer and in your own Wi-Fi.
    ============================================================ */
 

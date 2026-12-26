@@ -56,8 +56,7 @@
     setCalm();
     less.addEventListener('change', setCalm);
 
-    /* The sound comes along when its four files are on the page. Until the owner has heard it, that is only the listening page,
-       see tools/world-listen.js. */
+    /* the sound, only while your whale is in town; without its four files the town is silent */
     const sound = window.WorldSound ? window.WorldSound.start({ keep: keep }) : null, trees = Town.things.filter(function (t) { return t.art === 'tree' || t.art === 'pine'; });
     if (sound) window.WorldSoundPanel.start({ sound: sound, bar: document.querySelector('.Bar'), town: $('town') });
     World.sound = sound;
@@ -137,6 +136,7 @@
         scene.whales.unshift(me);
         $('hint').hidden = false;
         document.body.classList.add('is-inside');
+        if (sound) sound.town(true);
         if (document.activeElement) document.activeElement.blur();      /* so the arrow keys walk */
     }
     function leave() {
@@ -146,6 +146,7 @@
         scene.me = glide = null;
         scene.whales.splice(scene.whales.indexOf(me), 1);
         document.body.classList.remove('is-inside');
+        if (sound) sound.town(false);
     }
     /* The tag says what the others would see, only a name and never the number of the whale. The button says your own name. draft: the name while you type it */
     function label(you, draft) {

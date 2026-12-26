@@ -127,7 +127,7 @@
         + '.Bar .Test-row button { padding: 0 0.7rem; font-weight: 800; background: var(--paper-2); border-radius: var(--radius-sm); }'
         + '.Bar .Test-row button[aria-pressed="true"] { color: var(--c-ink); background: var(--gold); }'
         + '.Test .Pick-note:empty { display: none; } .Test form { display: flex; gap: 6px; margin-top: 6px; } .Test input { flex: 1; } .Bar .Test form button { background: var(--gold); color: var(--c-ink); border-radius: var(--radius-sm); }'
-        + '.Bar { z-index: 4; } .Test { margin-left: auto; }';                              /* also at the entrance, over its card */
+        + '.Bar { z-index: 4; } .Test { margin-left: auto; } .is-inside .Sound + .Test { margin-left: 0; }';                              /* also at the entrance, over its card */
 
     const panel = make('div', { id: 'test-panel', className: 'Pick', hidden: true }, [make('p', { textContent: 'Only you see this panel. Visitors of the site never do.' })]);
     const note = make('p', { id: 'test-note', className: 'Pick-note' });

@@ -331,7 +331,7 @@
     /* o.keep: get and set, from world.js; o.changed(volumes) */
     function start(o) {
         const Context = window.AudioContext || window.webkitAudioContext, vol = remembered(o.keep.get('sound')), made = new Map();
-        let ctx = null, d = null, b = null, worker = null, fresh = true, ran = false;
+        let ctx = null, d = null, b = null, worker = null, fresh = true, ran = false, there = false;
         const waiting = new Set();
 
         /* the sounds are made one after the other, beside the game; without a worker one in every pause of the page */
@@ -352,7 +352,7 @@
         }
 
         function wake() {
-            if (vol.mute || document.hidden || !Context) return;
+            if (vol.mute || !there || document.hidden || !Context) return;
             if (!ctx) {
                 try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (e) { /* then not */ }      /* an iPhone goes on with your own music, and its mute switch works */
                 ctx = new Context({ latencyHint: 'balanced' });
@@ -375,6 +375,8 @@
         const on = function () { return ctx && ctx.state === 'running' && !document.hidden; };
         return {
             can: !!Context,
+            /* is your whale in town? At the entrance it is quiet. It begins at once if the browser lets it, or else at the next tap */
+            town: function (yes) { there = yes; if (!yes) rest(); else if (ctx || (navigator.userActivation && navigator.userActivation.hasBeenActive)) wake(); },
             step: function (s) {
                 if (!on()) return;
                 if (s.party) make(Make.PARTY);

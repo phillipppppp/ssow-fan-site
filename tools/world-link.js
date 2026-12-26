@@ -4,7 +4,7 @@
 
        node tools/world-link.js
 
-   The real square at sunset, with a few of the whales from the tests.
+   The real square at sunset, with four whales the owner picked.
    Their pictures are only on the owner's computer (originals/), so the
    result is in the repo. Run it again when the square has changed.
    ============================================================ */
@@ -17,7 +17,7 @@ const B = require('./world-browser.js');
 const P = require('./world-pictures.js');
 
 /* [whale, x, y, which way it looks, does it walk] */
-const WHO = [[2804, 800, 1030, 'right', 'idle'], [5172, 872, 1046, 'right', 'walk'], [4890, 996, 1046, 'left', 'idle'], [1145, 1068, 1030, 'left', 'walk']];
+const WHO = [[5271, 786, 1030, 'right', 'idle'], [5608, 872, 1046, 'right', 'walk'], [1212, 996, 1046, 'left', 'walk'], [2724, 1074, 1030, 'left', 'idle']];
 
 (async function () {
     await B.serve();

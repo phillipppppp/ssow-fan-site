@@ -143,13 +143,14 @@ async function names(at, gate) {
         await b.here();
         await test('entrance: the square is there, but no whale, no chip and no buttons for walking', async function () {
             await b.says(OPEN);
-            const r = JSON.parse(await b.eval('JSON.stringify({ inside: document.body.classList.contains("is-inside"), whales: World.scene.whales.length, me: World.scene.me, seen: [".Me", ".Zoom", ".Hint", "#stick", "#door"].filter(function (s) { return document.querySelector(s).getClientRects().length; }), title: document.querySelector("h1").innerText, cam: World.view.cam })'));
+            const r = JSON.parse(await b.eval('JSON.stringify({ inside: document.body.classList.contains("is-inside"), whales: World.scene.whales.length, me: World.scene.me, seen: [".Me", ".Zoom", ".Hint", "#stick", "#door", ".Sound"].filter(function (s) { return document.querySelector(s).getClientRects().length; }), title: document.querySelector("h1").innerText, cam: World.view.cam })'));
             assert.deepStrictEqual([r.inside, r.whales, r.me, r.seen, r.title], [false, 0, null, [], 'Whale World']);
             await b.eval('World.round = 18000;0'); await sleep(700);
             assert.ok(await b.eval('World.view.cam.x') > r.cam.x + 100, 'the camera strolls to the houses');
             await b.eval('World.round = 0;0');
             await b.press('ArrowRight', 200);
             assert.strictEqual(await b.eval('World.scene.whales.length'), 0);
+            assert.strictEqual(await b.eval('World.sound.inside().ctx'), null, 'it is quiet out here: the button to turn it off is only in town');
             assert.deepStrictEqual(b.errors, []);
         });
         await test('entrance: no wallet is needed, and it says what we ask Discord for and what not', async function () {
@@ -290,8 +291,17 @@ async function names(at, gate) {
             await b.gate({ action: 'admin_close', pass: pass, closed: false });
             await b.push('Try again'); await b.inside(4203);
         });
+        await test('entrance: in town the sound begins, with its buttons, and signing out ends it', async function () {
+            await b.press('ArrowRight', 60);
+            await b.wait('World.sound.inside().ctx && World.sound.inside().ctx.state === "running"', 'the sound');
+            assert.ok(await b.eval('document.getElementById("mute").getClientRects().length') && await b.eval('document.getElementById("mixer").getClientRects().length'));
+            await b.eval('World.sound.town(false)'); await b.wait('World.sound.inside().ctx.state === "suspended"', 'silence');
+            await b.press('ArrowRight', 60); assert.strictEqual(await b.eval('World.sound.inside().ctx.state'), 'suspended', 'and it stays silent out there');
+            await b.eval('World.sound.town(true)'); await b.wait('World.sound.inside().ctx.state === "running"', 'the sound again');
+        });
         await test('entrance: signing out forgets the key and the whale', async function () {
             await b.menu(); await b.push('Sign out'); await b.says(OPEN);
+            await b.wait('World.sound.inside().ctx.state === "suspended"', 'silence');
             assert.deepStrictEqual(await b.kept(), []);
             await b.here(); await b.says(OPEN);
         });

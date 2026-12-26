@@ -7,7 +7,7 @@ A cosy 2D pixel harbour town at `/world/`, where SSoW holders walk around as the
 - **Branch:** `whale-world`, started from the live version of `main` (e4ec76a), in its own folder `Vibe-Athon-world`.
 - **Not published.** The branch is on GitHub as a backup, only when the owner asks for it: last on 2026-12-26, with Part 1 and the gate. Vercel makes a preview site of every pushed branch, so `vercel.json` switches that off for this one. It goes live only after "publish it".
 - **Off limits:** the live database, the game pages, and the owner's other folders. A Whale 2048 contest runs until about 1 January 2027. The gate may bring new tables of its own, but only after the OK, and only when it is released.
-- **Next step:** the owner listens to the sound (`tools/listen-to-whale-world.cmd`) and says yes or what to change; until then the game is silent. They also look at the link picture and the privacy note. Then the [quiet release](#the-quiet-release-step-by-step) on 28 December, on "publish it". The check of the whales worked for the owner at home on 26 December.
+- **Next step:** the new "Choose your whale" screen, as soon as the owner sends the request (it never arrived), and their test at home. Then the [quiet release](#the-quiet-release-step-by-step) on 28 December, on "publish it". Sound, link picture and privacy note are approved and in.
 - **To walk around:** `world/index.html`. "Test" at the top right turns the clock of the game, also to New Year. With the gate: `tools/play-whale-world.cmd`, and with the real Discord: `tools/play-with-real-discord.cmd`. Pictures: `originals/world-look/index.html`, and of the entrance: `originals/world-look/gate.html`. The sketch of the big map: `originals/world-look/next.html`. The shines: `originals/whale-test/shines-check.html`. The 14 traits: `originals/whale-test/moves-check.html`. All on the owner's computer.
 - **On a phone, same Wi-Fi:** double-click `tools/play-on-phone.cmd` and type the address it shows. It only gives out the files of the game, only to devices at home, and stops when the window closes.
 
@@ -176,15 +176,15 @@ Pictures a second with 40 whales in snow, the computer slowed down 4 times (the 
 
 ### Sound
 
-**State: made and tested, waits for the owner's ears. The game itself is still silent.** Everything is made in code, nothing comes from the internet.
+**State: approved on 26 December and in the game.** Everything is made in code, nothing comes from the internet.
 
 - **To listen:** `tools/listen-to-whale-world.cmd` opens one page with everything, also on a phone at home.
 - **New Year:** a soft crowd from the evening on, a tick for each of the last ten seconds, midnight with bell, ships' horns and cheering, and fireworks: every whistle, boom and crackle belongs to a rocket on the screen. Then "Auld Lang Syne" (72 seconds, the old melody is public domain).
 - **Music:** one harbour tune for the day and a softer one for the night, on the same chords, so they can blend at any moment. One round takes over four minutes, and the instruments change from round to round.
 - **Small sounds:** steps on stone and in snow, fountain, water, birds, doors. Louder when close.
-- **Rules:** a slider for music, one for sounds, and one mute button, remembered. It fades in after the first tap, stops when the tab is hidden, and a limiter keeps the fireworks from being suddenly loud.
-- **Files:** `sound-make.js` (the sounds), `music.js` (the notes), `sound.js` (when and how loud), `sound-panel.js` (the buttons). About 24 KB to load. **Into the game after the OK:** these four as script tags before `world.js` in `world/index.html`.
-- **Tests:** `tools/test-world-sound.js`. Loudness and timing are measured. Claude can't hear, so whether it is beautiful only the owner can say.
+- **Rules:** a slider for music, one for sounds, and one mute button, remembered. It is only there in town: the entrance is quiet and has no sound buttons. It fades in after the first tap, stops when the tab is hidden, and a limiter keeps the fireworks from being suddenly loud.
+- **Files:** `sound-make.js` (the sounds), `music.js` (the notes), `sound.js` (when and how loud), `sound-panel.js` (the buttons). About 24 KB to load.
+- **Tests:** `tools/test-world-sound.js`. Loudness and timing are measured; the owner listened to everything.
 
 ## Part 2: the gate, only for OG whale holders
 
@@ -451,7 +451,7 @@ After all fixes 34 rules were broken on purpose, one at a time. The tests notice
 
 Ready since 26 December, tested by `tools/test-world-release.js`:
 
-- **The picture for links** on Discord and X: `images/world-link.jpg`, our own square at sunset with four whales. `node tools/world-link.js` makes it again.
+- **The picture for links** on Discord and X: `images/world-link.jpg`, our own square at sunset with four whales the owner picked. `node tools/world-link.js` makes it again.
 - **The privacy note:** `world/privacy.html`, linked at the entrance. Its address also goes into the app at Discord ("Privacy Policy URL"). A test fails when a table gets a new column, so that nobody forgets the note.
 - **The build:** `world/` ships, the test panel doesn't. The page works at `/world`, at `/world/` and on GitHub Pages.
 - **Reserved names:** Owner, Founder and Dev are new; Team, Support, Champ and the others were there before.
@@ -464,7 +464,7 @@ Waits for the announcement, not for the quiet release: the site's menu above the
 
 On "publish it", between 12:00 and 22:00 Philippine time, never near 08:00. The tools are in `originals/release` on the owner's computer.
 
-1. **Before:** `http://localhost:8080/world/` is out of the app at Discord (the owner). The sound is approved and in, or stays out.
+1. **Before:** `http://localhost:8080/world/` is out of the app at Discord (the owner).
 2. **Rehearse again:** `rehearse-site.js` and `rehearse-tables.ts`. On 26 December: no conflict, all 172 files that are live stay exactly the same, nothing of another game changes in the database, and `undo.sql` takes only our tables away.
 3. **A fingerprint** of every live database object that isn't ours: `fingerprint.js save before.json`. It only reads. There is nothing of ours to back up yet.
 4. **The tables:** `npx supabase@2.119.0 db query --linked --project-ref brinxceqiczxanmxvoph -f supabase/migrations/20261226000000_whale_world.sql`. Then the fingerprint again, and `diff`: no differences.
@@ -502,7 +502,7 @@ All in Philippine time.
 |---|---|
 | 26 December | Done: the wallet sign-in is out, the Discord login and the check of the whales are built, tested and reviewed. The owner has set up the app at Discord and all secrets, and got in at home with the real Discord |
 | 26 December, evening | The check worked for the owner at home. The sound is made, and the quiet release is prepared and rehearsed |
-| 27 December | The owner listens. Claude changes what they want and puts the sound into the game |
+| 27 December | The sound is in. The "Choose your whale" screen, if the request arrives in time; the quiet release doesn't wait for it unless the owner wants that |
 | **28 December, 12:00 to 22:00** | **"Publish it": the quiet release, for a few testers.** If the check of the whales makes trouble, its switch stays OFF |
 | 29 December | Fixes. The site's menu and the card for the Minigames page |
 | **30 December, 12:00 to 22:00** | **The card on the Minigames page and the announcement** |
@@ -1003,11 +1003,11 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 
 40. **The bio test, and waiting without pressing** (2026-12-26): the fast way showed a new bio after 0 seconds each time, the normal way after up to 39. The owner wanted the fast way first and the normal way as a backup, if both can be trusted the same. They can't (see [the code in the OpenSea bio](#whose-whale-is-it-a-code-in-the-opensea-bio)), so there is only the fast way. While waiting, the card says "OpenSea can take up to a minute" and checks again by itself.
 
-41. **The sound** (2026-12-26): New Year first, then calm music for day and night, then small sounds. All made by ourselves in code. The owner listens to everything on one page before it goes in.
+41. **The sound** (2026-12-26): New Year first, then calm music for day and night, then small sounds. All made by ourselves in code. The owner listened to everything on one page and approved it the same day.
 
 42. **A quiet release on 28 December** (2026-12-26): live, but not in the menu, for a few testers, with the reserved names, the link picture and the privacy note. Only on "publish it", and Whale 2048 is not touched.
 
-**Decided by Claude while building, the owner can change all of it:** the four whales on the link picture are test whales, #2804, #5172, #4890 and #1145, without their numbers; names that look alike count as the same (D33z = Deez, De_ez = Deez); a name needs at least one letter; five typo fixes in the first hour; Admin, Administrator, Mod, Moderator, Official and Staff are also blocked as a word in longer names; a hidden name shows as "Whale"; a name that was reset is blocked until the owner allows it again; whose name is reset is out of the square until there is a new one; the badge belongs to the Discord account; a given name starts the 7 days; in a very big crowd at most five names stand above each other, and the others wait until there is room. For the login: it lasts 7 days on a device, ten devices at the most; the role is looked up at the door (when the last answer is older than two minutes) and every ten minutes in town; when Discord is down, its last answer counts for an hour; who loses the role keeps the name; who never picked a name is forgotten after 30 days. For the check of the whales: ten wallets at the most; the newest proof of a wallet wins; a wallet is looked into again when the last look is older than an hour; when the indexer is down, its last list counts for two days; of more than 600 whales in one wallet the first 600 show; the switch only goes ON when OpenSea and the indexer answer; after "Check" the page looks at once and after 10, 30 and 60 seconds. The owner said yes to the newest proof and to the test before the switch.
+**Decided by Claude while building, the owner can change all of it:** at the entrance it is quiet, the sound begins in town; names that look alike count as the same (D33z = Deez, De_ez = Deez); a name needs at least one letter; five typo fixes in the first hour; Admin, Administrator, Mod, Moderator, Official and Staff are also blocked as a word in longer names; a hidden name shows as "Whale"; a name that was reset is blocked until the owner allows it again; whose name is reset is out of the square until there is a new one; the badge belongs to the Discord account; a given name starts the 7 days; in a very big crowd at most five names stand above each other, and the others wait until there is room. For the login: it lasts 7 days on a device, ten devices at the most; the role is looked up at the door (when the last answer is older than two minutes) and every ten minutes in town; when Discord is down, its last answer counts for an hour; who loses the role keeps the name; who never picked a name is forgotten after 30 days. For the check of the whales: ten wallets at the most; the newest proof of a wallet wins; a wallet is looked into again when the last look is older than an hour; when the indexer is down, its last list counts for two days; of more than 600 whales in one wallet the first 600 show; the switch only goes ON when OpenSea and the indexer answer; after "Check" the page looks at once and after 10, 30 and 60 seconds. The owner said yes to the newest proof and to the test before the switch.
 
 ## Log
 
@@ -1032,3 +1032,4 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 - **2026-12-26, real whale checking:** the owner got in at home with the real Discord and the holder role. Then the check with a code in the OpenSea bio was built: on the server, at the entrance, in the profile, as a switch on the admin page, and with a pretend OpenSea for trying it at home. 58 new tests; all older ones of the gate and the page ran again. 18 rules were broken on purpose, one at a time: the tests notice every one now, three of them only after new tests. Found on the way: a page didn't say why a whale was gone, and a window that moves to a second screen with another sharpness showed the town at the wrong size. Both fixed. Committed locally, not pushed, not published, the live server not touched. The same evening the owner measured the real OpenSea (fast way 0 seconds, normal way up to 39) and added the two secrets of the indexer. On their wish the page keeps checking by itself now, for a minute. (First the normal way was the backup of the fast one. The next entry says why that went out again.)
 - **2026-12-26, the second, fresh review:** an agent that knew nothing of the first attacked everything on a copy on this computer, and then once more the fixes, see [the reviewer agent](#the-reviewer-agent). Nobody got in without the role, and nobody walked as somebody else's whale. What it found is fixed, each with a test that failed first. The biggest change: only OpenSea's own list of linked wallets proves whose wallet it is, so there is no backup way any more. The gate has 154 tests now, and all tests of the entrance, the admin page, the page and the starter ran again. The start at home was tried with the saved key and login: the switch is ON there, and OpenSea and the indexer both answer. Pushed as a backup on the owner's word. Not merged, not published, the live server not touched.
 - **2026-12-26, sound and the quiet release:** the owner's check of the whales worked at home. All the sound was made in code, with a page to listen to it; the game stays silent until they say yes. Then the link picture, the privacy note, three more reserved names and the build, and a rehearsal on this computer: all 172 live files stay the same. Committed locally, not pushed, not published, the live server not touched.
+- **2026-12-26, the sound goes in:** approved by the owner and put into the game, with volume settings and a mute button. The link picture shows four whales the owner picked, and the privacy note is approved. All tests ran again. Pushed as a backup on the owner's word. Not merged, not published, the live server not touched.

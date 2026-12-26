@@ -103,6 +103,14 @@ const tag = function (html, name) { const m = new RegExp('<meta (?:property|name
             assert.match(await b.eval('document.getElementById("card").innerText'), /Log in with Discord/);
             assert.deepStrictEqual(b.errors, []);
         });
+        await test('sound: it also works in the smaller copy that goes online, made beside the game', async function () {
+            await go('world/');
+            await b.eval('World.arrive(null, null)');
+            await b.press('ArrowRight', 60);
+            for (let i = 0; i < 100 && !(await b.eval('!!World.sound.inside().ctx && World.sound.inside().made.size > 5')); i++) await B.sleep(60);
+            assert.deepStrictEqual(await b.eval('(function (s) { return [s.ctx && s.ctx.state, s.worker, s.made.size > 5].join(); })(World.sound.inside())'), 'running,true,true');
+            assert.deepStrictEqual(b.errors, []);
+        });
         await test('privacy: the entrance has a link to the note, and the way back works', async function () {
             await go('world/');
             assert.strictEqual(await b.eval('(function (a) { return a ? new URL(a.href).pathname : ""; })(Array.from(document.querySelectorAll("#card a")).find(function (a) { return a.innerText.trim() === "Privacy"; }))'), '/world/privacy.html');

@@ -342,9 +342,9 @@ function play(o, long, d, band) {
                 for (let i = 0; i < n; i++) { await b.eval('document.querySelectorAll("#listen .Listen-row button")[' + i + '].click();0'); await B.sleep(60); }
                 await B.sleep(900); assert.deepStrictEqual(b.errors, []);
             });
-            await test('page: the game itself has no sound before the owner has said yes', async function () {
-                if (fs.readFileSync(path.join(ROOT, 'world', 'index.html'), 'utf8').includes('sound.js')) return;
-                await b.send('Page.navigate', { url: own + 'world/' }); await B.sleep(500); await until('window.World && World.ready', 'the town'); assert.strictEqual(await b.eval('World.sound'), null); assert.strictEqual(await b.eval('!!document.getElementById("mute")'), false);
+            await test('page: the game itself has the sound too, with its buttons', async function () {
+                await b.send('Page.navigate', { url: own + 'world/' }); await B.sleep(500); await until('window.World && World.ready', 'the town'); assert.deepStrictEqual(await b.eval('[!!World.sound && World.sound.can].concat(["mute", "mixer", "volume-music", "volume-sounds"].map(function (id) { return !!document.getElementById(id); })).join()'), 'true,true,true,true,true');
+                assert.strictEqual(await b.eval('!!document.getElementById("listen")'), false, 'the list for listening stays at home');
             });
         } finally { await b.close(); server.close(); }
     }

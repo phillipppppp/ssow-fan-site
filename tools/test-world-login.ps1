@@ -158,7 +158,27 @@ try {
         $back = & powershell -NoProfile -ExecutionPolicy Bypass -File $script -Read | ConvertFrom-Json
         Is ($back.user -ceq 'whale user' -and $back.password -ceq $secret) "it came back as '$($back.user)' and a password of $($back.password.Length) letters"
     }
-    Test 'and deleted when you want that' {
+    # the same box for OpenSea: only a key
+    $key = Join-Path $folder 'whale-world\opensea.xml'
+    $own = Start-Process powershell -ArgumentList '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $script + '"'), '-OpenSea' -WindowStyle Hidden -PassThru
+    $at = Wait 20 { [Desk]::Find($own.Id) }
+    Test 'for OpenSea it asks for a key and for nothing else' {
+        Is $at 'there is no box after 20 seconds'
+        Is ($at.Title -match 'OpenSea' -and (Says $at.Handle) -match 'OpenSea' -and (Says $at.Handle) -notmatch 'indexer') "it says: $($at.Title) / $(Says $at.Handle)"
+        Is ($at.Cloaked -eq 0 -and $at.OnTop -and $at.Covered -eq 0) 'you can not see all of it'
+        $named = try { Part $at.Handle 'Name' Edit } catch { $null }; Is (-not $named) 'it asks for a name'
+        Press $at.Handle 'Save'; Is ((Says $at.Handle) -match 'paste the key') "it says: $(Says $at.Handle)"
+        Type-In $at.Handle 'Key' '  0123456789abcdef0123456789abcdef '; Press $at.Handle 'Save'
+        Is (Wait 5 { $own.HasExited }) 'it is still open'
+        Is (-not (Get-Content $key -Raw).Contains('0123456789abcdef')) 'the key can be read in the file'
+        $back = & powershell -NoProfile -ExecutionPolicy Bypass -File $script -OpenSea -Read | ConvertFrom-Json
+        Is ($back.key -ceq '0123456789abcdef0123456789abcdef') "it came back with $($back.key.Length) letters"
+        $other = & powershell -NoProfile -ExecutionPolicy Bypass -File $script -Read | ConvertFrom-Json
+        Is ($other.user -ceq 'whale user') 'the login for the indexer has changed'
+    }
+    Test 'and deleted when you want that, each one alone' {
+        [void](& powershell -NoProfile -ExecutionPolicy Bypass -File $script -OpenSea -Forget)
+        Is (-not (Test-Path $key) -and (Test-Path $file)) 'the wrong one is gone, or none'
         [void](& powershell -NoProfile -ExecutionPolicy Bypass -File $script -Forget)
         Is (-not (Test-Path $file)) 'it is still there'
     }

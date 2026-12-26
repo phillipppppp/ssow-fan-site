@@ -129,6 +129,11 @@
     const both = function (half) { return half.concat(half.filter(function (p) { return p[0]; }).map(function (p) { return [-p[0], p[1]]; })); };
     const SHAPES = { ball: circle(28, 122, 1), core: circle(14, 66, 1, 0.5), ring: circle(44, 124, 0.42), heart: circle(16, 52, 1, 0.5), rain: circle(16, 116, 0.92).concat(circle(11, 78, 0.9, 0.5), circle(5, 40, 0.9)), tail: both(along(TAIL, 5)), ribs: both(along([[13, 12], [38, -20], [82, -46]], 9)) };
 
+    /* after this part of their life they begin to blink and go out one after the other */
+    const END = { ball: 0.6, ring: 0.6, rain: 0.6, tail: 0.7 }, EARLY = 0.05;
+    /* the same in ms after the burst: sound.js crackles then */
+    function blinks(kind) { return LIFE[kind] * (END[kind] - EARLY); }
+
     /* how far they are after a part t of their life: fast at first, then slower and slower; and back from that to t */
     const gone = function (t) { return 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 4); }, when = function (k) { return 1 - Math.pow(1 - k, 0.25); };
     const STEP = 3, MANY = 10;           /* pixels between the spots of a line. In a view with many bursts there are half as many, but bigger ones */
@@ -141,9 +146,9 @@
             for (let i = 0; i < 14 && up + i * STEP <= CLIMB; i++) put(b.x + (i > 2 ? (i + Math.floor(b.age / 60)) % 2 : 0), b.y + up + i * STEP, i < 2 ? 4 : i < 7 ? 3 : 2, i < 3 ? 0 : i < 8 ? 1 : 2, GOLD, 1 - i * 0.05);
             return;
         }
-        const t = b.age / LIFE[b.kind], a = Math.sin(b.turn), c = Math.cos(b.turn), step = Math.floor(b.age / 90), end = b.kind === 'tail' ? 0.7 : 0.6;
+        const t = b.age / LIFE[b.kind], a = Math.sin(b.turn), c = Math.cos(b.turn), step = Math.floor(b.age / 90), end = END[b.kind];
         const strong = t < end ? 1 : Math.max(0, 1 - (t - end) / (1 - end)), many = all > MANY ? 1 : 0, head = (t < 0.3 ? 4 : t < 0.7 ? 3 : 2) + many, tone = t < 0.4 ? 0 : 1;
-        const blinks = function (n) { return !calm && t > end - 0.05 && (step + n) % 3 === 0; };
+        const blink = function (n) { return !calm && t > end - EARLY && (step + n) % 3 === 0; };
         /* rays from the middle. long: how much of its way, in parts of its life, the line behind a spark shows */
         const rays = function (shape, colour, drop, long, tilt) {
             const to = gone(t), from = gone(t - long), far = Math.hypot(shape[0][0], shape[0][1]) * b.size, n = Math.ceil((far * (to - from) + drop * long * t) / (many ? 2 * STEP : STEP));
@@ -151,7 +156,7 @@
                 const k = to - (to - from) * (n ? i / n : 0), low = drop * when(k) * when(k), old = n ? i / n : 0;
                 const wide = i ? Math.max(1, head - (old > 0.7 ? 2 : 1)) : head, dark = i ? Math.min(2, tone + (old > 0.6 ? 2 : 1)) : tone, off = wide >> 1, power = strong * (1 - 0.6 * old);
                 shape.forEach(function (p, m) {
-                    if (blinks(m)) return;
+                    if (blink(m)) return;
                     put(b.x + (tilt ? p[0] * c - p[1] * a : p[0]) * k * b.size - off, b.y + (tilt ? p[0] * a + p[1] * c : p[1]) * k * b.size + low - off, wide, dark, colour, power);
                 });
             }
@@ -162,7 +167,7 @@
         if (b.kind === 'tail') {                                     /* it opens fast, stays in the air, and falls apart */
             const k = gone(t * 3.2) * b.size, late = Math.max(0, t - 0.62);
             [['ribs', Math.max(1, head - 1), 1], ['tail', head, 0]].forEach(function (s) {
-                SHAPES[s[0]].forEach(function (p, m) { if (!blinks(m * 7 % 3)) put(b.x + p[0] * k - (s[1] >> 1), b.y + p[1] * k + 12 * t + late * late * (180 + 260 * dice(m, 1, 0, 0)) - (s[1] >> 1), s[1], Math.min(2, tone + s[2]), b.colour, strong); });
+                SHAPES[s[0]].forEach(function (p, m) { if (!blink(m * 7 % 3)) put(b.x + p[0] * k - (s[1] >> 1), b.y + p[1] * k + 12 * t + late * late * (180 + 260 * dice(m, 1, 0, 0)) - (s[1] >> 1), s[1], Math.min(2, tone + s[2]), b.colour, strong); });
             });
         }
     }
@@ -239,5 +244,5 @@
         return { x: map.start.x, y: map.start.y };
     }
 
-    return { YEAR: YEAR, RISE: RISE, FAR: FAR, COLOURS: COLOURS, near: near, at: at, bursts: bursts, fly: fly, sparks: sparks, glow: glow, art: art, dress: dress, aside: aside };
+    return { YEAR: YEAR, RISE: RISE, FAR: FAR, LIFE: LIFE, blinks: blinks, COLOURS: COLOURS, near: near, at: at, bursts: bursts, fly: fly, sparks: sparks, glow: glow, art: art, dress: dress, aside: aside };
 });

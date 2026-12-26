@@ -56,6 +56,16 @@
     setCalm();
     less.addEventListener('change', setCalm);
 
+    /* The sound comes along when its four files are on the page. Until the owner has heard it, that is only the listening page,
+       see tools/world-listen.js. */
+    const sound = window.WorldSound ? window.WorldSound.start({ keep: keep }) : null, trees = Town.things.filter(function (t) { return t.art === 'tree' || t.art === 'pine'; });
+    if (sound) window.WorldSoundPanel.start({ sound: sound, bar: document.querySelector('.Bar'), town: $('town') });
+    World.sound = sound;
+    function listen() {
+        const cam = World.view.cam, size = World.view.size;
+        sound.step({ me: scene.me, eye: scene.eye, box: { x: cam.x, y: cam.y, w: size.w, h: size.h }, look: scene.look, party: scene.party, calm: scene.calm, snowy: scene.snow && Town.snowy(me.x, me.y), birds: flock.list, trees: trees, map: Town });
+    }
+
     let input = null, last = 0;
 
     function moment(now) {
@@ -80,6 +90,7 @@
         flock.step(scene.whales, Math.min(past, 1000));
         scene.now = now;
         World.view.paint(scene);
+        if (sound) listen();
         atDoor(past);
         names.step(scene.whales, World.view, shown && scene.me ? $('door').getBoundingClientRect() : null, scene.me);
         if (me.move === 'walk') $('hint').hidden = true;
@@ -153,7 +164,7 @@
         if (door !== shown) {
             shown = door;
             sign.hidden = !door;
-            if (door) { $('enter').textContent = 'Enter ' + door.name; $('enter').href = '../' + door.page; }
+            if (door) { $('enter').textContent = 'Enter ' + door.name; $('enter').href = '../' + door.page; if (sound) sound.knock(); }
             else if (scene.me) keep.forget('door');
         }
         if (!door) return;
@@ -171,6 +182,7 @@
     let through = null;
     $('enter').addEventListener('click', function (e) {
         keep.set('door', shown.name);
+        if (sound) sound.enter(shown.name);
         if (!e.ctrlKey && !e.metaKey && !e.shiftKey) through = { door: shown, at: performance.now() };      /* with these it opens next to the town */
     });
     window.addEventListener('pagehide', function () {

@@ -3,6 +3,7 @@
 
        node tools/world-phone.js          (or double-click tools/play-on-phone.cmd)
        node tools/world-phone.js --open   opens it on this computer too (tools/play-whale-world.cmd)
+       node tools/world-phone.js --listen the page where you listen to all sounds (tools/listen-to-whale-world.cmd)
        node tools/world-phone.js --real   with the real Discord, only on this computer (tools/play-with-real-discord.cmd)
 
    Prints an address to type on the phone. It works as long as the
@@ -46,6 +47,8 @@ const PAGES = /\.(html|js|css)$/;                               /* ... and the p
 const NEVER = /^config\.|admin.*\.(html|js)$/;                  /* no settings, and no admin pages */
 const PRIVATE = /^\/world\/admin\./;                             /* the one of the town: only on this computer itself */
 const PRETEND = { '/discord': path.join(__dirname, 'world-discord.html'), '/opensea': path.join(__dirname, 'world-opensea.html') };
+/* the page where the owner listens to the sounds before they go into the game */
+const LISTEN = { '/world/listen': listening, '/world/listen.js': function () { return fs.readFileSync(path.join(__dirname, 'world-listen.js')); } };
 const OPENSEA = 'https://opensea.io/settings/profile';          /* and the real page, where the bio is */
 const PORT = 8080;                                              /* the address in our Discord app has this one too */
 const NUMBERS = path.join(process.env.LOCALAPPDATA || '', 'whale-world', 'discord.json');
@@ -66,6 +69,12 @@ function files() {
     fs.readdirSync(ROOT, { withFileTypes: true }).forEach(function (one) { if (one.isFile() && PAGES.test(one.name) && !NEVER.test(one.name)) add(one.name); });
     list.set('/world/', path.join(ROOT, 'world', 'index.html'));
     return list;
+}
+
+/* the page of the town, with its sound and with the buttons of tools/world-listen.js */
+function listening() {
+    const more = ['sound-make.js', 'music.js', 'sound.js', 'sound-panel.js'], page = fs.readFileSync(path.join(ROOT, 'world', 'index.html'), 'utf8'), tag = function (f) { return '<script src="' + f + '"></script>\n    '; };
+    return page.replace('<script src="world.js"></script>', function (own) { return more.filter(function (f) { return !page.includes('"' + f + '"'); }).map(tag).join('') + own + '\n    ' + tag('listen.js'); });
 }
 
 /* addresses that only exist inside a home network, and this computer itself */
@@ -114,6 +123,7 @@ function serve(o) {
         const asked = req.url.split('?')[0];
         if (asked === '/' || asked === '/world') { say(302, '', { Location: '/world/' }); return; }
         if (o && o.real && asked === '/opensea') { say(302, '', { Location: OPENSEA }); return; }
+        if (LISTEN[asked]) { const data = LISTEN[asked](); res.writeHead(200, { 'Content-Type': TYPES[asked.endsWith('.js') ? '.js' : '.html'], 'Content-Length': Buffer.byteLength(data), 'Cache-Control': 'no-store' }); res.end(req.method === 'HEAD' ? undefined : data); return; }
         const file = gate && !o.real && PRETEND[asked] || files().get(asked);
         if (!file || PRIVATE.test(asked) && !isMe(from)) { say(404, 'not here'); return; }
         fs.readFile(file, function (error, data) {
@@ -207,11 +217,11 @@ function question(text) {
     return new Promise(function (ok) { window_.question(text, function (answer) { window_.close(); ok(answer); }); });
 }
 
-async function start(open, real) {
+async function start(open, real, listen_) {
     const app = real ? await numbers(question) : null, found = real ? null : await address(), here = found && isHome(found) ? found : null;
-    console.log('\n  Starting Whale World' + (real ? ' with the real Discord' : '') + '...');
-    const door = await gate({ real: app, secrets: real ? kept() : {} });
-    if (!door) console.log('  The gate did not start, so nobody can log in. The town itself works.');
+    if (!listen_) console.log('\n  Starting Whale World' + (real ? ' with the real Discord' : '') + '...');
+    const door = listen_ ? null : await gate({ real: app, secrets: real ? kept() : {} });      /* to listen nobody has to log in */
+    if (!door && !listen_) console.log('  The gate did not start, so nobody can log in. The town itself works.');
     const servers = ['127.0.0.1'].concat(here && here !== '127.0.0.1' ? here : []).map(function (host) { return { host: host, server: serve({ gate: door && door.port, real: real }) }; });
     let port = PORT;
     for (; ; port++) {
@@ -222,6 +232,12 @@ async function start(open, real) {
         }
     }
     const mine = 'http://localhost:' + port;
+    if (listen_) {
+        console.log('\n  Listen to Whale World.\n\n  On this computer:   ' + mine + '/world/listen' + (here ? '\n  On your phone:      http://' + here + ':' + port + '/world/listen   (in the same Wi-Fi)' : '')
+            + '\n\n  Leave this window open while you listen. Nothing is published.\n  If Windows asks, allow Node.js on private networks.\n');
+        if (process.platform === 'win32') spawn('cmd', ['/c', 'start', '', mine + '/world/listen'], { stdio: 'ignore', windowsHide: true });
+        return;
+    }
     console.log('\n  Whale World is ready.\n\n  On this computer:   ' + mine + '/world/'
         + (real ? '\n  On your phone:      not with the real Discord. Use play-on-phone.cmd for that.' : here ? '\n  On your phone:      http://' + here + ':' + port + '   (in the same Wi-Fi)' : '\n  On your phone:      not now. This computer is not on a home network. If a VPN is on, turn it off and start again.')
         + (door ? '\n  The admin page:     ' + mine + '/world/admin.html\n                      password for this test: ' + door.password : '')
@@ -234,4 +250,4 @@ async function start(open, real) {
 
 module.exports = { serve: serve, isHome: isHome, gate: gate, deno: deno, numbers: numbers, kept: kept };
 
-if (require.main === module) start(process.argv.includes('--open'), process.argv.includes('--real'));
+if (require.main === module) start(process.argv.includes('--open'), process.argv.includes('--real'), process.argv.includes('--listen'));

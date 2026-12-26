@@ -28,6 +28,7 @@
 //             and the code can go again
 //   wallet_look   { key }: looks up which whales are in there now
 //   wallet_drop   { key, wallet }
+//   unseen    { key, unseen }: true: the others don't see your whale
 //   sign_out  { key, everywhere? }: only here, or on all devices
 //   admin_*   the admin page: see admin.ts
 //
@@ -45,6 +46,12 @@
 // players may walk with the same whale, but one wallet belongs to one
 // player: whoever proved it last.
 //
+// While the owner's switch for it is on, enter, beat and unseen also
+// answer `town`: { url, pass } for the room at Cloudflare where whales
+// see each other (room.ts), only for players with a checked whale. The
+// pass is sealed. What others get to see is the name, the badge and
+// what the whale looks like.
+//
 // Every refusal has a short `why`. The page has its own words for it
 // (world/gate.js). Discord names, Discord IDs, wallets and whale numbers
 // never go out to other players. Keys, tickets and internet addresses reach the
@@ -57,6 +64,7 @@ import type { Discord } from './discord.ts';
 import * as Names from './names.ts';
 import type { Proof } from './proof.ts';
 import { Away, Off } from './read.ts';
+import { createRoom } from './room.ts';
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -92,6 +100,7 @@ const LIMITS: Record<string, [who: Who, most: number, within: number][]> = {
     sign_in: [['all', 600, MINUTE], ['network', 20, MINUTE], ['network', 60, HOUR]],
     enter: [['player', 120, HOUR]],
     name: [['player', 60, HOUR]],
+    unseen: [['player', 60, HOUR]],
     beat: [['player', 240, HOUR]],
     code: [['player', 30, HOUR]],
     look: [['player', 60, HOUR]],
@@ -135,11 +144,13 @@ export function createHandler(db: Any, deps: {
     discord: Discord; proof: Proof; now?: () => number; later?: (job: Promise<unknown>) => void;
     home?: (origin: string) => string | null;
     password?: () => string | undefined; serverKey?: () => string | undefined;
+    room?: { secret: () => string | undefined; url: () => string | undefined; ask?: (url: string, init: RequestInit) => Promise<Response> };
 }) {
     const now = deps.now ?? Date.now, discord = deps.discord, proof = deps.proof;
     const later = deps.later ?? ((job: Promise<unknown>) => { (globalThis as Any).EdgeRuntime?.waitUntil?.(job); });
     const home = deps.home ?? ((origin: string) => (Object.hasOwn(HOMES, origin) ? HOMES[origin] : null));
     const serverKey = deps.serverKey ?? (() => undefined);
+    const room = createRoom({ secret: () => undefined, url: () => undefined, ...deps.room, now });
 
     class No extends Error implements Fail {
         constructor(public status: number, public why: string, message?: string, public extra?: Record<string, unknown>) { super(message ?? WORDS[why] ?? why); }
@@ -294,6 +305,13 @@ export function createHandler(db: Any, deps: {
 
     /* { you, own }: your name tag, and what only you get to know */
     const aboutYou = (player: string) => run('ww_you', { p_player: player, p_now: iso(now()) });
+    /* The way into the room where whales see each other, or null. It is an extra: whatever goes wrong with it, you walk as before. */
+    async function townOf(player: string) {
+        try {
+            const is = room.ready() ? await run('ww_town_pass', { p_player: player }) : null;
+            return is && await room.pass((await print('whale-world room|' + (serverKey() ?? '') + '|' + player)).slice(0, 24), is);
+        } catch { return null; }
+    }
     /* "no", with everything the page needs to go on */
     const refused = async (why: string, player: string) => new No(409, why, undefined, { ...await aboutYou(player), now: now() });
 
@@ -353,7 +371,7 @@ export function createHandler(db: Any, deps: {
             const ticket = secret(), state = await run('ww_sit', { p_player: visit.player, p_visit: visit.id, p_ticket_hash: await print(ticket), p_now: iso(now()) });
             if (state === 'signed_out') throw new No(401, state);
             if (state !== 'ok') throw await refused(state, visit.player);        // something is still missing: a whale, or a name
-            return { ticket, ...await aboutYou(visit.player), now: now() };
+            return { ticket, ...await aboutYou(visit.player), town: await townOf(visit.player), now: now() };
         },
 
         async beat(b, at) {
@@ -365,7 +383,17 @@ export function createHandler(db: Any, deps: {
             if (await checking()) await look(visit.player, LOOK);
             const state = await run('ww_beat', { p_player: visit.player, p_visit: visit.id, p_ticket_hash: await print(b.ticket), p_now: iso(now()) });
             if (state !== 'ok') throw await refused(state, visit.player);
-            return { ...await aboutYou(visit.player), now: now() };
+            return { ...await aboutYou(visit.player), town: await townOf(visit.player), now: now() };
+        },
+
+        async unseen(b) {
+            const visit = await visitOf(b);
+            await isOpen();
+            if (typeof b.unseen !== 'boolean') throw bad('Seen or not?');
+            await limit('unseen', '', visit.player);
+            await holder(b.key, visit, IN_TOWN);
+            await run('ww_unseen', { p_player: visit.player, p_unseen: b.unseen });
+            return { ...await aboutYou(visit.player), town: await townOf(visit.player), now: now() };
         },
 
         /* A wallet without a whale says so now, before the player does anything for it. When the indexer doesn't know, we go on. Its list
@@ -442,7 +470,7 @@ export function createHandler(db: Any, deps: {
         }
     };
 
-    const admin = createAdmin({ run, now, No, printOfNetwork, problems: () => proof.problems(may()), password: deps.password ?? (() => undefined), serverKey });
+    const admin = createAdmin({ run, now, No, printOfNetwork, room, problems: () => proof.problems(may()), password: deps.password ?? (() => undefined), serverKey });
 
     /* ---------- the way in and out ---------- */
 

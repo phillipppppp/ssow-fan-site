@@ -18,6 +18,7 @@ import { createProof } from '../supabase/functions/whale-world/proof.ts';
 import { Away, Off } from '../supabase/functions/whale-world/read.ts';
 import { checkName as whallion } from '../supabase/functions/whallion/names.ts';
 import { createHandler } from '../supabase/functions/whale-world/handler.ts';
+import { unseal } from '../supabase/functions/whale-world/pass.js';
 import { createRequire } from 'node:module';
 import { makeLocalDb } from './dev-backend.ts';
 import { APP, challenge, type Person, pretendDiscord, withoutSecret } from './world-discord.ts';
@@ -229,7 +230,7 @@ await test('discord: on the real site the secret is always needed: what does wit
     for (const f of files) {
         const text = Deno.readTextFileSync(new URL(f, at));
         yes(!/withoutSecret|world-discord|world-opensea|pretend|tools\/|--real/.test(text.replace(/\/\/.*$/gm, '')), f);
-        for (const [, from] of text.matchAll(/from '([^']+)'/g)) yes(/^((\.\/[a-z]+|\.\.\/whallion\/names)\.ts|npm:@supabase\/supabase-js@[\d.]+)$/.test(from), f + ' takes something from ' + from);
+        for (const [, from] of text.matchAll(/from '([^']+)'/g)) yes(/^((\.\/[a-z]+|\.\.\/whallion\/names)\.ts|\.\/pass\.js|npm:@supabase\/supabase-js@[\d.]+)$/.test(from), f + ' takes something from ' + from);
     }
     const index = Deno.readTextFileSync(new URL('index.ts', at));
     yes(/secret: secret\('WORLD_DISCORD_CLIENT_SECRET'\)/.test(index) && !/\bask\b/.test(index), 'the real server asks Discord itself, with the secret');
@@ -678,6 +679,7 @@ async function fresh() {
     password = PASSWORD;
     app = APP;
     key = KEY;
+    freshRoom();
     restart();
 }
 function restart(now = () => clock) {
@@ -685,8 +687,15 @@ function restart(now = () => clock) {
     handle = createHandler(client, {
         now, discord: createDiscord({ settings: () => app, ask: (url, init) => d.ask(url, init), now, patience: 60 }), later: (p: Promise<unknown>) => { waiting.push(p); },
         proof: createProof({ opensea: createOpenSea({ key: () => key, ask: (url, init) => w.opensea.ask(url, init), now, patience: 60 }), indexer: createIndexer({ login: () => LOGIN, ask: (url, init) => w.indexer.ask(url, init), now, patience: 60 }) }),
-        password: () => password, serverKey: () => SERVER_KEY
+        password: () => password, serverKey: () => SERVER_KEY,
+        room: { secret: () => room.secret, url: () => room.url, ask: (url, init) => room.ask(String(url), init) }
     });
+}
+/* the room at Cloudflare, a pretend one: it keeps the orders it gets */
+const ROOM = 'https://whale-town.example.workers.dev', ROOM_SECRET = 'only for the tests of the gate, and nowhere else';
+let room: { secret?: string; url?: string; orders: Any[]; ask: (url: string, init?: RequestInit) => Promise<Response> };
+function freshRoom() {
+    room = { secret: ROOM_SECRET, url: ROOM, orders: [], ask: async (url, init) => { room.orders.push({ url, ...await unseal(ROOM_SECRET, 'switch', init!.body as string) as Any }); return new Response(null, { status: 200 }); } };
 }
 async function call(action: string, body: Any = {}, o: { origin?: string | null; ip?: string | null; cf?: string } = {}): Promise<Any> {
     const headers: Record<string, string> = { 'content-type': 'text/plain', ...(o.ip === null ? {} : { 'x-forwarded-for': (o.ip ?? '203.0.113.7') + ', 10.0.0.1' }) };
@@ -727,7 +736,7 @@ const rows = async (sql: string, args: Any[] = []) => (await pg.query(sql, args)
 const count = async (table: string) => (await rows('select count(*)::int as n from ' + table))[0].n;
 /* questions about roles that Discord has heard since the last look */
 /* what only you get to know: nothing yet, or these */
-const mine = (more: Any = {}) => ({ whale: null, verified: false, as: 'anna.sea', check: false, wallets: [], code: null, ...more });
+const mine = (more: Any = {}) => ({ whale: null, verified: false, unseen: false, as: 'anna.sea', check: false, wallets: [], code: null, ...more });
 const roleAsked = () => { const n = d.asked.filter((q) => q.path.endsWith('/member')).length; d.asked.length = 0; return n; };
 const ELSEWHERE = { ip: '198.51.100.9' };
 
@@ -1981,7 +1990,7 @@ await test('admin: its own password, few tries, and a pass for two hours', async
 
 await test('admin: nothing works without the pass', async () => {
     await fresh();
-    for (const action of ['admin_town', 'admin_close', 'admin_find', 'admin_names', 'admin_hide', 'admin_reset', 'admin_give', 'admin_badge', 'admin_list', 'admin_list_add', 'admin_list_drop', 'admin_unban', 'admin_check']) same((await call(action, { id: a.id, name: 'x' })).status, 401, action);
+    for (const action of ['admin_town', 'admin_close', 'admin_find', 'admin_names', 'admin_hide', 'admin_reset', 'admin_give', 'admin_badge', 'admin_list', 'admin_list_add', 'admin_list_drop', 'admin_unban', 'admin_check', 'admin_together', 'admin_tester']) same((await call(action, { id: a.id, name: 'x' })).status, 401, action);
 });
 
 await test('admin: find a player by the number of the whale, also when several have the same', async () => {
@@ -1992,7 +2001,7 @@ await test('admin: find a player by the number of the whale, also when several h
     let r = await admin('admin_find', { whale: 7 });
     same([r.total, r.rows.map((x: Any) => x.name).sort()], [2, ['Deez', 'Santa']]);
     const row = r.rows.find((x: Any) => x.name === 'Deez');
-    same(row, { id: a.id, discord: { name: 'anna.sea', shown: 'Anna', nick: 'Anna of the Sea' }, name: 'Deez', hidden: false, badge: false, whale: 7, verified: false, wallets: 0, changed: START, seen: START, checked: START, here: true });
+    same(row, { id: a.id, discord: { name: 'anna.sea', shown: 'Anna', nick: 'Anna of the Sea' }, name: 'Deez', hidden: false, badge: false, tester: false, whale: 7, verified: false, wallets: 0, changed: START, seen: START, checked: START, here: true });
     clock += 13 * M;
     r = await admin('admin_find', { whale: 8 });
     same(r.rows.map((x: Any) => [x.name, x.here]), [['Tita Tide', false]], 'twelve minutes without a sign of life: not in town any more');
@@ -2154,6 +2163,93 @@ await test('no answer to a player says anything about another one', async () => 
     const wrong = replies.filter((r) => !r.action.startsWith('admin_') && r.action !== 'login' && /\d{15,}/.test(r.text.replace(/"(key|ticket)":"\w+"|0x[0-9a-f]{40}/g, '')));
     same(wrong.slice(0, 3), [], 'and no number of a Discord account ever goes out');
     yes(replies.length > (only ? 5 : 300), 'looked at ' + replies.length);
+});
+
+/* ---------- the room where whales see each other ---------- */
+
+const mode = async (to: string) => await run('ww_together', { p_mode: to, p_now: new Date(clock).toISOString() });
+const run = async (fn: string, args: Any = {}) => { const r = await client.rpc(fn, args); if (r.error) throw new Error(r.error.message); return r.data; };
+const opened = async (r: Any) => r.town && await unseal(ROOM_SECRET, 'walk', r.town.pass) as Any;
+/* somebody in town with a whale that is checked */
+async function checkedIn(p: Person, whale = 4203) {
+    const k = await signIn(p);
+    await pg.query('insert into ww_wallets (wallet, player, at, whales, looked_at) values ($1, $2, $3, $4, $3)', ['0x' + p.id.slice(-8).padStart(40, '0'), p.id, new Date(clock), [whale]]);
+    const r = await call('enter', { key: k, whale });
+    return { key: k, ticket: r.ticket, r };
+}
+
+await test('room: off gives nobody a pass, and it begins with off', async () => {
+    await fresh();
+    const x = await checkedIn(a);
+    same([x.r.status, x.r.town, (await call('beat', x)).town, (await admin('admin_town')).together], [200, null, null, 'off']);
+});
+await test('room: everybody with a checked whale gets a pass at the door and with every beat, and only our room can read it', async () => {
+    await fresh(); await mode('everybody');
+    const x = await checkedIn(a), p = await opened(x.r);
+    same([x.r.town.url, Object.keys(p).sort()], [ROOM, ['at', 'badge', 'name', 'tester', 'unseen', 'until', 'who', 'whale'].sort()]);
+    same([p.whale, p.at, p.until, p.unseen, p.badge], [4203, clock, clock + 7 * M, false, false]);
+    yes(/^[0-9a-f]{24}$/.test(p.who) && !p.who.includes(a.id), 'who is a made-up word');
+    yes(!x.r.town.pass.includes('4203') && await unseal('x'.repeat(40), 'walk', x.r.town.pass) === null, 'sealed');
+    clock += 5 * M;
+    const q = await opened(await call('beat', x));
+    same([q.who, q.until], [p.who, clock + 7 * M]);
+    yes((await opened((await checkedIn(b)).r)).who !== p.who, 'somebody else is somebody else');
+});
+await test('room: a typed whale that nobody has checked gets no pass, also when the check is off', async () => {
+    await fresh(); await mode('everybody');
+    const k = await signIn(a), r = await call('enter', { key: k, whale: 5 });
+    same([r.status, r.own.verified, r.town], [200, false, null]);
+});
+await test('room: testers only', async () => {
+    await fresh(); await mode('testers');
+    const x = await checkedIn(a), y = await checkedIn(b);
+    same([x.r.town, y.r.town], [null, null]);
+    same((await admin('admin_tester', { id: a.id, tester: true })).status, 200);
+    same([(await opened(await call('beat', x))).tester, (await call('beat', y)).town], [true, null]);
+    same((await admin('admin_find', { id: a.id })).rows[0].tester, true);
+    same((await admin('admin_tester', { id: a.id, tester: false })).status, 200); same((await call('beat', x)).town, null);
+    same((await admin('admin_tester', { id: '900000000000009999', tester: true })).status, 404);
+});
+await test('room: a name that the admin has hidden is not in the pass either', async () => {
+    await fresh(); await mode('everybody');
+    const x = await checkedIn(a); await admin('admin_hide', { id: a.id }); same((await opened(await call('beat', x))).name, 'Whale');
+});
+await test('room: hiding yourself, and showing yourself again', async () => {
+    await fresh(); await mode('everybody');
+    const x = await checkedIn(a); same(x.r.own.unseen, false);
+    clock += 1; let r = await call('unseen', { key: x.key, unseen: true }); same([r.status, r.own.unseen, (await opened(r)).unseen], [200, true, true]);
+    clock += 1; same((await opened(await call('beat', x))).unseen, true, 'it stays');
+    clock += 1; r = await call('unseen', { key: x.key, unseen: false }); same([r.own.unseen, (await opened(r)).unseen], [false, false]);
+    for (const bad of [undefined, 'yes', 1, null]) same((await call('unseen', { key: x.key, unseen: bad })).status, 400);
+    same((await call('unseen', { key: 'ab'.repeat(32), unseen: true })).status, 401);
+    await mode('off'); r = await call('unseen', { key: x.key, unseen: true }); same([r.status, r.own.unseen, r.town], [200, true, null], 'also while it is off');
+});
+await test('room: when anything about it is broken or missing, you walk as before', async () => {
+    await fresh(); await mode('everybody');
+    const x = await checkedIn(a);
+    for (const how of [{ secret: undefined }, { secret: 'too short' }, { url: undefined }, { url: 'http://not.safe' }, { url: 'nonsense' }]) { freshRoom(); Object.assign(room, how); const r = await call('beat', x); same([r.status, r.town], [200, null], JSON.stringify(how)); }
+    freshRoom(); await pg.exec('alter function ww_town_pass(text) rename to ww_gone');
+    try { let r: Any; const log = await logged(async () => { r = await call('beat', x); }); same([r.status, r.town], [200, null]); yes(!log.includes(a.id), log); } finally { await pg.exec('alter function ww_gone(text) rename to ww_town_pass'); }
+});
+await test('admin: the switch for the room, and never “everybody” before the security review', async () => {
+    await fresh();
+    let r = await admin('admin_together', { mode: 'testers' });
+    same([r.status, (await admin('admin_town')).together], [200, 'testers']); same(room.orders, [{ url: ROOM + '/switch', mode: 'testers', at: clock }]);
+    r = await admin('admin_together', { mode: 'everybody' }); same([r.status, r.why, (await admin('admin_town')).together, room.orders.length], [409, 'not_ready', 'testers', 1]); yes(/security review/.test(r.error), r.error);
+    clock += 1; r = await admin('admin_together', { mode: 'off' }); same([r.status, r.late, (await admin('admin_town')).together, room.orders.at(-1).mode], [200, false, 'off', 'off']);
+    for (const bad of [undefined, 'on', true]) same((await admin('admin_together', { mode: bad })).status, 400);
+});
+await test('admin: when Cloudflare doesn’t answer, the room can’t go on, but it always goes off', async () => {
+    await fresh();
+    for (const ask of [() => Promise.reject(new Error('away')), () => Promise.resolve(new Response(null, { status: 403 })), () => new Promise<Response>(() => { /* never */ })]) {
+        room.ask = ask; const r = await admin('admin_together', { mode: 'testers' }); same([r.status, r.why, (await admin('admin_town')).together], [409, 'not_ready', 'off']);
+    }
+    await mode('testers'); const r = await admin('admin_together', { mode: 'off' }); same([r.status, r.late, (await admin('admin_town')).together], [200, true, 'off']);
+    freshRoom(); room.secret = undefined; same((await admin('admin_together', { mode: 'testers' })).status, 409); same((await admin('admin_together', { mode: 'off' })).status, 200);
+});
+await test('room: no stranger can call its functions of the database', async () => {
+    for (const f of ['ww_town_pass(text)', 'ww_together(text, timestamptz)', 'ww_unseen(text, boolean)', 'ww_admin_tester(text, boolean)', 'ww_mode()']) for (const who of ['anon', 'authenticated'])
+        same((await pg.query("select has_function_privilege('" + who + "', 'public." + f + "', 'execute') as may")).rows, [{ may: false }], f);
 });
 
 await pg.close();

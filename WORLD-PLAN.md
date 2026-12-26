@@ -2,12 +2,12 @@
 
 A cosy 2D pixel harbour town at `/world/`, where SSoW holders walk around as their own Pixel Whale.
 
-**Status (2026-12-26): the square goes live first, alone, and only for holders of an original whale (OG). Everything for that is built: the town square (approved), [Part 1](#part-1-the-square-gets-ready-for-its-launch) (real doors, the sky by the player's own time, New Year, zoom) and [Part 2](#part-2-the-gate-only-for-og-whale-holders) (the gate, [usernames](#usernames), the admin page, and [a real check whose whale it is](#whose-whale-is-it-a-code-in-the-opensea-bio), with a switch for the owner). People come in by logging in with Discord, with the verified holder role of the SSoW server; the sign-in with a wallet is gone. Since 26 December it is live as a quiet release: not in the menu, not announced. The official launch is on 28 December. The harbour is paused.**
+**Status (2026-12-27): the square goes live first, alone, and only for holders of an original whale (OG). Everything for that is built: the town square (approved), [Part 1](#part-1-the-square-gets-ready-for-its-launch) (real doors, the sky by the player's own time, New Year, zoom) and [Part 2](#part-2-the-gate-only-for-og-whale-holders) (the gate, [usernames](#usernames), the admin page, and [a real check whose whale it is](#whose-whale-is-it-a-code-in-the-opensea-bio), with a switch for the owner). People come in by logging in with Discord, with the verified holder role of the SSoW server; the sign-in with a wallet is gone. Since 26 December it is live as a quiet release: not in the menu, not announced. The official launch is on 30 December. Whales that [see each other](#part-3-seeing-each-other) are being built, and are not live. The harbour is paused.**
 
 - **Branch:** `whale-world`, started from the live version of `main` (e4ec76a), in its own folder `Vibe-Athon-world`.
 - **Quietly live** since 2026-12-26, about 23:00 Philippine time (merge 3f3ca54). The branch is on GitHub as a backup, only when the owner asks for it: last on 2026-12-26, with Part 1 and the gate. Vercel makes a preview site of every pushed branch, so `vercel.json` switches that off for this one. It goes live only after "publish it".
 - **Off limits:** the live database, the game pages, and the owner's other folders. A Whale 2048 contest runs until about 1 January 2027. The gate may bring new tables of its own, but only after the OK, and only when it is released.
-- **Next step:** a few testers with the verified holder role, then the official launch on 28 December, on the owner's word: the link in the menu, the card on the Minigames page, the announcement. Until then no new features, only fixes for mistakes that are reported.
+- **Next step:** a few testers with the verified holder role, then the official launch on 30 December, on the owner's word: the link in the menu, the card on the Minigames page, the announcement. Until then no new features, only fixes for mistakes that are reported. The one exception: [seeing each other](#part-3-seeing-each-other), which is switched OFF at the launch.
 - **To walk around:** `world/index.html`. "Test" at the top right turns the clock of the game, also to New Year. With the gate: `tools/play-whale-world.cmd`, and with the real Discord: `tools/play-with-real-discord.cmd`. Pictures: `originals/world-look/index.html`, and of the entrance: `originals/world-look/gate.html`. The sketch of the big map: `originals/world-look/next.html`. The shines: `originals/whale-test/shines-check.html`. The 14 traits: `originals/whale-test/moves-check.html`. All on the owner's computer.
 - **On a phone, same Wi-Fi:** double-click `tools/play-on-phone.cmd` and type the address it shows. It only gives out the files of the game, only to devices at home, and stops when the window closes.
 
@@ -513,13 +513,13 @@ All in Philippine time.
 | 26 December | Done: the wallet sign-in is out, the Discord login and the check of the whales are built, tested and reviewed. The owner has set up the app at Discord and all secrets, and got in at home with the real Discord |
 | 26 December, evening | The check worked for the owner at home. The sound is made, and the quiet release is prepared and rehearsed |
 | 27 December | The sound and the "Choose your whale" screen are in. The owner tries the screen at home; the quiet release doesn't wait for it |
-| **28 December, 12:00 to 22:00** | **"Publish it": the quiet release, for a few testers.** If the check of the whales makes trouble, its switch stays OFF |
-| 29 December | Fixes. The site's menu and the card for the Minigames page |
-| **30 December, 12:00 to 22:00** | **The card on the Minigames page and the announcement** |
+| 26 December, 23:00 | Done: the quiet release, two days early |
+| 27 to 29 December | [Seeing each other](#part-3-seeing-each-other), sessions 1 to 3. Fixes for what the testers report |
+| **30 December, 12:00 to 22:00** | **The official launch: the link in the menu, the card on the Minigames page and the announcement.** Seeing each other is OFF |
 | 31 December, 12:00 | The party begins for the first holders, on Kiribati. In the Philippines at 18:00 |
 
 - **Fits before 31 December:** the square with everything of Part 1, and this gate.
-- **Does not fit:** seeing each other and chat. They need a server of their own, moderators and a test with real people. So at New Year everybody walks alone, but everybody in the same time zone sees the same fireworks at the same moment.
+- **Does not fit:** chat. It needs moderators. Seeing each other only comes on when it passes everything in [Part 3](#part-3-seeing-each-other) by 31 December, 15:00. Without it everybody walks alone at New Year, but everybody in the same time zone sees the same fireworks at the same moment.
 - **If a reviewer finds something serious** that can't be fixed in time, it does not go live. A safe gate is more important than the date.
 
 ### What the owner does
@@ -536,6 +536,53 @@ All in Philippine time.
 2. **At the release, with the real Discord:** the points above, before anybody gets a link.
 
 If Safari can't open the address at home, Windows is blocking it. On the owner's word it gets one new rule: only port 8080, only in private networks.
+
+## Part 3: seeing each other
+
+Built since 27 December 2026. **Nothing of it is live.** The town works without it, as now.
+
+### The owner's rules
+
+- Only see other whales walk, with their username. No chat, no emotes. At most 20 players; the rest walk alone.
+- Only checked holders, with a short pass from our login server. Whale numbers, wallets and Discord names never go to anybody else.
+- The server checks everything: speed, position, the size of messages and how often they come.
+- A switch on the admin page: Off, Testers only, Everybody. It begins with Off, and then the server refuses every connection. **Everybody stays locked until the security review has passed** (`REVIEWED` in `admin.ts`).
+- If Cloudflare fails or the free limit is used up, everybody walks alone.
+- Players are visible from the start and can hide in the profile. One line the first time: "Other holders can see your whale and name. You can hide in your profile." The same goes into the privacy note.
+
+### How it works
+
+- **The room** is a small program at Cloudflare (Workers and one Durable Object, free plan), in `cloudflare/whale-town`. The owner's own server is not used.
+- **The pass:** our login server (`whale-world` at Supabase) makes it after the check of the role, locked with a secret that only the two servers know. It is good for 7 minutes, and a new one comes with every sign of life, every 5 minutes. So whoever loses the role is out a few minutes later. The player can't read it or change it.
+- **What others get:** a made-up word for this visit, the username, the gold badge, where the whale is, which way it looks and whether it walks. To draw it, a browser needs its picture and its traits, so the room sends those. **It doesn't send the number, but the official picture shows which whale it is:** who really wants to can look it up in the collection. That can't be avoided when others see a whale.
+- **Steps the room doesn't believe** (too fast, through a wall, off the map) are not passed on. After too many of them the line is cut. A slow line gets some slack.
+- **Limits:** five messages a second per player are normal; who sends many more, or nonsense, is out. One line per player: a second device closes the first.
+- **It costs nothing.** The free plan has 100,000 requests a day (20 messages from players count as one) and 13,000 GB-s, about 28 hours of a room that is awake. When it is used up, Cloudflare refuses until 08:00 Philippine time; there is no card, so there is no bill.
+
+### The sessions
+
+| When | What |
+|---|---|
+| 27 December, session 1 | **Done:** the room and the pass, with all checks. Only on the owner's computer |
+| 28 December, session 2 | The other whales in the town, hiding in the profile, the line at the first time, the switch and the testers on the admin page, the privacy note. A test with 20 pretend whales, also as slow as a phone. The test of the privacy note then has to know the two new columns, `unseen` and `tester` |
+| 29 December, session 3 | Only small fixes, and going live with the switch OFF, after the owner's yes. If session 2 isn't finished that evening, it waits for January |
+| 30 December | The launch, with it OFF |
+| 31 December, from 01:00 | The big security review by a fresh agent, fixes, a test with at least three testers for 20 minutes, on iPhone and Android. All good by 15:00: ON. If not, January |
+
+### What the owner does
+
+1. Two-step login at Cloudflare on, if it isn't yet.
+2. When it is time: double-click `tools/cloudflare-login.cmd` and press Allow. The window says what Cloudflare's page may ask for. `tools\cloudflare-login.cmd out` takes it back.
+3. The secret for the two servers, with a double-click. The file for it comes in session 3; nobody sees the secret.
+4. Say yes before anything goes live, find the testers, and turn the switch.
+
+The address will be `whale-town.ssow-town.workers.dev`, if `ssow-town` is free.
+
+### The tests
+
+- `node tools/test-world-room.mjs`: the rules of the room, 19 tests, one of them a minute with 20 whales that all walk.
+- `node tools/test-world-cloud.mjs`: the real program in Cloudflare's own test server on this computer, 12 tests, with pretend pictures.
+- `tools/test-world-gate.ts`: the pass, the switch, the testers and hiding, in the tests of the gate.
 
 ## The whales
 
@@ -927,6 +974,8 @@ Your phone can open the test version over your home Wi-Fi, so nothing has to be 
 
 ### Phase 2: together
 
+**Seeing each other is now [Part 3](#part-3-seeing-each-other), at Cloudflare and not on the owner's own server.** What stands here is the older plan, and still counts for chat.
+
 See who is online, chat bubbles, emotes.
 
 - **Server:** a small always-on program (Node with WebSockets). The free Supabase plan is not suited to many whales moving at once. It can still keep names, blocks and reports.
@@ -1021,6 +1070,8 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 
 43. **"Choose your whale"** (2026-12-26): cards with the official OG art and the pixel whale walking next to them, see [there](#choose-your-whale). If it isn't finished and tested by 28 December, the quiet release goes without it. The privacy note says now that we also keep which whales are staked, and that pictures also come from OpenSea.
 
+44. **Seeing each other before New Year, at Cloudflare** (2026-12-27): the free plan instead of the owner's own server, see [Part 3](#part-3-seeing-each-other). The launch is on 30 December with it OFF. "Everybody" only after the security review on 31 December. Nobody is asked whether others may see them: checked players are visible from the start, and can hide.
+
 **Decided by Claude while building, the owner can change all of it:** at the entrance it is quiet, the sound begins in town; names that look alike count as the same (D33z = Deez, De_ez = Deez); a name needs at least one letter; five typo fixes in the first hour; Admin, Administrator, Mod, Moderator, Official and Staff are also blocked as a word in longer names; a hidden name shows as "Whale"; a name that was reset is blocked until the owner allows it again; whose name is reset is out of the square until there is a new one; the badge belongs to the Discord account; a given name starts the 7 days; in a very big crowd at most five names stand above each other, and the others wait until there is room. For the login: it lasts 7 days on a device, ten devices at the most; the role is looked up at the door (when the last answer is older than two minutes) and every ten minutes in town; when Discord is down, its last answer counts for an hour; who loses the role keeps the name; who never picked a name is forgotten after 30 days. For the check of the whales: ten wallets at the most; the newest proof of a wallet wins; a wallet is looked into again when the last look is older than an hour; when the indexer is down, its last list counts for two days; of more than 600 whales in one wallet the first 600 show; the switch only goes ON when OpenSea and the indexer answer; after "Check" the page looks at once and after 10, 30 and 60 seconds. The owner said yes to the newest proof and to the test before the switch.
 
 ## Log
@@ -1049,3 +1100,4 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 - **2026-12-26, the sound goes in:** approved by the owner and put into the game, with volume settings and a mute button. The link picture shows four whales the owner picked, and the privacy note is approved. All tests ran again. Pushed as a backup on the owner's word. Not merged, not published, the live server not touched.
 - **2026-12-26, "Choose your whale":** the cards with the official OG art, the pixel whale walking next to them, "Current" and "Staked". Tried on five sizes of screen, and once with the real pictures from the internet. All tests ran again, and the rehearsal of the release. Pushed as a backup on the owner's word. Not merged, not published, the live server not touched.
 - **2026-12-26, the quiet release:** on the owner's "publish it", two days earlier than planned. All 172 files that were live stayed the same on both sites, and 626 other things in the database too. A stranger can't read or write our tables. The owner tried it live: login on the computer, on an iPhone from Safari and from a link inside Discord, Cancel, an account outside the server, two devices, the admin page, and the check of their own wallet. Everything worked, and the switch for checked whales is ON. The 21st made-up login within a minute is refused, and home and mobile data count as two networks. Not tried: an account that is in the server without the role. The exception for `2a06:98c0:` is out of the code and tested, but this change is **not on the live server yet**. After it goes there: 21 made-up logins again, and the home network has to keep its fingerprint in `ww_counts`.
+- **2026-12-27, seeing each other, session 1:** the room at Cloudflare and the pass from our login server, see [Part 3](#part-3-seeing-each-other). 41 new tests, and all older ones of the gate, the entrance, the admin page and the release ran again. Also ready: the file for the login at Cloudflare, not used yet. Pushed as a backup, which the owner allows after every session. Not merged, not live, nothing at Cloudflare or Supabase touched.

@@ -11,6 +11,9 @@
 //   WORLD_INDEXER_USER, WORLD_INDEXER_PASSWORD
 //                          our login at the SSoW indexer. Without these
 //                          three the switch for checked whales stays off
+//   WORLD_TOWN_SECRET, WORLD_TOWN_URL
+//                          the room at Cloudflare where whales see each
+//                          other. Without these two everybody walks alone
 
 import { createClient } from 'npm:@supabase/supabase-js@2.117.2';
 import { createDiscord } from './discord.ts';
@@ -30,6 +33,7 @@ Deno.serve(createHandler(db, {
         opensea: createOpenSea({ key: () => secret('OPENSEA_API_KEY') }),
         indexer: createIndexer({ login: () => ({ user: secret('WORLD_INDEXER_USER'), password: secret('WORLD_INDEXER_PASSWORD') }) })
     }),
+    room: { secret: () => secret('WORLD_TOWN_SECRET'), url: () => secret('WORLD_TOWN_URL') },
     password: () => secret('WORLD_ADMIN_PASSWORD'),
     serverKey: () => secret('SUPABASE_SERVICE_ROLE_KEY')
 }));

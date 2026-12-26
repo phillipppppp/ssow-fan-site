@@ -1,0 +1,125 @@
+// Tests for the server at Cloudflare (cloudflare/whale-town), with Cloudflare's own program for the own
+// computer (wrangler dev). Nothing goes online, and the whale pictures come from a pretend server.
+//   node tools/test-world-cloud.mjs
+import assert from 'node:assert';
+import http from 'node:http';
+import net from 'node:net';
+import { spawn, execFileSync } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import Town from '../world/map.js';
+import { seal, unseal } from '../supabase/functions/whale-world/pass.js';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), SECRET = 'only for tests '.repeat(3), HOME = 'http://localhost:8080', MIN = 60000, S = Town.start;
+const WRANGLER = 'wrangler@4.177.0';
+let passed = 0, failed = 0;
+async function test(name, run) {
+    try { await run(); passed++; console.log('ok    ' + name); } catch (e) { failed++; console.log('FAIL  ' + name + '\n        ' + String(e.stack || e).split('\n').slice(0, 6).join('\n        ')); }
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (what, why, ms = 4000) => { const from = Date.now(); let v; while (!(v = await what())) { if (Date.now() - from > ms) throw new Error('waited too long for ' + why); await sleep(20); } return v; };
+const free = () => new Promise((done) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => done(p)); }); });
+
+await test('pass: only who knows the secret can make, read or change one, and each is only good for one thing', async () => {
+    const what = { who: 'x', whale: 5, name: 'Ünï 🐋' }, text = await seal(SECRET, 'walk', what);
+    assert.deepStrictEqual(await unseal(SECRET, 'walk', text), what); assert.match(text, /^[\w-]+$/); assert.notStrictEqual(await seal(SECRET, 'walk', what), text);
+    const other = text.slice(0, 30) + (text[30] === 'A' ? 'B' : 'A') + text.slice(31);
+    for (const [s, k, t] of [[SECRET + '!', 'walk', text], [SECRET, 'switch', text], [SECRET, 'walk', other], [SECRET, 'walk', text.slice(0, -4)], [SECRET, 'walk', ''], [SECRET, 'walk', null], [SECRET, 'walk', 'x'.repeat(5000)], ['short', 'walk', text], [undefined, 'walk', text]]) assert.strictEqual(await unseal(s, k, t), null);
+    await assert.rejects(seal('short', 'walk', what)); await assert.rejects(seal(undefined, 'walk', what));
+});
+
+/* ---------- a pretend IPFS ---------- */
+
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(9000, 7)]);
+const asked = []; let ipfs = 'good';
+const pictures = http.createServer((q, r) => {
+    asked.push(q.url);
+    const n = Number(q.url.split('/').pop());
+    if (ipfs !== 'good') { r.writeHead(502).end('no'); return; }
+    if (q.url.startsWith('/QmYsg')) { r.end(JSON.stringify({ name: 'Pixel Whale #' + n, attributes: [{ trait_type: 'Hat', value: 'Halo' }, { trait_type: 'Skin', value: n }, { trait_type: 5, value: 'x' }], image: 'https://gateway.pinata.cloud/ipfs/' + (n === 666 ? '../../evil' : 'QmPictureOfThatWhale' + n) })); return; }
+    r.end(n === 13 || q.url.endsWith('QmPictureOfThatWhale13') ? '<html>not a picture</html>' : q.url.endsWith('QmPictureOfThatWhale14') ? Buffer.concat([PNG, Buffer.alloc(400000)]) : PNG);
+}).listen(0, '127.0.0.1');
+await new Promise((r) => pictures.once('listening', r));
+
+/* ---------- the server ---------- */
+
+const port = await free(), keep = mkdtempSync(path.join(tmpdir(), 'whale-town-')), base = 'http://127.0.0.1:' + port;
+const args = ['-y', WRANGLER, 'dev', '--port', port, '--ip', '127.0.0.1', '--persist-to', keep, '--show-interactive-dev-session=false', '--inspector-port', await free(),
+    '--var', '"SECRET:' + SECRET + '"', '--var', '"HOMES:https://ssow-fan-site.vercel.app ' + HOME + '"', '--var', '"IPFS:http://127.0.0.1:' + pictures.address().port + '/"'];
+const run = spawn('npx', args, { cwd: path.join(ROOT, 'cloudflare/whale-town'), shell: true, env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+let log = ''; run.stdout.on('data', (d) => { log += d; }); run.stderr.on('data', (d) => { log += d; });
+const stop = () => { try { if (process.platform === 'win32') execFileSync('taskkill', ['/pid', String(run.pid), '/t', '/f'], { stdio: 'ignore' }); else run.kill(); } catch { /* it is over */ } pictures.close(); };
+const reply = (p, o) => fetch(base + p, o).then(async (r) => ({ status: r.status, text: await r.text() }), () => null);
+
+const made = { at: 0 };
+const pass = async (who, more = {}, secret = SECRET) => { made.at = Math.max(Date.now(), made.at + 1); return await seal(secret, 'walk', { who, name: 'N' + who, badge: false, whale: 1234, unseen: false, tester: false, at: made.at, until: Date.now() + 7 * MIN, ...more }); };
+const turn = async (mode, more = {}, secret = SECRET, kind = 'switch') => { made.at = Math.max(Date.now(), made.at + 1); return (await reply('/switch', { method: 'POST', body: await seal(secret, kind, { mode, at: made.at, ...more }) })).status; };
+/* → { got, code, say, all } ; code: why it was closed, 'refused' when it never opened */
+async function line(text, o = {}) {
+    const p = { got: [], code: null, open: false }, ws = new WebSocket(base.replace('http', 'ws') + '/walk', { protocols: text === null ? ['whale-town'] : ['whale-town', text], headers: { Origin: o.origin ?? HOME } });
+    ws.onopen = () => { p.open = true; }; ws.onmessage = (m) => p.got.push(JSON.parse(m.data)); ws.onclose = (e) => { p.code = p.open ? e.code : 'refused'; }; ws.onerror = () => { /* the close says it */ };
+    p.say = (m) => ws.send(typeof m === 'string' || m instanceof ArrayBuffer ? m : JSON.stringify(m)); p.close = () => ws.close(); p.all = (k) => p.got.flatMap((m) => m[k] || []);
+    await until(() => p.open || p.code, 'an answer');
+    if (p.open && o.at !== null) p.say([S.x * 10, S.y * 10, 0, 0]);
+    return p;
+}
+const why = (p) => until(() => p.code, 'the end');
+
+try {
+    await until(async () => (await reply('/')) !== null, 'the server', 60000);
+
+    await test('off: it begins with that, and refuses everybody, also with a good pass', async () => {
+        assert.strictEqual((await line(await pass('a', { tester: true }))).code, 'refused');
+    });
+    await test('the switch: only our login server can turn it, and an old order counts for nothing', async () => {
+        assert.strictEqual(await turn('everybody', {}, SECRET + 'x'), 403); assert.strictEqual(await turn('everybody', {}, SECRET, 'walk'), 403); assert.strictEqual(await turn('everybody', { at: Date.now() - 5 * MIN }), 403); assert.strictEqual(await turn('everybody', { at: Date.now() + 5 * MIN }), 403);
+        assert.strictEqual((await reply('/switch', { method: 'POST', body: 'x'.repeat(100000) })).status, 403); assert.strictEqual((await line(await pass('a'))).code, 'refused');
+        const order = await seal(SECRET, 'switch', { mode: 'everybody', at: (made.at = Date.now()) }), send = () => reply('/switch', { method: 'POST', body: order });
+        assert.strictEqual((await send()).status, 200); await sleep(5); assert.strictEqual(await turn('off'), 200); assert.strictEqual((await send()).status, 403, 'the same order again');
+        assert.strictEqual(await turn('nonsense'), 403);
+    });
+    await test('testers only: testers get in, others don’t', async () => {
+        assert.strictEqual(await turn('testers'), 200); assert.strictEqual((await line(await pass('a'))).code, 'refused');
+        const t = await line(await pass('t', { tester: true })); assert.strictEqual(t.open, true); assert.strictEqual(await turn('off'), 200); assert.strictEqual(await why(t), 4010);
+    });
+    await turn('everybody');
+    await test('who has no good pass, or comes from another page, is refused', async () => {
+        for (const [text, o] of [[null], ['made-up-'.repeat(12)], [await pass('a', {}, 'x'.repeat(40))], [await pass('a', { until: Date.now() - 1 })], [await pass('a'), { origin: 'https://evil.example' }], [await pass('a'), { origin: '' }], [await pass('a', { whale: 10000 })], [await pass('a', { name: '' })], [await pass('a', { who: 5 })]]) assert.strictEqual((await line(text, o)).code, 'refused', String(text).slice(0, 20));
+        assert.strictEqual((await reply('/')).status, 404); assert.strictEqual((await reply('/walk')).status, 404); assert.strictEqual((await reply('/switch')).status, 404);
+    });
+    await test('two whales see each other, with their look, and no number anywhere', async () => {
+        const a = await line(await pass('a', { whale: 4321 })), b = await line(await pass('b', { whale: 5678 }));
+        const look = (await until(() => a.all('look')[0], 'the look')), id = a.all('in')[0][0]; assert.strictEqual(look[0], id); assert.deepStrictEqual(Buffer.from(look[1], 'base64'), PNG); assert.deepStrictEqual(look[2], { Hat: 'Halo' });
+        await until(() => b.all('look')[0], 'the other look'); assert.ok(!/4321|5678|QmPicture|whale/i.test(JSON.stringify([a.got, b.got]).replaceAll(PNG.toString('base64'), '')));
+        await sleep(300); b.say([S.x * 10 + 150, S.y * 10, 0, 1]); const at = await until(() => a.all('at')[0], 'a step'); assert.deepStrictEqual(at, [id, S.x * 10 + 150, S.y * 10, 0, 1]);
+        const n = asked.length; b.close(); await until(() => a.all('out').includes(id), 'the goodbye'); const b2 = await line(await pass('b', { whale: 5678 })); await until(() => a.all('look')[1], 'the look again'); assert.strictEqual(asked.length, n, 'and it was kept');
+        a.close(); b2.close();
+    });
+    await test('a picture that is none, is too big, or an address that leads somewhere else: no look, and the whale is there', async () => {
+        const a = await line(await pass('a')); for (const whale of [13, 14, 666]) { const b = await line(await pass('b' + whale, { whale })); await until(() => a.all('in').some((m) => m[1] === 'Nb' + whale), 'whale ' + whale); await sleep(250); b.close(); }
+        assert.strictEqual(a.all('look').length, 0); assert.ok(!asked.some((u) => /evil/.test(u))); a.close();
+    });
+    await test('a new pass over the same line: another name; and a made-up one ends it', async () => {
+        const a = await line(await pass('a')), b = await line(await pass('b')); await until(() => a.all('in')[0], 'b');
+        b.say({ pass: await pass('b', { name: 'Tide' }) }); assert.strictEqual((await until(() => a.all('name')[0], 'the name'))[1], 'Tide');
+        b.say({ pass: await pass('b', {}, 'y'.repeat(40)) }); assert.strictEqual(await why(b), 4002);
+        const c = await line(await pass('c')); c.say({ pass: await pass('a') }); assert.strictEqual(await why(c), 4002); a.close();
+    });
+    await test('nonsense, far too much, and data that is no text end the line', async () => {
+        for (const m of ['hello', new ArrayBuffer(12), 'x'.repeat(200000), { pass: 'x'.repeat(3000) }]) { const p = await line(await pass('n' + Math.random())); p.say(m); assert.strictEqual(await why(p), 4002); }
+        const f = await line(await pass('f')); for (let i = 0; i < 80; i++) f.say([S.x * 10, S.y * 10, 0, 0]); assert.strictEqual(await why(f), 4009);
+        const g = await line(await pass('g')), text = await pass('g'); for (let i = 0; i < 80; i++) g.say({ pass: text }); assert.strictEqual(await why(g), 4009, 'also with passes');
+    });
+    await test('a pass that runs out ends the line', async () => {
+        const a = await line(await pass('a', { until: Date.now() + 1500 })); assert.strictEqual(await until(() => a.code, 'the end', 14000), 4004);
+    });
+    await test('twenty fit in, and the next one is told that it is full', async () => {
+        const list = []; for (let i = 0; i < 20; i++) list.push(await line(await pass('w' + i))); await until(() => list[0].all('in').length === 19, 'the other nineteen');
+        assert.strictEqual(await why(await line(await pass('x'))), 4003); assert.strictEqual(await turn('off'), 200); for (const p of list) assert.strictEqual(await why(p), 4010);
+        assert.strictEqual((await line(await pass('w1'))).code, 'refused');
+    });
+    await test('its log names no player, no pass and no whale', async () => { assert.ok(!/Nw1|1234|4321|only for tests/.test(log.replace(/env\.SECRET[^\n]*/g, '').replace(/SECRET[^\n]*/g, '')), log.slice(0, 1500)); });
+} catch (e) { failed++; console.log('FAIL  ' + (e.stack || e) + '\n' + log.slice(-2500)); } finally { stop(); }
+console.log('\n' + passed + ' passed, ' + failed + ' failed'); process.exit(failed ? 1 : 0);

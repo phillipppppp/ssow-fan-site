@@ -53,7 +53,7 @@ const tag = function (html, name) { const m = new RegExp('<meta (?:property|name
 
     await test('build: the town ships, and what is only for this computer does not', function () {
         for (const f of ['world/index.html', 'world/admin.html', 'world/privacy.html', 'world/world.js', 'images/world-link.jpg', 'index.html', 'whale-2048.html']) assert.ok(has(f), f + ' is missing');
-        for (const f of ['world/try.js', 'tools', 'originals', 'supabase', 'WORLD-PLAN.md']) assert.ok(!has(f), f + ' ships');
+        for (const f of ['world/try.js', 'tools', 'originals', 'supabase', 'cloudflare', 'WORLD-PLAN.md']) assert.ok(!has(f), f + ' ships');
     });
     await test('build: everything the three pages ask for is there', function () {
         for (const page of ['index', 'admin', 'privacy']) {

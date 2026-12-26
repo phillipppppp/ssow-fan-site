@@ -120,10 +120,24 @@ function address() {
     });
 }
 
+/* The newest copy of deno 2 that npx has fetched on this computer, or null. We start it ourselves: npx looks for a newer one
+   on the internet every time, and when one of its starts gets stuck, all others wait for that one. */
+function deno(cache) {
+    const all = [], at = cache || path.join(process.env.LOCALAPPDATA || '', 'npm-cache', '_npx');
+    (fs.existsSync(at) ? fs.readdirSync(at) : []).forEach(function (name) {
+        const home = path.join(at, name, 'node_modules', 'deno'), file = path.join(home, 'deno.exe');
+        if (!fs.existsSync(file)) return;
+        const v = JSON.parse(fs.readFileSync(path.join(home, 'package.json'), 'utf8')).version.split('.').map(Number);
+        if (v[0] === 2) all.push({ file: file, age: v[1] * 1000 + v[2] });
+    });
+    return all.length ? all.sort(function (a, b) { return b.age - a.age; })[0].file : null;
+}
+
 /* starts tools/dev-world.ts and waits until it is there: { port, password, stop }, or null */
 function gate(o) {
     return new Promise(function (ok) {
-        const child = spawn('npx --yes deno@2 run -A tools/dev-world.ts --with-parent --port=0', { shell: true, cwd: ROOT, windowsHide: true, stdio: ['pipe', 'pipe', o && o.quiet ? 'ignore' : 'inherit'] });
+        const here = deno(), what = ['run', '-A', 'tools/dev-world.ts', '--with-parent', '--port=0'], how = { cwd: ROOT, windowsHide: true, stdio: ['pipe', 'pipe', o && o.quiet ? 'ignore' : 'inherit'] };
+        const child = here ? spawn(here, what, how) : spawn('npx --yes deno@2 ' + what.join(' '), Object.assign({ shell: true }, how));
         let heard = '';
         const stop = function () { return new Promise(function (gone) { child.on('exit', gone); child.stdin.end(); }); };
         child.stdin.on('error', function () { /* it stopped by itself */ });
@@ -161,6 +175,6 @@ async function start(open) {
     if (open && process.platform === 'win32') spawn('cmd', ['/c', 'start', '', mine + '/world/'], { stdio: 'ignore', windowsHide: true });
 }
 
-module.exports = { serve: serve, isHome: isHome, gate: gate };
+module.exports = { serve: serve, isHome: isHome, gate: gate, deno: deno };
 
 if (require.main === module) start(process.argv.includes('--open'));

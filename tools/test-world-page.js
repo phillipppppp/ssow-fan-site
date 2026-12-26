@@ -568,8 +568,9 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
                 const d = Map_.doors[2];
                 B.site.late = 900;
                 try {
-                    /* nobody can look at a page from outside while the next one is loading, so it writes down itself how far it went */
-                    await b.put(d.back.x, d.back.y); await b.eval('sessionStorage.removeItem("walked"); (function look() { if (document.getElementById("door").hidden) sessionStorage.setItem("walked", Math.round(World.me.y)); requestAnimationFrame(look); })();0');
+                    /* nobody can look at a page from outside while the next one is loading, so it writes down itself how far it went. The furthest
+                       spot, not the last one: sometimes it still draws once after it has put the whale back at the door */
+                    await b.put(d.back.x, d.back.y); await b.eval('sessionStorage.removeItem("walked"); (function look() { if (document.getElementById("door").hidden) sessionStorage.setItem("walked", Math.max(Number(sessionStorage.getItem("walked")), Math.round(World.me.y))); requestAnimationFrame(look); })();0');
                     await b.down('ArrowDown'); await b.eval('document.getElementById("enter").click();0');
                     await where('/' + d.page); await b.up('ArrowDown'); assert.ok(Number(await b.eval('sessionStorage.getItem("walked")')) > d.back.y + 40, 'it did not walk away from the door');
                     await back();

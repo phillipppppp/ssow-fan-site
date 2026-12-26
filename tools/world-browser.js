@@ -44,7 +44,7 @@ function outside(url) {
     const other = site.outside && site.outside(url);
     if (other) return other;
     const parts = new URL(url).pathname.split('/').filter(Boolean), last = parts[parts.length - 1];
-    if (!url.includes('ipfs')) return { code: 200, type: 'text/css', body: '' };                  /* the fonts */
+    if (!url.includes('ipfs')) return P.font(url) || { code: 200, type: 'text/css', body: '' };    /* the letters of the site, see world-pictures.js */
     if (last.startsWith('picture-of-')) return { code: 200, type: 'image/png', body: fs.readFileSync(path.join(FULL, last.slice(11) + '.png')) };
     const file = path.join(FULL, last + '.json');
     if (!fs.existsSync(file)) return { code: 404, type: 'text/plain', body: 'no such whale' };
@@ -131,6 +131,13 @@ async function open(o) {
         down: function (code) { return key('keyDown', code); },
         up: function (code) { return key('keyUp', code); },
         type: function (text) { return send('Input.insertText', { text: text }); },
+        /* the font in which something is really drawn; one that is not from the site itself comes with "(backup)" */
+        letters: async function (selector) {
+            await b.eval('document.fonts.ready.then(function () {})');
+            await send('DOM.enable'); await send('CSS.enable');
+            const page = await send('DOM.getDocument', { depth: 0 }), found = await send('DOM.querySelector', { nodeId: page.root.nodeId, selector: selector });
+            return (await send('CSS.getPlatformFontsForNode', { nodeId: found.nodeId })).fonts.map(function (f) { return f.familyName + (f.isCustomFont ? '' : ' (backup)'); }).join(', ');
+        },
         wheel: async function (delta, x, y, ctrl) { await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: x || 640, y: y || 400, deltaX: 0, deltaY: delta, modifiers: ctrl ? 2 : 0 }); await b.still(); },
         /* waits until the zoom has arrived */
         still: function () { return b.eval('new Promise(function (ok) { let was = -1, n = 0; (function next() { const p = World.scene.zoom; if ((p === was && ++n > 4)) { ok(); return; } if (p !== was) n = 0; was = p; requestAnimationFrame(next); })(); })'); },

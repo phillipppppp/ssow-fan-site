@@ -44,8 +44,8 @@ B.site.outside = function (url) {
     return { code: 200, type: 'application/json', body: JSON.stringify({ image: 'ipfs://picture-of-' + number, attributes: Object.keys(traits).map(function (k) { return { trait_type: k, value: traits[k] }; }) }) };
 };
 
-/* writes down what the page asks the gate, also over a visit at Discord */
-const SPY = '(function () { const real = window.fetch; window.fetch = function (url, o) { if (url === "/gate") sessionStorage.setItem("spy", (sessionStorage.getItem("spy") || "") + JSON.parse(o.body).action + " "); return real.apply(this, arguments); }; })();';
+/* writes down what the page asks the gate, also over a visit at Discord; hold: so many ms every answer takes longer, or -1: no internet */
+const SPY = '(function () { const real = window.fetch; window.fetch = function (url, o) { if (url === "/gate") sessionStorage.setItem("spy", (sessionStorage.getItem("spy") || "") + JSON.parse(o.body).action + " "); const hold = url === "/gate" ? Number(sessionStorage.getItem("hold")) : 0, all = arguments; if (hold < 0) return Promise.reject(new TypeError("offline")); return hold ? new Promise(function (ok) { setTimeout(ok, hold); }).then(function () { return real.apply(window, all); }) : real.apply(this, all); }; })();';
 
 /* a browser at the entrance. o: like in world-browser.js */
 async function visitor(base, o) {
@@ -73,6 +73,9 @@ async function visitor(base, o) {
             await sleep(60); await wait('location.pathname === "/world/" && ' + SHOWN, 'back from Discord');
         },
         login: async function (who, label) { await b.leave(label); await b.agree(who); },
+        hold: function (ms) { return b.eval('sessionStorage.setItem("hold", ' + ms + ');0'); },
+        /* where the head of the whale of the fountain is on the screen, and the title and the card. title: null when it can’t be seen */
+        face: async function () { return JSON.parse(await b.eval('(function (f, s, c, t, k) { const x = function (v) { return Math.round(s.left + (v - c.x) * s.css); }, y = function (v) { return Math.round(s.top + (v - c.y) * s.css); }; return JSON.stringify({ left: x(f.left), top: y(f.top), right: x(f.right), bottom: y(f.bottom), title: getComputedStyle(t).visibility === "hidden" ? null : Math.round(t.getBoundingClientRect().bottom), card: Math.round(k.getBoundingClientRect().top) }); })(WorldMap.face, World.view.size, World.view.cam, document.querySelector(".Gate-title"), document.getElementById("card"))')); },
         /* what the page has asked the gate since the last look */
         asks: async function () { return b.eval('(function (t) { sessionStorage.removeItem("spy"); return t.trim(); })(sessionStorage.getItem("spy") || "")'); },
         inside: async function (number) { await wait('document.body.classList.contains("is-inside")' + (number === undefined ? '' : ' && World.number === ' + number), 'inside with #' + number); },
@@ -141,8 +144,9 @@ async function names(at, gate) {
             await b.says(OPEN);
             const r = JSON.parse(await b.eval('JSON.stringify({ inside: document.body.classList.contains("is-inside"), whales: World.scene.whales.length, me: World.scene.me, seen: [".Me", ".Zoom", ".Hint", "#stick", "#door"].filter(function (s) { return document.querySelector(s).getClientRects().length; }), title: document.querySelector("h1").innerText, cam: World.view.cam })'));
             assert.deepStrictEqual([r.inside, r.whales, r.me, r.seen, r.title], [false, 0, null, [], 'Whale World']);
-            await sleep(700);
-            assert.notDeepStrictEqual(JSON.parse(await b.eval('JSON.stringify(World.view.cam)')), r.cam, 'the camera stands still');
+            await b.eval('World.round = 18000;0'); await sleep(700);
+            assert.ok(await b.eval('World.view.cam.x') > r.cam.x + 100, 'the camera strolls to the houses');
+            await b.eval('World.round = 0;0');
             await b.press('ArrowRight', 200);
             assert.strictEqual(await b.eval('World.scene.whales.length'), 0);
             assert.deepStrictEqual(b.errors, []);
@@ -445,6 +449,7 @@ async function phones(at) {
             assert.ok(r.card[0] >= 0 && r.card[2] <= s[0] && r.wide <= s[0], what + ' ' + s.join('x') + ': too wide, ' + JSON.stringify(r));
             assert.ok(r.end <= s[1] + 1, what + ' ' + s.join('x') + ': its end can’t be reached, ' + JSON.stringify(r));
             assert.deepStrictEqual(r.small, [], what + ' ' + s.join('x'));
+            const f = await b.face(); if (f.title !== null) assert.ok(f.top >= f.title - 1, what + ' ' + s.join('x') + ': the title lies on the face of the whale, ' + JSON.stringify(f));
         }
         await b.size(390, 700, 3, true); await sleep(100);
     };
@@ -511,6 +516,13 @@ async function phones(at) {
             all.forEach(function (p, i) { all.slice(i + 1).forEach(function (q) { assert.ok(p.r <= q.l || q.r <= p.l || p.b <= q.t || q.b <= p.t, p.name + ' lies on ' + q.name); }); });
             await friends([]);
         });
+        await test('phone: on your way back in there is no title, and the camera waits where your whale will stand; the title comes when something is in the way', async function () {
+            await b.view('normal'); await b.hold(700); await b.here(); await b.says('on its way'); await b.settle();
+            assert.strictEqual((await b.face()).title, null); assert.strictEqual(await b.eval('World.scene.eye.x + " " + World.scene.eye.y'), await b.eval('WorldMap.start.x + " " + WorldMap.start.y'));
+            await b.inside(8541); await b.hold(-1); await b.here(); await b.says('No connection'); await b.settle();
+            const f = await b.face(); assert.ok(f.title !== null && f.top >= f.title - 1 && f.top < f.title + 200, JSON.stringify(f));
+            await b.hold(0); await b.push('Try again'); await b.inside(8541);
+        });
         await test('phone: no errors', async function () { assert.deepStrictEqual(b.errors, []); });
     } finally { await b.close(); }
 }
@@ -518,6 +530,16 @@ async function phones(at) {
 async function others(at) {
     const b = await visitor(at.base);
     try {
+        await b.here(); await b.says(OPEN);
+        await test('entrance: from the first picture on the whale of the fountain looks out between the title and the card, and stays there for a while', async function () {
+            await b.here(); await b.settle(); const first = await b.face(), at = async function () { return JSON.stringify(await b.eval('JSON.stringify(World.view.cam)')); }, cam = await at();
+            assert.ok(first.top >= first.title && first.bottom <= first.card, JSON.stringify(first)); assert.ok(first.left > 300 && first.right < 980, JSON.stringify(first));
+            await sleep(900); assert.strictEqual(await at(), cam, 'the camera moves right away');
+        });
+        await test('entrance: the title, the gold button and the text have the letters of our site, not those of a backup font', async function () {
+            const have = []; for (const s of ['.Gate-title', '#card .is-gold', '#card .Gate-lead']) have.push(await b.letters(s));
+            assert.match(have.join(' | '), /^Lilita One \| Lilita One \| Nunito( \w+)?$/, 'is there a copy of them here? node tools/world-pictures.js --fonts');
+        });
         await test('frame: inside another page there is only a link, and no way to log in', async function () {
             await b.send('Page.navigate', { url: at.base + 'world/world.css' }); await sleep(300);          /* any other page */
             const r = JSON.parse(await b.eval('new Promise(function (ok) { const f = document.createElement("iframe"); f.style.cssText = "width:900px;height:600px"; f.src = "/world/"; f.onload = function () { setTimeout(function () { ok(JSON.stringify([f.contentDocument.getElementById("card").innerText.replace(/\\s+/g, " ").trim(), Array.from(f.contentDocument.querySelectorAll("#card button")).length, f.contentDocument.querySelector("#card a").target])); }, 800); }; document.body.append(f); })'));

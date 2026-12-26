@@ -56,6 +56,17 @@
         return { left: Math.max(w - canvas.w * k, Math.min(0, (cam.x - c.x) * k)), top: Math.max(h - canvas.h * k, Math.min(0, (cam.y - c.y) * k)) };
     }
 
+    /* At the entrance nobody is in town yet. The camera stays a while at the big whale of the fountain, strolls over to
+       the houses on one side, comes back, and goes to the other side. The whale looks out from between the title and the
+       card. When there is too little room its chin is behind the card, but the title never lies on its face.
+       turn: from 0 to 1, how far on its round; face: see map.js; free: { top, bottom }, the rows between the title and
+       the card; feet: the row where the camera stands; both in CSS pixels, and css: how many of them an art pixel gets */
+    const ASIDE = 340, AHEAD = 180;      /* art pixels: so far to each side, and there so far up to the houses */
+    function stroll(turn, face, free, css, feet) {
+        const side = Math.pow(Math.sin(turn * 2 * Math.PI), 3), row = free.top + Math.max(0, (free.bottom - free.top - (face.bottom - face.top) * css) / 2);
+        return { x: face.x + ASIDE * side, y: face.top + (feet - row) / css - AHEAD * Math.pow(side, 4) };
+    }
+
     /* ---------- who is in front ---------- */
 
     function order(list) { return list.slice().sort(function (a, b) { return a.y - b.y || (a.whale ? 1 : 0) - (b.whale ? 1 : 0); }); }
@@ -909,5 +920,5 @@
         return view;
     }
 
-    return { LOOKS: LOOKS, mix: mix, stand: stand, camera: camera, place: place, order: order, fronts: fronts, sway: sway, hands: hands, rings: rings, sparks: sparks, shade: shade, flakes: flakes, town: town };
+    return { LOOKS: LOOKS, mix: mix, stand: stand, camera: camera, stroll: stroll, place: place, order: order, fronts: fronts, sway: sway, hands: hands, rings: rings, sparks: sparks, shade: shade, flakes: flakes, town: town };
 });

@@ -145,6 +145,7 @@ body:not(.is-inside) :is(.Me, .Zoom, .Hint, .Stick, .Door, .Count, .Wish) { disp
     display: flex;
     flex-direction: column;
     align-items: center;
+    gap: 20px;
     overflow: hidden auto;
     touch-action: pan-y;
     padding: calc(26px + env(safe-area-inset-top)) 20px calc(26px + env(safe-area-inset-bottom) + var(--keys, 0px));
@@ -152,12 +153,11 @@ body:not(.is-inside) :is(.Me, .Zoom, .Hint, .Stick, .Door, .Count, .Wish) { disp
 
 /* on the square the card leaves the rest of the screen to the game */
 .is-inside .Gate { pointer-events: none; }
-.is-inside .Gate-title { visibility: hidden; }
+.is-inside .Gate-title, .is-home .Gate-title { visibility: hidden; }
 
 .Gate-title {
     --o: 0.045em;
     margin-bottom: auto;
-    padding-bottom: 20px;
     font-family: var(--font-display);
     font-size: clamp(3.2rem, min(8.7vw, 16vh), 6.5rem);
     font-weight: 400;
@@ -279,8 +279,8 @@ h2 + .Gate-lead { margin-top: 8px; }
 
 /* a phone on its side */
 @media (max-height: 420px) {
-    .Gate { padding-top: 10px; padding-bottom: calc(10px + var(--keys, 0px)); }
-    .Gate-title { padding-bottom: 8px; font-size: 2.6rem; }
+    .Gate { gap: 8px; padding-top: 10px; padding-bottom: calc(10px + var(--keys, 0px)); }
+    .Gate-title { font-size: 2.6rem; }
     .Gate-card { padding: 12px 20px 8px; }
 }
 

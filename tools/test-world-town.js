@@ -243,6 +243,18 @@ test('you start on free ground, in front of the fountain', function () {
     assert(Map_.free(Map_.start.x, Map_.start.y));
 });
 
+test('the map knows where the big whale of the fountain has its head', function () {
+    const F = one('fountain'), pic = ALL.fountain.base, f = Map_.face, x0 = F.x, y0 = F.y - Art.size.fountain[1], own = [];
+    /* its eye: the dark round with a white spark. The one of the calf is further down */
+    each(pic, function (x, y, c) { if (c === 0xffffff && pic.get(x + 1, y + 1) === 0x12303a && pic.get(x + 3, y + 1) === 0x12303a) own.push([x + x0, y + y0]); });
+    assert(own.length >= 2 && own[0][0] > f.left + 45 && own[0][0] < f.right - 15 && own[0][1] > f.top + 40 && own[0][1] < f.bottom - 30 && own[own.length - 1][1] > f.bottom, JSON.stringify([own, f]));
+    /* nothing of it looks out of the box: above it, also with a cap of snow, or in front of its nose, where the basin is */
+    const over = [], before = [], GREEN = [0x1c464e, 0x2a6263, 0x3f8078, 0x5f9f8d, 0x8cc0a4];
+    for (let x = f.left - x0; x < f.right - x0; x++) for (let y = 0; y < f.top - y0; y++) if (pic.has(x, y) || ALL.fountain.snow.has(x, y)) over.push([x + x0, y + y0]);
+    for (let x = f.left - x0 - 9; x < f.left - x0; x++) for (let y = 0; y < f.top - y0 + 60; y++) if (GREEN.includes(pic.get(x, y))) before.push([x + x0, y + y0]);
+    assert.deepStrictEqual([over.slice(0, 3), before.slice(0, 3)], [[], []]);
+}, Make.ready());
+
 test('there is room to walk, and it does not leave the map', function () {
     assert(reach.length * 16 > 200000, 'only ' + reach.length * 16 + ' pixels to walk on');
     reach.forEach(function (p) { assert(p[0] > 20 && p[0] < Map_.w - 20 && p[1] > 100 && p[1] < Map_.h, 'you can leave at ' + p); });
@@ -541,6 +553,35 @@ test('on every screen you see more of the houses above you than of the street be
     });
     const top = Draw.camera(Map_.start.x, Map_.start.y, 960, 455, Map_).y, edge = one('fountain').y - Art.size.fountain[1];
     assert(top <= edge - 30, 'the fountain begins at ' + edge + ', the screen begins at ' + top);
+});
+
+test('at the entrance the big whale of the fountain looks out below the title, and above the card when there is room', function () {
+    const f = Map_.face;
+    /* windows: how wide and high; CSS pixels of an art pixel; the free rows between the title and the card */
+    [[1280, 720, 2, 130, 350], [1366, 650, 2, 130, 280], [1536, 730, 1.6, 130, 360], [1920, 1080, 3, 130, 710], [1920, 1080, 2, 130, 710], [1280, 720, 4, 130, 350], [390, 760, 1, 86, 405], [360, 640, 1, 82, 261], [844, 390, 1, 52, 60], [320, 480, 1, 75, 101]].forEach(function (s) {
+        const css = s[2], w = Math.ceil(s[0] / css), h = Math.ceil(s[1] / css), low = Draw.stand(h), free = { top: s[3], bottom: s[4] }, name = s.join(' ');
+        const at = function (turn) { const eye = Draw.stroll(turn, f, free, css, low * s[1]), cam = Draw.camera(eye.x, eye.y, w, h, Map_, low); return { left: (f.left - cam.x) * css, right: (f.right - cam.x) * css, top: (f.top - cam.y) * css, bottom: (f.bottom - cam.y) * css, cam: cam }; };
+        const rest = at(0), above = rest.top - free.top, below = free.bottom - rest.bottom;
+        if ((f.bottom - f.top) * css <= s[4] - s[3]) assert(Math.abs(above - below) <= 3 * css, name + ': it should be in the middle, but there are ' + above + ' above it and ' + below + ' below');
+        else assert(Math.abs(above) <= 2 * css, name + ': it should be right below the title, not at ' + rest.top);
+        assert(rest.left > s[0] * 0.15 && rest.right < s[0] * 0.85, name + ': from ' + rest.left + ' to ' + rest.right);
+        let far = 0;
+        for (let i = 0; i <= 400; i++) {
+            const now = at(i / 400), side = now.left - rest.left;
+            assert(now.top >= free.top - css, name + ': the title lies on its face at ' + i / 400 + ', from ' + now.top);
+            if (Math.abs(side) < 150 * css) assert(now.bottom <= rest.bottom + 10 * css, name + ': it sinks behind the card at ' + i / 400);
+            far = Math.max(far, Math.abs(side) / css);
+        }
+        assert(far > 300, name + ': the camera only goes ' + far);
+    });
+});
+
+test('at the entrance the camera stays a while at the whale, and then strolls to both sides without a jump', function () {
+    const at = function (turn) { return Draw.stroll(turn, Map_.face, { top: 130, bottom: 350 }, 2, 500); }, rest = at(0);
+    assert.deepStrictEqual(rest, at(1)); assert.strictEqual(rest.x, Map_.start.x);
+    assert(Math.abs(at(0.06).x - rest.x) < 25 && Math.abs(at(0.94).x - rest.x) < 25);
+    assert(at(0.25).x > rest.x + 330 && at(0.75).x < rest.x - 330); assert(at(0.25).y < rest.y - 100, 'there it looks up to the houses');
+    for (let i = 0; i < 1000; i++) assert(Math.hypot(at(i / 1000).x - at((i + 1) / 1000).x, at(i / 1000).y - at((i + 1) / 1000).y) < 4, 'at ' + i / 1000);
 });
 
 test('a screen that is bigger than the town shows it in the middle', function () {

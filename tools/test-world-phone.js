@@ -11,6 +11,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const http = require('http');
+const os = require('os');
 const path = require('path');
 const Phone = require('./world-phone.js');
 const Map_ = require('../world/map.js');
@@ -135,6 +136,15 @@ async function test(name, run) {
         await new Promise(function (ok) { alone.listen(0, '127.0.0.1', ok); });
         assert.strictEqual((await fetch('http://127.0.0.1:' + alone.address().port + '/discord')).status, 404);
         alone.close(); alone.closeAllConnections();
+    });
+    await test('the gate starts from the copy of deno that is here, and only without one npx has to fetch it', function () {
+        const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-deno-'));
+        const put = function (name, version, file) { const home = path.join(cache, name, 'node_modules', 'deno'); fs.mkdirSync(home, { recursive: true }); fs.writeFileSync(path.join(home, 'package.json'), JSON.stringify({ version: version })); if (file) fs.writeFileSync(path.join(home, 'deno.exe'), 'x'); };
+        try {
+            assert.strictEqual(Phone.deno(path.join(cache, 'nothing')), null); assert.strictEqual(Phone.deno(cache), null);
+            put('a', '2.9.6', true); put('b', '2.10.1', true); put('c', '2.9.10', true); put('d', '3.0.0', true); put('e', '1.46.3', true); put('f', '2.11.0', false); fs.mkdirSync(path.join(cache, 'g'));
+            assert.strictEqual(Phone.deno(cache), path.join(cache, 'b', 'node_modules', 'deno', 'deno.exe'));
+        } finally { fs.rmSync(cache, { recursive: true, force: true }); }
     });
     await test('the phone always gets the newest version', async function () { assert.strictEqual((await ask('/world/world.js')).head['cache-control'], 'no-store'); });
     await test('only for devices at home', function () {

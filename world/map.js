@@ -135,6 +135,10 @@
         ]
     );
 
+    /* the head of the big whale of the fountain, with a cap of snow; x: the middle of the fountain. At the entrance the camera
+       looks here, and the title never lies over it. */
+    const face = { x: AXIS, left: AXIS - 85, top: MIDDLE - 138, right: AXIS + 6, bottom: MIDDLE - 40 };
+
     /* the water that the whales of the fountain blow: it belongs to the fountain, and is drawn right on it */
     const tops = [{ art: 'jet', x: AXIS - 178, y: MIDDLE + 110, on: MIDDLE + 110 }];
 
@@ -266,7 +270,7 @@
     const garlands = [{ art: 'lights', x: LOUNGE + 20, y: FOOT - 202, on: FOOT, winter: true }];
 
     return {
-        w: W, h: H, start: { x: AXIS, y: MIDDLE + 152 }, open: open, ground: ground, floors: floors, decks: decks, water: water, snow: snow, shovelled: shovelled, drifts: drifts, mirrors: mirrors, glitter: glitter, things: things, tops: tops, marks: marks, birds: birds, garlands: garlands,
+        w: W, h: H, start: { x: AXIS, y: MIDDLE + 152 }, open: open, ground: ground, floors: floors, decks: decks, water: water, snow: snow, shovelled: shovelled, drifts: drifts, mirrors: mirrors, glitter: glitter, things: things, face: face, tops: tops, marks: marks, birds: birds, garlands: garlands,
         chimneys: chimneys, lights: lights, doors: doors, FEET: FEET, free: free, up: up, doorAt: doorAt, snowy: snowy
     };
 });

@@ -1,7 +1,7 @@
 /* ============================================================
    Whale World — the entrance: Discord, whale, name.
 
-       const gate = WorldGate.start({ url, discord, keep, last, forget, picture, fetch, inside, arrive, leave, label, cover })
+       const gate = WorldGate.start({ url, discord, keep, last, forget, picture, fetch, inside, arrive, leave, label, room })
 
    Shows one card at a time (#card): log in with Discord, type the
    number of your whale, pick a name; without these nobody gets in.
@@ -98,10 +98,10 @@
           inside   () => is your whale in town?
           arrive   (number, you) => it walks; leave: () => it is gone
           label    (you, draft) => what the tag above it says; draft: the name while it is being typed
-          cover    (high) => the card hides so much of the town, from below, in CSS pixels
+          room     ({ top, bottom }) => between these rows of the window the town is free, in CSS pixels
        ------------------------------------------------------------ */
     function start(o) {
-        const $ = function (id) { return document.getElementById(id); }, gate = $('gate'), card = $('card'), menu = $('menu'), chip = $('who');
+        const $ = function (id) { return document.getElementById(id); }, gate = $('gate'), sign = gate.querySelector('.Gate-title'), card = $('card'), menu = $('menu'), chip = $('who');
 
         /* you: your name tag, { name, hidden, badge, next, fix }. own: what only you get to see, { whale, verified, as: your name at Discord } */
         let key = o.keep.get('key'), ticket = null, you = null, own = null;
@@ -109,6 +109,7 @@
         let clock = { now: Date.now(), at: performance.now() }, last = 0, due = BEAT;
         let over = null;                 /* a card over the town that you can close again: 'name' or 'whale' */
         let away = false;                /* on the way to Discord */
+        let home = false;                /* you were here before, and will be in town in a moment: no title, and the camera waits where your whale will stand */
 
         const now = function () { return clock.now + performance.now() - clock.at; };
         const wrong = function (why, more) { return Object.assign(new Error(why), more, { why: why }); };
@@ -132,10 +133,12 @@
         function show(parts, set) {
             const s = set || {}, back = !gate.hidden || s.focus;
             over = s.over || null;
+            home = home && !!s.home;
+            gate.classList.toggle('is-home', home);
             card.replaceChildren.apply(card, parts.filter(Boolean));
             gate.hidden = false;
             gate.scrollTop = 0;
-            covers();
+            measure();
             if (back) (s.focus || card).focus({ preventScroll: true });       /* for who listens to the page or uses the keyboard */
         }
         function close() {
@@ -143,11 +146,17 @@
             over = null;
             card.replaceChildren();
             gate.hidden = true;
-            covers();
+            measure();
         }
-        function covers() { o.cover(over === 'name' && !gate.hidden ? Math.max(0, window.innerHeight - card.getBoundingClientRect().top) : 0); }
-        new ResizeObserver(covers).observe(card);
-        window.addEventListener('resize', covers);
+        /* At the entrance the town is free between the title and the card. On a walk only the card for your name counts: above it you see your whale. */
+        function measure() {
+            const first = !o.inside(), row = function (e, side) { return e.getBoundingClientRect()[side] + gate.scrollTop; };
+            o.room({ top: first ? row(sign, 'bottom') : 0, bottom: !gate.hidden && (first || over === 'name') ? row(card, 'top') : window.innerHeight });
+        }
+        const size = new ResizeObserver(measure);
+        size.observe(card);
+        size.observe(sign);              /* it grows when its letters arrive */
+        window.addEventListener('resize', measure);
         const note = function (why) { return why ? make('p', { className: 'Gate-note', role: 'alert', textContent: say(why) }) : null; };
         const busy = function (text) { return make('p', { className: 'Gate-busy', role: 'status' }, [make('i'), make('span', { textContent: text })]); };
 
@@ -256,7 +265,7 @@
            doesn't arrive changes nothing. */
         async function enter(number) {
             const me = ++turn, on = function () { return me === turn; }, bring = function (n) { return o.fetch(n).catch(function () { throw wrong('picture'); }); };
-            show([title(o.inside() ? 'Your whale' : 'Welcome!'), busy('Your whale is on its way…')]);
+            show([title(o.inside() ? 'Your whale' : 'Welcome!'), busy('Your whale is on its way…')], { home: true });
             try {
                 if (number !== undefined) await bring(number);
                 if (!on()) return;
@@ -431,7 +440,7 @@
         /* on a phone the keyboard lies over the page: the card moves up above it */
         const view = window.visualViewport;
         if (view) {
-            const lift = function () { gate.style.setProperty('--keys', Math.max(0, Math.round(window.innerHeight - view.height - view.offsetTop)) + 'px'); covers(); };
+            const lift = function () { gate.style.setProperty('--keys', Math.max(0, Math.round(window.innerHeight - view.height - view.offsetTop)) + 'px'); measure(); };
             view.addEventListener('resize', lift);
             view.addEventListener('scroll', lift);
         }
@@ -440,15 +449,16 @@
 
         if (document.documentElement.hasAttribute('data-framed')) {
             show([line('Whale World only opens on its own page, so that you always know where you log in.', 'Gate-lead'), make('a', { className: 'Gate-btn is-gold', textContent: 'Open Whale World', href: location.pathname, target: '_top' })]);
-            return { beat: beat, close: close, back: false };
+            return { beat: beat, close: close, home: function () { return home; } };
         }
-        const came = fromDiscord(), before = o.last(), back = !!key && before !== null && !(came && came.code);
+        const came = fromDiscord(), before = o.last();
+        home = !!key && before !== null && !(came && came.code);
         if (came && came.code) signIn(came);
         else if (key) {
-            if (back) o.fetch(before).catch(function () { /* asked again below */ });       /* most likely this one: it is on its way while the gate thinks */
+            if (home) o.fetch(before).catch(function () { /* asked again below */ });       /* most likely this one: it is on its way while the gate thinks */
             enter();
         } else entrance(came && came.why);
-        return { beat: beat, close: close, back: back };
+        return { beat: beat, close: close, home: function () { return home; } };
     }
 
     return { WORDS: WORDS, say: say, wait: wait, start: start };

@@ -3,6 +3,7 @@
 
        node tools/world-pictures.js 1145 8694 475      fetch these whales
        node tools/world-pictures.js --list ids.txt     ... or a file of numbers
+       node tools/world-pictures.js --fonts            fetch the letters of the site
 
    Saves each official Pixel Whale picture at its real size
    (100 x 100) with its traits, in originals/whale-test/pics/.
@@ -10,6 +11,10 @@
 
    The free IPFS servers refuse visitors who ask too fast, so each
    one gets a single request at a time with a pause in between.
+
+   The letters are the ones that theme.css asks Google for. With a copy
+   in fonts/, next to the pictures, the tests see the page as it really
+   is, without the internet.
 
    Also used by the tests: reading PNG and GIF files.
    ============================================================ */
@@ -22,6 +27,8 @@ const zlib = require('zlib');
 
 const DIR = path.join(__dirname, '..', 'originals', 'whale-test');
 const PICS = path.join(DIR, 'pics');
+const FONTS = path.join(DIR, 'fonts');
+const LETTERS = /@import url\('(https:\/\/fonts\.googleapis\.com\/[^']+)'\)/.exec(fs.readFileSync(path.join(__dirname, '..', 'theme.css'), 'utf8'))[1];
 const CID = 'QmYsgzpjiefYzYBY27mvb7y7RS8hpAKbGgN6HSYPvcZR1Q';
 const SERVERS = [
     'https://ipfs2.seadn.io/ipfs/',
@@ -252,11 +259,34 @@ async function download(ids, seconds) {
     return { wanted: wanted, left: ids.filter(function (id) { return !have(id); }).length, servers: report };
 }
 
-module.exports = { DIR: DIR, PICS: PICS, readPng: readPng, writePng: writePng, readGif: readGif, artOf: artOf, whale: whale, have: have, all: all, save: save, download: download };
+/* ---------- the letters of the site ---------- */
+
+/* what Google gives the browser of a visitor: a list, and the files that are in it */
+async function fetchFonts() {
+    const get = async function (url) {
+        const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36' }, signal: AbortSignal.timeout(20000) });
+        if (!res.ok) throw new Error('HTTP ' + res.status + ': ' + url);
+        return Buffer.from(await res.arrayBuffer());
+    };
+    const list = await get(LETTERS), urls = Array.from(new Set(list.toString('utf8').match(/https:\/\/fonts\.gstatic\.com\/[^)]+\.woff2/g)));
+    const files = await Promise.all(urls.map(get));
+    fs.mkdirSync(FONTS, { recursive: true });
+    urls.forEach(function (url, i) { fs.writeFileSync(path.join(FONTS, url.split('/').pop()), files[i]); });
+    fs.writeFileSync(path.join(FONTS, 'list.css'), list);
+    return { files: files.length, bytes: files.reduce(function (sum, f) { return sum + f.length; }, 0) };
+}
+
+/* the answer to a request for the letters; null when there is no copy of them here */
+function font(url) {
+    const file = url === LETTERS ? ['list.css'] : /^https:\/\/fonts\.gstatic\.com\/.+\/([\w-]+\.woff2)$/.exec(url), at = file && path.join(FONTS, file[file.length - 1]);
+    return at && fs.existsSync(at) ? { code: 200, type: url === LETTERS ? 'text/css' : 'font/woff2', body: fs.readFileSync(at) } : null;
+}
+
+module.exports = { DIR: DIR, PICS: PICS, font: font, readPng: readPng, writePng: writePng, readGif: readGif, artOf: artOf, whale: whale, have: have, all: all, save: save, download: download };
 
 if (require.main === module) {
     const args = process.argv.slice(2);
     const ids = (args[0] === '--list' ? fs.readFileSync(args[1], 'utf8').split(/\s+/) : args)
         .filter(function (s) { return /^\d+$/.test(s); }).map(Number);
-    download(ids, Number(process.env.SECONDS_MAX) || 50).then(function (r) { console.log(JSON.stringify(r)); });
+    (args[0] === '--fonts' ? fetchFonts() : download(ids, Number(process.env.SECONDS_MAX) || 50)).then(function (r) { console.log(JSON.stringify(r)); });
 }

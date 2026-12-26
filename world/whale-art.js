@@ -57,8 +57,8 @@
 
     /* Asks the servers one after the other and gives back the first good answer,
        as read by read(). They all have the same files. */
-    function ask(path, read) {
-        const stop = new AbortController(), servers = SERVERS.slice();
+    function ask(path, read, first) {
+        const stop = new AbortController(), servers = SERVERS.slice().sort(function (a, b) { return (b === first) - (a === first); });
         return new Promise(function (done, fail) {
             let busy = 0, wait = null;
             const limit = setTimeout(function () { fail(new Error('IPFS takes too long')); }, GIVE_UP);

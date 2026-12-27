@@ -4,6 +4,7 @@
        node tools/world-phone.js          (or double-click tools/play-on-phone.cmd)
        node tools/world-phone.js --open   opens it on this computer too (tools/play-whale-world.cmd)
        node tools/world-phone.js --listen the page where you listen to all sounds (tools/listen-to-whale-world.cmd)
+       node tools/world-phone.js --crowd  with 20 pretend whales that walk around, nobody has to log in (tools/play-with-20-whales.cmd)
        node tools/world-phone.js --real   with the real Discord, only on this computer (tools/play-with-real-discord.cmd)
 
    Prints an address to type on the phone. It works as long as the
@@ -114,7 +115,7 @@ function serve(o) {
         });
     }
 
-    return http.createServer(function (req, res) {
+    const site = http.createServer(function (req, res) {
         const say = function (code, text, head) { res.writeHead(code, Object.assign({ 'Content-Type': 'text/plain; charset=utf-8' }, head)); res.end(text); };
         const from = who(req);
         if (!isHome(from)) { req.socket.destroy(); return; }
@@ -128,10 +129,34 @@ function serve(o) {
         if (!file || PRIVATE.test(asked) && !isMe(from)) { say(404, 'not here'); return; }
         fs.readFile(file, function (error, data) {
             if (error) { say(404, 'not here'); return; }
+            /* some phones don't count the line to the other whales as "self": here its address is this computer's */
+            if (gate && asked === '/world/' && /^[\w.:-]+$/.test(req.headers.host || '')) data = Buffer.from(String(data).replace("connect-src 'self'", "connect-src 'self' ws://" + req.headers.host));
             res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)], 'Content-Length': data.length, 'Cache-Control': 'no-store' });
             res.end(req.method === 'HEAD' ? undefined : data);
         });
     });
+    /* the line to the other whales: handed on to the gate, which knows whether it may */
+    site.on('upgrade', function (req, socket, first) {
+        const from = who(req), words = String(req.headers['sec-websocket-protocol'] || '');
+        socket.on('error', function () { socket.destroy(); });
+        if (!gate || !isHome(from) || req.url !== '/walk' || words.length > 2000) { socket.destroy(); return; }
+        const on = http.request({ host: '127.0.0.1', port: gate, path: '/walk', headers: { Connection: 'Upgrade', Upgrade: 'websocket', Origin: req.headers.origin || '', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': req.headers['sec-websocket-key'] || '', 'Sec-WebSocket-Protocol': words } });
+        on.on('error', function () { socket.destroy(); });
+        on.on('response', function (r) { r.resume(); socket.end('HTTP/1.1 ' + r.statusCode + ' No\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'); });
+        on.on('upgrade', function (r, line, more) {
+            const h = r.headers;
+            socket.write('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Accept: ' + h['sec-websocket-accept'] + (h['sec-websocket-protocol'] ? '\r\nSec-WebSocket-Protocol: ' + h['sec-websocket-protocol'] : '') + '\r\n\r\n');
+            socket.setNoDelay(true); line.setNoDelay(true);
+            if (more.length) socket.write(more);
+            if (first.length) line.write(first);
+            line.on('error', function () { socket.destroy(); });
+            line.on('close', function () { socket.destroy(); });
+            socket.on('close', function () { line.destroy(); });
+            line.pipe(socket); socket.pipe(line);
+        });
+        on.end();
+    });
+    return site;
 }
 
 /* This computer's address in the network that leads to the internet (the Wi-Fi), not one of a virtual network.
@@ -190,11 +215,11 @@ function kept() {
 }
 
 /* Starts tools/dev-world.ts and waits until it is there: { port, password, checks: do only checked whales count?, stop }, or null.
-   o.real: the numbers for the real Discord, o.secrets: what kept() gives */
+   o.crowd: with 20 pretend whales; o.real: the numbers for the real Discord, o.secrets: what kept() gives */
 function gate(o) {
     return new Promise(function (ok) {
         const real = o && o.real ? ['--real=' + [o.real.client, o.real.server, o.real.role]] : [];
-        const here = deno(), what = ['run', '-A', 'tools/dev-world.ts', '--with-parent', '--port=0'].concat(real), how = { cwd: ROOT, windowsHide: true, stdio: ['pipe', 'pipe', o && o.quiet ? 'ignore' : 'inherit'], env: Object.assign({}, process.env, o && o.secrets) };
+        const here = deno(), what = ['run', '-A', 'tools/dev-world.ts', '--with-parent', '--port=0'].concat(real, o && o.crowd ? '--crowd' : []), how = { cwd: ROOT, windowsHide: true, stdio: ['pipe', 'pipe', o && o.quiet ? 'ignore' : 'inherit'], env: Object.assign({}, process.env, o && o.secrets) };
         const child = here ? spawn(here, what, how) : spawn('npx --yes deno@2 ' + what.join(' '), Object.assign({ shell: true }, how));
         let heard = '';
         const stop = function () { return new Promise(function (gone) { child.on('exit', gone); child.stdin.end(); }); };
@@ -217,10 +242,10 @@ function question(text) {
     return new Promise(function (ok) { window_.question(text, function (answer) { window_.close(); ok(answer); }); });
 }
 
-async function start(open, real, listen_) {
+async function start(open, real, listen_, crowd) {
     const app = real ? await numbers(question) : null, found = real ? null : await address(), here = found && isHome(found) ? found : null;
-    if (!listen_) console.log('\n  Starting Whale World' + (real ? ' with the real Discord' : '') + '...');
-    const door = listen_ ? null : await gate({ real: app, secrets: real ? kept() : {} });      /* to listen nobody has to log in */
+    if (!listen_) console.log('\n  Starting Whale World' + (real ? ' with the real Discord' : crowd ? ' with 20 pretend whales' : '') + '...');
+    const door = listen_ ? null : await gate({ crowd: crowd, real: app, secrets: real ? kept() : {} });      /* to listen nobody has to log in */
     if (!door && !listen_) console.log('  The gate did not start, so nobody can log in. The town itself works.');
     const servers = ['127.0.0.1'].concat(here && here !== '127.0.0.1' ? here : []).map(function (host) { return { host: host, server: serve({ gate: door && door.port, real: real }) }; });
     let port = PORT;
@@ -238,6 +263,12 @@ async function start(open, real, listen_) {
         if (process.platform === 'win32') spawn('cmd', ['/c', 'start', '', mine + '/world/listen'], { stdio: 'ignore', windowsHide: true });
         return;
     }
+    if (crowd && door) {
+        console.log('\n  Whale World with 20 pretend whales is ready. You don’t have to log in.\n\n  On this computer:   ' + mine + '/world/' + (here ? '\n  On your phone:      http://' + here + ':' + port + '   (in the same Wi-Fi)' : '\n  On your phone:      not now. This computer is not on a home network. If a VPN is on, turn it off and start again.')
+            + '\n\n  Open both at the same time, and your computer and your phone see each other too.\n  Leave this window open while you play. Nothing is published.\n  If Windows asks, allow Node.js on private networks.\n');
+        if (open && process.platform === 'win32') spawn('cmd', ['/c', 'start', '', mine + '/world/'], { stdio: 'ignore', windowsHide: true });
+        return;
+    }
     console.log('\n  Whale World is ready.\n\n  On this computer:   ' + mine + '/world/'
         + (real ? '\n  On your phone:      not with the real Discord. Use play-on-phone.cmd for that.' : here ? '\n  On your phone:      http://' + here + ':' + port + '   (in the same Wi-Fi)' : '\n  On your phone:      not now. This computer is not on a home network. If a VPN is on, turn it off and start again.')
         + (door ? '\n  The admin page:     ' + mine + '/world/admin.html\n                      password for this test: ' + door.password : '')
@@ -250,4 +281,4 @@ async function start(open, real, listen_) {
 
 module.exports = { serve: serve, isHome: isHome, gate: gate, deno: deno, numbers: numbers, kept: kept };
 
-if (require.main === module) start(process.argv.includes('--open'), process.argv.includes('--real'), process.argv.includes('--listen'));
+if (require.main === module) start(process.argv.includes('--open'), process.argv.includes('--real'), process.argv.includes('--listen'), process.argv.includes('--crowd'));

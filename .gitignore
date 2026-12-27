@@ -19,3 +19,7 @@ _site/
 
 .vercel
 .env*
+
+# What wrangler (Cloudflare) leaves behind on this computer
+.wrangler/
+.dev.vars*

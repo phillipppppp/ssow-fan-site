@@ -53,7 +53,7 @@ const tag = function (html, name) { const m = new RegExp('<meta (?:property|name
 
     await test('build: the town ships, and what is only for this computer does not', function () {
         for (const f of ['world/index.html', 'world/admin.html', 'world/privacy.html', 'world/world.js', 'images/world-link.jpg', 'index.html', 'whale-2048.html']) assert.ok(has(f), f + ' is missing');
-        for (const f of ['world/try.js', 'tools', 'originals', 'supabase', 'WORLD-PLAN.md']) assert.ok(!has(f), f + ' ships');
+        for (const f of ['world/try.js', 'tools', 'originals', 'supabase', 'cloudflare', 'WORLD-PLAN.md']) assert.ok(!has(f), f + ' ships');
     });
     await test('build: everything the three pages ask for is there', function () {
         for (const page of ['index', 'admin', 'privacy']) {
@@ -80,9 +80,12 @@ const tag = function (html, name) { const m = new RegExp('<meta (?:property|name
     });
     await test('privacy: whoever adds something to the tables has to look at the note again', function () {
         const sql = text('supabase/migrations/20261226000000_whale_world.sql'), all = {};
+        const more = fs.readdirSync(path.join(ROOT, 'supabase/migrations')).filter(function (f) { return /whale_world/.test(f) && f > '20261226000000_whale_world.sql'; }).map(function (f) { return text('supabase/migrations/' + f); }).join('\n');
         for (const m of sql.matchAll(/create table if not exists public\.(ww_\w+) \(([\s\S]*?)\n\);/g)) all[m[1]] = m[2].split('\n').map(function (l) { return (/^ {4}([a-z_]+) +(?:text|timestamptz|integer|boolean|bigint|uuid)/.exec(l) || [])[1]; }).filter(Boolean).join(' ');
+        for (const m of more.matchAll(/create table (?:if not exists )?public\.(ww_\w+)/g)) all[m[1]] = 'new';
+        for (const m of more.matchAll(/alter table public\.(ww_\w+) add column if not exists ([a-z_]+)/g)) all[m[1]] += ' ' + m[2];
         assert.deepStrictEqual(all, {
-            ww_players: 'discord handle shown nick at checked_at whale name name_read name_look first_at changed_at fixes hidden badge seen_at',
+            ww_players: 'discord handle shown nick at checked_at whale name name_read name_look first_at changed_at fixes hidden badge seen_at unseen tester',
             ww_wallets: 'wallet player at whales looked_at staked',
             ww_codes: 'player wallet code until whales looked_at staked',
             ww_visits: 'id player key_hash token at until',

@@ -3,7 +3,7 @@
 
        node tools/test-world-entrance.js
        node tools/test-world-entrance.js name     only the tests with that word in their name
-       node tools/test-world-entrance.js :logins  only that group: names, logins, whales, checks, wallets, places, phones, tags or others
+       node tools/test-world-entrance.js :logins  only that group: names, logins, whales, checks, wallets, many, places, phones, tags or others
 
    The real page in a browser without a window (world-browser.js)
    against the real gate (dev-world.ts: its own database in memory, and
@@ -556,6 +556,53 @@ async function checks(at) {
     } finally { await b.close(); }
 }
 
+/* somebody with 200 whales */
+async function many(at) {
+    const b = await visitor(at.base), w = walleter(b), ALL = '0x' + '7a'.repeat(20), MINE = 30 + 120 * 49;
+    /* what is in sight, which cards have their picture, and where things are */
+    const seen = async function () { return JSON.parse(await b.eval('(function (l, all) { const box = l.getBoundingClientRect(), top = Math.max(0, box.top), end = Math.min(innerHeight, box.bottom), r = all.map(function (c) { const q = c.getBoundingClientRect(); return { n: Number(c.dataset.number), top: q.top, end: q.bottom, w: q.width, left: q.left, has: !c.querySelector("svg") }; }); const go = document.querySelector("#card .Gate-btn.is-gold").getBoundingClientRect(), walk = document.querySelector(".Og-walk").getBoundingClientRect(), c = document.getElementById("card").getBoundingClientRect(); return JSON.stringify({ first: r[0].n, count: r.length, wide: r[0].w, row: r.filter(function (q) { return Math.abs(q.top - r[0].top) < 2; }).length, sight: r.filter(function (q) { return q.end > top && q.top < end; }), next: r.filter(function (q) { return q.top >= end && q.top < end + (end - top) * 0.8; }), loaded: r.filter(function (q) { return q.has; }).length, room: (end - top) / innerHeight, go: [go.top, go.bottom, go.left, go.right], walk: [walk.top, walk.bottom], card: [c.left, c.top, c.right, c.bottom] }); })(document.querySelector(".Og-list"), Array.from(document.querySelectorAll(".Og")))')); };
+    const calm = async function () { await sleep(150); let r = await seen(); for (let i = 0; i < 60 && !r.sight.concat(r.next).every(function (c) { return c.has; }); i++) { await sleep(60); r = await seen(); } await sleep(350); return seen(); };
+    const scroll = function (y) { return b.eval('(function (l) { (l.scrollHeight > l.clientHeight + 1 && getComputedStyle(l).overflowY === "auto" ? l : document.getElementById("gate")).scrollBy(0, ' + y + '); })(document.querySelector(".Og-list"));0'); };
+    const sizes = function () { return Array.from(new Set(b.asked.map(function (u) { return (/og-\d+\?img-width=(\d+)/.exec(u) || [])[1]; }).filter(Boolean))).join(); };
+    try {
+        await b.here(); await b.dev({ does: 'check', on: true }); await b.login('holder.one'); await w.prove(ALL);
+        await test('200 whales: the whole window is for them, and only what is in sight and the next rows are fetched', async function () {
+            const r = await calm(); assert.strictEqual(r.count, 200); assert.strictEqual(r.first, 30, 'without a whale of your own yet they are in order');
+            assert.ok(r.sight.every(function (c) { return c.has; }) && r.next.length && r.next.every(function (c) { return c.has; }), 'in sight ' + r.sight.length + ', next ' + r.next.length + ', loaded ' + r.loaded);
+            assert.ok(r.loaded < 100, r.loaded + ' of 200'); assert.strictEqual(sizes(), '200', 'the smallest that is sharp');
+        });
+        await w.pick(MINE); await b.name('Collector'); await b.inside(MINE);
+        await b.menu(); await b.push('Choose my whale'); await b.says('Choose your whale');
+        for (const s of [[1280, 720, 1, 5], [1536, 730, 1.25, 6], [1920, 950, 1, 8], [900, 640, 1, 3]]) await test('200 whales: on a computer with ' + s[0] + ' x ' + s[1], async function () {
+            await b.size(s[0], s[1], s[2], false); const r = await calm(), at = JSON.stringify(Object.assign({}, r, { sight: r.sight.length, next: r.next.length }));
+            assert.strictEqual(r.first, MINE, 'the one you walk with comes first'); assert.ok(r.row >= s[3], at); assert.ok(r.wide >= 145, at); assert.ok(r.room > 0.5, at);
+            assert.ok(r.card[2] - r.card[0] > Math.min(1690, s[0] - 40) && r.card[3] <= s[1] && r.go[1] <= s[1] && r.go[0] > 0 && r.walk[1] <= r.go[0], at);
+            assert.ok(r.sight.every(function (c) { return c.has; }) && r.next.every(function (c) { return c.has; }), at);
+        });
+        await test('200 whales: scrolling through all of them, the next rows are there before you are', async function () {
+            await b.size(1280, 720, 1, false); await calm(); let late = 0, steps = 0;
+            for (; steps < 60; steps++) { await scroll(160); const r = await seen(); late += r.sight.filter(function (c) { return !c.has; }).length; await sleep(90); if (r.sight.some(function (c) { return c.n === 30 + 199 * 49; })) break; }
+            assert.ok(steps < 60 && steps > 10, steps + ' steps'); assert.ok(late <= 5, late + ' came too late');        /* 1800 pixels a second, and these pictures are big ones */
+            assert.strictEqual((await calm()).loaded, 200);
+        });
+        await test('200 whales: far down at once, what you see there comes first', async function () {
+            await b.here(); await b.inside(MINE); await b.menu(); await b.push('Choose my whale'); await b.wait('document.querySelectorAll(".Og").length === 200', '200 cards');
+            await scroll(4000); const r = await calm(); assert.ok(r.sight.every(function (c) { return c.has; }) && r.loaded < 130, r.loaded + ' loaded');
+            await b.write('find-whale', '97'); assert.strictEqual(await w.whales(), '#9732 #9781'); await b.wait('!document.querySelector(".Og:not([hidden]) svg")', 'the pictures of what you look for'); await b.write('find-whale', '');
+        });
+        for (const s of [[390, 760, 3, 2], [412, 780, 2.625, 2], [320, 560, 2, 2], [844, 330, 3, 3]]) await test('200 whales: on a phone with ' + s[0] + ' x ' + s[1] + ' it takes the whole screen', async function () {
+            await b.size(s[0], s[1], s[2], true); await b.eval('document.getElementById("gate").scrollTop = 0; document.querySelector(".Og-list").scrollTop = 0;0'); const r = await calm(), at = JSON.stringify(Object.assign({}, r, { sight: r.sight.length, next: r.next.length }));
+            assert.strictEqual(r.first, MINE); assert.ok(r.row >= s[3] && r.wide >= 118, at); assert.ok(r.card[0] <= 0 && r.card[2] >= s[0] && r.card[1] <= 0 && r.card[3] >= s[1] - 1, at);
+            assert.ok(r.sight[0].top < s[1] * (s[1] < 600 ? 0.6 : 0.45), 'the first cards are in sight at once, from ' + r.sight[0].top + ' ' + at); assert.ok(r.go[0] > 0 && r.go[1] <= s[1] && r.go[3] <= s[0] && r.walk[0] >= 0 && r.walk[1] <= s[1], 'the whale and the button are always in sight ' + at);
+            assert.strictEqual(await b.eval('(function (t) { const r = t.getBoundingClientRect(); return !r.width || t.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) && t.contains(document.elementFromPoint(r.left + 40, r.top + r.height / 2)); })(document.querySelector("#card h2"))'), true, 'nothing lies on the title');
+            for (let i = 0; i < 6; i++) { await scroll(s[1] / 3); await sleep(90); const q = await seen(); assert.ok(q.sight.every(function (c) { return c.has; }), 'after ' + i); assert.ok(q.go[0] > 0 && q.go[1] <= s[1] && q.walk[0] >= 0, 'the button stays ' + JSON.stringify(q.go)); }
+        });
+        await test('200 whales: a tap far down, and you walk with that one', async function () {
+            await b.size(390, 760, 3, true); await w.pick(30 + 150 * 49); await b.inside(30 + 150 * 49); assert.strictEqual(await b.card(), ''); assert.deepStrictEqual(b.errors, []);
+        });
+    } finally { await b.close(); }
+}
+
 /* the same player later: more whales, more wallets, and what can be in the way */
 async function wallets(at) {
     const b = await visitor(at.base), w = walleter(b);
@@ -592,13 +639,13 @@ async function wallets(at) {
         });
         await test('checks: a whale that you have just bought is there, and one that you have sold is gone', async function () {
             await b.dev({ does: 'whales', wallet: THREE, whales: [4203, 7790, 9001] }); await b.dev({ does: 'clock', add: 2 * MINUTE });
-            await b.menu(); await b.push('Choose my whale'); await b.wait('document.getElementById("card").innerText.includes("#9001")', 'the new one'); assert.strictEqual(await w.whales(), '#4203 #7790 #9001');
+            await b.menu(); await b.push('Choose my whale'); await b.wait('document.getElementById("card").innerText.includes("#9001")', 'the new one'); assert.strictEqual(await w.whales(), '#7790 #4203 #9001', 'yours first');
             await b.dev({ does: 'whales', wallet: THREE, whales: [4203, 9001] }); await b.dev({ does: 'clock', add: 61 * MINUTE });
             await b.eval('World.gate.beat()'); await b.says('#7790 isn’t in your checked wallets'); assert.strictEqual(await b.where(), '0 false', 'nobody walks with a whale that is sold');
             await w.pick(9001); await b.inside(9001);
         });
         await test('checks: another wallet, all wallets at a glance, and one that goes again', async function () {
-            await b.menu(); await b.push('Choose my whale'); await b.push('Add another wallet'); await b.asks(); await w.prove(ONE); assert.strictEqual(await w.whales(), '#4203 #8541 #9001');
+            await b.menu(); await b.push('Choose my whale'); await b.push('Add another wallet'); await b.asks(); await w.prove(ONE); assert.strictEqual(await w.whales(), '#9001 #4203 #8541');
             assert.strictEqual(await b.asks(), 'wallet_code wallet_check', 'the whales came with the check, so nobody has to look once more');
             await b.push('My wallets'); const card = await b.says('Your wallets');
             assert.match(card, /0x1a1a…1a1a 2 OG whales/); assert.match(card, /0x2b2b…2b2b 1 OG whale\b/); assert.match(card, /Nobody else/);
@@ -610,7 +657,7 @@ async function wallets(at) {
         await test('checks: somebody with very many whales finds one by its number, and only the pictures in sight are fetched', async function () {
             await b.menu(); await b.push('Choose my whale'); await b.push('Add another wallet'); await w.prove(MANY);
             assert.strictEqual((await w.whales()).split(' ').length, 65); await sleep(700);
-            assert.ok(await b.eval('document.querySelectorAll(".Og :is(img, canvas)").length') < 40, 'not all of them');
+            assert.ok(await b.eval('document.querySelectorAll(".Og :is(img, canvas)").length') < 62, 'not all of them');
             await b.write('find-whale', '#24'); assert.strictEqual(await w.whales(), '#248 #2431');
             await b.write('find-whale', '7'); assert.strictEqual(await w.whales(), '#729 #766'); await b.wait('document.querySelectorAll(".Og:not([hidden]) :is(img, canvas)").length === 2', 'their pictures');
             await b.write('find-whale', '77'); await b.says('None of your whales begins with 77'); await b.write('find-whale', '');
@@ -748,7 +795,7 @@ async function phones(at) {
     const fits = async function (what) {
         for (const s of [[390, 700, 3], [320, 480, 2], [430, 850, 3], [844, 330, 3], [667, 300, 2]]) {
             await b.size(s[0], s[1], s[2], true); await sleep(30); await b.settle();
-            const r = JSON.parse(await b.eval('(function () { const g = document.getElementById("gate"), c = document.getElementById("card"), box = function (e) { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); }; g.scrollTop = 1e6; const end = box(c)[3]; const small = Array.from(c.querySelectorAll("button, a.Gate-btn, input")).filter(function (e) { return e.getClientRects().length && e.getBoundingClientRect().height < 42; }).map(function (e) { return e.innerText || e.id; }); g.scrollTop = 0; return JSON.stringify({ card: box(c), end: end, small: small, wide: g.scrollWidth, size: parseFloat(getComputedStyle(c.querySelector("input") || c).fontSize) }); })()'));
+            const r = JSON.parse(await b.eval('(function () { const g = document.getElementById("gate"), c = document.getElementById("card"), box = function (e) { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); }; g.scrollTop = 1e6; const end = box(c)[3]; const small = Array.from(c.querySelectorAll("button, a.Gate-btn, input")).filter(function (e) { return e.getClientRects().length && e.getBoundingClientRect().height < 47.5; }).concat(Array.from(c.querySelectorAll(".Gate-small, .Gate-link, .Gate-lead, .Gate-note, .Gate-steps li, .Gate-ideas button, .Gate-wallets li")).filter(function (e) { return e.getClientRects().length && parseFloat(getComputedStyle(e).fontSize) < 16.5; })).map(function (e) { return e.innerText || e.id; }); g.scrollTop = 0; return JSON.stringify({ card: box(c), end: end, small: small, wide: g.scrollWidth, size: parseFloat(getComputedStyle(c.querySelector("input") || c).fontSize) }); })()'));
             assert.ok(r.card[0] >= 0 && r.card[2] <= s[0] && r.wide <= s[0], what + ' ' + s.join('x') + ': too wide, ' + JSON.stringify(r));
             assert.ok(r.end <= s[1] + 1, what + ' ' + s.join('x') + ': its end can’t be reached, ' + JSON.stringify(r));
             assert.deepStrictEqual(r.small, [], what + ' ' + s.join('x'));
@@ -795,8 +842,26 @@ async function phones(at) {
             await b.push('My wallets'); await b.says('Your wallets'); await b.push('Remove'); await fits('wallets');
             await b.dev({ does: 'check', on: false }); await b.here(); await b.says('What’s your name?');
         });
+        await test('phone: in town the letters are big enough to read, and the buttons and sliders for a finger', async function () {
+            await b.name('Bigger'); await b.inside(8541);
+            for (const s of [[390, 700, 3], [320, 480, 2], [412, 780, 2.625], [844, 330, 3]]) {
+                await b.size(s[0], s[1], s[2], true); await b.eval('document.getElementById("menu").hidden && document.getElementById("who").click();0'); await b.settle();
+                const sizes = async function (what) { return JSON.parse(await b.eval('JSON.stringify(Array.from(document.querySelectorAll(' + JSON.stringify(what) + ')).filter(function (e) { return e.getClientRects().length; }).map(function (e) { const r = e.getBoundingClientRect(); return { what: e.id || e.innerText, w: r.width, h: r.height, left: r.left, right: r.right, letters: parseFloat(getComputedStyle(e).fontSize) }; }))')); };
+                const text = await sizes('#menu p, #menu button'), buttons = await sizes('#menu button, .Zoom button'), at = s.join('x') + ' ';
+                await b.eval('document.getElementById("mixer").click();0'); await b.settle();
+                const sliders = await sizes('.Volume input'), labels = await sizes('.Volume');
+                assert.ok(text.length > 4 && buttons.length > 4 && sliders.length === 2, at + [text.length, buttons.length, sliders.length]);
+                assert.deepStrictEqual(text.concat(labels).filter(function (t) { return t.letters < 16.5; }), [], at + 'letters');
+                assert.deepStrictEqual(buttons.filter(function (t) { return t.h < 47.5 || t.w < 47.5; }), [], at + 'buttons');
+                assert.deepStrictEqual((await sizes('.Zoom button')).filter(function (t) { return t.h < 58 || t.w < 58; }), [], at + 'zoom');
+                assert.deepStrictEqual(sliders.filter(function (t) { return t.h < 52 || t.w < 150; }), [], at + 'sliders');
+                assert.deepStrictEqual((await sizes('.Bar button, .Zoom button, .Stick, .Volume input')).filter(function (t) { return t.left < 0 || t.right > s[0]; }), [], at + 'beside the screen');
+                await b.eval('document.getElementById("mixer").click();0');
+            }
+            await b.size(390, 700, 3, true); await b.eval('document.getElementById("menu").hidden || document.getElementById("who").click();0');
+        });
         await test('phone: while you change your name you see your whale and its tag above the card', async function () {
-            await b.name('Tester'); await b.inside(8541); await sleep(1100); await b.menu(); await b.push('Choose my whale'); await b.says('Choose your whale'); await fits('another whale'); await b.push('Back to the square');
+            await b.menu(); await b.push('Choose my whale'); await b.says('Choose your whale'); await fits('another whale'); await b.push('Back to the square');
             await b.menu(); await b.push('Change my name'); await b.says('Change your name'); await fits('name');
             for (const s of [[390, 700, 3], [430, 850, 3], [360, 640, 2], [1280, 720, 1]]) {
                 await b.size(s[0], s[1], s[2], true);
@@ -915,7 +980,7 @@ async function others(at) {
         at.close(); await gate.stop();
     };
     await scan();
-    await Promise.all([run('names', names), run('logins', logins), run('whales', whales), run('checks', checks), run('wallets', wallets), run('places', places), run('phones', phones), run('tags', tags), run('others', others)]);
+    await Promise.all([run('names', names), run('logins', logins), run('whales', whales), run('checks', checks), run('wallets', wallets), run('many', many), run('places', places), run('phones', phones), run('tags', tags), run('others', others)]);
     console.log('\n' + passed + ' passed, ' + failed + ' failed   (' + Math.round((Date.now() - begin) / 1000) + ' s)');
     setTimeout(function () { process.exit(failed ? 1 : 0); }, 1400);
 })();

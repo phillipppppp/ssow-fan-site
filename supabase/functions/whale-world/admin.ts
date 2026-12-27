@@ -9,6 +9,10 @@
 //   admin_check     { on }: only whales in checked wallets count from
 //                   now on. Not while something it needs doesn't work:
 //                   nobody could get in any more
+//   admin_together  { mode }: do whales see each other? off, testers
+//                   or everybody. late: Cloudflare didn't hear us; then
+//                   the last ones are out when their passes are over
+//   admin_tester    { id, tester }
 //   admin_find      { whale }, or { name }: a part of the name in town
 //                   or at Discord (also with an @ before it), or { id }:
 //                   the number of the Discord account → players
@@ -41,9 +45,13 @@
 
 import { isId } from './discord.ts';
 import * as Names from './names.ts';
+import { isMode, type Room } from './room.ts';
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
+
+/* The owner's rule: nobody but testers before the security review has passed. Then this becomes true. */
+const REVIEWED = false;
 
 const PASSWORD_MIN = 16, PASS_MS = 2 * 3600000, HOUR = 3600000;
 const PER_NETWORK = 5, TOTAL = 600;
@@ -67,6 +75,7 @@ export function createAdmin(o: {
     No: new (status: number, why: string, message?: string) => Error;
     printOfNetwork: (network: string) => Promise<string>;
     problems: () => Promise<string[]>;                            // what keeps us from checking wallets, in words
+    room: Room;
     password: () => string | undefined; serverKey: () => string | undefined;
 }) {
     const { run, now, No } = o, iso = (t: number) => new Date(t).toISOString();
@@ -112,6 +121,17 @@ export function createAdmin(o: {
             await run('ww_mark', { p_what: 'checked', p_at: b.on === true ? iso(now()) : null });
             return { ok: true };
         },
+        admin_together: async (b) => {
+            if (!isMode(b.mode)) throw bad('Off, testers or everybody?');
+            const set = () => run('ww_together', { p_mode: b.mode, p_now: iso(now()) });
+            if (b.mode === 'off') { await set(); return { ok: true, late: o.room.ready() && !await o.room.turn('off') }; }      // first here: from now on nobody gets a pass
+            if (b.mode === 'everybody' && !REVIEWED) throw new No(409, 'not_ready', 'Only testers for now. “Everybody” comes after the security review.');
+            if (!o.room.ready()) throw new No(409, 'not_ready', 'This isn’t set up yet. Nothing has changed.');
+            if (!await o.room.turn(b.mode)) throw new No(409, 'not_ready', 'Cloudflare doesn’t answer right now. Nothing has changed, please try again in a minute.');
+            await set();
+            return { ok: true, late: false };
+        },
+        admin_tester: async (b) => { if (!await run('ww_admin_tester', { p_player: id(b.id), p_tester: b.tester === true })) throw nobody(); return { ok: true }; },
 
         admin_find: async (b) => {
             if (b.whale !== undefined) return { now: now(), ...await players({ p_whale: whale(b.whale) }) };

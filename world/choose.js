@@ -4,7 +4,8 @@
    the same number, walking. The entrance (gate.js) puts them on its card.
 
        const c = WorldChoose.card(1212, { current, staked });     a button; with { only: true } just its picture
-       const stop = WorldChoose.pictures(list, cards, on);        fetches the pictures of the cards in sight. on: () => still wanted?
+       const p = WorldChoose.pictures(list, cards, on);           fetches the pictures of the cards in sight and of the next rows.
+                                                                  on: () => still wanted? p.look(): other cards are in sight now; p.stop()
        const w = WorldChoose.walk();                              w.element; w.show(1212)
 
    Only you see this, on your own screen. No number and no picture goes
@@ -15,7 +16,8 @@
 (function () {
     'use strict';
 
-    const AT_ONCE = 3, AGAIN = 1500;                 /* pictures on their way at the same time; ms before a second try */
+    const AT_ONCE = 28, FEW = 12, AGAIN = 1500;      /* pictures on their way at the same time, and questions where one is; ms before a second try */
+    const AHEAD = 3, FAR = 9;                        /* so many times what is in sight is fetched before you scroll there; so far ahead we only ask where the pictures are */
     const W = 88, H = 124, FEET = 116;              /* the stage of the walking whale, in art pixels */
     const SHADOW = 'M9 100Q9 84 20 76L21 62Q17 40 28 32Q45 24 66 26Q84 30 87 44Q89 60 82 65Q74 69 68 71L70 80Q86 84 92 100Z';      /* our own drawing */
 
@@ -46,8 +48,8 @@
     }
 
     /* the OG picture, on the second try too; without it the Pixel Whale */
-    function picture(number) {
-        const og = window.OgArt.picture;
+    function picture(number, wide) {
+        const og = function (n) { return window.OgArt.picture(n, wide); };
         return og(number).catch(function () { return new Promise(function (ok) { setTimeout(ok, AGAIN); }).then(function () { return og(number); }); })
             .catch(function () { return window.WhaleArt.picture(number); });
     }
@@ -56,23 +58,39 @@
         c.firstChild.replaceWith(p);
     }
 
-    /* Only the pictures of the cards in sight, and a few at a time. Somebody can have hundreds, and the servers with the pictures say
-       no to whoever asks too fast. → a function that stops it */
+    /* The pictures of the cards in sight first, then those of the next rows, so that they are there before you are. Never all of them:
+       somebody can have hundreds. On a phone the whole page scrolls and on a computer only the list, so we look where the cards are. */
     function pictures(list, cards, on) {
-        const wanted = new Set();
-        let coming = 0, stopped = false;
+        const left = new Set(cards), found = new Set();
+        let coming = 0, stopped = false, due = 0;
         const next = function () {
-            for (const c of wanted) {
-                if (stopped || !on() || coming >= AT_ONCE) return;
-                wanted.delete(c);
+            due = 0;
+            if (stopped) return;
+            if (!on()) { stop(); return; }
+            const box = list.getBoundingClientRect(), top = Math.max(0, box.top), end = Math.min(window.innerHeight, box.bottom), room = Math.max(200, end - top) * AHEAD, near = [], later = [];
+            left.forEach(function (c) {
+                const r = c.getBoundingClientRect(), far = r.top > end ? r.top - end : r.bottom < top ? (top - r.bottom) * 2 : 0;       /* most people go on down */
+                if (r.height && far <= room / AHEAD * FAR) (far <= room ? near : later).push({ far: far, card: c, wide: r.width });
+            });
+            near.sort(function (a, b) { return a.far - b.far; }).slice(0, Math.max(0, AT_ONCE - coming)).forEach(function (one) {
+                left.delete(one.card);
                 coming++;
-                sight.unobserve(c);
-                picture(Number(c.dataset.number)).then(function (p) { put(c, p); }, function () { /* the shadow and the number stay */ }).then(function () { coming--; next(); });
-            }
+                picture(Number(one.card.dataset.number), one.wide * Math.min(2, window.devicePixelRatio || 1))
+                    .then(function (p) { put(one.card, p); }, function () { /* the shadow and the number stay */ }).then(function () { coming--; look(); });
+            });
+            later.filter(function (one) { return !found.has(one.card); }).sort(function (a, b) { return a.far - b.far; }).slice(0, Math.max(0, FEW - coming)).forEach(function (one) {
+                found.add(one.card);
+                coming++;
+                window.OgArt.find(Number(one.card.dataset.number)).then(function () { coming--; look(); });
+            });
         };
-        const sight = new IntersectionObserver(function (all) { all.forEach(function (one) { if (one.isIntersecting) wanted.add(one.target); else wanted.delete(one.target); }); next(); }, { root: list, rootMargin: '60px' });
-        cards.forEach(function (c) { sight.observe(c); });
-        return function () { stopped = true; sight.disconnect(); };
+        const look = function () { due = due || setTimeout(next, 30); };
+        const size = new ResizeObserver(look);
+        size.observe(list);
+        window.addEventListener('scroll', look, { capture: true, passive: true });
+        window.addEventListener('resize', look);
+        function stop() { stopped = true; size.disconnect(); window.removeEventListener('scroll', look, { capture: true }); window.removeEventListener('resize', look); }
+        return { look: look, stop: stop };
     }
 
     /* the stage. It stops by itself when the card it is on goes away */

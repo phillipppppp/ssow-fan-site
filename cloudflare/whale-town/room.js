@@ -1,0 +1,199 @@
+/* ============================================================
+   Whale World — the room where whales see each other walk.
+
+       const room = createRoom({ now, map, speed, look, wake, seats });
+       room.turn('everybody');             'off' (it begins with that), 'testers' or 'everybody'
+       const seat = room.come(line, pass);  somebody comes in; null: not now, and the line is closed
+       room.hear(seat, text);               what they say about where they are
+       room.spend(seat)                     they say anything else: false when that was too much
+       room.renew(seat, pass);              a new pass: also another name, another whale, hidden or not
+       room.gone(seat);                     their line is over
+       room.tick();                         sends what is new to everybody, and looks who has to leave
+
+   No Cloudflare in here: worker.js does that part. A line has send(text)
+   and close(code). `pass` has been opened and is real. look(number) →
+   { art, traits }. wake() is called when a tick is due. seats: only for
+   a try at home with more whales than really fit in.
+
+   What a player says:     [x * 10, y * 10, way, walking]
+   What a player hears:    in    [[id, name, badge, x, y, way, walking]]
+                           at    [[id, x, y, way, walking]]
+                           name  [[id, name, badge]]
+                           look  [[id, picture, traits]]
+                           out   [id]
+                           back  1: we did not believe your last step
+   An id is made up anew each time somebody comes in. The number of a
+   whale, and who a player is, never leave this file.
+   ============================================================ */
+
+import { createWays } from './ways.js';
+
+const MINUTE = 60000;
+export const LIMITS = {
+    seats: 20,
+    size: 1200,                          /* characters in one message; a new pass is the longest */
+    often: 8, burst: 40,                 /* messages a second, and so many at once after a bad connection */
+    first: 10000,                        /* ms to say where you are */
+    trust: 6000,                         /* ms of walking that can come at once, after a bad connection */
+    strikes: 20, out: 10 * MINUTE,       /* steps a minute that nobody can walk; then you are out for so long */
+    comes: 12,                           /* times a minute that one player can come in */
+    again: 15000                         /* ms until we ask for a look once more */
+};
+/* why a line is closed. The page tells some of them apart: after 4001, 4008 and 4010 it doesn't come back by itself. */
+export const CODES = { silent: 4000, elsewhere: 4001, nonsense: 4002, full: 4003, over: 4004, cheat: 4008, often: 4009, off: 4010 };
+const MODES = ['off', 'testers', 'everybody'];
+
+export function createRoom(o) {
+    const now = o.now, ways = createWays(o.map), seats = new Map();      /* who → seat */
+    const comes = new Map(), banned = new Map(), looks = new Map();      /* who → times; who → until when; number → its look */
+    const most = o.seats || LIMITS.seats;
+    let mode = 'off';
+
+    const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, '0')).join('');
+    const allowed = (pass) => mode === 'everybody' || mode === 'testers' && pass.tester === true;
+    const wake = () => { if (o.wake) o.wake(); };
+    const seen = (s) => s.placed && !s.pass.unseen;                      /* do the others see this one? */
+    const card = (s) => [s.id, s.pass.name, s.pass.badge === true, s.x, s.y, s.way, s.walking];
+
+    function close(s, code) {
+        if (seats.get(s.pass.who) === s) seats.delete(s.pass.who);
+        if (s.open) { s.open = false; if (seen(s)) tell('out', s.id, s); }
+        try { s.line.close(code); } catch (e) { /* it is over already */ }
+        wake();
+    }
+    /* everybody but `s` gets to know this with the next tick */
+    function tell(what, news, s) {
+        for (const one of seats.values()) if (one !== s) (one.news[what] = one.news[what] || []).push(news);
+        wake();
+    }
+
+    /* ---------- coming in ---------- */
+
+    function come(line, pass) {
+        const t = now(), no = (code) => { try { line.close(code); } catch (e) { /* gone */ } return null; };
+        if (!allowed(pass)) return no(CODES.off);
+        if (pass.until <= t) return no(CODES.over);
+        if (banned.get(pass.who) > t) return no(CODES.cheat);
+        const times = (comes.get(pass.who) || []).filter((at) => at > t - MINUTE);
+        times.push(t);
+        comes.set(pass.who, times.slice(-LIMITS.comes - 1));
+        if (times.length > LIMITS.comes) return no(CODES.often);
+        const before = seats.get(pass.who);
+        if (!before && seats.size >= most) return no(CODES.full);
+        if (before) close(before, CODES.elsewhere);
+        const s = { line, pass, id: newId(), open: true, at: t, placed: false, x: 0, y: 0, way: 0, walking: 0, moved: false, news: {}, words: LIMITS.burst, spoke: t, far: 0, walked: t, strikes: [], wants: false };
+        seats.set(pass.who, s);
+        for (const one of seats.values()) if (one !== s && seen(one)) { push(s, 'in', card(one)); showLook(one, s); }
+        wake();
+        return s;
+    }
+    function push(s, what, news) { (s.news[what] = s.news[what] || []).push(news); }
+
+    /* somebody becomes visible: the others get the card now, and the look as soon as it is there */
+    function appear(s) { tell('in', card(s), s); s.moved = false; fetchLook(s); for (const one of seats.values()) if (one !== s) showLook(s, one); }
+    function vanish(s) { tell('out', s.id, s); }
+
+    /* ---------- looks ---------- */
+
+    function showLook(of, to) { const l = looks.get(of.pass.whale); if (l && l.ready) push(to, 'look', [of.id, l.ready.art, l.ready.traits]); }
+    function fetchLook(s) {
+        const n = s.pass.whale, t = now(), l = looks.get(n);
+        if (l && (l.ready || l.busy || l.next > t)) return;
+        const mine = { ready: null, busy: true, next: 0 };
+        looks.set(n, mine);
+        Promise.resolve().then(() => o.look(n)).then((ready) => {
+            if (!ready) throw new Error('no look');
+            mine.ready = ready;
+            for (const of of seats.values()) if (of.pass.whale === n && seen(of)) for (const to of seats.values()) if (to !== of) showLook(of, to);
+        }).catch(() => { mine.next = now() + LIMITS.again; }).finally(() => { mine.busy = false; wake(); });
+    }
+
+    /* ---------- what they say ---------- */
+
+    function spend(s) {
+        if (!s.open) return false;
+        const t = now();
+        s.words = Math.min(LIMITS.burst, s.words + (t - s.spoke) / 1000 * LIMITS.often) - 1;
+        s.spoke = t;
+        if (s.words < 0) close(s, CODES.often);
+        return s.open;
+    }
+    function hear(s, text) {
+        if (!spend(s)) return;
+        const m = read(text);
+        if (m) step(s, m, now()); else close(s, CODES.nonsense);
+    }
+    /* a step, or null when it is anything else */
+    function read(text) {
+        if (typeof text !== 'string' || text.length > 40) return null;
+        let m;
+        try { m = JSON.parse(text); } catch (e) { return null; }
+        if (!Array.isArray(m) || m.length !== 4 || !m.every(Number.isInteger)) return null;
+        const [x, y, way, walking] = m;
+        return x >= 0 && y >= 0 && x <= o.map.w * 10 && y <= o.map.h * 10 && way >= 0 && way <= 3 && (walking === 0 || walking === 1) ? { x, y, way, walking } : null;
+    }
+    function step(s, m, t) {
+        /* so far it can have come since the last step that we believed */
+        const speed = o.speed * 1.1 / 1000, slack = 6;
+        s.far = Math.min(s.far + (t - s.walked) * speed, LIMITS.trust * speed);
+        s.walked = t;
+        const to = { x: m.x / 10, y: m.y / 10 };
+        if (!ways.stands(to.x, to.y)) { if (s.placed) strike(s, t); return; }
+        if (s.placed) {
+            const far = ways.far({ x: s.x / 10, y: s.y / 10 }, to, s.far + slack);
+            if (far === null) { strike(s, t); return; }
+            s.far -= far;                                                    /* the slack is there once, not with every step */
+        }
+        const news = !s.placed || s.x !== m.x || s.y !== m.y || s.way !== m.way || s.walking !== m.walking, first = !s.placed;
+        Object.assign(s, m, { placed: true });
+        if (first) { if (!s.pass.unseen) appear(s); } else if (news && !s.pass.unseen) { s.moved = true; wake(); }
+    }
+    function strike(s, t) {
+        s.strikes = s.strikes.filter((at) => at > t - MINUTE).concat(t);
+        if (s.strikes.length > LIMITS.strikes) { banned.set(s.pass.who, t + LIMITS.out); close(s, CODES.cheat); return; }
+        s.news.back = 1;
+        wake();
+    }
+
+    function renew(s, pass) {
+        if (!s.open) return;
+        if (pass.who !== s.pass.who) { close(s, CODES.nonsense); return; }
+        if (!allowed(pass)) { close(s, CODES.off); return; }
+        const old = s.pass, was = seen(s);
+        if (pass.at <= old.at) return;
+        if (was && (pass.unseen || pass.whale !== old.whale)) { vanish(s); s.id = newId(); s.pass = pass; if (!pass.unseen) appear(s); return; }
+        s.pass = pass;
+        if (!was && seen(s)) { appear(s); return; }
+        if (was && (pass.name !== old.name || pass.badge !== old.badge)) tell('name', [s.id, pass.name, pass.badge === true], s);
+    }
+
+    /* ---------- the tick ---------- */
+
+    function tick() {
+        const t = now();
+        for (const s of [...seats.values()]) {
+            if (s.pass.until <= t) close(s, CODES.over);
+            else if (!s.placed && t - s.at > LIMITS.first) close(s, CODES.silent);
+            else if (seen(s)) fetchLook(s);
+        }
+        const moved = [...seats.values()].filter((s) => s.moved);
+        for (const s of [...seats.values()]) {
+            const at = moved.filter((m) => m !== s).map((m) => [m.id, m.x, m.y, m.way, m.walking]), news = s.news;
+            if (at.length) news.at = at;
+            if (!Object.keys(news).length) continue;
+            s.news = {};
+            try { s.line.send(JSON.stringify(news)); } catch (e) { close(s, 1011); }
+        }
+        moved.forEach((s) => { s.moved = false; });
+        for (const [who, until] of banned) if (until <= t) banned.delete(who);
+        for (const [who, times] of comes) if (times.at(-1) <= t - MINUTE) comes.delete(who);
+    }
+
+    return {
+        come, hear, spend, renew, tick,
+        nonsense(s) { if (s.open) close(s, CODES.nonsense); },
+        gone(s) { if (s.open) close(s, 1000); },
+        turn(to) { mode = MODES.includes(to) ? to : 'off'; for (const s of [...seats.values()]) if (!allowed(s.pass)) close(s, CODES.off); },
+        mode: () => mode, size: () => seats.size
+    };
+}

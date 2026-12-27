@@ -1,0 +1,12 @@
+/* Whale World's room at Cloudflare, on the free plan. Put online only with tools of the owner, never by itself.
+   Its secret, SECRET, is not in here: only at Cloudflare, and the same one at Supabase (WORLD_TOWN_SECRET). */
+{
+    "name": "whale-town",
+    "main": "worker.js",
+    "compatibility_date": "2026-11-01",
+    "workers_dev": true,
+    "preview_urls": false,
+    "vars": { "HOMES": "https://ssow-fan-site.vercel.app https://phillipppppp.github.io" },
+    "durable_objects": { "bindings": [{ "name": "SQUARE", "class_name": "Square" }] },
+    "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Square"] }]
+}

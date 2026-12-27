@@ -64,11 +64,16 @@
                 moved = true;
             }
         }
+        return legs(me, moved, SPEED * push, ms, map);
+    }
+
+    /* how high it stands now, and its legs: does it walk, and how fast (art pixels per second)? */
+    function legs(me, moved, speed, ms, map) {
         const high = map.up ? map.up(me.x, me.y) : 0;
         me.up += Math.max(-CLIMB * ms, Math.min(CLIMB * ms, high - me.up));
         const move = moved ? 'walk' : 'idle';
         if (move !== me.move) { me.move = move; me.ms = 0; }
-        me.ms += ms * (moved ? Math.max(1, SPEED * push / PACE) : 1);
+        me.ms += ms * (moved ? Math.max(1, speed / PACE) : 1);
         return me;
     }
 
@@ -78,18 +83,19 @@
     const FOOT = 300;                    /* a foot comes down after every third picture of the walk */
 
     function prints() {
-        const list = [];
-        let last = -1, side = 0;
+        const list = [], feet = new WeakMap();      /* whale -> { last, side } of its steps */
         return {
             list: list,
             /* `snowy`: is there snow where it walks now? */
             walk: function (me, now, snowy) {
                 while (list.length && now - list[0].at >= FADE) list.shift();
-                if (me.move !== 'walk') { last = -1; return; }
+                if (!feet.has(me)) feet.set(me, { last: -1, side: 0 });
+                const its = feet.get(me);
+                if (me.move !== 'walk') { its.last = -1; return; }
                 const foot = Math.floor(me.ms / FOOT);
-                if (foot === last) return;
-                last = foot;
-                side = 1 - side;
+                if (foot === its.last) return;
+                its.last = foot;
+                const side = its.side = 1 - its.side;
                 if (snowy === false) return;
                 const along = me.way === 'left' || me.way === 'right';
                 list.push({ x: me.x + (along ? (side ? 3 : -3) : side ? 8 : -8), y: me.y + (along ? (side ? 1 : -3) : 0), side: side, left: me.view === 'left', at: now });
@@ -157,5 +163,5 @@
         return p[now] + (b.left ? '' : 'R');
     }
 
-    return { SPEED: SPEED, FADE: FADE, BIRDS: BIRDS, whale: whale, step: step, prints: prints, birds: birds, pose: pose };
+    return { SPEED: SPEED, FADE: FADE, BIRDS: BIRDS, whale: whale, step: step, legs: legs, prints: prints, birds: birds, pose: pose };
 });

@@ -74,9 +74,9 @@ const tag = function (html, name) { const m = new RegExp('<meta (?:property|name
         assert.ok(tag(html, 'og:image:alt'));
         assert.match(html, /name="robots" content="noindex"/);
     });
-    await test('quiet: no other page of the site leads to the town yet', function () {
+    await test('quiet: nothing on the site leads to the town yet, but the button for those who come from there', function () {
         const others = fs.readdirSync(ROOT).filter(function (f) { return /\.(html|js)$/.test(f); });
-        assert.deepStrictEqual(others.filter(function (f) { return /["'(\/]world\//.test(text(f)); }), []);
+        assert.deepStrictEqual(others.filter(function (f) { return /["'(\/]world\//.test(text(f)); }), ['way-back.js']);
     });
     await test('privacy: whoever adds something to the tables has to look at the note again', function () {
         const sql = text('supabase/migrations/20261226000000_whale_world.sql'), all = {};

@@ -3,7 +3,7 @@
 
        node tools/test-world-entrance.js
        node tools/test-world-entrance.js name     only the tests with that word in their name
-       node tools/test-world-entrance.js :logins  only that group: names, logins, whales, checks, wallets, many, places, phones, tags or others
+       node tools/test-world-entrance.js :logins  only that group: names, logins, whales, checks, wallets, many, places, phones, tags, back or others
 
    The real page in a browser without a window (world-browser.js)
    against the real gate (dev-world.ts: its own database in memory, and
@@ -985,6 +985,87 @@ async function others(at) {
     } finally { await c.close(); B.stop(); }
 }
 
+/* ---------- the way back from a game, see way-back.js ---------- */
+
+const GAMES = ['game', 'orca-race', 'whale-race', 'whallion'], WITH = ['minigames', 'poker', 'whale-pool'].concat(GAMES);
+async function back(at) {
+    const SHOTS = process.env.WORLD_SHOTS;                                       /* a folder: then the last test leaves its pictures there */
+    const b = await visitor(at.base), LINK = 'document.querySelector("main .Way-back a")';
+    const page = async function (name) { await b.eval('window.old = true;0'); await b.send('Page.navigate', { url: at.base + name + '.html' }); await b.wait('!window.old', 'a new page'); await there(name); if (SHOTS && b.shot) await b.shot(name); };
+    const there = async function (name) { await b.wait('location.pathname === "/' + name + '.html" && document.readyState === "complete"', 'the page ' + name); };
+    const has = function () { return b.eval('!!' + LINK); };
+    /* through the door, by its own sign */
+    const door = async function (name) {
+        await b.eval('(function (d) { Object.assign(World.me, { x: d.back.x, y: d.back.y }); })(World.town.doors.find(function (d) { return d.page === "' + name + '.html"; }));0');
+        await b.wait('!document.getElementById("door").hidden && document.getElementById("enter").href.endsWith("/' + name + '.html")', 'the sign at the door'); await b.eval('document.getElementById("enter").click();0'); await there(name);
+    };
+    /* in front of which door the whale stands, once it is in town */
+    const home = async function () { await b.wait('location.pathname === "/world/" && !!window.World', 'the town'); await b.inside(5714); return b.eval('(World.town.doors.find(function (d) { return d.back.x === World.me.x && d.back.y === World.me.y; }) || {}).page || "no door"'); };
+    const answer = function (yes) { return b.eval('window.said = null; window.confirm = function (t) { window.said = t; return ' + yes + '; };0'); };
+    try {
+        await test('back: who does not come from the town sees every page as it was', async function () {
+            for (const name of WITH) { await page(name); assert.strictEqual(await b.eval('!!document.querySelector(".Way-back") + " " + /Way-back/.test(document.head.innerHTML) + " " + /Whale World/.test(document.body.innerText)'), 'false false false', name); }
+        });
+        await b.here(); await b.login('holder.one'); await b.whale(5714); await b.name('Biggie'); await b.inside(5714);
+        await test('back: from the page behind every door the button leads to the same door, logged in and with the same whale', async function () {
+            const key = await b.key();
+            for (const name of ['poker', 'minigames', 'whale-pool']) {
+                await door(name); assert.ok(await has(), name + ': no button');
+                assert.strictEqual(await b.eval(LINK + '.textContent'), 'Back to Whale World');
+                await b.click('.Way-back a'); assert.strictEqual(await home(), name + '.html');
+                assert.deepStrictEqual([await b.key(), await b.eval('document.getElementById("gate").hidden')], [key, true]);
+            }
+        });
+        await test('back: it stays while you go from game to game, and leads to the door you went through', async function () {
+            await door('minigames');
+            for (const name of GAMES.concat('poker', 'whale-pool')) {
+                await b.eval('document.querySelector(".Games a[href=\'' + name + '.html\']").click();0'); await there(name); assert.ok(await has(), name + ': no button');
+                await b.eval('document.querySelector(".Crumbs a").click();0'); await there('minigames'); assert.ok(await has(), 'Minigames after ' + name);
+            }
+            await b.eval('document.querySelector(".Games a[href=\'whale-2048.html\']").click();0'); await there('whale-2048'); assert.ok(!await has(), 'Whale 2048 stays as it is');
+            await b.eval('document.querySelector(".Crumbs a").click();0'); await there('minigames'); assert.ok(await has(), 'Minigames after Whale 2048');
+            await b.click('.Way-back a'); assert.strictEqual(await home(), 'minigames.html');
+        });
+        await test('back: once you are in town again, the pages are as they were, also after the back button of the browser', async function () {
+            await page('minigames'); assert.ok(!await has());
+            await b.here(); await b.inside(5714); await door('poker'); assert.ok(await has());
+            await b.eval('history.back();0'); await home(); await page('poker'); assert.ok(!await has());
+        });
+        await test('back: in the middle of poker it asks first, before and after it doesn’t', async function () {
+            await b.here(); await b.inside(5714); await door('poker'); await b.wait('!!window.PokerTable', 'the table');
+            await b.eval('document.getElementById("deal").click();0'); await b.wait('!document.getElementById("lounge").hidden', 'a game');
+            await answer(false); await b.eval(LINK + '.click();0'); await sleep(200);
+            assert.match(await b.eval('window.said + ""'), /^Leave the game\?\s+This practice game ends\.$/); assert.strictEqual(await b.eval('location.pathname + document.getElementById("lounge").hidden'), '/poker.htmlfalse');
+            await b.eval('document.getElementById("room").hidden = false;0'); await answer(false); await b.eval(LINK + '.click();0');
+            assert.match(await b.eval('window.said + ""'), /^Leave the game\?\s+The table goes on without you\. Its link brings you back\.$/);
+            await b.eval('document.getElementById("room").hidden = true; document.getElementById("over").hidden = false;0'); await answer(false);
+            await b.eval(LINK + '.addEventListener("click", function (e) { window.free = !e.defaultPrevented; e.preventDefault(); });' + LINK + '.click();0'); assert.strictEqual(await b.eval('window.said + " " + window.free'), 'null true', 'the game is over');
+            await b.eval('document.getElementById("over").hidden = true;0'); await answer(true); await b.eval(LINK + '.click();0'); assert.strictEqual(await b.eval('/^Leave/.test(window.said) + " " + window.free'), 'true true');
+        });
+        await test('back: in the middle of pool it asks first, and the game is still saved when you come again', async function () {
+            await b.here(); await b.inside(5714); await door('whale-pool'); await b.wait('!!window.WhalePoolGame', 'the table');
+            await b.eval('document.getElementById("start").click();0'); await b.wait('!document.getElementById("game").hidden', 'a game');
+            await answer(false); await b.eval(LINK + '.click();0'); await sleep(200);
+            assert.match(await b.eval('window.said + ""'), /^Leave the game\?\s+It stays saved: Resume picks it up again\.$/); assert.strictEqual(await b.eval('location.pathname'), '/whale-pool.html');
+            await answer(true); await b.eval(LINK + '.click();0'); assert.strictEqual(await home(), 'whale-pool.html');
+            await door('whale-pool'); await b.wait('!document.getElementById("resume").hidden', 'Resume'); await b.click('.Way-back a'); await home();
+        });
+        await test('back: the button is at the top, big enough for a finger, and fits on a small phone and a computer', async function () {
+            await door('minigames');
+            for (const s of [[320, 568, true], [390, 844, true], [1280, 720, false]]) {
+                await b.size(s[0], s[1], 1, s[2]);
+                b.shot = async function (name) { await sleep(700); fs.writeFileSync(path.join(SHOTS, name + '-' + s[0] + '.png'), Buffer.from((await b.send('Page.captureScreenshot', { format: 'png' })).data, 'base64')); };
+                for (const name of WITH) {
+                    await page(name);
+                    const r = JSON.parse(await b.eval('(function (r) { const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return JSON.stringify({ left: r.left, right: r.right, top: r.top, high: r.height, hit: hit === ' + LINK + ', lines: ' + LINK + '.getClientRects().length, wide: document.documentElement.scrollWidth, without: (function (w, n) { w.style.display = "none"; n = document.documentElement.scrollWidth; w.style.display = ""; return n; })(document.querySelector(".Way-back")), title: document.querySelector(".Intro").getBoundingClientRect().top }); })(' + LINK + '.getBoundingClientRect())')), what = name + ' ' + s[0] + ' ' + JSON.stringify(r);
+                    assert.ok(r.high >= 48 && r.left >= 8 && r.right <= s[0] - 8 && r.top > 0 && r.top + r.high < s[1] / 2 && r.hit && r.title > 0 && r.wide === r.without, what);
+                }
+            }
+            await b.size(1280, 720, 1);
+        });
+    } finally { await b.close(); }
+}
+
 (async function () {
     setTimeout(function () { console.log('FAIL  the tests take longer than 100 seconds'); process.exit(1); }, 100000).unref();
     const begin = Date.now();
@@ -996,7 +1077,7 @@ async function others(at) {
         at.close(); await gate.stop();
     };
     await scan();
-    await Promise.all([run('names', names), run('logins', logins), run('whales', whales), run('checks', checks), run('wallets', wallets), run('many', many), run('places', places), run('phones', phones), run('tags', tags), run('others', others)]);
+    await Promise.all([run('names', names), run('logins', logins), run('whales', whales), run('checks', checks), run('wallets', wallets), run('many', many), run('places', places), run('phones', phones), run('tags', tags), run('back', back), run('others', others)]);
     console.log('\n' + passed + ' passed, ' + failed + ' failed   (' + Math.round((Date.now() - begin) / 1000) + ' s)');
     setTimeout(function () { process.exit(failed ? 1 : 0); }, 1400);
 })();

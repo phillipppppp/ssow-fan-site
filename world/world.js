@@ -238,8 +238,13 @@
     $('enter').addEventListener('click', function (e) {
         keep.set('door', shown.name);
         if (sound) sound.enter(shown.name);
-        if (!e.ctrlKey && !e.metaKey && !e.shiftKey) through = { door: shown, at: performance.now() };      /* with these it opens next to the town */
+        if (e.ctrlKey || e.metaKey || e.shiftKey) return;                /* with these it opens next to the town */
+        through = { door: shown, at: performance.now() };
+        wayBack(true);
     });
+    /* The games show a button that leads back here, only to those who come through a door: way-back.js. This tab remembers it until you are back. */
+    function wayBack(yes) { try { if (yes) sessionStorage.setItem('ssow-world:way-back', '1'); else sessionStorage.removeItem('ssow-world:way-back'); } catch (e) { /* then there is no button */ } }
+    window.addEventListener('pageshow', function () { wayBack(false); });
     window.addEventListener('pagehide', function () {
         if (through && scene.me && performance.now() - through.at < LOADS) {
             keep.set('door', through.door.name);

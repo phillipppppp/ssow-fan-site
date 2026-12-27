@@ -709,7 +709,12 @@ async function wallets(at) {
             await b.dev({ does: 'check', on: false }); await b.push('Check'); await b.says('Type the number of your OG whale');
             await b.whale(4203); await b.inside(4203); assert.match(await b.menu(), /#4203 \(not verified\)/); await b.eval('document.getElementById("who").click();0');
             await b.dev({ does: 'check', on: true }); await b.eval('World.gate.beat()'); await b.says('#4203 isn’t in your checked wallets'); assert.strictEqual(await b.where(), '0 false');
-            assert.ok((await b.kept()).includes('ssow-world:og'), 'the places of the pictures'); await b.push('Sign out'); await b.says(OPEN); assert.deepStrictEqual(await b.kept(), []);
+            assert.ok((await b.kept()).includes('ssow-world:og'), 'the places of the pictures');
+            /* also those that are still on their way when you sign out */
+            await b.eval('window.slow = window.WhaleArt.ask; window.WhaleArt.ask = function () { const all = arguments; return new Promise(function (ok) { setTimeout(ok, 3000); }).then(function () { return window.slow.apply(null, all); }); }; window.OgArt.find(2076).then(function () { window.came = true; }); 0');
+            await b.push('Sign out'); await b.says(OPEN); assert.deepStrictEqual(await b.kept(), []);
+            for (let n = 0; n < 60 && !await b.eval('window.came === true'); n++) await new Promise(function (ok) { setTimeout(ok, 100); });
+            assert.strictEqual(await b.eval('window.came'), true); assert.deepStrictEqual(await b.kept(), [], 'nothing comes back later'); await b.eval('window.WhaleArt.ask = window.slow; 0');
             await b.dev({ does: 'check', on: false }); await b.login('holder.two'); await b.whale(5714); await b.name('Second'); await b.inside(5714);
             await b.dev({ does: 'check', on: true }); await b.eval('World.gate.beat()'); assert.match(await b.says(YOURS), /Only checked whales can come in now\. #5714 isn’t checked yet/);
         });

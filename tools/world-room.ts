@@ -18,7 +18,7 @@ import { createRequire } from 'node:module';
 import { createRoom } from '../cloudflare/whale-town/room.js';
 import { createRules } from '../cloudflare/whale-town/chat-rules.js';
 import { lookOf } from '../cloudflare/whale-town/look.js';
-import { unseal } from '../supabase/functions/whale-world/pass.js';
+import { seal, unseal } from '../supabase/functions/whale-world/pass.js';
 
 const require = createRequire(import.meta.url), Town = require('../world/map.js'), Game = require('../world/game.js'), Words = require('./world-words.js');
 const KEPT = (Deno.env.get('LOCALAPPDATA') ?? Deno.env.get('TMPDIR') ?? '/tmp') + '/whale-world/looks';
@@ -26,7 +26,7 @@ const OTHER = Deno.env.get('WORLD_IPFS');
 const TICK = 200, MINUTE = 60000, PAUSE = 400;
 
 /* made-up names, and whales that are nobody's in particular: with fire, lasers, hats and none of it */
-const CROWD: [name: string, whale: number][] = [
+export const CROWD: [name: string, whale: number][] = [
     ['Salty Anchor', 2076], ['Bubbles', 100], ['Bibingka', 137], ['Captain Finn', 4890], ['Kuya Balyena', 174], ['mo', 211], ['Moonlit Harbour', 2804], ['Sir Splash', 248], ['Tita Tide', 285], ['Coral', 2837],
     ['Big Blue', 322], ['Nori', 359], ['Harpo', 9435], ['Lola Laguna', 396], ['Pearl Diver', 433], ['Krill Bill', 8429], ['Old Barnacle', 470], ['Seafoam', 507], ['Taho', 5172], ['WW 1234567890123', 544]
 ];
@@ -52,14 +52,15 @@ const inTurn = (number: number) => { const mine = busy.then(() => look(number));
 export function homeRoom(o: { now: () => number; home: (origin: string) => string | null; crowd: boolean }) {
     const rules = createRules(Words.read());
     const secret = crypto.randomUUID() + crypto.randomUUID();
-    const room = createRoom({ now: Date.now, map: Town, speed: Game.SPEED, look: inTurn, seats: o.crowd ? CROWD.length + 10 : 0, rules });
+    const room = createRoom({ now: Date.now, map: Town, speed: Game.SPEED, look: inTurn, seats: o.crowd ? CROWD.length + 10 : 0, rules,
+        seal: (what: Record<string, number>) => { const late = o.now() - Date.now(); return seal(secret, 'report', { ...what, said: what.said + late, at: what.at + late }); } });
     if (o.crowd) room.turn('everybody');
     const timer = setInterval(() => room.tick(), TICK);
     Deno.unrefTimer(timer);
 
     /* The clock of the gate can be turned in the test panel, and the room at Cloudflare has its own: so what counts here is how long a pass is good for */
     // deno-lint-ignore no-explicit-any
-    const passOf = async (text: unknown): Promise<any> => { const p = await unseal(secret, 'walk', text), late = o.now() - Date.now(); return p && { ...p, at: p.at - late, until: p.until - late }; };
+    const passOf = async (text: unknown): Promise<any> => { const p = await unseal(secret, 'walk', text), late = o.now() - Date.now(); return p && { ...p, at: p.at - late, until: p.until - late, quiet: p.quiet && p.quiet - late }; };
 
     async function walk(req: Request) {
         const [first, text] = (req.headers.get('sec-websocket-protocol') ?? '').split(',').map((s) => s.trim()), pass = await passOf(text);
@@ -85,14 +86,14 @@ export function homeRoom(o: { now: () => number; home: (origin: string) => strin
 
     // deno-lint-ignore no-explicit-any
     let crowd: any[] = [], heard = (_: string) => {};
-    function fill() {
+    function fill(who?: string[]) {      /* who: the made-up words that stand for them */
         const any = <T>(list: T[]) => list[Math.floor(Math.random() * list.length)];
         /* where people meet: by the fountain, where everybody arrives, on the round floor and at the doors */
         const spots = [Town.start, Town.start, { x: 480, y: 660 }, { x: 960, y: 700 }, ...Town.doors.map((d: { back: { x: number; y: number } }) => d.back)];
         const place = () => { const s = any(spots); for (let n = 0; n < 40; n++) { const p = { x: s.x + (Math.random() - 0.5) * 300, y: s.y + (Math.random() - 0.5) * 130 }; if (Town.free(p.x, p.y)) return p; } return s; };
         const all = CROWD.map(([name, whale], i) => {
             const p = place(), w = Game.whale(Math.round(p.x), Math.round(p.y));
-            const pass = () => ({ who: 'crowd ' + i, name, badge: i === 3, whale, unseen: false, tester: false, at: Date.now(), until: Date.now() + 7 * MINUTE });
+            const pass = () => ({ who: who?.[i] ?? 'crowd ' + i, name, badge: i === 3, whale, unseen: false, tester: false, at: Date.now(), until: Date.now() + 7 * MINUTE });
             const seat = room.come({ send(t: string) { if (!i) heard(t); }, close() {} }, pass());
             return { w, seat, pass, to: p, rest: 1000 + Math.random() * 6000, stuck: 0, said: '' };
         });
@@ -117,6 +118,13 @@ export function homeRoom(o: { now: () => number; home: (origin: string) => strin
         }, 50));
     }
 
+    // deno-lint-ignore no-explicit-any
+    function obey(order: any): number {
+        const at = order.at - (o.now() - Date.now());
+        if (order.who) room.quiet(order.who, order.quiet - (o.now() - Date.now()), at); else if (order.chat) return room.talk(order.chat, at) ? 200 : 409; else room.turn(order.mode);
+        return 200;
+    }
+
     /* like the messages of real players: they go through the same checks. false: the lists of words are not on this computer */
     function chatter() {
         if (!room.talk('everybody')) return false;
@@ -131,7 +139,7 @@ export function homeRoom(o: { now: () => number; home: (origin: string) => strin
         walk, fill, chatter, talk: (mode: string) => room.talk(mode),
         deps: {
             secret: () => secret, url: () => 'http://localhost:8080',      /* the page goes to where it came from itself: see world.js */
-            ask: async (_: string, init: RequestInit) => { const order = await unseal(secret, 'switch', init.body); if (order) room.turn(order.mode); return new Response(null, { status: order ? 200 : 403 }); }
+            ask: async (_: string, init: RequestInit) => { const order = await unseal(secret, 'switch', init.body); return new Response(null, { status: order ? obey(order) : 403 }); }
         }
     };
 }

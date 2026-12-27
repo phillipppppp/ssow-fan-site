@@ -18,7 +18,7 @@ import { createProof } from '../supabase/functions/whale-world/proof.ts';
 import { Away, Off } from '../supabase/functions/whale-world/read.ts';
 import { checkName as whallion } from '../supabase/functions/whallion/names.ts';
 import { createHandler } from '../supabase/functions/whale-world/handler.ts';
-import { unseal } from '../supabase/functions/whale-world/pass.js';
+import { seal, unseal } from '../supabase/functions/whale-world/pass.js';
 import { createRequire } from 'node:module';
 import { makeLocalDb } from './dev-backend.ts';
 import { APP, challenge, type Person, pretendDiscord, withoutSecret } from './world-discord.ts';
@@ -668,7 +668,7 @@ function person(username: string, roles: string[] | null = [APP.role], more: Any
 }
 /* a new day: empty tables, a new pretend Discord, a new server */
 async function fresh() {
-    await pg.exec('truncate ww_seats, ww_visits, ww_players, ww_counts, ww_state, ww_old_names, ww_wallets, ww_codes');
+    await pg.exec('truncate ww_reports, ww_seats, ww_visits, ww_players, ww_counts, ww_state, ww_old_names, ww_wallets, ww_codes');
     await pg.exec('delete from ww_reserved');
     for (const r of LIST) await pg.query('insert into ww_reserved (name, inside) values ($1, $2)', [r.name, r.inside]);
     clock = START;
@@ -742,7 +742,7 @@ const ELSEWHERE = { ip: '198.51.100.9' };
 
 await test('database: no browser can read, write or call anything of it', async () => {
     const tables = await rows("select c.relname, c.relrowsecurity as rls, has_table_privilege('anon', c.oid, 'select, insert, update, delete') or has_table_privilege('authenticated', c.oid, 'select, insert, update, delete') as open, has_table_privilege('service_role', c.oid, 'select, insert, update, delete') as ours from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' and c.relname like 'ww\\_%'");
-    same(tables.map((t) => t.relname).sort(), ['ww_codes', 'ww_counts', 'ww_old_names', 'ww_players', 'ww_reserved', 'ww_seats', 'ww_state', 'ww_visits', 'ww_wallets']);
+    same(tables.map((t) => t.relname).sort(), ['ww_codes', 'ww_counts', 'ww_old_names', 'ww_players', 'ww_reports', 'ww_reserved', 'ww_seats', 'ww_state', 'ww_visits', 'ww_wallets']);
     tables.forEach((x) => same([x.rls, x.open, x.ours], [true, false, true], x.relname));
     const functions = await rows("select p.proname, p.prosecdef as definer, p.proconfig::text as config, has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute') as open, has_function_privilege('service_role', p.oid, 'execute') as ours from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'ww\\_%'");
     yes(functions.length > 25, 'all functions: ' + functions.length);
@@ -1990,7 +1990,7 @@ await test('admin: its own password, few tries, and a pass for two hours', async
 
 await test('admin: nothing works without the pass', async () => {
     await fresh();
-    for (const action of ['admin_town', 'admin_close', 'admin_find', 'admin_names', 'admin_hide', 'admin_reset', 'admin_give', 'admin_badge', 'admin_list', 'admin_list_add', 'admin_list_drop', 'admin_unban', 'admin_check', 'admin_together', 'admin_tester']) same((await call(action, { id: a.id, name: 'x' })).status, 401, action);
+    for (const action of ['admin_town', 'admin_close', 'admin_find', 'admin_names', 'admin_hide', 'admin_reset', 'admin_give', 'admin_badge', 'admin_list', 'admin_list_add', 'admin_list_drop', 'admin_unban', 'admin_check', 'admin_together', 'admin_tester', 'admin_chat', 'admin_quiet', 'admin_reports', 'admin_report_drop']) same((await call(action, { id: a.id, name: 'x' })).status, 401, action);
 });
 
 await test('admin: find a player by the number of the whale, also when several have the same', async () => {
@@ -2001,7 +2001,7 @@ await test('admin: find a player by the number of the whale, also when several h
     let r = await admin('admin_find', { whale: 7 });
     same([r.total, r.rows.map((x: Any) => x.name).sort()], [2, ['Deez', 'Santa']]);
     const row = r.rows.find((x: Any) => x.name === 'Deez');
-    same(row, { id: a.id, discord: { name: 'anna.sea', shown: 'Anna', nick: 'Anna of the Sea' }, name: 'Deez', hidden: false, badge: false, tester: false, whale: 7, verified: false, wallets: 0, changed: START, seen: START, checked: START, here: true });
+    same(row, { id: a.id, discord: { name: 'anna.sea', shown: 'Anna', nick: 'Anna of the Sea' }, name: 'Deez', hidden: false, badge: false, quiet: null, tester: false, whale: 7, verified: false, wallets: 0, changed: START, seen: START, checked: START, here: true });
     clock += 13 * M;
     r = await admin('admin_find', { whale: 8 });
     same(r.rows.map((x: Any) => [x.name, x.here]), [['Tita Tide', false]], 'twelve minutes without a sign of life: not in town any more');
@@ -2186,7 +2186,8 @@ await test('room: off gives nobody a pass, and it begins with off', async () => 
 await test('room: everybody with a checked whale gets a pass at the door and with every beat, and only our room can read it', async () => {
     await fresh(); await mode('everybody');
     const x = await checkedIn(a), p = await opened(x.r);
-    same([x.r.town.url, Object.keys(p).sort()], [ROOM, ['at', 'badge', 'name', 'tester', 'unseen', 'until', 'who', 'whale'].sort()]);
+    same([x.r.town.url, Object.keys(p).sort()], [ROOM, ['at', 'badge', 'name', 'quiet', 'talk', 'tester', 'unseen', 'until', 'who', 'whale'].sort()]);
+    same([p.talk, p.quiet], [false, null], 'the chat is off');
     same([p.whale, p.at, p.until, p.unseen, p.badge], [4203, clock, clock + 7 * M, false, false]);
     yes(/^[0-9a-f]{24}$/.test(p.who) && !p.who.includes(a.id), 'who is a made-up word');
     yes(!x.r.town.pass.includes('4203') && await unseal('x'.repeat(40), 'walk', x.r.town.pass) === null, 'sealed');
@@ -2228,8 +2229,8 @@ await test('room: when anything about it is broken or missing, you walk as befor
     await fresh(); await mode('everybody');
     const x = await checkedIn(a);
     for (const how of [{ secret: undefined }, { secret: 'too short' }, { url: undefined }, { url: 'http://not.safe' }, { url: 'nonsense' }]) { freshRoom(); Object.assign(room, how); const r = await call('beat', x); same([r.status, r.town], [200, null], JSON.stringify(how)); }
-    freshRoom(); await pg.exec('alter function ww_town_pass(text) rename to ww_gone');
-    try { let r: Any; const log = await logged(async () => { r = await call('beat', x); }); same([r.status, r.town], [200, null]); yes(!log.includes(a.id), log); } finally { await pg.exec('alter function ww_gone(text) rename to ww_town_pass'); }
+    freshRoom(); await pg.exec('alter function ww_room_pass(text, text, timestamptz) rename to ww_gone');
+    try { let r: Any; const log = await logged(async () => { r = await call('beat', x); }); same([r.status, r.town], [200, null]); yes(!log.includes(a.id), log); } finally { await pg.exec('alter function ww_gone(text, text, timestamptz) rename to ww_room_pass'); }
 });
 await test('admin: the switch for the room, and never “everybody” before the security review', async () => {
     await fresh();
@@ -2247,8 +2248,69 @@ await test('admin: when Cloudflare doesn’t answer, the room can’t go on, but
     await mode('testers'); const r = await admin('admin_together', { mode: 'off' }); same([r.status, r.late, (await admin('admin_town')).together], [200, true, 'off']);
     freshRoom(); room.secret = undefined; same((await admin('admin_together', { mode: 'testers' })).status, 409); same((await admin('admin_together', { mode: 'off' })).status, 200);
 });
+/* ---------- the chat: its switch, mutes and reports ---------- */
+
+await test('chat: its switch is its own, begins with off, and never “everybody” before the security review', async () => {
+    await fresh(); await mode('testers'); const x = await checkedIn(a); await admin('admin_tester', { id: a.id, tester: true });
+    const now_ = async () => [(await admin('admin_town')).chat, (await admin('admin_town')).together, (await opened(await call('beat', x)))?.talk];
+    same(await now_(), ['off', 'testers', false]); let r = await admin('admin_chat', { mode: 'testers' }); same(r.status, 200); same(room.orders, [{ url: ROOM + '/switch', chat: 'testers', at: clock }]); same(await now_(), ['testers', 'testers', true]);
+    r = await admin('admin_chat', { mode: 'everybody' }); same([r.status, r.why, room.orders.length], [409, 'not_ready', 1]); yes(/security review/.test(r.error), r.error); same(await now_(), ['testers', 'testers', true]);
+    clock += 1; r = await admin('admin_chat', { mode: 'off' }); same([r.status, r.late, room.orders.at(-1).chat], [200, false, 'off']); same(await now_(), ['off', 'testers', false], 'whales still see each other');
+    for (const bad of [undefined, 'on', 1]) same((await admin('admin_chat', { mode: bad })).status, 400);
+});
+await test('chat: testers only means that others get no chat, also when they see each other', async () => {
+    await fresh(); await mode('everybody'); await run('ww_chat_set', { p_mode: 'testers', p_now: new Date(clock).toISOString() }); const x = await checkedIn(a), y = await checkedIn(b); await admin('admin_tester', { id: a.id, tester: true });
+    same([(await opened(await call('beat', x))).talk, (await opened(await call('beat', y))).talk], [true, false]);
+});
+await test('chat: without the word lists or without Cloudflare it can’t go on, but it always goes off', async () => {
+    await fresh(); await mode('testers');
+    room.ask = () => Promise.resolve(new Response(null, { status: 409 })); let r = await admin('admin_chat', { mode: 'testers' }); same([r.status, (await admin('admin_town')).chat], [409, 'off']); yes(/lists of bad words/.test(r.error), r.error);
+    for (const status of [403, 500]) { room.ask = () => Promise.resolve(new Response(null, { status })); r = await admin('admin_chat', { mode: 'testers' }); same(r.status, 409); yes(/Cloudflare doesn’t answer/.test(r.error), r.error); }
+    await run('ww_chat_set', { p_mode: 'testers', p_now: new Date(clock).toISOString() }); room.ask = () => Promise.reject(new Error('away')); r = await admin('admin_chat', { mode: 'off' }); same([r.status, r.late, (await admin('admin_town')).chat, (await admin('admin_town')).together], [200, true, 'off', 'testers']);
+});
+await test('chat: mute for a time, ban, and let them write again; the player can still walk', async () => {
+    await fresh(); await mode('everybody'); const x = await checkedIn(a), who = (await opened(x.r)).who, quiet = async () => { const r = await call('beat', x); same(r.status, 200); return (await opened(r)).quiet; }, row = async () => (await admin('admin_find', { id: a.id })).rows[0].quiet;
+    for (const [time, ms] of [['hour', H], ['day', 24 * H], ['week', 7 * 24 * H]] as [string, number][]) { const r = await admin('admin_quiet', { id: a.id, time }); same([r.status, r.late, room.orders.at(-1)], [200, false, { url: ROOM + '/switch', who, quiet: clock + ms, at: clock }]); same([await quiet(), await row()], [clock + ms, clock + ms]); }
+    await admin('admin_quiet', { id: a.id, time: 'hour' }); clock += H; same([await quiet(), await row()], [null, null], 'it is over by itself');
+    await admin('admin_quiet', { id: a.id, time: 'ever' }); clock += 400 * 24 * H; same(await row(), 253402300799000); same(room.orders.at(-1).quiet, 253402300799000); x.key = await signIn(a); x.r = await call('enter', { key: x.key }); x.ticket = x.r.ticket; same((await opened(x.r)).quiet, 253402300799000, 'also after a new login');
+    same((await admin('admin_quiet', { id: a.id, time: null })).status, 200); same([await row(), room.orders.at(-1).quiet], [null, 0]);
+    for (const bad of [undefined, 'year', 5, 'constructor']) same((await admin('admin_quiet', { id: a.id, time: bad })).status, 400, String(bad)); same((await admin('admin_quiet', { id: '900000000000009999', time: 'hour' })).status, 404);
+    room.ask = () => Promise.reject(new Error('away')); same((await admin('admin_quiet', { id: a.id, time: 'hour' })).late, true); same(await row(), clock + H);
+});
+const NUMBER = 'ab12cd34ef56';
+async function talkers() {
+    await fresh(); await mode('everybody'); const x = await checkedIn(a), y = await checkedIn(b), wx = (await opened(x.r)).who, wy = (await opened(y.r)).who;
+    const paper = (more = {}, secret = ROOM_SECRET, kind = 'report') => seal(secret, kind, { number: NUMBER, text: 'you <b>smell</b> 🐳', said: clock - 5000, who: wx, name: 'Old Name', by: wy, at: clock, ...more });
+    return { x, y, wx, wy, paper, send: async (p: Inside | Any, more = {}, secret?: string, kind?: string) => await call('report', { key: p.key, report: await paper(more, secret, kind) }) };
+}
+await test('chat: a reported message is there with both names and the time, once, however many report it', async () => {
+    const t = await talkers(); same((await admin('admin_reports')).rows, []); let r = await t.send(t.y); same([r.status, Object.keys(r).filter((k) => !['status'].includes(k))], [200, ['ok']]); clock += 1000; same((await t.send(t.y, { at: clock })).status, 200, 'twice does no harm');
+    r = await admin('admin_reports'); same([r.total, r.rows.length], [1, 1]); const m = r.rows[0], me = (await rows('select name from ww_players where discord = $1', [b.id]))[0].name; same([m.message, m.words, m.said, m.at, m.as, m.by, m.player.id], [NUMBER, 'you <b>smell</b> 🐳', clock - 6000, clock - 1000, 'Old Name', [me], a.id]);
+    same((await admin('admin_town')).reports, 1); same((await admin('admin_report_drop', { message: NUMBER })).status, 200); same([(await admin('admin_reports')).total, (await admin('admin_town')).reports], [0, 0]); same((await admin('admin_report_drop', {})).status, 400);
+});
+await test('chat: nobody can make up a report', async () => {
+    const t = await talkers(), none = async (r: Any, what: string) => same([r.status, r.why, (await rows('select 1 from ww_reports')).length], [409, 'too_late', 0], what);
+    await none(await t.send(t.y, {}, 'x'.repeat(40)), 'another secret'); await none(await t.send(t.y, {}, ROOM_SECRET, 'walk'), 'a pass is no report'); await none(await t.send(t.x), 'somebody else’s'); await none(await t.send(t.y, { who: t.wy }), 'yourself'); await none(await t.send(t.y, { at: clock - 6 * M }), 'too old'); await none(await t.send(t.y, { who: 'f'.repeat(24) }), 'nobody');
+    for (const bad of [undefined, 5, '', 'x'.repeat(3000), 'x'.repeat(6000), t.x.r.town.pass]) { clock += H; await none(await call('report', { key: t.y.key, report: bad }), String(bad).slice(0, 9)); } same((await call('report', { key: 'ab'.repeat(32), report: await t.paper() })).status, 401);
+    await none({ ...await call('report', { key: t.y.key, report: await t.paper({ text: '' }) }) }, 'no words');
+});
+await test('chat: 10 reports an hour and 30 a day from one player', async () => {
+    const t = await talkers(); const many = async () => { let n = 0; for (let i = 0; i < 12; i++) { const r = await t.send(t.y, { number: (clock * 100 + i).toString(16).padStart(12, '0').slice(-12), at: clock }); if (r.status === 200) n++; else same([r.status, ['too_often', 'tomorrow'].includes(r.why)], [429, true]); } return n; };
+    clock += 24 * H - clock % (24 * H); t.y.key = await signIn(b); same(await many(), 10); clock += H; same(await many(), 10); clock += H; same(await many(), 10); clock += H; same(await many(), 0);
+});
+await test('chat: reports are gone after 30 days, and with the player', async () => {
+    const t = await talkers(); await t.send(t.y); clock += 30 * 24 * H; same((await admin('admin_reports')).total, 1); await run('ww_sweep', { p_now: new Date(clock).toISOString() }); same((await rows('select 1 from ww_reports')).length, 1); clock += 1; same((await admin('admin_town')).reports, 0); await run('ww_sweep', { p_now: new Date(clock).toISOString() }); same((await rows('select 1 from ww_reports')).length, 0);
+    const u = await talkers(); await u.send(u.y); await pg.query('delete from ww_players where discord = $1', [a.id]); same((await rows('select 1 from ww_reports')).length, 0);
+});
+await test('chat: a report says nothing about the other player, and the log names nobody', async () => {
+    const t = await talkers(); let r: Any; const log = await logged(async () => { r = await t.send(t.y); await t.send(t.y, { who: 'x' }); }); yes(!JSON.stringify(r).includes(a.id) && !/smell|Old Name/.test(JSON.stringify(r) + log), log);
+    same((await pg.query("select has_table_privilege('anon', 'public.ww_reports', 'select') or has_table_privilege('authenticated', 'public.ww_reports', 'insert') as may")).rows, [{ may: false }]);
+});
+await test('chat: the new file for the database can run twice, and what the login server before it needs is still there', async () => {
+    const t = await talkers(); await t.send(t.y); await pg.exec(await Deno.readTextFile(new URL('../supabase/migrations/20261228000000_whale_world_chat.sql', import.meta.url))); same((await admin('admin_reports')).total, 1); same((await rows('select ww_town_pass($1) as is', [a.id]))[0].is.whale, 4203);
+});
 await test('room: no stranger can call its functions of the database', async () => {
-    for (const f of ['ww_town_pass(text)', 'ww_together(text, timestamptz)', 'ww_unseen(text, boolean)', 'ww_admin_tester(text, boolean)', 'ww_mode()']) for (const who of ['anon', 'authenticated'])
+    for (const f of ['ww_chat()', 'ww_chat_set(text, timestamptz)', 'ww_room_pass(text, text, timestamptz)', 'ww_report(text, text, text, timestamptz, text, text, timestamptz)', 'ww_admin_quiet(text, timestamptz)', 'ww_admin_reports(timestamptz)', 'ww_admin_report_drop(text)', 'ww_town_pass(text)', 'ww_together(text, timestamptz)', 'ww_unseen(text, boolean)', 'ww_admin_tester(text, boolean)', 'ww_mode()']) for (const who of ['anon', 'authenticated'])
         same((await pg.query("select has_function_privilege('" + who + "', 'public." + f + "', 'execute') as may")).rows, [{ may: false }], f);
 });
 

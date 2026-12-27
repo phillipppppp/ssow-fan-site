@@ -6,6 +6,10 @@
 //
 //   const text = await seal(secret, 'walk', { who, name, ..., until });
 //   const pass = await unseal(secret, 'walk', text);      null: not from us
+//
+// In the same way the room gives a player a reported message for our
+// login server ('report'): so nobody can make one up. That one can be
+// longer.
 
 const enc = new TextEncoder(), LONGEST = 1000;
 
@@ -22,8 +26,8 @@ export async function seal(secret, kind, what) {
     return btoa(String.fromCharCode(...iv, ...body)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-export async function unseal(secret, kind, text) {
-    if (!isSecret(secret) || typeof text !== 'string' || text.length > LONGEST || !/^[\w-]{40,}$/.test(text)) return null;
+export async function unseal(secret, kind, text, longest = LONGEST) {
+    if (!isSecret(secret) || typeof text !== 'string' || text.length > longest || !/^[\w-]{40,}$/.test(text)) return null;
     try {
         const b = Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
         const what = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt(how(b.slice(0, 12), kind), await lock(secret), b.slice(12))));

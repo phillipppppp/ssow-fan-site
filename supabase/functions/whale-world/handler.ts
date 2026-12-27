@@ -29,6 +29,8 @@
 //   wallet_look   { key }: looks up which whales are in there now
 //   wallet_drop   { key, wallet }
 //   unseen    { key, unseen }: true: the others don't see your whale
+//   report    { key, report }: a message from the chat, as the room has
+//             sealed it for this player. It is kept for 30 days
 //   sign_out  { key, everywhere? }: only here, or on all devices
 //   admin_*   the admin page: see admin.ts
 //
@@ -49,7 +51,7 @@
 // While the owner's switch for it is on, enter, beat and unseen also
 // answer `town`: { url, pass } for the room at Cloudflare where whales
 // see each other (room.ts), only for players with a checked whale. The
-// pass is sealed. What others get to see is the name, the badge and
+// chat goes through there too, and has a switch of its own. The pass is sealed. What others get to see is the name, the badge and
 // what the whale looks like.
 //
 // Every refusal has a short `why`. The page has its own words for it
@@ -101,6 +103,7 @@ const LIMITS: Record<string, [who: Who, most: number, within: number][]> = {
     enter: [['player', 120, HOUR]],
     name: [['player', 60, HOUR]],
     unseen: [['player', 60, HOUR]],
+    report: [['all', 1000, DAY], ['player', 30, DAY], ['player', 10, HOUR]],
     beat: [['player', 240, HOUR]],
     code: [['player', 30, HOUR]],
     look: [['player', 60, HOUR]],
@@ -137,6 +140,7 @@ const WORDS: Record<string, string> = {
     slow_down: 'A lot comes from your network right now. Please try again in a minute, or use another one, like mobile data.',
     too_often: 'That was a lot in a short time. Please try again a little later, in an hour at the latest.',
     tomorrow: 'There were too many checks today. Please try again tomorrow.',
+    too_late: 'This message can’t be reported any more.',
     broken: 'Something went wrong on our side. Please try again.'
 };
 
@@ -305,11 +309,13 @@ export function createHandler(db: Any, deps: {
 
     /* { you, own }: your name tag, and what only you get to know */
     const aboutYou = (player: string) => run('ww_you', { p_player: player, p_now: iso(now()) });
+    /* the made-up word for a player in there, always the same one */
+    const whoIs = async (player: string) => (await print('whale-world room|' + (serverKey() ?? '') + '|' + player)).slice(0, 24);
     /* The way into the room where whales see each other, or null. It is an extra: whatever goes wrong with it, you walk as before. */
     async function townOf(player: string) {
         try {
-            const is = room.ready() ? await run('ww_town_pass', { p_player: player }) : null;
-            return is && await room.pass((await print('whale-world room|' + (serverKey() ?? '') + '|' + player)).slice(0, 24), is);
+            const who = await whoIs(player), is = room.ready() ? await run('ww_room_pass', { p_player: player, p_room: who, p_now: iso(now()) }) : null;
+            return is && await room.pass(who, is);
         } catch { return null; }
     }
     /* "no", with everything the page needs to go on */
@@ -396,6 +402,16 @@ export function createHandler(db: Any, deps: {
             return { ...await aboutYou(visit.player), town: await townOf(visit.player), now: now() };
         },
 
+        /* What was said, by whom and when comes from the room, not from the page. The one who said it gets to know nothing. */
+        async report(b) {
+            const visit = await visitOf(b);
+            await isOpen();
+            await limit('report', '', visit.player);
+            const r = await room.report(b.report, await whoIs(visit.player));
+            if (!r || !await run('ww_report', { p_by: visit.player, p_message: r.number, p_words: r.text, p_said: iso(r.said), p_room: r.who, p_name: r.name, p_now: iso(now()) })) throw new No(409, 'too_late');
+            return { ok: true };
+        },
+
         /* A wallet without a whale says so now, before the player does anything for it. When the indexer doesn't know, we go on. Its list
            stays with the code, and nobody gets to see it before the wallet is theirs. */
         async wallet_code(b) {
@@ -470,7 +486,7 @@ export function createHandler(db: Any, deps: {
         }
     };
 
-    const admin = createAdmin({ run, now, No, printOfNetwork, room, problems: () => proof.problems(may()), password: deps.password ?? (() => undefined), serverKey });
+    const admin = createAdmin({ run, now, No, printOfNetwork, room, whoIs, problems: () => proof.problems(may()), password: deps.password ?? (() => undefined), serverKey });
 
     /* ---------- the way in and out ---------- */
 

@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import Town from '../world/map.js';
 import Game from '../world/game.js';
 import { createRules } from '../cloudflare/whale-town/chat-rules.js';
-import { createRoom, CODES, TALK } from '../cloudflare/whale-town/room.js';
+import { createRoom, CODES, KEEP, TALK } from '../cloudflare/whale-town/room.js';
 const kept = createRequire(import.meta.url)('./world-words.js').read();
 
 let passed = 0, failed = 0;
@@ -128,6 +128,37 @@ await test('room: when the rules break, nobody hears the message, and walking go
 await test('room: nonsense on the line closes it, as before', () => { ['{"say":5}', '{"say":"a","x":1}', '{"say":"a"', '{"say":"' + 'x'.repeat(3000) + '"}'].forEach((m) => { const t = town(), a = t.come('a'); t.now += 5000; t.room.hear(a.seat, m); assert.strictEqual(a.closed, CODES.nonsense, m.slice(0, 20)); }); });
 await test('room: a flood closes the line, like a flood of steps', () => { const t = town(), a = t.come('a'); for (let i = 0; i < 60; i++) t.room.hear(a.seat, '{"say":"a"}'); assert.strictEqual(a.closed, CODES.often); });
 await test('room: nothing of the pass goes out with a message', () => { const t = town(), a = t.come('who-am-i', { name: 'Deez', whale: 9876 }), b = t.come('b'); t.say(a, 'gm'); assert.ok(!/who-am-i|9876/.test(JSON.stringify(b.got) + JSON.stringify(a.got))); });
+
+/* ---------- the switch, mutes and reports ---------- */
+
+const reports = (p) => news(p, 'report').flat(2), settle = () => new Promise((r) => setTimeout(r, 5));
+const seals = { seal: async (what) => 'sealed ' + JSON.stringify(what) };
+await test('room: a pass that says no chat is not enough to chat, unless the switch was turned after it was made', () => {
+    const t = town(); t.now += 1000; const a = t.come('a', { talk: false }), b = t.come('b', { talk: true }); assert.deepStrictEqual([news(a, 'chat'), news(b, 'chat')], [[], ['write']]); t.say(a, 'hi'); t.say(b, 'gm'); assert.deepStrictEqual([texts(a), news(a, 'no'), texts(b)], [[], ['off'], ['gm']]);
+    t.room.talk('everybody', t.now); t.room.tick(); assert.deepStrictEqual(news(a, 'chat'), ['write']); t.now += 1000; t.room.renew(b.seat, t.pass('b', { talk: false })); t.room.tick(); assert.strictEqual(news(b, 'chat').at(-1), 'off'); assert.strictEqual(b.closed, null);
+});
+await test('room: the owner mutes somebody at once, an older pass or coming back doesn’t help, and lifting it counts at once too', () => {
+    const t = town(), old = t.pass('a'); let a = t.come('a'); const b = t.come('b'); t.now += 1000; t.room.quiet('a', t.now + 60 * MIN, t.now); t.room.tick(); assert.strictEqual(news(a, 'chat').at(-1), 'muted'); t.say(a, 'hey'); assert.deepStrictEqual([texts(b), news(a, 'no'), a.closed], [[], ['muted'], null]);
+    t.room.renew(a.seat, { ...old, at: old.at + 500 }); t.say(a, 'hey'); t.room.gone(a.seat); a = t.come('a', { at: old.at + 600 }); assert.deepStrictEqual(news(a, 'chat'), ['muted']); t.say(a, 'hey'); assert.deepStrictEqual(texts(b), []);
+    t.room.quiet('a', 0, 1e12); t.room.tick(); assert.strictEqual(news(a, 'chat').at(-1), 'muted', 'an older order'); t.now += 1000; t.room.quiet('a', 0, t.now); t.say(a, 'back'); assert.deepStrictEqual(texts(b), ['back']); assert.ok(!JSON.stringify(b.got).includes('muted'), 'the others don’t get to know');
+});
+await test('room: a muted player stays muted with the next passes, which say it themselves', () => { const t = town(), a = t.come('a'); t.now += 1000; const end = t.now + 60 * MIN; t.room.quiet('a', end, t.now); for (let i = 0; i < 4; i++) { t.now += 5 * MIN; t.room.renew(a.seat, t.pass('a', { quiet: end })); t.room.tick(); } t.say(a, 'hey'); assert.strictEqual(news(a, 'no').at(-1), 'muted'); });
+await test('room: a report comes sealed to whoever asked, with what was really said, and nobody else hears of it', async () => {
+    const t = town(seals), a = t.come('a', { name: 'Deez' }), b = t.come('b'), c = t.come('c', { unseen: true }); t.say(a, 'you smell'); const [number] = news(b, 'said')[0], at = t.now; t.now += 60000;
+    t.room.hear(b.seat, JSON.stringify({ report: number })); t.room.hear(c.seat, JSON.stringify({ report: number })); await settle(); t.room.tick(); const [n, text] = reports(b);
+    assert.strictEqual(n, number); assert.deepStrictEqual(JSON.parse(text.slice(7)), { number, text: 'you smell', said: at, who: 'a', name: 'Deez', by: 'b', at: t.now }); assert.match(reports(c)[1], /"by":"c"/, 'who hides can report too'); assert.deepStrictEqual(news(a, 'report'), []);
+});
+await test('room: no report of a message of your own, a made-up one, one that is too old, or without the chat', async () => {
+    const t = town(seals), a = t.come('a'), b = t.come('b'); t.say(a, 'one'); const [number] = news(b, 'said')[0], ask = async (p, n) => { t.room.hear(p.seat, JSON.stringify({ report: n })); await settle(); t.room.tick(); return reports(p).at(-1); };
+    assert.strictEqual(await ask(a, number), null); assert.strictEqual(await ask(b, 'ab'.repeat(6)), null); assert.notStrictEqual(await ask(b, number), null);
+    for (let i = 0; i < 6; i++) { t.now += 5 * MIN; for (const p of [a, b]) t.room.renew(p.seat, t.pass(p.who)); t.room.tick(); } assert.strictEqual(await ask(b, number), null); t.say(a, 'two'); const next = news(b, 'said').at(-1)[0]; t.room.talk('off'); assert.strictEqual(await ask(b, next), null); t.room.talk('everybody'); assert.strictEqual(await ask(b, next), null, 'off forgets everything');
+    const bare = town(), d = bare.come('d'), f = bare.come('f'); bare.say(d, 'hi'); bare.room.hear(f.seat, JSON.stringify({ report: news(f, 'said')[0][0] })); await settle(); bare.room.tick(); assert.strictEqual(reports(f)[1], null); assert.deepStrictEqual([a.closed, b.closed, f.closed], [null, null, null]);
+});
+await test('room: it remembers only so many messages', async () => {
+    const t = town(seals), all = []; for (let i = 0; i < 20; i++) all.push(t.come('p' + i)); const b = all[0]; let n = 0; while (n <= KEEP.most) { t.now += 7000; for (const p of all.slice(1)) { t.room.renew(p.seat, t.pass(p.who)); t.room.hear(p.seat, JSON.stringify({ say: 'm' + n++ })); } t.room.renew(b.seat, t.pass(b.who)); t.room.tick(); }
+    const sent = news(b, 'said'); t.room.hear(b.seat, JSON.stringify({ report: sent[0][0] })); t.room.hear(b.seat, JSON.stringify({ report: sent.at(-1)[0] })); await settle(); t.room.tick(); const r = reports(b); assert.deepStrictEqual([r[0], r[1]], [sent[0][0], null]); assert.ok(r[3]);
+});
+await test('room: nonsense as a report closes the line', () => { ['{"report":5}', '{"report":"abc"}', '{"report":"' + 'a'.repeat(12) + '","x":1}'].forEach((m) => { const t = town(seals), a = t.come('a'); t.room.hear(a.seat, m); assert.strictEqual(a.closed, CODES.nonsense, m); }); });
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

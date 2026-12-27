@@ -13,7 +13,9 @@
    shown(): from now on the others can see you, unless you hide.
    chat: { may(voice), said(whale, message), no(why) }, see chat.js; the
    whale is null when it can't be seen yet. others.talk(text) says
-   something: false when there is no line.
+   something: false when there is no line. others.report(number) asks the
+   room for that message, sealed for our login server: it comes with
+   chat.sealed(number, text), null when the room doesn't know it any more.
 
    The room is ours, at Cloudflare (cloudflare/whale-town, there you find
    what is said on the line). It only tells names and looks, no numbers
@@ -55,7 +57,7 @@
 
     function start(o) {
         const now = o.now || function () { return performance.now(); }, random = o.random || Math.random;
-        const chat = o.chat || { may: function () {}, said: function () {}, no: function () {} };
+        const chat = o.chat || { may: function () {}, said: function () {}, no: function () {}, sealed: function () {} };
         const open = o.open || function (url, words) { return new WebSocket(url, words); };
         const all = new Map();           /* id -> { w: the whale, path: where it goes, ... } */
         let way = null, since = 0;       /* the newest { url, pass }, and since when */
@@ -123,6 +125,12 @@
             return true;
         }
 
+        function report(number) {
+            if (!line || !line.open) return false;
+            line.ws.send(JSON.stringify({ report: number }));
+            return true;
+        }
+
         /* ---------- what the room says ---------- */
 
         function hear(text) {
@@ -139,6 +147,7 @@
             if (VOICES.includes(m.chat)) chat.may(line.voice = m.chat);
             list(m.said).forEach(spoken);
             if (typeof m.no === 'string') chat.no(m.no);
+            list(m.report).forEach(function (r) { chat.sealed(r[0], typeof r[1] === 'string' ? r[1] : null); });
             (Array.isArray(m.out) ? m.out : []).forEach(drop);
             if (m.back) {
                 const t = now();
@@ -257,7 +266,7 @@
         }
 
         return {
-            town: town, step: step, talk: talk,
+            town: town, step: step, talk: talk, report: report,
             open: function () { return !!way; },                 /* is there a way into the room? */
             rest: function () { say(true, true); },
             leave: function () { way = null; waits = false; tries = 0; next = 0; cut(); clear(); }

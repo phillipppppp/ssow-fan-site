@@ -102,16 +102,28 @@
 
     let hides = false;                   /* you don't want to be seen */
     const STILL = { x: 0, y: 0 };        /* nobody walks while typing */
-    const chat = Chat.start({ bar: document.querySelector('.Bar'), town: $('town'), keep: keep, send: function (text) { return others.talk(text); } });
+    const chat = Chat.start({ bar: document.querySelector('.Bar'), town: $('town'), keep: keep, send: function (text) { return others.talk(text); }, busy: function () { return !scene.me || !$('gate').hidden || !!document.querySelector('.Bar .Menu:not([hidden])'); }, report: report,
+        hush: function (name) { scene.whales.forEach(function (w) { if (w !== me && w.tag && w.tag.name === name) w.says = null; }); } });
     World.chat = chat;
     const others = Others.start({
         me: function () { return scene.me; }, map: function () { return World.town; },
         add: function (w) { scene.whales.push(w); }, remove: function (w) { const i = scene.whales.indexOf(w); if (i >= 0) scene.whales.splice(i, 1); },
         make: Art.fromRoom, guest: Art.guest,
-        chat: { may: chat.may, no: chat.no, said: function (w, m) { if (w) w.says = { text: m.text, until: performance.now() + SAYS }; chat.said(m); } },
+        chat: { may: chat.may, no: chat.no, sealed: sealed, said: function (w, m) { if (chat.said(m) && w) w.says = { text: m.text, until: performance.now() + SAYS }; } },
         shown: function () { if (!hides && !keep.get('seen')) $('seen').hidden = false; }
     });
     World.others = others;
+    /* A report: the room gives us the message sealed, and we take it to the login server. So nobody can make one up, and the page isn't believed. */
+    const waiting = new Map();           /* number of the message -> what to do when it comes */
+    function report(number) {
+        const why = function (w) { return Object.assign(new Error(w), { why: w }); };
+        return new Promise(function (ok, no) {
+            if (!others.report(number)) { no(why('line')); return; }
+            const timer = setTimeout(function () { waiting.delete(number); no(why('line')); }, 8000);
+            waiting.set(number, function (text) { clearTimeout(timer); waiting.delete(number); if (text) ok(text); else no(why('too_late')); });
+        }).then(function (text) { return World.gate.report(text); });
+    }
+    function sealed(number, text) { if (waiting.has(number)) waiting.get(number)(text); }
     $('seen-ok').addEventListener('click', function () { keep.set('seen', 'yes'); $('seen').hidden = true; });
     document.addEventListener('visibilitychange', function () { if (document.hidden) others.rest(); });
     /* town: the way to them from the gate, or null. On your own computer it is that computer, by whatever address you came. */
@@ -206,6 +218,7 @@
         if (door !== shown) {
             shown = door;
             sign.hidden = !door;
+            chat.door(!!door);
             if (door) { $('enter').textContent = 'Enter ' + door.name; $('enter').href = '../' + door.page; if (sound) sound.knock(); }
             else if (scene.me) keep.forget('door');
         }
@@ -237,8 +250,7 @@
     window.addEventListener('keydown', function (e) {
         /* on a button or in a field Enter has its own work to do */
         if (e.key !== 'Enter' || e.repeat || !scene.me || e.ctrlKey || e.metaKey || e.altKey || Zoom.typing(e) || (e.target.closest && e.target.closest('button, a'))) return;
-        if (shown) { e.preventDefault(); $('enter').click(); }
-        else if (chat.type()) e.preventDefault();                  /* away from the doors it is for the chat */
+        if (shown) { e.preventDefault(); $('enter').click(); }      /* away from the doors it is for the chat, see chat.js */
     });
     /* a button that was clicked gives the keys back to the game */
     window.addEventListener('click', function (e) { const on = document.activeElement; if (e.detail && on && on.tagName === 'BUTTON') on.blur(); });

@@ -268,7 +268,7 @@ async function start(open, real, listen_, crowd, chat) {
         console.log('\n  Whale World with 20 pretend whales is ready. You don’t have to log in.\n\n  On this computer:   ' + mine + '/world/' + (here ? '\n  On your phone:      http://' + here + ':' + port + '   (in the same Wi-Fi)' : '\n  On your phone:      not now. This computer is not on a home network. If a VPN is on, turn it off and start again.')
             + '\n\n  Open both at the same time, and your computer and your phone see each other too.\n  Leave this window open while you play. Nothing is published.\n  If Windows asks, allow Node.js on private networks.\n');
         if (chat && !door.talks) console.log('  The chat is off: the lists of bad words are missing. They belong in\n  ' + require('./world-words.js').FOLDER + '\n');
-        else if (chat) console.log('  The chat is on, and the pretend whales talk and answer you.\n  Changed the lists of bad words? Close this window and start again.\n');
+        else if (chat) console.log('  The chat is on, and the pretend whales talk and answer you.\n\n  The admin page:     ' + mine + '/world/admin.html   (only on this computer)\n                      password for this test: ' + door.password + '\n\n  Changed the lists of bad words? Close this window and start again.\n');
         if (open && process.platform === 'win32') spawn('cmd', ['/c', 'start', '', mine + '/world/'], { stdio: 'ignore', windowsHide: true });
         return;
     }

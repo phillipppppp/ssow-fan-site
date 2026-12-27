@@ -691,6 +691,15 @@ body:has(#menu:not([hidden])) .Seen { visibility: hidden; }        /* the open p
 .Chat-line + .Chat-line { margin-top: 3px; }
 .Chat-line .Badge { display: inline-block; margin: 0 4px 0 0; vertical-align: -3px; }
 .Chat-name { margin-right: 3px; font-weight: 900; color: var(--accent); }
+button.Chat-name { padding: 0; text-align: start; background: none; border: 0; border-radius: 3px; cursor: pointer; overflow-wrap: anywhere; }
+button.Chat-name:hover { text-decoration: underline; text-underline-offset: 3px; }
+.Chat-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 5px 0 8px; font-size: 0.9rem; font-weight: 800; }
+.Chat-acts span { flex: 1 0 100%; }
+.Chat-act { min-height: 34px; padding: 0 0.7rem; font-size: 0.9rem; font-weight: 800; color: var(--text); background: var(--paper-2); border: 2px solid var(--ink); border-radius: 8px; overflow-wrap: anywhere; }
+.Chat-act:hover { background: var(--paper); }
+.Chat-mute { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.Chat-muted { display: block; width: 100%; min-height: 32px; padding: 4px 12px; font-size: 0.85rem; font-weight: 800; text-align: start; color: var(--text-2); background: none; border: 0; border-top: 1px solid var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.Chat-muted[hidden] { display: none; }
 .Chat-line.is-mine .Chat-name { color: inherit; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .Chat-empty { font-weight: 700; color: var(--text-2); }
 .Chat-note, .Chat-only { padding: 6px 12px; font-size: 0.9rem; font-weight: 800; line-height: 1.3; }
@@ -716,6 +725,8 @@ body:has(#menu:not([hidden])) .Seen { visibility: hidden; }        /* the open p
     .Chat-list { height: clamp(60px, calc((100vh - var(--keys, 0px)) * 0.24), 210px); padding: 8px 14px; }
     .Chat-line, .Chat-empty { font-size: 1.05rem; }
     .Chat-note, .Chat-only { padding: 8px 14px; font-size: 1rem; }
+    .Chat-act { min-height: 44px; font-size: 1rem; }
+    .Chat-muted { min-height: 44px; font-size: 1rem; padding: 4px 14px; }
     .Chat-form input { height: 50px; font-size: 1.05rem; }
     .Chat-send { min-height: 50px; padding: 0 1.1rem; }
 }

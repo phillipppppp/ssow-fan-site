@@ -1,21 +1,25 @@
 /* ============================================================
    Whale World — our server at Cloudflare, where checked holders see
-   each other walk. One room for the whole square, 20 whales at most.
+   each other walk, and can chat. One room for the whole square, 20 whales at most.
 
        GET  /walk     a line (WebSocket) into the room. The pass comes as its second "protocol": so it is in no address and in no log
-       POST /switch   an order from our login server: off, testers or everybody
+       POST /switch   an order from our login server: off, testers or everybody, the same for the chat, or who may only read in it
 
    Everything else is refused, and so is everybody without a good pass,
    before the room gets to know about it. Without SECRET it is off.
-   The rules of the room are in room.js. When all of this is away or its
+   The rules of the room are in room.js. What people say is not kept and
+   not in a log. WORDS_FILIPINO and WORDS_ENGLISH are the lists of bad
+   words, private like SECRET (tools/world-words.js): without both of
+   them the chat can't be turned on (409), and walking goes on. When all of this is away or its
    free limit is used up, the town goes on without other whales.
    ============================================================ */
 
 import { DurableObject } from 'cloudflare:workers';
 import Town from '../../world/map.js';
 import Game from '../../world/game.js';
-import { unseal } from '../../supabase/functions/whale-world/pass.js';
+import { seal, unseal } from '../../supabase/functions/whale-world/pass.js';
 import { createRoom } from './room.js';
+import { createRules } from './chat-rules.js';
 import { lookOf } from './look.js';
 
 const PROTOCOL = 'whale-town', MINUTE = 60000, TICK = 200, ROUND = 5000;
@@ -28,7 +32,13 @@ async function passOf(env, text) {
         && Number.isFinite(p.at) && Number.isFinite(p.until) && p.until > Date.now() ? p : null;
 }
 const passIn = (req) => { const [first, text, more] = (req.headers.get('Sec-WebSocket-Protocol') || '').split(',').map((s) => s.trim()); return first === PROTOCOL && text && more === undefined ? text : ''; };
-const orderOf = async (env, text) => { const o = await unseal(env.SECRET, 'switch', text); return o && ['off', 'testers', 'everybody'].includes(o.mode) && Math.abs(Date.now() - o.at) < 2 * MINUTE ? o : null; };
+const isMode = (v) => ['off', 'testers', 'everybody'].includes(v);
+/* { mode }, { chat }, or { who, quiet: until when } */
+const orderOf = async (env, text) => {
+    const o = await unseal(env.SECRET, 'switch', text), good = o && (isMode(o.mode) || isMode(o.chat) || typeof o.who === 'string' && !!o.who && Number.isFinite(o.quiet));
+    return good && Math.abs(Date.now() - o.at) < 2 * MINUTE ? o : null;
+};
+const rulesOf = (env) => { try { return [env.WORDS_FILIPINO, env.WORDS_ENGLISH].every((l) => typeof l === 'string' && createRules([l])) ? createRules([env.WORDS_FILIPINO, env.WORDS_ENGLISH]) : null; } catch { return null; } };
 
 export default {
     async fetch(req, env) {
@@ -50,8 +60,13 @@ export class Square extends DurableObject {
     constructor(ctx, env) {
         super(ctx, env);
         this.timer = this.round = null;
-        this.room = createRoom({ now: Date.now, map: Town, speed: Game.SPEED, look: (n) => this.look(n), wake: () => this.wake() });
-        ctx.blockConcurrencyWhile(async () => { this.order = await ctx.storage.get('order') || { mode: 'off', at: 0 }; this.room.turn(this.order.mode); });
+        this.room = createRoom({ now: Date.now, map: Town, speed: Game.SPEED, look: (n) => this.look(n), wake: () => this.wake(), rules: rulesOf(env), seal: (what) => seal(env.SECRET, 'report', what) });
+        ctx.blockConcurrencyWhile(async () => { 
+            this.order = await ctx.storage.get('order') || { mode: 'off', at: 0 };
+            this.chat = await ctx.storage.get('chat') || { mode: 'off', at: 0 };
+            this.room.turn(this.order.mode);
+            this.room.talk(this.chat.mode, this.chat.at);
+        });
     }
     /* what is new goes out together, five times a second. While somebody is there, we look now and then who has to leave. */
     wake() {
@@ -70,6 +85,15 @@ export class Square extends DurableObject {
     async fetch(req) {
         if (req.method === 'POST') {
             const order = await orderOf(this.env, await req.text());
+            if (order && order.who) { this.room.quiet(order.who, order.quiet, order.at); return no(200); }
+            if (order && order.chat) {
+                if (order.at <= this.chat.at) return no(403);
+                if (order.chat !== 'off' && !this.room.talk(order.chat, order.at)) { this.room.talk(this.chat.mode, this.chat.at); return no(409); }
+                this.chat = { mode: order.chat, at: order.at };
+                this.room.talk(order.chat, order.at);
+                await this.ctx.storage.put('chat', this.chat);
+                return no(200);
+            }
             if (!order || order.at <= this.order.at) return no(403);
             this.order = { mode: order.mode, at: order.at };
             this.room.turn(order.mode);

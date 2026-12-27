@@ -308,7 +308,7 @@
                 stage.show(n);
                 Choose.picture(n).then(function (p) { Choose.put(one, p); }, function () { /* the shadow and the number are enough here */ });
             };
-            field.addEventListener('input', function () { says.hidden = true; clearTimeout(timer); timer = setTimeout(see, PAUSE); });
+            field.addEventListener('input', function () { says.hidden = true; clearTimeout(timer); timer = setTimeout(function () { if (field.isConnected) see(); }, PAUSE); });      /* you may have left this card by then */
             const form = make('form', { className: 'Gate-name', noValidate: true }, [field, make('button', { type: 'submit', className: 'Gate-btn is-gold', textContent: 'That’s my whale' })]);
             form.addEventListener('submit', function (e) {
                 e.preventDefault();

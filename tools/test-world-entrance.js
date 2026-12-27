@@ -717,7 +717,11 @@ async function wallets(at) {
             await b.push('Sign out'); await b.says(OPEN); assert.deepStrictEqual(await b.kept(), []);
             for (let n = 0; n < 60 && !await b.eval('window.came === true'); n++) await new Promise(function (ok) { setTimeout(ok, 100); });
             assert.strictEqual(await b.eval('window.came'), true); assert.deepStrictEqual(await b.kept(), [], 'nothing comes back later'); await b.eval('window.WhaleArt.ask = window.slow; 0');
-            await b.dev({ does: 'check', on: false }); await b.login('holder.two'); await b.whale(5714); await b.name('Second'); await b.inside(5714);
+            await b.dev({ does: 'check', on: false }); await b.login('holder.two'); await b.says('Type the number of your OG whale');
+            /* nor the number you were just typing */
+            await b.eval('(function (f) { f.value = "4203"; f.dispatchEvent(new Event("input", { bubbles: true })); Array.from(document.querySelectorAll("#card button")).find(function (x) { return x.textContent === "Sign out"; }).click(); })(document.getElementById("my-whale"));0');
+            await b.says(OPEN); await sleep(1200); assert.deepStrictEqual(await b.kept(), [], 'a whale typed just before signing out');
+            await b.login('holder.two'); await b.whale(5714); await b.name('Second'); await b.inside(5714);
             await b.dev({ does: 'check', on: true }); await b.eval('World.gate.beat()'); assert.match(await b.says(YOURS), /Only checked whales can come in now\. #5714 isn’t checked yet/);
         });
         await test('checks: “no whale in there” and “nobody knows” are two things, and you can look again after both', async function () {

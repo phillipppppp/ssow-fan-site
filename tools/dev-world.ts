@@ -28,7 +28,8 @@
 // the switch is on the admin page. --crowd turns it on, with 20 pretend
 // whales in it, and nobody has to log in: the page gets a visit of a
 // test account that is ready to walk (try.js asks for it). This computer
-// gets the first one, every other device the second.
+// gets the first one, every other device the second. --chat: they also
+// talk, and so can you. That needs the lists of words (world-words.js).
 //
 // POST /dev { does, ... } is what that page and the test panel (try.js)
 // can do:
@@ -41,6 +42,7 @@
 //   ready { n }               → { key } of a visit with a checked whale and
 //                               a name, of the first (0) or second (1)
 //                               test account
+//   talk { mode }             → the chat off, for testers or everybody
 //   nick { id, nick }         → another name in the SSoW server
 //   discord { down }          → Discord doesn't answer any more; the same
 //                               with opensea and indexer
@@ -140,6 +142,7 @@ async function ready(n: number) {
 }
 const visits: Promise<string>[] = [], visit = async (n: 0 | 1) => ({ key: await (visits[n] ??= ready(n)) });
 if (crowded) { await client.rpc('ww_together', { p_mode: 'everybody', p_now: new Date(now()).toISOString() }); room.fill(); }
+const talks = crowded && Deno.args.includes('--chat') ? room.chatter() : null;
 
 /* ---------- the pretend page and the test panel ---------- */
 
@@ -170,6 +173,7 @@ const DOES: Record<string, (b: any) => unknown> = {
     /* a page that has one of the two visits already keeps it */
     async crowd(b) { return !crowded ? { key: null } : b.key && (await Promise.all(visits)).includes(b.key) ? { key: b.key } : await visit(b.mine ? 0 : 1); },
     ready: (b) => visit(b.n ? 1 : 0),
+    talk: (b) => ({ on: room.talk(b.mode) }),
     nick(b) { account(b.id).nick = b.nick; return true; },
     discord(b) { pretend.mood = b.down === true ? 'down' : 'good'; return { down: b.down === true }; },
     opensea(b) { sea.opensea.mood = b.down === true ? 'down' : 'good'; return { down: b.down === true }; },
@@ -184,7 +188,7 @@ const DOES: Record<string, (b: any) => unknown> = {
 
 Deno.serve({
     port, hostname: '127.0.0.1',
-    onListen: (at) => console.log('ready ' + JSON.stringify({ port: at.port, password, checks }))
+    onListen: (at) => console.log('ready ' + JSON.stringify({ port: at.port, password, checks, talks }))
 }, async (req) => {
     if (new URL(req.url).pathname === '/walk') return await room.walk(req);
     if (new URL(req.url).pathname !== '/dev') return await handle(req);

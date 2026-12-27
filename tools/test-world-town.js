@@ -65,10 +65,10 @@ test('only decorations 1 to 8 are used', function () {
 
 test('everything the first visit loads is far below 1 MB', function () {
     let size = 0;
-    /* not the owner's test panel and admin page, and not the pictures that only come at New Year. Counted as they are here: on the way to the visitor the programs are packed to about a third. 73 KB of it is the sound, in place of files of many MB, and 17 KB the other whales. */
+    /* not the owner's test panel and admin page, and not the pictures that only come at New Year. Counted as they are here: on the way to the visitor the programs are packed to about a third. 73 KB of it is the sound, in place of files of many MB, 17 KB the other whales and 10 KB the chat. */
     const add = function (dir) { fs.readdirSync(dir, { withFileTypes: true }).forEach(function (f) { if (/^(try\.js|party\.png|admin\.\w+)$/.test(f.name)) return; if (f.isDirectory()) add(path.join(dir, f.name)); else size += fs.statSync(path.join(dir, f.name)).size; }); };
     add(WORLD);
-    assert(size < 800000, Math.round(size / 1024) + ' KB');
+    assert(size < 820000, Math.round(size / 1024) + ' KB');
 });
 
 test('the picture is not too big for a phone', function () {

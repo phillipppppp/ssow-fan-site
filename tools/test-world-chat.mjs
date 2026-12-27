@@ -1,0 +1,133 @@
+// Tests for the chat of the town: what may be said (cloudflare/whale-town/chat-rules.js), and how the room
+// passes it on (room.js). Without Cloudflare, with a pretend clock and pretend players.
+//   node tools/test-world-chat.mjs
+// The real lists of bad words are private and not in here: tools/world-words.js knows where they are. When
+// they are on this computer, ordinary sentences are tried with them too.
+import assert from 'node:assert';
+import { createRequire } from 'node:module';
+import Town from '../world/map.js';
+import Game from '../world/game.js';
+import { createRules } from '../cloudflare/whale-town/chat-rules.js';
+import { createRoom, CODES, TALK } from '../cloudflare/whale-town/room.js';
+const kept = createRequire(import.meta.url)('./world-words.js').read();
+
+let passed = 0, failed = 0;
+async function test(name, run) {
+    try { await run(); passed++; console.log('ok    ' + name); } catch (e) { failed++; console.log('FAIL  ' + name + '\n        ' + String(e.stack || e).split('\n').slice(0, 7).join('\n        ')); }
+}
+
+/* ---------- what may be said ---------- */
+
+/* mild ones, only for tests */
+const WORDS = '# a note\npoop\n*darn*\nputa\nass\nblip blop\ntin foil\ndick\nok: moby dick\nulol\n';
+const rules = createRules([WORDS]), why = (t) => rules.check(t).why || null, all = (list, is) => list.forEach((t) => assert.strictEqual(why(t), is, JSON.stringify(t)));
+
+await test('rules: a message comes back tidy, with letters of every alphabet and emojis', () => {
+    assert.deepStrictEqual(rules.check('  gm   whales 🐳👨‍👩‍👧 \n how are you? '), { text: 'gm whales 🐳👨‍👩‍👧 how are you?' });
+    ['Kumusta ka na, Kuya?', 'Привет', '你好', 'สวัสดีครับ', 'مرحبا', '¡Hola! ¿Qué tal?', '<b>hi</b> & <script>x</script>', '1 < 2 && 3 > 2'].forEach((t) => assert.deepStrictEqual(rules.check(t), { text: t }));
+});
+await test('rules: nothing, only blanks, too long, or no text at all', () => {
+    ['', '   ', '\u200b\u200b', '\u2800', '\u3164', null, 5, {}, ['a']].forEach((t) => assert.strictEqual(why(t), 'empty', JSON.stringify(t)));
+    assert.strictEqual(why('ab '.repeat(33) + 'a'), null); assert.strictEqual(why('🐳'.repeat(100)), null); assert.strictEqual(why('ab '.repeat(33) + 'abc'), 'long'); assert.strictEqual(why('x'.repeat(100000)), 'long');
+});
+await test('rules: invisible signs, signs that turn the writing around, and towers of accents are taken out', () => {
+    assert.strictEqual(rules.check('he\u200bl\u202elo\u0007').text, 'hello'); assert.ok(rules.check('Z' + '\u0301'.repeat(50) + 'o').text.length <= 5); assert.strictEqual(rules.check('é à ñ').text, 'é à ñ');
+});
+await test('rules: links, however they are written', () => all([
+    'https://evil.com', 'go to evil.com now', 'evil.com/claim', 'www.evil.site', 'http evil', 'hxxp://evil', 'evil . com', 'evil .com', 'evil. com', 'evil dot com', 'evil (dot) com', 'evil[.]xyz', 'evil d o t com', 'e v i l . c o m', 'evil,com',
+    'h t t p s : / / evil', 'ｅｖｉｌ．ｃｏｍ', 'evil。com', 'evil•com', 'еvil.соm', 'evil.c0m', 'evil.c\u200bom', 'EVIL.COM', 'mint-whales.xyz', 'opensea.io', 'free nft at claim.app', 'me@mail.com', 'name at gmail dot com', 'vitalik.eth', 'send to deez . eth', 'deez dot eth', 'bit.ly/abc', 't.me/abc', 'w w w . evil', '1.2.3.4/abc', 'evil·io', 'evil.co.uk', 'ssow.finance', 'evil/.com', 'evil._com'
+], 'link'));
+await test('rules: Discord and Telegram invites', () => all(['discord.gg/abc', 'discord gg abc', 'd i s c o r d . g g / abc', 'disc0rd.gg', 'dïscord․gg', 'discord com invite abc', 'discord (dot) gg', 'dsc.gg/abc', 'discordapp invite', 'discord/invite/abc', 'telegram.me/x', 'join t . me / abc'], 'link'));
+await test('rules: wallet addresses, however they are written', () => all([
+    '0x7a5e1bC04d9f3A2286417b5C9d0e8F1a2B3c4D5e', '7a5e1bC04d9f3A2286417b5C9d0e8F1a2B3c4D5e', '0x7a5e1b', '0x 7a5e 1bc0 4d9f 3a22', '0 x 7 a 5 e 1 b c 0 4 d 9 f', '0x-7a5e-1bc0-4d9f', 'Ox7a5e1bc04d9f3a22', '7a5e 1bc0 4d9f 3a22 8641', '0х7a5e1bc04d9f',
+    '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU', 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq', 'ronin:7a5e1bc04d9f3a2286417b5c9d0e8f1a2b3c4d5e'
+], 'address'));
+await test('rules: bad words, also stretched, with signs, digits, dots, blanks and letters of other alphabets', () => all([
+    'poop', 'you POOP!', 'pooooop', 'p00p', 'p.o.o.p', 'p o o p', 'p-o-o-p', 'po op', 'p*op', 'рооp', 'poops', 'you darnhead', 'd4rn', 'daaarn', 'blip blop', 'blip  BLOP', 'blipblop', 'blip-blop', 'puta', 'putang', 'pu ta', '@ss', 'a$$', 'as5', 'dick', 'pooppoop', 'p\u200boop', 'pöop', '𝓹𝓸𝓸𝓹', 'ⓟⓞⓞⓟ', 'po_op', 'poop1', 'xx poop xx', 'tin foil', 'moby  dick and dick'
+], 'rude'));
+await test('rules: harmless words with a bad one in them, or next to each other, are fine', () => all([
+    'pass the class', 'put a whale there', 'I love u lol', 'I saw Moby Dick', 'reputation', 'spoop', 'a s soon', 'assassin', 'tin and foil', 'as soon as', '455 whales', 'as s... ok', 'dickens', 'compute'
+], null));
+await test('rules: ordinary sentences are no link and no address', () => all([
+    'gm everyone', 'ok. me too', 'yes. so good', 'nice one. gg', 'gg wp', 'I sold it. eth is up', 'eth to the moon', '1.5 eth floor', 'price is 0.25', 'see you at 7.30', 'wait...what', 'hmm... ok', 'lol...no', 'e.g. a whale', 'I.D. please', '10:30pm', '1/2 or 3/4', 'on 28 dec 8pm or 29 at 9', '2pm 3pm 4pm ok', 'join us in discord', 'the discord is great', 'app is cool. link it later',
+    'connect the dot to me', '10x a good trade', '0x is a prefix', 'whale 1234 and 5678', '1000000000000000 whales', 'awwww what', 'haha www', 'net worth', 'come here', 'com', 'I like io games', 'a.m. or p.m.', 'Mr. Whale', 'wow!nice', 'hahahahahahahahahahahahahahaha', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'Salamat po! Ingat.', 'at 3.45pm. Ok', '3 2 1 go', 'level 99 in 2 days, 4 to go'
+], null));
+await test('rules: without a single word in the lists there are no rules, and then there is no chat', () => { [[], [''], ['# only a note\n\n'], [undefined], ['ok: this']].forEach((l) => assert.strictEqual(createRules(l), null)); });
+await test('rules: signs with a meaning in a pattern do no harm in a list', () => { const r = createRules(['a+b(\n[x\npoop\n**\n*\n']); assert.strictEqual(r.check('hello there').why, undefined); assert.strictEqual(r.check('poop').why, 'rude'); });
+await test('rules: they are quick, also with nasty text', () => {
+    const real = createRules(kept.length ? kept : [WORDS]), nasty = ['a'.repeat(100), 'a '.repeat(50), 'p.'.repeat(50), '0x'.repeat(50), '.'.repeat(100), 'w'.repeat(100), '1a'.repeat(50), '*'.repeat(100), 'fu '.repeat(33), '🐳'.repeat(100), 'dot '.repeat(25), 'ﷺ'.repeat(100), 'f*'.repeat(50)];
+    nasty.forEach((n) => real.check(n));                      /* the first time everything is slower */
+    for (const n of nasty) { const at = performance.now(); real.check(n); const ms = performance.now() - at; assert.ok(ms < 40, n.slice(0, 8) + ' ' + ms); }
+    const at = performance.now(); for (let i = 0; i < 300; i++) real.check('Good morning whales, who is up for a game of pool at the hall? ' + i); const each = (performance.now() - at) / 300; console.log('        ' + each.toFixed(2) + ' ms for a message'); assert.ok(each < 5);
+});
+if (kept.length) {
+    const real = createRules(kept);
+    await test('the real lists: ordinary English and Filipino gets through', () => [
+        'Good morning whales! How is everyone?', 'Magandang umaga po sa inyong lahat', 'Kumusta ka na? Kain tayo!', 'Paki abot naman ng tubig', 'Pakisabi kay Doc salamat', 'Nasaan ka? Nasa may fountain ako', 'Ang ganda ng whale mo', 'Tara sa Cigar Lounge', 'Put a hat on it', 'I put a bid in', 'Sige pasok na tayo sa arcade', 'saltwater and shiitake', 'My therapist says hi', 'torpedo incoming', 'Class assembly passes',
+        'Love u lol', 'Happy New Year mga ka-whale!', 'Ako na bahala', 'Tita and Tito are here', 'Pinoy whales represent', 'Ano ba yan haha', 'Puto at kutsinta', 'Bato bato pik', 'May tanong ako', 'Tangalin mo yung hat', 'Tangan ko na', 'Bibili ako ng whale', 'Merry Christmas po', 'Lets play whale pool', 'Cockatoo and peacock', 'Scunthorpe? no', 'grape juice', 'Essex and Sussex', 'document the cucumber', 'Hancock Tower', 'assist me pls',
+        'ka ba yan', 'Mama mo at papa mo', 'Gising ka pa?', 'Tulog na ako', 'Pagod na ako', 'galing galing!', 'Moby Dick is a classic', 'the kitty is cute', 'Titanic', 'title fight', 'I am so happy for you', 'was hit by a wave', 'wish it was summer', 'Push it to the limit', 'this hits hard', 'Pagpapatayo ng bahay', 'mamaya na', 'tutti frutti'
+    ].forEach((t) => assert.deepStrictEqual(real.check(t), { text: t })));
+} else console.log('--    the private lists are not on this computer');
+
+/* ---------- the room ---------- */
+
+const S = Town.start, MIN = 60000;
+function town(more = {}) {
+    const t = { now: 1e12 };
+    t.room = createRoom({ now: () => t.now, map: Town, speed: Game.SPEED, look: async () => ({ art: 'x', traits: {} }), rules, ...more });
+    t.room.turn('everybody'); t.on = t.room.talk('everybody');
+    t.pass = (who, extra) => ({ who, name: 'N' + who, badge: false, whale: 1, unseen: false, tester: false, at: t.now, until: t.now + 7 * MIN, ...extra });
+    t.come = (who, extra, at = true) => {
+        const p = { who, got: [], closed: null, send(text) { this.got.push(JSON.parse(text)); }, close(code) { this.closed = this.closed || code; } };
+        p.seat = t.room.come(p, t.pass(who, extra));
+        if (at && p.seat) t.room.hear(p.seat, JSON.stringify([S.x * 10, S.y * 10, 0, 0]));
+        t.room.tick(); return p;
+    };
+    t.say = (p, text, ms = 3100) => { t.now += ms; t.room.hear(p.seat, JSON.stringify({ say: text })); t.room.tick(); };
+    return t;
+}
+const news = (p, what) => p.got.flatMap((m) => m[what] === undefined ? [] : Array.isArray(m[what]) && what === 'said' ? m[what] : [m[what]]), texts = (p) => news(p, 'said').map((m) => m[4]);
+
+await test('room: everybody hears it, with number, name and badge, and the speaker too', () => {
+    const t = town(), a = t.come('a', { badge: true }), b = t.come('b'); assert.strictEqual(t.on, true); t.say(a, ' gm  <b>all</b> ');
+    const [mine] = news(a, 'said'), [his] = news(b, 'said'); assert.match(mine[0], /^[0-9a-f]{12}$/); assert.deepStrictEqual(mine.slice(1), [0, 'Na', true, 'gm <b>all</b>']); assert.strictEqual(his[0], mine[0]);
+    assert.deepStrictEqual(his.slice(1), [news(b, 'in')[0][0][0], 'Na', true, 'gm <b>all</b>']);
+});
+await test('room: who comes later does not hear what was said before', () => { const t = town(), a = t.come('a'); t.say(a, 'secret'); assert.deepStrictEqual(texts(t.come('b')), []); });
+await test('room: a message that is stopped reaches nobody, and only the speaker hears why', () => {
+    const t = town(), a = t.come('a'), b = t.come('b'); [['evil.com', 'link'], ['0x7a5e1bc04d9f', 'address'], ['poop', 'rude'], ['x'.repeat(101), 'long'], [' ', 'empty']].forEach(([text, is]) => { t.say(a, text); assert.strictEqual(news(a, 'no').at(-1), is); });
+    assert.deepStrictEqual([texts(a), texts(b), news(b, 'no'), a.closed], [[], [], [], null]);
+});
+await test('room: one message every 3 seconds, 10 a minute, also after coming back; and nobody is thrown out for it', () => {
+    const t = town(); let a = t.come('a'); const b = t.come('b'); t.say(a, 'one'); t.say(a, 'two', 1000); assert.deepStrictEqual([texts(b), news(a, 'no')], [['one'], ['often']]); t.say(a, 'three', 2100); assert.strictEqual(texts(b).length, 2);
+    for (let i = 0; i < 12; i++) t.say(a, 'more ' + i, 3100); assert.strictEqual(texts(b).length, 10); assert.strictEqual(news(a, 'no').at(-1), 'often'); t.room.gone(a.seat); a = t.come('a'); t.say(a, 'back', 3100); assert.strictEqual(texts(b).length, 10); assert.strictEqual(a.closed, null);
+    t.say(a, 'later', 40000); assert.strictEqual(texts(b).at(-1), 'later');
+});
+await test('room: trying out what gets through is limited too', () => { const t = town(), a = t.come('a'); for (let i = 0; i < 30; i++) t.say(a, 'poop', 200); assert.strictEqual(news(a, 'no').filter((w) => w === 'rude').length, TALK.tries); assert.strictEqual(news(a, 'no').at(-1), 'often'); assert.strictEqual(a.closed, null); });
+await test('room: hidden players read but can’t write, and it changes at once when they show themselves', () => {
+    const t = town(), a = t.come('a', { unseen: true }), b = t.come('b'); assert.deepStrictEqual([news(a, 'chat'), news(b, 'chat')], [['read'], ['write']]);
+    t.say(a, 'boo'); t.say(b, 'gm'); assert.deepStrictEqual([texts(b), texts(a), news(a, 'no')], [['gm'], ['gm'], ['read']]);
+    t.now += 1000; t.room.renew(a.seat, t.pass('a')); t.room.tick(); assert.strictEqual(news(a, 'chat').at(-1), 'write'); t.say(a, 'hi'); assert.strictEqual(texts(b).at(-1), 'hi');
+});
+await test('room: whoever has not said yet where they are can’t write', () => { const t = town(), a = t.come('a', {}, false), b = t.come('b'); t.say(a, 'ghost'); assert.deepStrictEqual(texts(b), []); });
+await test('room: a player who is muted reads only, until the time is over', () => {
+    const t = town(), a = t.come('a', { quiet: 1e12 + 5 * MIN }), b = t.come('b'); assert.deepStrictEqual(news(a, 'chat'), ['muted']); t.say(a, 'hey'); assert.deepStrictEqual([texts(b), news(a, 'no')], [[], ['muted']]);
+    t.now += 5 * MIN; t.room.tick(); assert.strictEqual(news(a, 'chat').at(-1), 'write'); t.say(a, 'hey'); assert.deepStrictEqual(texts(b), ['hey']);
+});
+await test('room: the chat has a switch of its own, and it begins with off', () => {
+    const fresh = createRoom({ now: () => 1, map: Town, speed: 1, look: async () => null, rules }); assert.strictEqual(fresh.talks(), 'off');
+    const t = town(), a = t.come('a'), b = t.come('b', { tester: true }); t.room.talk('testers'); t.room.tick(); assert.deepStrictEqual([news(a, 'chat').at(-1), news(b, 'chat').length], ['off', 1]);
+    t.say(a, 'me?'); t.say(b, 'only us'); assert.deepStrictEqual([texts(a), news(a, 'no'), texts(b)], [[], ['off'], ['only us']]);
+    t.room.talk('off'); t.say(b, 'anyone'); assert.deepStrictEqual([texts(b), news(b, 'no'), a.closed, b.closed], [['only us'], ['off'], null, null]); assert.strictEqual(t.room.talk('nonsense'), true); assert.strictEqual(t.room.talks(), 'off');
+});
+await test('room: without the lists of words the chat can’t be turned on', () => { const t = town({ rules: null }), a = t.come('a'); assert.deepStrictEqual([t.on, t.room.talks()], [false, 'off']); t.say(a, 'hi'); assert.deepStrictEqual([news(a, 'chat'), news(a, 'no')], [[], ['off']]); });
+await test('room: when the rules break, nobody hears the message, and walking goes on', () => {
+    const t = town({ rules: { check() { throw new Error('broken'); } } }), a = t.come('a'), b = t.come('b'); t.say(a, 'hi'); assert.deepStrictEqual([texts(b), news(a, 'no'), a.closed], [[], ['off'], null]);
+    t.now += 250; t.room.hear(a.seat, JSON.stringify([S.x * 10 + 20, S.y * 10, 0, 1])); t.room.tick(); assert.strictEqual(news(b, 'at').length, 1);
+});
+await test('room: nonsense on the line closes it, as before', () => { ['{"say":5}', '{"say":"a","x":1}', '{"say":"a"', '{"say":"' + 'x'.repeat(3000) + '"}'].forEach((m) => { const t = town(), a = t.come('a'); t.now += 5000; t.room.hear(a.seat, m); assert.strictEqual(a.closed, CODES.nonsense, m.slice(0, 20)); }); });
+await test('room: a flood closes the line, like a flood of steps', () => { const t = town(), a = t.come('a'); for (let i = 0; i < 60; i++) t.room.hear(a.seat, '{"say":"a"}'); assert.strictEqual(a.closed, CODES.often); });
+await test('room: nothing of the pass goes out with a message', () => { const t = town(), a = t.come('who-am-i', { name: 'Deez', whale: 9876 }), b = t.come('b'); t.say(a, 'gm'); assert.ok(!/who-am-i|9876/.test(JSON.stringify(b.got) + JSON.stringify(a.got))); });
+
+console.log('\n' + passed + ' passed, ' + failed + ' failed');
+process.exit(failed ? 1 : 0);

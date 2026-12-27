@@ -120,7 +120,7 @@ async function scan() {
     const files = fs.readdirSync(WORLD).filter(function (f) { return /\.(js|html)$/.test(f); }), visitors = files.filter(function (f) { return f !== 'try.js'; });
     const text = function (f) { return fs.readFileSync(path.join(WORLD, f), 'utf8'); }, code = function (f) { return text(f).replace(/\/\*[\s\S]*?\*\//g, ''); };
     await test('code: nothing in the town can connect a wallet or ask it to sign', function () {
-        const left = files.concat(fs.readdirSync(WORLD).filter(function (f) { return /\.css$/.test(f); })).flatMap(function (f) { return (text(f).match(/.{0,30}(\beth_\w+|_sign\b|signTyped|signMessage|eip-?\d{3,4}|delegate\.xyz|\bethereum\b|\bweb3|walletconnect|coinbase|metamask|seed phrase|private key|connect\w* (your |a |the )?wallet).{0,30}/gi) || []).map(function (m) { return f + ': ' + m.trim(); }); });
+        const left = files.concat(fs.readdirSync(WORLD).filter(function (f) { return /\.css$/.test(f); })).flatMap(function (f) { return (text(f).replace("'Never share your seed phrase. The team will never ask for it.'", '').match(/.{0,30}(\beth_\w+|_sign\b|signTyped|signMessage|eip-?\d{3,4}|delegate\.xyz|\bethereum\b|\bweb3|walletconnect|coinbase|metamask|seed phrase|private key|connect\w* (your |a |the )?wallet).{0,30}/gi) || []).map(function (m) { return f + ': ' + m.trim(); }); });
         assert.deepStrictEqual(left, []);
         assert.match(text('gate.js'), /'No wallet connection needed\.'/);
     });
@@ -911,6 +911,17 @@ async function tags(at) {
                 all.forEach(function (p, i) { all.slice(i + 1).forEach(function (q) { assert.ok(p.r <= q.l || q.r <= p.l || p.b <= q.t || q.b <= p.t, v + ': ' + p.name + ' lies on ' + q.name + ' ' + JSON.stringify([p, q])); }); });
             }
             await b.view('normal');
+        });
+        await test('phone: when whales pass each other their names make room slowly, without jumping back and forth', async function () {
+            await b.view('normal'); await friends([[-110, 4, 'Tita Tide'], [112, 9, 'Kuya Balyena'], [8, -6, 'Bubbles']]); await sleep(700);
+            const r = JSON.parse(await b.eval('new Promise(function (ok) { const w = World.scene.whales.slice(1), x = w.map(function (one) { return one.x; }), tags = Array.from(document.querySelectorAll("#tags .Tag")), all = w.map(function () { return []; }), from = performance.now(); (function next(t) { const past = Math.max(0, t - from), k = Math.min(1, past / 3000); w[0].x = x[0] + 220 * k; w[1].x = x[1] - 220 * k;'
+                + ' w.forEach(function (one, i) { const tag = tags.find(function (e) { return e.innerText.trim() === one.tag.name; }), m = /translate\\((-?\\d+)px, ?(-?\\d+)px/.exec(tag.style.transform), s = World.view.size, c = World.view.cam; if (tag.wasX !== undefined) all[i].push([t, m[1] - tag.wasX, m[2] - tag.wasY]); tag.wasX = s.left + (one.x - c.x) * s.css; tag.wasY = s.top + (one.y - one.up - one.whale.high - c.y) * s.css; });'
+                + ' if (past < 4200) requestAnimationFrame(next); else ok(JSON.stringify(all)); })(from); })'));
+            r.forEach(function (list, i) {
+                let fast = 0, way = 0;
+                list.forEach(function (p, n) { const q = list.slice(0, n).reverse().find(function (o) { return p[0] - o[0] >= 60; }); if (n) way += Math.hypot(p[1] - list[n - 1][1], p[2] - list[n - 1][2]); if (q) fast = Math.max(fast, Math.hypot(p[1] - q[1], p[2] - q[2]) / (p[0] - q[0])); });
+                console.log('        name ' + (i + 1) + ': at most ' + Math.round(fast * 1000) + ' pixels a second, ' + Math.round(way) + ' pixels altogether, ' + list.length + ' pictures'); assert.ok(fast < 0.42, 'it jumps: ' + fast); assert.ok(way < 420, 'it dances: ' + way);
+            });
         });
         await test('phone: in a big crowd too many names at one spot are not piled up, and no name lies on another', async function () {
             await friends(Array.from({ length: 24 }, function (_, i) { return [i % 5 * 3 - 6, i % 4 * 2 - 3, 'Whale friend ' + i]; })); await sleep(900);

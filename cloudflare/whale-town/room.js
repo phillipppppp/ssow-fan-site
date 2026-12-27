@@ -1,8 +1,9 @@
 /* ============================================================
    Whale World — the room where whales see each other walk.
 
-       const room = createRoom({ now, map, speed, look, wake, seats });
+       const room = createRoom({ now, map, speed, look, wake, seats, rules });
        room.turn('everybody');             'off' (it begins with that), 'testers' or 'everybody'
+       room.talk('everybody');             the same for the chat, a switch of its own; false: it can't be on, there are no rules
        const seat = room.come(line, pass);  somebody comes in; null: not now, and the line is closed
        room.hear(seat, text);               what they say about where they are
        room.spend(seat)                     they say anything else: false when that was too much
@@ -13,17 +14,23 @@
    No Cloudflare in here: worker.js does that part. A line has send(text)
    and close(code). `pass` has been opened and is real. look(number) →
    { art, traits }. wake() is called when a tick is due. seats: only for
-   a try at home with more whales than really fit in.
+   a try at home with more whales than really fit in. rules: what may be
+   said, see chat-rules.js; without them there is no chat.
 
-   What a player says:     [x * 10, y * 10, way, walking]
+   What a player says:     [x * 10, y * 10, way, walking], or { say: text }
    What a player hears:    in    [[id, name, badge, x, y, way, walking]]
                            at    [[id, x, y, way, walking]]
                            name  [[id, name, badge]]
                            look  [[id, picture, traits]]
                            out   [id]
                            back  1: we did not believe your last step
+                           chat  may you write? 'write', 'read' (you hide), 'muted', 'off'; nothing at all while it is off
+                           said  [[number of the message, id or 0 for yourself, name, badge, text]]
+                           no    why your message was not passed on: see chat-rules.js, or 'often', 'read', 'muted', 'off'
    An id is made up anew each time somebody comes in. The number of a
-   whale, and who a player is, never leave this file.
+   whale, and who a player is, never leave this file. Messages are not
+   kept: who isn't there doesn't hear them. Whatever goes wrong with a
+   message, the line stays open and walking goes on.
    ============================================================ */
 
 import { createWays } from './ways.js';
@@ -39,6 +46,8 @@ export const LIMITS = {
     comes: 12,                           /* times a minute that one player can come in */
     again: 15000                         /* ms until we ask for a look once more */
 };
+/* messages: so many ms between two, so many a minute, and so many tries a minute; text on the line (one sign can be 12 long there) */
+export const TALK = { pause: 3000, most: 10, tries: 20, size: 2600 };
 /* why a line is closed. The page tells some of them apart: after 4001, 4008 and 4010 it doesn't come back by itself. */
 export const CODES = { silent: 4000, elsewhere: 4001, nonsense: 4002, full: 4003, over: 4004, cheat: 4008, often: 4009, off: 4010 };
 const MODES = ['off', 'testers', 'everybody'];
@@ -47,10 +56,12 @@ export function createRoom(o) {
     const now = o.now, ways = createWays(o.map), seats = new Map();      /* who → seat */
     const comes = new Map(), banned = new Map(), looks = new Map();      /* who → times; who → until when; number → its look */
     const most = o.seats || LIMITS.seats;
-    let mode = 'off';
+    const talks = new Map();                                             /* who → { said, tried }: times of the last minute */
+    let mode = 'off', chat = 'off';
 
     const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, '0')).join('');
-    const allowed = (pass) => mode === 'everybody' || mode === 'testers' && pass.tester === true;
+    const lets = (m, pass) => m === 'everybody' || m === 'testers' && pass.tester === true, allowed = (pass) => lets(mode, pass);
+    const voice = (s) => !lets(chat, s.pass) ? 'off' : s.pass.quiet > now() ? 'muted' : s.pass.unseen ? 'read' : 'write';
     const wake = () => { if (o.wake) o.wake(); };
     const seen = (s) => s.placed && !s.pass.unseen;                      /* do the others see this one? */
     const card = (s) => [s.id, s.pass.name, s.pass.badge === true, s.x, s.y, s.way, s.walking];
@@ -81,7 +92,7 @@ export function createRoom(o) {
         const before = seats.get(pass.who);
         if (!before && seats.size >= most) return no(CODES.full);
         if (before) close(before, CODES.elsewhere);
-        const s = { line, pass, id: newId(), open: true, at: t, placed: false, x: 0, y: 0, way: 0, walking: 0, moved: false, news: {}, words: LIMITS.burst, spoke: t, far: 0, walked: t, strikes: [], wants: false };
+        const s = { line, pass, id: newId(), open: true, at: t, placed: false, x: 0, y: 0, way: 0, walking: 0, moved: false, news: {}, words: LIMITS.burst, spoke: t, far: 0, walked: t, strikes: [], wants: false, voice: 'off' };
         seats.set(pass.who, s);
         for (const one of seats.values()) if (one !== s && seen(one)) { push(s, 'in', card(one)); showLook(one, s); }
         wake();
@@ -120,6 +131,7 @@ export function createRoom(o) {
     }
     function hear(s, text) {
         if (!spend(s)) return;
+        if (typeof text === 'string' && text.startsWith('{"say":')) { say(s, text); return; }
         const m = read(text);
         if (m) step(s, m, now()); else close(s, CODES.nonsense);
     }
@@ -155,12 +167,43 @@ export function createRoom(o) {
         wake();
     }
 
+    /* ---------- the chat ---------- */
+
+    function say(s, line) {
+        let m = null;
+        try { m = line.length <= TALK.size ? JSON.parse(line) : null; } catch (e) { /* nonsense */ }
+        if (!m || typeof m.say !== 'string' || Object.keys(m).length !== 1) { close(s, CODES.nonsense); return; }
+        const no = heard(s, m.say);
+        if (no) { s.news.no = no; wake(); }
+    }
+    /* passes it on, or says why not */
+    function heard(s, raw) {
+        const t = now(), may = voice(s);
+        if (may !== 'write') return may;
+        if (!s.placed) return 'off';
+        const mine = talks.get(s.pass.who) || { said: [], tried: [] }, recent = (at) => at > t - MINUTE;
+        talks.set(s.pass.who, mine);
+        mine.said = mine.said.filter(recent);
+        mine.tried = mine.tried.filter(recent);
+        if (mine.tried.length >= TALK.tries || mine.said.length >= TALK.most || t - mine.said.at(-1) < TALK.pause) return 'often';
+        mine.tried.push(t);
+        let r = null;
+        try { r = o.rules.check(raw); } catch (e) { return 'off'; }
+        if (r.why || typeof r.text !== 'string') return r.why || 'off';
+        mine.said.push(t);
+        const number = newId();
+        for (const one of seats.values()) if (lets(chat, one.pass)) push(one, 'said', [number, one === s ? 0 : s.id, s.pass.name, s.pass.badge === true, r.text]);
+        wake();
+        return null;
+    }
+
     function renew(s, pass) {
         if (!s.open) return;
         if (pass.who !== s.pass.who) { close(s, CODES.nonsense); return; }
         if (!allowed(pass)) { close(s, CODES.off); return; }
         const old = s.pass, was = seen(s);
         if (pass.at <= old.at) return;
+        wake();
         if (was && (pass.unseen || pass.whale !== old.whale)) { vanish(s); s.id = newId(); s.pass = pass; if (!pass.unseen) appear(s); return; }
         s.pass = pass;
         if (!was && seen(s)) { appear(s); return; }
@@ -178,6 +221,7 @@ export function createRoom(o) {
         }
         const moved = [...seats.values()].filter((s) => s.moved);
         for (const s of [...seats.values()]) {
+            if (voice(s) !== s.voice) s.news.chat = s.voice = voice(s);
             const at = moved.filter((m) => m !== s).map((m) => [m.id, m.x, m.y, m.way, m.walking]), news = s.news;
             if (at.length) news.at = at;
             if (!Object.keys(news).length) continue;
@@ -187,6 +231,7 @@ export function createRoom(o) {
         moved.forEach((s) => { s.moved = false; });
         for (const [who, until] of banned) if (until <= t) banned.delete(who);
         for (const [who, times] of comes) if (times.at(-1) <= t - MINUTE) comes.delete(who);
+        for (const [who, mine] of talks) if (!mine.tried.length || mine.tried.at(-1) <= t - MINUTE) talks.delete(who);
     }
 
     return {
@@ -194,6 +239,7 @@ export function createRoom(o) {
         nonsense(s) { if (s.open) close(s, CODES.nonsense); },
         gone(s) { if (s.open) close(s, 1000); },
         turn(to) { mode = MODES.includes(to) ? to : 'off'; for (const s of [...seats.values()]) if (!allowed(s.pass)) close(s, CODES.off); },
-        mode: () => mode, size: () => seats.size
+        talk(to) { chat = MODES.includes(to) && o.rules ? to : 'off'; wake(); return chat === to || !MODES.includes(to); },
+        talks: () => chat, mode: () => mode, size: () => seats.size
     };
 }

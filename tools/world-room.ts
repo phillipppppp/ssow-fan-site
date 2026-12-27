@@ -7,6 +7,7 @@
 //     room.deps          for the gate: the secret, the address, and who hears the switch
 //     room.walk(req)     a line of a page (WebSocket)
 //     room.fill()        20 pretend whales come in and walk around
+//     room.chatter()     they say something now and then, and answer you
 //
 // crowd: there is room for you and your phone beside the 20. How the
 // whales look comes from the public IPFS servers and is kept on this
@@ -15,10 +16,11 @@
 
 import { createRequire } from 'node:module';
 import { createRoom } from '../cloudflare/whale-town/room.js';
+import { createRules } from '../cloudflare/whale-town/chat-rules.js';
 import { lookOf } from '../cloudflare/whale-town/look.js';
 import { unseal } from '../supabase/functions/whale-world/pass.js';
 
-const require = createRequire(import.meta.url), Town = require('../world/map.js'), Game = require('../world/game.js');
+const require = createRequire(import.meta.url), Town = require('../world/map.js'), Game = require('../world/game.js'), Words = require('./world-words.js');
 const KEPT = (Deno.env.get('LOCALAPPDATA') ?? Deno.env.get('TMPDIR') ?? '/tmp') + '/whale-world/looks';
 const OTHER = Deno.env.get('WORLD_IPFS');
 const TICK = 200, MINUTE = 60000, PAUSE = 400;
@@ -28,6 +30,12 @@ const CROWD: [name: string, whale: number][] = [
     ['Salty Anchor', 2076], ['Bubbles', 100], ['Bibingka', 137], ['Captain Finn', 4890], ['Kuya Balyena', 174], ['mo', 211], ['Moonlit Harbour', 2804], ['Sir Splash', 248], ['Tita Tide', 285], ['Coral', 2837],
     ['Big Blue', 322], ['Nori', 359], ['Harpo', 9435], ['Lola Laguna', 396], ['Pearl Diver', 433], ['Krill Bill', 8429], ['Old Barnacle', 470], ['Seafoam', 507], ['Taho', 5172], ['WW 1234567890123', 544]
 ];
+
+const LINES = [
+    'gm whales 🐳', 'Kumusta kayo?', 'Anyone up for a game of Whale Pool?', 'I love this fountain', 'Magandang gabi po!', 'haha nice hat', 'Who is at the Cigar Lounge?', 'brb, getting coffee ☕', 'Ang ganda dito', 'My whale has lasers, yours too?',
+    'Happy to be here with all of you', 'lol', 'Did you see the boat over there by the quay? I could look at it all day, it is so pretty.', 'Tara, poker tayo mamaya', 'See you at the New Year party! 🎆', 'The snow is falling ❄️', 'wen harbour?', 'Sige, ingat!'
+];
+const ANSWERS = ['Hi {}! 👋', 'gm {}', 'Welcome {}!', 'haha', 'So true, {}', 'Kumusta {}!', 'Nice to see you, {}'];
 
 async function look(number: number) {
     if (OTHER) return await lookOf(number, OTHER);
@@ -42,8 +50,9 @@ let busy: Promise<unknown> = Promise.resolve();
 const inTurn = (number: number) => { const mine = busy.then(() => look(number)); busy = mine.catch(() => {}).then(() => new Promise((r) => setTimeout(r, PAUSE / 4))); return mine; };
 
 export function homeRoom(o: { now: () => number; home: (origin: string) => string | null; crowd: boolean }) {
+    const rules = createRules(Words.read());
     const secret = crypto.randomUUID() + crypto.randomUUID();
-    const room = createRoom({ now: Date.now, map: Town, speed: Game.SPEED, look: inTurn, seats: o.crowd ? CROWD.length + 10 : 0 });
+    const room = createRoom({ now: Date.now, map: Town, speed: Game.SPEED, look: inTurn, seats: o.crowd ? CROWD.length + 10 : 0, rules });
     if (o.crowd) room.turn('everybody');
     const timer = setInterval(() => room.tick(), TICK);
     Deno.unrefTimer(timer);
@@ -74,6 +83,8 @@ export function homeRoom(o: { now: () => number; home: (origin: string) => strin
 
     /* ---------- the pretend whales: they say where they are like a page does ---------- */
 
+    // deno-lint-ignore no-explicit-any
+    let crowd: any[] = [], heard = (_: string) => {};
     function fill() {
         const any = <T>(list: T[]) => list[Math.floor(Math.random() * list.length)];
         /* where people meet: by the fountain, where everybody arrives, on the round floor and at the doors */
@@ -82,9 +93,10 @@ export function homeRoom(o: { now: () => number; home: (origin: string) => strin
         const all = CROWD.map(([name, whale], i) => {
             const p = place(), w = Game.whale(Math.round(p.x), Math.round(p.y));
             const pass = () => ({ who: 'crowd ' + i, name, badge: i === 3, whale, unseen: false, tester: false, at: Date.now(), until: Date.now() + 7 * MINUTE });
-            const seat = room.come({ send() {}, close() {} }, pass());
+            const seat = room.come({ send(t: string) { if (!i) heard(t); }, close() {} }, pass());
             return { w, seat, pass, to: p, rest: 1000 + Math.random() * 6000, stuck: 0, said: '' };
         });
+        crowd = all;
         const WAYS = ['right', 'left', 'down', 'up'];
         let last = Date.now(), n = 0;
         Deno.unrefTimer(setInterval(() => {
@@ -105,8 +117,18 @@ export function homeRoom(o: { now: () => number; home: (origin: string) => strin
         }, 50));
     }
 
+    /* like the messages of real players: they go through the same checks. false: the lists of words are not on this computer */
+    function chatter() {
+        if (!room.talk('everybody')) return false;
+        const any = <T>(list: T[]) => list[Math.floor(Math.random() * list.length)], names = new Set(CROWD.map((c) => c[0])), say = (a: { seat: unknown }, text: string) => room.hear(a.seat, JSON.stringify({ say: text }));
+        const next = () => Deno.unrefTimer(setTimeout(() => { say(any(crowd), any(LINES)); next(); }, 3500 + Math.random() * 6000));
+        next();
+        heard = (t) => { for (const m of JSON.parse(t).said ?? []) if (!names.has(m[2])) Deno.unrefTimer(setTimeout(() => say(any(crowd), any(ANSWERS).replace('{}', m[2])), 1200 + Math.random() * 1800)); };
+        return true;
+    }
+
     return {
-        walk, fill,
+        walk, fill, chatter, talk: (mode: string) => room.talk(mode),
         deps: {
             secret: () => secret, url: () => 'http://localhost:8080',      /* the page goes to where it came from itself: see world.js */
             ask: async (_: string, init: RequestInit) => { const order = await unseal(secret, 'switch', init.body); if (order) room.turn(order.mode); return new Response(null, { status: order ? 200 : 403 }); }

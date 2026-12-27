@@ -55,7 +55,7 @@
     const HOLD = 5000, FIRST = 1500;     /* ms: after a broken line the others stay so long; so long the room may take to say who is there */
     const ANSWER = 10000;                /* ms: a line that isn't open by then is broken */
     const TRIES = [2, 5, 15, 30, 60, 120];       /* seconds until the next try, one after the other; then only with a new pass */
-    const GOOD = 30000, FULL = 60000;    /* ms: a line that held so long was a good one; when the room is full */
+    const GOOD = 30000, FULL = 5 * 60000;      /* ms: a line that held so long was a good one; until the next try when the room is full: each counts for the free plan */
     const PING = 20000, PONG = 8000, QUICK = 3000;       /* ms: after so much silence we ask; so long the room may take, and when you have just come back */
     const SLEPT = 15000;                 /* ms: after a longer break than this between two pulses the computer has slept */
     const LOST = 3000;                   /* ms without a line until you get to know it */

@@ -49,10 +49,12 @@ await new Promise((r) => pictures.once('listening', r));
 const port = await free(), keep = mkdtempSync(path.join(tmpdir(), 'whale-town-')), base = 'http://127.0.0.1:' + port;
 const args = ['-y', WRANGLER, 'dev', '--port', port, '--ip', '127.0.0.1', '--persist-to', keep, '--show-interactive-dev-session=false', '--inspector-port', await free(),
     '--var', '"SECRET:' + SECRET + '"', '--var', '"HOMES:https://ssow-fan-site.vercel.app ' + HOME + '"', '--var', '"IPFS:http://127.0.0.1:' + pictures.address().port + '/"',
-    '--var', '"WORDS_FILIPINO:poop"', '--var', '"WORDS_ENGLISH:darn"'];
-const run = spawn('npx', args, { cwd: path.join(ROOT, 'cloudflare/whale-town'), shell: true, env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
-let log = ''; run.stdout.on('data', (d) => { log += d; }); run.stderr.on('data', (d) => { log += d; });
-const stop = () => { try { if (process.platform === 'win32') execFileSync('taskkill', ['/pid', String(run.pid), '/t', '/f'], { stdio: 'ignore' }); else run.kill(); } catch { /* it is over */ } pictures.close(); };
+    '--var', '"WORDS_FILIPINO:poop"'], BOTH = ['--var', '"WORDS_ENGLISH:darn"'];
+let log = '', run;
+const begin = (more = BOTH) => { run = spawn('npx', args.concat(more), { cwd: path.join(ROOT, 'cloudflare/whale-town'), shell: true, env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' }, stdio: ['ignore', 'pipe', 'pipe'] }); run.stdout.on('data', (d) => { log += d; }); run.stderr.on('data', (d) => { log += d; }); };
+const end = () => { try { if (process.platform === 'win32') execFileSync('taskkill', ['/pid', String(run.pid), '/t', '/f'], { stdio: 'ignore' }); else run.kill(); } catch { /* it is over */ } };
+const stop = () => { end(); pictures.close(); };
+begin();
 const reply = (p, o) => fetch(base + p, o).then(async (r) => ({ status: r.status, text: await r.text() }), () => null);
 
 const made = { at: 0 };
@@ -129,6 +131,15 @@ try {
         const list = []; for (let i = 0; i < 20; i++) list.push(await line(await pass('w' + i))); await until(() => list[0].all('in').length === 19, 'the other nineteen');
         assert.strictEqual(await why(await line(await pass('x'))), 4003); assert.strictEqual(await turn('off'), 200); for (const p of list) assert.strictEqual(await why(p), 4010);
         assert.strictEqual((await line(await pass('w1'))).code, 'refused');
+    });
+    await test('a restart: both switches stay as they were, an old order for the chat counts for nothing, and the chat needs both lists of words', async () => {
+        const writes = async (who) => { const p = await line(await pass(who, { tester: true })); await sleep(300); p.say({ say: 'hello' }); await until(() => p.all('said')[0] || p.got.some((m) => m.no) || p.code, 'an answer'); const r = p.all('said')[0] ? 'heard' : p.got.find((m) => m.no)?.no || p.code; p.close(); return r; };
+        const again = async (more) => { end(); await until(async () => (await reply('/')) === null, 'the end of it', 10000); await sleep(1000); begin(more); await until(async () => (await reply('/')) !== null, 'the server', 60000); };
+        const send = async (body) => (await reply('/switch', { method: 'POST', body })).status; made.at = Math.max(Date.now(), made.at + 1);
+        assert.strictEqual(await turn('testers'), 200); made.at++; const on = await seal(SECRET, 'switch', { chat: 'testers', at: made.at }); assert.strictEqual(await send(on), 200); assert.strictEqual(await writes('r1'), 'heard');
+        assert.strictEqual(await turn(undefined, { chat: 'off' }), 200); assert.strictEqual(await send(on), 403, 'the old order once more'); assert.strictEqual(await writes('r2'), 'off');
+        assert.strictEqual(await turn(undefined, { chat: 'testers' }), 200); await again(); assert.strictEqual(await writes('r3'), 'heard', 'after the restart');
+        await again([]); assert.strictEqual(await turn(undefined, { chat: 'testers' }), 409, 'one list is missing'); assert.strictEqual(await writes('r4'), 'off');
     });
     await test('its log names no player, no pass, no whale and nothing that was said', async () => { assert.ok(!/gm from|Nw1|1234|4321|only for tests/.test(log.replace(/env\.SECRET[^\n]*/g, '').replace(/SECRET[^\n]*/g, '')), log.slice(0, 1500)); });
 } catch (e) { failed++; console.log('FAIL  ' + (e.stack || e) + '\n' + log.slice(-2500)); } finally { stop(); }

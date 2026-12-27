@@ -43,6 +43,15 @@ await test('rules: links with rare endings, with invisible signs in them, or tha
     assert.strictEqual(why('\ufe0f'), 'empty'); ['❤️', '1️⃣', '👨‍👩‍👧', '👍🏽', '🏴‍☠️', '?!', '...'].forEach((t) => assert.deepStrictEqual(rules.check(t), { text: t }));
 });
 await test('rules: Discord and Telegram invites', () => all(['discord.gg/abc', 'discord gg abc', 'd i s c o r d . g g / abc', 'disc0rd.gg', 'dïscord․gg', 'discord com invite abc', 'discord (dot) gg', 'dsc.gg/abc', 'discordapp invite', 'discord/invite/abc', 'telegram.me/x', 'join t . me / abc'], 'link'));
+await test('rules: links and invites with the first tricks people try', () => all([
+    'evil-dot-com', 'evil_dot_com', 'evil *dot* com', 'evil "dot" com', 'evil..com', 'evil…com', 'evil.c om', 'evil.x y z', 'www evil com', 'x com/abc', 't me/abcde', 'gg/abc123', 'discord g g abc', 'dis cord gg abc', 'go to evil.trading/claim', 'evil.n3t', 'evi1mint.1ink'
+], 'link'));
+await test('rules: wallet addresses in two pieces, and without the 0x', () => all(['7xKXtg2CW87d97TXJSDp bD5jBkheTqA83TZRuJosgAsU', 'bc1qar0srrr7xfkvy5l6 43lydnw9re59gtzzwf5mdq', '7a5e1b9c04d2'], 'address'));
+await test('rules: bad words with a sign for a letter, a digit for an l, or flags as letters', () => all(['d_rn', 'd-rn', 'd?rn', 'd.rn', '🇵🇴🇴🇵', 'u1o1'], 'rude'));
+await test('rules: dates, phones and a dot with blanks around it are fine', () => {
+    all(['my phone is an A55', 'i am free 28dec 29dec 30dec', 'ok . so what now', 'wait . live na ba', 'T_T', 'Laban.🇵🇭', 'connect the dot, com on', 'www what a day'], null);
+    const r = createRules(['pota\npotato*\n']); ['i won a big pot a minute ago', 'kaon na po ta'].forEach((t) => assert.deepStrictEqual(r.check(t), { text: t })); assert.strictEqual(why('ﷺ'.repeat(60)), 'long');
+});
 await test('rules: wallet addresses, however they are written', () => all([
     '0x7a5e1bC04d9f3A2286417b5C9d0e8F1a2B3c4D5e', '7a5e1bC04d9f3A2286417b5C9d0e8F1a2B3c4D5e', '0x7a5e1b', '0x 7a5e 1bc0 4d9f 3a22', '0 x 7 a 5 e 1 b c 0 4 d 9 f', '0x-7a5e-1bc0-4d9f', 'Ox7a5e1bc04d9f3a22', '7a5e 1bc0 4d9f 3a22 8641', '0х7a5e1bc04d9f',
     '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU', 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq', 'ronin:7a5e1bc04d9f3a2286417b5c9d0e8f1a2b3c4d5e'
@@ -125,7 +134,16 @@ await test('back: what testers said among themselves stays with them when it is 
 await test('back: nothing while the chat is off, or was off meanwhile; who hides can read it, and it can be reported', async () => {
     const t = town({ seal: async (x) => JSON.stringify(x) }), a = t.come('a'), b = t.come('b'); t.room.gone(b.seat); t.say(a, 'one'); const c = t.come('b', { unseen: true }); assert.deepStrictEqual(missed(t, c), ['one']); assert.strictEqual(c.got.at(-1).chat, 'read');
     t.room.hear(c.seat, JSON.stringify({ report: c.got.at(-1).missed[0][0] })); await new Promise((r) => setTimeout(r, 0)); t.room.tick(); assert.match(news(c, 'report')[0][0][1], /"text":"one"/);
-    t.room.talk('off'); assert.strictEqual(missed(t, c), null); assert.strictEqual(c.got.at(-1).chat, 'off'); t.room.talk('everybody'); assert.deepStrictEqual(missed(t, c), []);
+    t.room.talk('off'); const d = t.come('b'); assert.strictEqual(missed(t, d), null); assert.strictEqual(d.got.at(-1).chat, 'off'); t.room.talk('everybody'); assert.deepStrictEqual(missed(t, t.come('b')), []);
+});
+await test('back: only once on every line, so that nobody can let the room pile up answers', () => {
+    const t = town(), a = t.come('a'), b = t.come('b'); t.room.gone(b.seat); t.say(a, 'one'); const c = t.come('b'); assert.deepStrictEqual(missed(t, c), ['one']); assert.strictEqual(missed(t, c), null); assert.strictEqual(c.closed, null); assert.deepStrictEqual(missed(t, t.come('b')), ['one'], 'the next line may ask again');
+});
+await test('back: nothing from somebody whose mute only the pass knows', () => {
+    for (const quiet of [false, true]) { const t = town(), a = t.come('a'), b = t.come('b'); t.say(a, 'bad one'); t.now += 1000; t.room.gone(b.seat); t.now += 1000; t.room.renew(a.seat, t.pass('a', { quiet: quiet ? t.now + 60 * MIN : null })); t.now += 1000; assert.deepStrictEqual(missed(t, t.come('b')), quiet ? [] : ['bad one']); }
+});
+await test('back: not after more than thirty minutes away, also when nobody has tidied up yet', () => {
+    const t = town(), a = t.come('a', { until: t.now + 99 * MIN }), b = t.come('b'); t.room.gone(b.seat); t.now += 29 * MIN; t.say(a, 'meanwhile'); t.now += 2 * MIN; const p = t.room.come({ send() {}, close() {} }, t.pass('b')); assert.strictEqual(p.back, false);
 });
 await test('back: the room answers when a page asks whether it is there, only that page, and a flood of it closes the line', () => {
     const t = town(), a = t.come('a'), b = t.come('b'), n = b.got.length; t.room.hear(a.seat, '{"ping":1}'); t.room.tick(); assert.deepStrictEqual(a.got.at(-1), { pong: 1 }); assert.strictEqual(b.got.length, n); for (let i = 0; i < 60; i++) t.room.hear(a.seat, '{"ping":1}'); assert.strictEqual(a.closed, CODES.often);
@@ -178,6 +196,10 @@ await test('room: the owner mutes somebody at once, an older pass or coming back
     const t = town(), old = t.pass('a'); let a = t.come('a'); const b = t.come('b'); t.now += 1000; t.room.quiet('a', t.now + 60 * MIN, t.now); t.room.tick(); assert.strictEqual(news(a, 'chat').at(-1), 'muted'); t.say(a, 'hey'); assert.deepStrictEqual([texts(b), news(a, 'no'), a.closed], [[], ['muted'], null]);
     t.room.renew(a.seat, { ...old, at: old.at + 500 }); t.say(a, 'hey'); t.room.gone(a.seat); a = t.come('a', { at: old.at + 600 }); assert.deepStrictEqual(news(a, 'chat'), ['muted']); t.say(a, 'hey'); assert.deepStrictEqual(texts(b), []);
     t.room.quiet('a', 0, 1e12); t.room.tick(); assert.strictEqual(news(a, 'chat').at(-1), 'muted', 'an older order'); t.now += 1000; t.room.quiet('a', 0, t.now); t.say(a, 'back'); assert.deepStrictEqual(texts(b), ['back']); assert.ok(!JSON.stringify(b.got).includes('muted'), 'the others don’t get to know');
+});
+await test('room: a newer pass counts more than an older order to mute', () => { const t = town(), a = t.come('a'), b = t.come('b'); t.room.quiet('a', t.now + 60 * MIN, t.now); t.now += 1000; t.room.renew(a.seat, t.pass('a', { quiet: null })); t.say(a, 'free again'); assert.deepStrictEqual(texts(b), ['free again']); });
+await test('room: no report from somebody who may not chat any more', async () => {
+    const t = town(seals), a = t.come('a'), b = t.come('b'); t.say(a, 'hello'); const [number] = news(b, 'said')[0]; t.now += 1000; t.room.renew(b.seat, t.pass('b', { talk: false })); t.room.talk('testers', t.now); t.room.hear(b.seat, JSON.stringify({ report: number })); await settle(); t.room.tick(); assert.deepStrictEqual(reports(b), [number, null]);
 });
 await test('room: a muted player stays muted with the next passes, which say it themselves', () => { const t = town(), a = t.come('a'); t.now += 1000; const end = t.now + 60 * MIN; t.room.quiet('a', end, t.now); for (let i = 0; i < 4; i++) { t.now += 5 * MIN; t.room.renew(a.seat, t.pass('a', { quiet: end })); t.room.tick(); } t.say(a, 'hey'); assert.strictEqual(news(a, 'no').at(-1), 'muted'); });
 await test('room: a report comes sealed to whoever asked, with what was really said, and nobody else hears of it', async () => {

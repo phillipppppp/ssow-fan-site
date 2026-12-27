@@ -169,6 +169,10 @@ function isRude(name: string): boolean {
 
 /* ssow-claim.xyz, deez.eth, 0x7a5e1b: the name stands above the whale and before every message in the chat */
 const LINK = /[\p{L}\p{N}]\.\p{L}[\p{L}\p{M}\p{N}]|^0x[0-9a-f]{4,}/iu;
+/* and with blanks or words for the dot: evil .xyz, evil dot com, www evil com, discord gg x7Kq, bit ly 3xYz */
+const ENDS = '(?:com|net|org|xyz|io|gg|eth|sol|app|link|info|site|online|shop|store|finance)(?![\\p{L}\\p{N}])', GAP = '[ _\\-.]';
+const SPACED = new RegExp('[ _\\-]\\.\\p{L}|\\.[ _\\-]*' + ENDS + '|' + GAP + 'dot' + GAP + '*' + ENDS + '|^www' + GAP + '|^(?:discord|dc|dsc)' + GAP + '*(?:gg|com|io|li)(?!\\p{L})|^(?:bit' + GAP + '+ly|t' + GAP + '+me)' + GAP + '+[\\p{L}\\p{N}]{3}', 'u');
+const isLink = (name: string) => LINK.test(name) || SPACED.test(name.toLowerCase()) || SPACED.test(digits(plain(name).toLowerCase()));
 
 /* `free`: a name the owner gives by hand. Only its form is checked. */
 export function check(raw: unknown, list: Reserved[], free = false): { name: string } | { why: Why; says: string } {
@@ -185,7 +189,7 @@ export function check(raw: unknown, list: Reserved[], free = false): { name: str
     if (used.size > 1 && !(used.size === 2 && used.has('latin') && used.has('asian'))) return no('mixed');
     if (isLoose(name)) return no('signs');
     if (free) return { name };
-    if (LINK.test(name)) return no('link');
+    if (isLink(name)) return no('link');
     if (isRude(name)) return no('rude');
     const r = reserved(name, list);
     return r ? no('reserved', { other: r.name }) : { name };
@@ -222,7 +226,7 @@ function clean(name: string): string {
 
 export function ideas(raw: unknown, list: Reserved[]): string[] {
     const given = tidy(raw), wrong = check(given, list), odd = 'why' in wrong && (wrong.why === 'signs' || wrong.why === 'mixed');
-    const kept = odd ? clean(given) : 'why' in wrong && wrong.why === 'link' ? tidy(given.replace(/^0x[0-9a-f]*/i, '').replace(/\./g, ' ')) : given, one = reserved(kept, list);
+    const kept = odd ? clean(given) : 'why' in wrong && wrong.why === 'link' ? given.replace(/^0x[0-9a-f]*/i, '').split(GAPS).filter((w) => !/^(?:www|dot|c[o0]m|xyz|eth|gg|disc[o0]rd|dc|bit|ly|t|me)$/i.test(w)).join(' ').trim() : given, one = reserved(kept, list);
     let base = kept, all: string[] = [];
     if (one) {
         base = splits(kept).map((words) => words.filter((w) => !list.some((r) => fits(looks(w), forms(r))) && !SMALL.includes(w.toLowerCase())).join(' ')).find((b) => [...b].length >= LEAST && !reserved(b, list)) ?? '';

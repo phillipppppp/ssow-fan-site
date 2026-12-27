@@ -170,5 +170,17 @@ await test('twenty whales that all walk: little work for the server, and small m
     for (let i = 0; i < 240; i++) { t.now += 250; x = i % 16 < 8 ? (i % 16) * 20 : (16 - i % 16) * 20; list.forEach((p) => t.room.hear(p.seat, move(S.x + x, S.y))); t.room.tick(); }
     const ms = performance.now() - from; assert.ok(list.every((p) => !p.closed && !p.got.some((m) => m.back)));
     console.log('        one minute with 20 walking: ' + Math.round(ms) + ' ms of work, ' + Math.round(list[0].bytes / 1024) + ' KB for each player'); assert.ok(ms < 1500); assert.ok(list[0].bytes < 250000);
+});await test('hidden: a newcomer gets nothing about somebody who hides, and nobody hears when that one walks, gets a new name or leaves', async () => {
+    const t = town(), h = await t.come('h', { unseen: true }), n = await t.come('n'); t.walk(h, S.x + 5, S.y); t.room.renew(h.seat, t.pass('h', { unseen: true, name: 'New', at: t.now + 1 })); t.room.tick(); t.room.gone(h.seat); t.room.tick(); assert.deepStrictEqual(n.got, []);
 });
+await test('hidden: who shows up again has another id, so nobody can tell who it was', async () => {
+    const t = town(), a = await t.come('a'), b = await t.come('b'), was = a.seat.id; b.got.length = 0; t.now += 1000; t.room.renew(a.seat, t.pass('a', { unseen: true })); t.room.tick(); t.now += 1000; t.room.renew(a.seat, t.pass('a')); await later(); t.room.tick(); const ids = all(b, 'in').map((c) => c[0]); assert.strictEqual(ids.length, 1); assert.notStrictEqual(ids[0], was);
+});
+await test('testers only: a new pass of somebody who is no tester any more ends the line', async () => {
+    const t = town(); t.room.turn('testers'); const a = await t.come('a', { tester: true }); t.now += 1000; t.room.renew(a.seat, t.pass('a')); assert.strictEqual(a.closed, CODES.off);
+});
+await test('whoever stands for a long time can’t jump afterwards: only a few seconds of walking are saved up', async () => {
+    const t = town(), a = await t.come('a', {}, { x: 100, y: 700 }), b = await t.come('b'); for (let i = 0; i < 6; i++) { t.now += MIN; t.room.tick(); } b.got.length = 0; t.room.hear(a.seat, move(1700, 700)); t.room.tick(); assert.deepStrictEqual(all(b, 'at'), []); assert.ok(a.got.at(-1).back);
+});
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed'); process.exit(failed ? 1 : 0);

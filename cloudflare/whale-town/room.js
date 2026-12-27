@@ -33,7 +33,8 @@
                            report [[number, the sealed report, or null: we don't remember that message any more]]
                            pong  1: yes, I am
                            missed [[number, 1 when it is your own, else 0, name, badge, text]], the oldest first, or null: we don't know
-                                 that you were here just now. With it always comes chat, also when it is off
+                                 that you were here just now, or you have asked already. With it always comes
+                                 chat, also when it is off
                            no    why your message was not passed on: see chat-rules.js, or 'often', 'read', 'muted', 'off'
    An id is made up anew each time somebody comes in. The number of a
    whale, and who a player is, never leave this file, except sealed in a
@@ -163,7 +164,7 @@ export function createRoom(o) {
         if (typeof text === 'string' && text.startsWith('{"say":')) { say(s, text); return; }
         if (typeof text === 'string' && text.startsWith('{"report":')) { report(s, text); return; }
         if (text === '{"ping":1}') { s.news.pong = 1; wake(); return; }
-        if (text === '{"missed":1}') { s.news.missed = missed(s); s.news.chat = s.voice = voice(s); wake(); return; }
+        if (text === '{"missed":1}') { s.news.missed = missed(s); s.back = false; s.news.chat = s.voice = voice(s); wake(); return; }      /* once on every line, the page asks no more */
         const m = read(text);
         if (m) step(s, m, now()); else close(s, CODES.nonsense);
     }

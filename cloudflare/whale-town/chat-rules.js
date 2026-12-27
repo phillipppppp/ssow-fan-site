@@ -55,15 +55,20 @@ const LINKS = [
     /(?<![a-z])www\s?(?:\.|dot(?![a-z]))/u,
     new RegExp('[^\\s.]\\.[^\\p{L}\\p{N}\\s.]{0,3}(?:' + ALL + ')(?![a-z0-9])', 'u'),      /* evil.com */
     /[\p{L}\p{N}]\.\p{L}{2,}\s?\//u,                                                              /* evil.anything/ */
-    new RegExp('(?:^|\\s)\\.\\s?(?:' + ALL + ')(?![\\p{L}\\p{N}])', 'u'),                               /* evil .com */
+    new RegExp('(?:^|\\s)\\.(?:' + ALL + '|\\s(?:com|net|org|io|xyz|gg|eth|ly))(?![\\p{L}\\p{N}])', 'u'),      /* evil .com, evil . com, but not: ok . so */
+    /[\p{L}\p{N}]\.{2,3}(?:com|org|xyz|io)(?![\p{L}\p{N}])/u,      /* evil..com */
+    /[\p{L}\p{N}]\s?\.\s?(?:c\s?o\s?m|x\s?y\s?z|o\s?r\s?g)(?![\p{L}\p{N}])/u,      /* evil.c om */
+    new RegExp('(?<![a-z])www[^\\p{L}\\p{N}]{1,3}[a-z0-9-]{3,}[^\\p{L}\\p{N}]{1,3}(?:' + PLAIN + ')(?![\\p{L}\\p{N}])', 'u'),      /* www evil com */
+    /(?<=[\p{L}\p{N}]\s)(?:com|xyz|org|io|ly)\s?\/\s?[\p{L}\p{N}]|(?<![\p{L}\p{N}])(?:t\s?me|gg)\s?\/\s?[a-z0-9_+]{5}/u,      /* x com/abc, t me/abcde, gg/abcde */
     new RegExp('(?<![a-z])dot\\s?(?:' + PLAIN + ')(?![\\p{L}\\p{N}])', 'u'),                      /* evil dot com */
     /[\p{L}\p{N}](?:\. (?:com|org|io|xyz)|,(?:com|net|org|io|xyz))(?![\p{L}\p{N}])/u,             /* evil. com, evil,com */
     /(?<!\d)\d{1,3}(?:\.\d{1,3}){3}(?!\d)/u,
-    /discord\s?\/|discordapp|discord[^\p{L}\p{N}]*(?:gg|com|io|li)(?![a-z])|(?<![a-z])dsc[^\p{L}\p{N}]*gg/u,
+    /discord\s?\/|discordapp|dis\s?cord[^\p{L}\p{N}]*(?:g\s?g|com|io|li)(?![a-z])|(?<![a-z])dsc[^\p{L}\p{N}]*gg/u,
     /telegram[^\p{L}\p{N}]*(?:me|org|dog)(?![a-z])|(?<![\p{L}\p{N}]|\p{L}['’`´])t\s?\.\s?me(?![a-z])|['’`´]t\s?\.\s?me\s?\//u      /* t.me, but not: can't. Me too */
 ];
 function isLink(s) {
-    const t = s.replace(/\s?[([{<]\s?(?:dot|\.)\s?[)\]}>]\s?/gu, '.')                             /* (dot), [.] */
+    const t = s.replace(/\s?[([{<]\s?(?:dot|\.)\s?[)\]}>]\s?/gu, '.')      /* (dot), [.] */
+        .replace(/(?<=[\p{L}\p{N}])\s?[^\p{L}\p{N}\s]{1,3}\s?dot\s?[^\p{L}\p{N}\s]{1,3}\s?(?=[a-z])/gu, '.')        /* -dot-, "dot", *dot* */
         .replace(/(?<=[a-z])0|0(?=[a-z])/g, 'o').replace(/(?<=[a-z])1|1(?=[a-z])/g, 'l').replace(/(?<=[a-z])3(?=[a-z])/g, 'e');
     return LINKS.some((r) => r.test(t));
 }
@@ -78,16 +83,17 @@ function isAddress(s) {
         if (tight.length >= 5 && /\d/.test(tight) || loose.length >= 8 && count(loose, /\d/g) >= 2) return true;
     }
     const words = s.split(' ').map((w) => w.replace(/[^\p{L}\p{N}]/gu, ''));
-    return words.some((w) => w.length >= 26 && mixed(w, 3) || /^[0-9a-f]{12,}$/.test(w) && mixed(w, 2)) || words.filter((w) => /^[0-9a-f]{4,}$/.test(w) && mixed(w, 1)).length >= 3;
+    return words.some((w) => w.length >= 26 && mixed(w, 3) || /^[0-9a-f]{12,}$/.test(w) && mixed(w, 2)) || words.filter((w) => w.length >= 14 && mixed(w, 3)).length >= 2      /* cut into two */
+        || words.filter((w) => /^[0-9a-f]{4,}$/.test(w) && mixed(w, 1) && !/^\d{1,2}(?:dec|feb)$/.test(w)).length >= 3;
 }
 
 /* ---------- words ---------- */
 
 const SIGNS = { 0: 'o', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b', 9: 'g', '@': 'a', '$': 's', '€': 'e', '+': 't' };
 /* digits and signs as letters, in words that have a letter too; 1, ! and | are an i or an l */
-const spelled = (s, one) => s.split(' ').map((w) => /[a-z]/.test(w) ? w.replace(/[0345789@$€+]/g, (c) => SIGNS[c] ?? c).replace(/[1|]|!(?=\p{L})/gu, one) : w).join(' ');
+const spelled = (s, one) => s.split(' ').map((w) => /[a-z]/.test(w) && !/^[a-z]\d+$/.test(w) ? w.replace(/[0345789@$€+]/g, (c) => SIGNS[c] ?? c).replace(/[1|]|!(?=\p{L})/gu, one) : w).join(' ');
 /* Harmless little words: next to each other they may look like a bad one (put a, u lol, pen is) */
-const SMALL = new Set('a i u o s an as at am al be by do go he hi if in is it me my no of oh ok on or so to up us we you the and put pen lol tan ten his her not all ang ako ay ba ka ko mo na ng ni pa po sa si at yan may lang man'.split(' '));
+const SMALL = new Set('a i u o s an as at am al be by do go he hi if in is it me my no of oh ok on or so to up us we you the and put pen lol tan ten his her not all ang ako ay ba ka ko mo na ng ni pa po sa si at yan may lang man pot bob ta nga'.split(' '));
 const squeeze = (s) => s.replace(/(.)\1+/gu, '$1');
 const SHORT = /^\P{L}*\p{L}+['’](?:re|s|t|ll|ve|d|m)\P{L}*$/u;                 /* who're, he'll: two words */
 const ENDS = '(?:ng|ka|mo|nyo|es|s|z)?';
@@ -114,14 +120,14 @@ export function createRules(lists) {
     const short = every.filter((w) => !w.includes(' '));
 
     function isRude(s) {
-        for (const t of new Set([s, spelled(s, 'i'), spelled(s, 'l')])) {
+        for (const t of new Set([s, spelled(s, 'i'), spelled(s, 'l'), s.replace(/[\u{1f1e6}-\u{1f1ff}]/gu, (c) => String.fromCharCode(c.codePointAt(0) - 0x1f1e6 + 97))])) {
             if (alone && alone.test(t) || within && within.test(t)) return true;
             const tokens = t.split(' ');
             for (const w of tokens) {
                 const parts = SHORT.test(w) ? [] : w.split(/[^\p{L}\p{N}]+/u).filter(Boolean);   /* p.o_o-p */
                 if (parts.length > 1) { const one = parts.join(''); if (whole.test(one) || within && parts.every((p) => p.length < 3) && within.test(one)) return true; }
-                const hidden = w.replace(/^[^\p{L}]+|[^\p{L}*#%]+$/gu, '');                       /* p**p */
-                if (/^\p{L}[\p{L}*#%]*$/u.test(hidden) && /[*#%]/.test(hidden) && count(hidden, /\p{L}/gu) > 1 && short.some((b) => b.length === hidden.length && Array.from(hidden).every((c, i) => /[*#%]/.test(c) || c === b[i]))) return true;
+                const hidden = w.replace(/^[^\p{L}]+|[^\p{L}*#%]+$/gu, '');                       /* p**p, p_p */
+                if (/^\p{L}[\p{L}*#%_?.-]*$/u.test(hidden) && /[*#%_?.-]/.test(hidden) && count(hidden, /\p{L}/gu) > 1 && short.some((b) => b.length === hidden.length && Array.from(hidden).every((c, i) => /[*#%]/.test(c) || /[_?.-]/.test(c) && b.length > 3 && /[aeiou]/.test(b[i]) || c === b[i]))) return true;
             }
             /* po op */
             const bare = tokens.map((w) => w.replace(/[^\p{L}\p{N}]/gu, ''));

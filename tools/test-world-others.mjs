@@ -165,9 +165,9 @@ await test('a line that never answers counts as broken', async () => {
     const w = world(); w.open = null; const lines = []; const o = Others.start({ now: () => w.t, time: () => w.t, open: () => { const l = { readyState: 0, close() { this.closed = true; } }; lines.push(l); return l; }, random: () => 0.5, map: () => Town, me: () => w.me, add() {}, remove() {}, make() {}, guest() {}, shown() {} });
     o.town({ url: 'https://whale-town.example', pass: 'x' }); for (let i = 0; i < 1200; i++) { w.t += 16; o.step(16); } assert.strictEqual(lines.length, 2); assert.strictEqual(lines[0].closed, true);
 });
-await test('full: you walk alone, and it asks again after a minute', async () => {
+await test('full: you walk alone, and it asks again after five minutes, because every knock counts for the free plan', async () => {
     const w = world(), all = Array.from({ length: 20 }, (_, i) => w.friend('f' + i)); all.forEach((f) => f.say(500, 700)); w.others.town(w.town()); await w.run(3000); assert.deepStrictEqual([w.scene.length, w.lines.length, w.lines[0].code], [0, 1, CODES.full]);
-    await w.run(50000); assert.strictEqual(w.lines.length, 1); all[0].gone(); await w.run(15000); assert.deepStrictEqual([w.lines.length, w.scene.length, w.seen], [2, 19, 1]);
+    await w.run(280000); assert.strictEqual(w.lines.length, 1); all[0].gone(); await w.run(25000); assert.deepStrictEqual([w.lines.length, w.scene.length, w.seen], [2, 19, 1]);
 });
 await test('elsewhere, or thrown out: it doesn’t come back by itself', async () => {
     for (const code of [CODES.elsewhere, CODES.cheat, CODES.off]) { const w = world(); w.others.town(w.town()); await w.run(500); w.lines[0].cut(code); await w.run(100000); assert.strictEqual(w.lines.length, 1, String(code)); }

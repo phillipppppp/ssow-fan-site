@@ -572,7 +572,8 @@ Built since 27 December 2026. **Live since the same day, with the switch OFF.** 
 | 27 December, session 2 | **Done, waiting for the owner's look:** the other whales in the town, hiding in the profile, the line at the first time, the switch and the testers on the admin page, the privacy note, and a town with 20 pretend whales to try at home |
 | 27 December, session 3 | **Live since 27 December, with the switch OFF.** Two days early, as the owner asked. Bigger text and buttons on phones, a big "Choose your whale" for holders with many whales, then going live with the switch OFF, after the owner's yes. After that Testers only, for the owner and a friend |
 | 30 December | The launch, with it OFF |
-| 31 December, from 01:00 | The big security review by a fresh agent, fixes, a test with at least three testers for 20 minutes, on iPhone and Android. All good by 15:00: ON. If not, January |
+| 28 December, night | **Done, three days early, as the owner asked:** the big security review, see [below](#the-security-review-of-seeing-each-other-and-the-chat). Passed on the owner's computer, with the repairs in it |
+| After that, by 31 December, 15:00 | A test with at least three testers for 20 minutes, on iPhone and Android. Then the owner decides about "Everybody". Until then only Off or Testers |
 
 ### What the owner does
 
@@ -594,9 +595,19 @@ The address will be `whale-town.ssow-town.workers.dev`, if `ssow-town` is free. 
 - `node tools/test-world-together.js`: invisible browsers that see each other, hiding, the admin switch, and the 20 whales, also 4 times slower. `:two`, `:admin` or `:crowd` for one part.
 - `tools/world-room.ts` is the room at home, with the same `room.js` as at Cloudflare.
 
+### The security review of seeing each other and the chat
+
+In the night of 28 December, only on the owner's computer, with a copy of the code for each attacker. It covered the room, the chat, the passes, the login server, the admin page and what the page does with all of it.
+
+- **First attack:** "not yet". Nothing critical: nobody got in without the role, nobody saw a whale number, a wallet or a Discord name of somebody else. Three serious things: links with unusual endings or invisible signs in the chat, usernames that look like links, and hiding gave a pass without a look into the wallet, so a sold whale could stay. All repaired, with the small ones.
+- **Second attack, by a fresh agent, on the repaired version:** "yes". Nothing critical and nothing serious. Repaired after it: more tricks for links, addresses and words; links with blanks in usernames; a page that finds the town full asks again after 5 minutes instead of 1, because every knock counts for the free plan; the room says only once on every line what somebody missed; the admin page says how long a change really takes with a changed page (up to 7 minutes, without the role up to 17). It also broke 158 rules one at a time to see whether our tests notice: the important ones that had no test have one now.
+- **Left as it is, on purpose:** no filter catches everything, and requests for a seed phrase are only covered by the line at the top. Usernames go through their own word filter, not through the private lists of the chat. After a restart of the room a mute can be forgotten until the next pass, 7 minutes at most. Steps that nobody can walk are counted for each line, not for each player: nobody else sees such a step, and a player with a bad line shouldn't be shut out by mistake. Every knock counts for Cloudflare's free plan; when it is used up, everybody walks alone until 08:00 in the Philippines.
+- **Could not be tried here:** the real limits of Cloudflare, real phones, Safari and Firefox, 20 real people at once. That is what the test with the testers is for.
+- **For the owner on the admin page:** reserve deeznutsron, Champ, Sir Champ, SSoW and Whale World with "also inside longer names", and System and Notice as whole names.
+
 ## Part 4: chat
 
-Wished for by all testers on 27 December, planned and approved the same day. **Not live.** "Everybody" only after the security review on 31 December. The launch on 30 December goes first.
+Wished for by all testers on 27 December, planned and approved the same day. **Live since 27 December, on "Only testers".** The security review of 28 December passed; "Everybody" is the owner's decision after the test with the testers.
 
 ### The owner's rules
 
@@ -626,7 +637,7 @@ Wished for by all testers on 27 December, planned and approved the same day. **N
 
 1. **27 December, at home: done.** Checks, filter, box, bubbles, typing on a phone, calm names.
 2. **27 December, at home: done, a day early.** Not live, waits for the owner's try. The plan was: mute and report for players (the room remembers messages for some minutes, so that nobody can invent a report); table `ww_reports` in a new migration, gone after 30 days; `quiet` in the pass (the room knows it already); reports, mute, ban and the switch on the admin page, with its own lock until the review; the order for the switch and the secret with the words in `worker.js`; privacy note; all tests. The owner tries it at home, says yes, live with Off, then "Only testers". Not ready by 20:00: it waits until after the launch.
-3. **31 December:** the security review covers the chat too.
+3. **28 December: done.** [The security review](#the-security-review-of-seeing-each-other-and-the-chat) covered the chat too.
 
 ## The whales
 
@@ -1160,3 +1171,4 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 - **2026-12-27, the way back (tested by the owner; LIVE since that evening, 20:16 Manila, merge 49a92bc):** `way-back.js`, one line in the page of seven games, and a mark in the tab that `world.js` sets at a door and takes away in town. In the middle of poker or pool it asks “Leave the game?”. Whale 2048 is left out on purpose: its page and everything it loads stay the same. Its “Minigames” link leads to the button.
 - **2026-12-27, messages while you are away (at home; approved for 28 December after 12:00, once the owner writes “yes, go live”):** JAYPEE wrote while the owner was away from the laptop, and it never came. Why: a quiet line gets closed, and a page nobody looks at didn’t open a new one; a line lost without a word wasn’t noticed at all; and nobody handed over what was said meanwhile. Now the page asks the room every 20 seconds whether it is there (`ping`), also in the background, opens a new line by itself, right away when you come back or the laptop wakes up, and asks what it missed (`missed`). The room gives the last 10 minutes, 30 messages at most, only to those who were in town in the last 30 minutes, nothing from before they came, nothing from muted players. The chat says “You missed these messages:” or “You were away, you may have missed some messages.”, and “No connection. Trying again…” while there is none. One more sentence in the privacy note. Tested with a silently lost line, a hidden tab, a locked phone and a sleeping laptop. **Going live: first the room at Cloudflare, then the site**, because an old room closes the line of a new page.
 - **2026-12-27, late evening, the last small keys before the launch (at home):** P for the profile, M for the sound, and the list of all keys in the settings (that button was called “Music and sounds”). After Escape, Enter now goes to the chat or the door and doesn’t open the profile or the settings again. Seen while testing, and repaired: a number typed just before signing out could leave the place of that whale’s picture in the browser. They go live together with the messages while you are away. **From here until the launch only bug fixes.**
+- **2026-12-28, night, the security review (at home, nothing live):** two attacks, the second by a fresh agent, and the repairs of both with their tests, see [the security review](#the-security-review-of-seeing-each-other-and-the-chat). Passed. To go live after 09:00, once the owner writes “go”, together with the messages while you are away, the new privacy sentence, the keys and the sign-out repair, in this order: the room at Cloudflare, the login server (no new file for the database), the site. Both switches stay on “Only testers”.

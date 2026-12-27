@@ -239,7 +239,7 @@
         const set = async function (time) {
             const r = await ask('admin_quiet', { id: p.id, time: time });
             await again();
-            if (r.late) say('Saved, but Cloudflare didn’t answer. It counts within 5 minutes.');
+            if (r.late) say('Saved, but Cloudflare didn’t answer. It counts within 7 minutes.');
         };
         if (p.quiet) { const b = button('Let them chat again', function () { once(b, status, function () { return set(null); }); }); acts.append(b); return; }
         acts.append(button('Mute in chat', function () {
@@ -345,7 +345,7 @@
         };
         const about = [
             el('p', '', plural(r.here, 'whale is', 'whales are') + ' walking around right now. ' + plural(r.players, 'player has', 'players have') + ' logged in, ' + Number(r.names).toLocaleString('en-US') + ' of them ' + (r.names === 1 ? 'has' : 'have') + ' a name.'),
-            el('p', 'Wa-meta', 'To keep one player out, take the holder role away in Discord. The town notices that within 15 minutes.')];
+            el('p', 'Wa-meta', 'To keep one player out, take the holder role away in Discord. The town notices that within 17 minutes.')];
         reportTab(r);
         $('town').replaceChildren(together(r, part), chat(r, part),
             r.closed ? part('The town square is closed', about, 'Open the town square', 'Open the town square for everybody again?', 'Yes, open it', 'admin_close', { closed: false })
@@ -383,7 +383,7 @@
     function together(r, part) {
         const NOW = { off: 'Everybody walks alone', testers: 'Only testers see each other', everybody: 'Whales see each other' }, testers = plural(r.testers, 'player is a tester', 'players are testers');
         const box = part(NOW[r.together], [el('p', '', r.together === 'off' ? 'Nobody sees the whales of others. Our server at Cloudflare refuses every connection.' : 'At most 20 at the same time, the rest walk alone. They see whales, names and gold badges, nothing else.'),
-            el('p', 'Wa-meta', testers + '. You choose them under Players. Only players with a checked whale can take part.')]);
+            el('p', 'Wa-meta', testers + '. You choose them under Players. Only players with a checked whale can take part. A new name, a badge or a tester you change there reaches the others within 7 minutes.')]);
         const to = choices(box, r.together, 'admin_together', 'It is off, but Cloudflare didn’t answer. Whoever sees others right now still does for up to 7 minutes.');
         to('off', 'Turn it off', 'Everybody walks alone again, at once?', 'Yes, turn it off');
         to('testers', 'Only testers', 'Testers see each other, within 5 minutes. Everybody else walks alone.', 'Yes, only testers');

@@ -539,7 +539,7 @@ If Safari can't open the address at home, Windows is blocking it. On the owner's
 
 ## Part 3: seeing each other
 
-Built since 27 December 2026. **Nothing of it is live.** The town works without it, as now.
+Built since 27 December 2026. **Live since the same day, with the switch OFF.** The town works without it, as before.
 
 ### The owner's rules
 
@@ -570,7 +570,7 @@ Built since 27 December 2026. **Nothing of it is live.** The town works without 
 |---|---|
 | 27 December, session 1 | **Done:** the room and the pass, with all checks. Only on the owner's computer |
 | 27 December, session 2 | **Done, waiting for the owner's look:** the other whales in the town, hiding in the profile, the line at the first time, the switch and the testers on the admin page, the privacy note, and a town with 20 pretend whales to try at home |
-| 27 December, session 3 | Two days early, as the owner asked. Bigger text and buttons on phones, a big "Choose your whale" for holders with many whales, then going live with the switch OFF, after the owner's yes. After that Testers only, for the owner and a friend |
+| 27 December, session 3 | **Live since 27 December, with the switch OFF.** Two days early, as the owner asked. Bigger text and buttons on phones, a big "Choose your whale" for holders with many whales, then going live with the switch OFF, after the owner's yes. After that Testers only, for the owner and a friend |
 | 30 December | The launch, with it OFF |
 | 31 December, from 01:00 | The big security review by a fresh agent, fixes, a test with at least three testers for 20 minutes, on iPhone and Android. All good by 15:00: ON. If not, January |
 
@@ -1118,3 +1118,4 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 - **2026-12-27, seeing each other, session 1:** the room at Cloudflare and the pass from our login server, see [Part 3](#part-3-seeing-each-other). 41 new tests, and all older ones of the gate, the entrance, the admin page and the release ran again. Also ready: the file for the login at Cloudflare, not used yet. Pushed as a backup, which the owner allows after every session. Not merged, not live, nothing at Cloudflare or Supabase touched.
 - **2026-12-27, seeing each other, session 2:** the other whales walk in the town, on the owner's computer only, see [Part 3](#part-3-seeing-each-other). Slowed down 4 times it still shows about 70 to 140 pictures a second with 20 whales; while they arrive, single pictures take up to 0.2 seconds, once 0.6. Not tried on a real phone yet. All tests of the gate, the entrance, the admin page, the art, the town and the release ran again. Pushed as a backup. Not merged, not live, nothing at Cloudflare or Supabase touched.
 - **2026-12-27, session 3, what the testers said:** on phones and tablets the text of the entrance, the profile and the sliders is at least 17 pixels high, small links are real buttons, and what a finger has to hit is at least 48 pixels, the zoom buttons 60. For holders with more than 12 whales "Choose your whale" fills the window on a computer; on a phone it always takes the whole screen. The whale you walk with comes first. The pictures: those in sight first, then the next rows (three times what is in sight), 28 at a time instead of 3, from OpenSea's server, because the others refuse whoever asks a lot, and only as big as the card needs (200, 300 or 400 pixels). With 200 whales nobody had asked for before, the first screen was complete after 2 to 4 seconds. Measured on the owner's computer, also at phone size.
+- **2026-12-27, 11:21 to 11:45, going live with the switch OFF** (merge 5d051a5), after the owner's yes. In this order: fingerprint, the second migration, the name `ssow-town`, the room (`npx wrangler@4.177.0 deploy` in `cloudflare/whale-town`), `WORLD_TOWN_URL` at Supabase, the function `whale-world`, the merge. A new workers.dev name needs about five minutes until its certificate is there. Checked: the 626 database objects of the other games are the same, all 213 files are live as rehearsed on both sites, all game pages open without errors, and the room refuses everybody.

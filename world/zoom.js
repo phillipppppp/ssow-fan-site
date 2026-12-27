@@ -104,8 +104,11 @@
 
     function typing(e) { const t = e.target || {}; return /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName || '') || !!t.isContentEditable; }
 
-    /* the key with the letter Z on it, wherever it is. On a French keyboard it is the one that walks up. */
-    function isZ(e) { return String(e.key).toLowerCase() === 'z' && e.code !== 'KeyW' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e); }
+    /* the key with this letter on it, wherever it is on the keyboard: just pressed, alone, and not while you type. A slider is not typing. */
+    function letter(e, which) { return String(e.key).toLowerCase() === which && !e.repeat && !e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey && (!typing(e) || e.target.type === 'range'); }
+
+    /* on a French keyboard Z is the one that walks up */
+    function isZ(e) { return letter(e, 'z') && e.code !== 'KeyW'; }
 
     /* ---------- on the page ----------
        o: { zoom, town: the canvas, closer, further: the two buttons, scrolls: what may scroll by itself, as a selector, changed: called after every new view } */
@@ -147,5 +150,5 @@
         window.addEventListener('gestureend', function (e) { e.preventDefault(); if (!fingers.size) { zoom.drop(); done(); } });
     }
 
-    return { levels: levels, fit: fit, start: start, wheel: wheel, typing: typing, isZ: isZ, listen: listen };
+    return { levels: levels, fit: fit, start: start, wheel: wheel, typing: typing, letter: letter, isZ: isZ, listen: listen };
 });

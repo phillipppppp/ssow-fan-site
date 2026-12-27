@@ -59,7 +59,7 @@
 
     /* the sound, only while your whale is in town; without its four files the town is silent */
     const sound = window.WorldSound ? window.WorldSound.start({ keep: keep }) : null, trees = Town.things.filter(function (t) { return t.art === 'tree' || t.art === 'pine'; });
-    if (sound) window.WorldSoundPanel.start({ sound: sound, bar: document.querySelector('.Bar'), town: $('town') });
+    if (sound) window.WorldSoundPanel.start({ sound: sound, bar: document.querySelector('.Bar'), town: $('town'), inside: function () { return !!scene.me; }, chat: function () { return chat.on(); } });
     World.sound = sound;
     function listen() {
         const cam = World.view.cam, size = World.view.size;

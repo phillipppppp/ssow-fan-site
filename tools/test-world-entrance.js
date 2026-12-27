@@ -308,6 +308,7 @@ async function names(at, gate) {
         await test('entrance: signing out forgets the key and the whale', async function () {
             await b.menu(); await b.push('Sign out'); await b.says(OPEN);
             await b.wait('World.sound.inside().ctx.state === "suspended"', 'silence');
+            const sound = await b.eval('document.getElementById("mute").title'); await b.press('KeyP', 30); await b.press('KeyM', 30); assert.deepStrictEqual(await b.eval('[document.getElementById("menu").hidden, document.getElementById("mute").title]'), [true, sound], 'no keys out here');
             assert.deepStrictEqual(await b.kept(), []);
             await b.here(); await b.says(OPEN);
         });
@@ -659,6 +660,7 @@ async function wallets(at) {
             assert.strictEqual((await w.whales()).split(' ').length, 65); await sleep(700);
             assert.ok(await b.eval('document.querySelectorAll(".Og :is(img, canvas)").length') < 62, 'not all of them');
             await b.write('find-whale', '#24'); assert.strictEqual(await w.whales(), '#248 #2431');
+            await b.eval('document.getElementById("find-whale").focus();0'); const sound = await b.eval('document.getElementById("mute").title'); await b.press('KeyP', 30); await b.press('KeyM', 30); assert.deepStrictEqual(await b.eval('[document.getElementById("menu").hidden, document.getElementById("mute").title]'), [true, sound], 'P and M are only letters here');
             await b.write('find-whale', '7'); assert.strictEqual(await w.whales(), '#729 #766'); await b.wait('document.querySelectorAll(".Og:not([hidden]) :is(img, canvas)").length === 2', 'their pictures');
             await b.write('find-whale', '77'); await b.says('None of your whales begins with 77'); await b.write('find-whale', '');
             await w.pick(100); await b.inside(100);
@@ -854,7 +856,7 @@ async function phones(at) {
                 const sizes = async function (what) { return JSON.parse(await b.eval('JSON.stringify(Array.from(document.querySelectorAll(' + JSON.stringify(what) + ')).filter(function (e) { return e.getClientRects().length; }).map(function (e) { const r = e.getBoundingClientRect(); return { what: e.id || e.innerText, w: r.width, h: r.height, left: r.left, right: r.right, letters: parseFloat(getComputedStyle(e).fontSize) }; }))')); };
                 const text = await sizes('#menu p, #menu button'), buttons = await sizes('#menu button, .Zoom button'), at = s.join('x') + ' ';
                 await b.eval('document.getElementById("mixer").click();0'); await b.settle();
-                const sliders = await sizes('.Volume input'), labels = await sizes('.Volume');
+                const sliders = await sizes('.Volume input'), labels = await sizes('.Volume'); assert.deepStrictEqual(await sizes('.Keys'), [], at + 'a phone has no keys');
                 assert.ok(text.length > 4 && buttons.length > 4 && sliders.length === 2, at + [text.length, buttons.length, sliders.length]);
                 assert.deepStrictEqual(text.concat(labels).filter(function (t) { return t.letters < 16.5; }), [], at + 'letters');
                 assert.deepStrictEqual(buttons.filter(function (t) { return t.h < 47.5 || t.w < 47.5; }), [], at + 'buttons');

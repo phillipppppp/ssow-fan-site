@@ -114,7 +114,7 @@ button { cursor: pointer; touch-action: none; }
 .Bar .Sound > #mixer { width: 44px; margin-left: calc(-1 * var(--line-thin)); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
 .Sound svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .Sound #mute path:first-child { fill: currentColor; }
-.Sound .Menu { left: auto; right: 0; width: min(250px, calc(100vw - 20px)); }
+.Sound .Menu { left: auto; right: 0; width: min(290px, calc(100vw - 20px)); }
 
 .Volume { display: grid; grid-template-columns: 4.2rem 1fr; align-items: center; min-height: 44px; font-weight: 900; }
 .Volume input { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; background: none; cursor: pointer; touch-action: none; }
@@ -122,6 +122,13 @@ button { cursor: pointer; touch-action: none; }
 .Volume input::-moz-range-track { height: 8px; background: linear-gradient(to right, var(--gold) var(--at), var(--paper-2) var(--at)); border: 2px solid var(--ink); border-radius: 6px; }
 .Volume input::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -9px; background: var(--gold); border: 2px solid var(--ink); border-radius: 50%; }
 .Volume input::-moz-range-thumb { width: 22px; height: 22px; background: var(--gold); border: 2px solid var(--ink); border-radius: 50%; }
+
+/* the list of all keys, only where there are keys */
+.Keys { display: grid; gap: 7px; margin: 0; padding-top: 0.8rem; border-top: 2px solid var(--ink); }
+.Keys > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.Keys > [hidden], .has-touch .Keys { display: none; }
+.Keys dt { font-weight: 900; }
+.Keys dd { display: flex; align-items: center; gap: 5px; margin: 0; font-size: 0.85rem; font-weight: 700; white-space: nowrap; }
 
 /* at the entrance there is nobody to steer */
 body:not(.is-inside) :is(.Me, .Sound, .Zoom, .Hint, .Stick, .Door, .Count, .Wish, .Seen, .Chat, .Talk) { display: none; }
@@ -554,7 +561,7 @@ button.Og:hover { filter: brightness(1.06); }
 .Zoom svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
 
 /* like the key on a keyboard */
-.Zoom-key {
+.Zoom-key, .Keys kbd {
     min-width: 26px;
     padding: 0.12rem 0.3rem 0.2rem;
     font-family: inherit;

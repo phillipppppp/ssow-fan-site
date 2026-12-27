@@ -10,6 +10,7 @@
        chat.leave()          you are out of town: everything is forgotten
        chat.open(true)       chat.type(): into the field, false when there is none
        chat.typing()         your whale stands still then
+       chat.on()             there is a chat for you
        chat.door(true)       you stand at a door, where Enter goes in
        chat.top()            CSS pixels: how far down the town can be seen
 
@@ -264,6 +265,7 @@
             missed: missed,
             open: open, type: type,
             typing: typing,
+            on: function () { return voice !== 'off'; },
             door: function (yes) { atDoor = yes; hint(); },
             top: function () { return !box.hidden && small.matches ? box.getBoundingClientRect().top : window.innerHeight; }
         };

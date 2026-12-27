@@ -367,11 +367,13 @@ async function keys() {
         await a.send('Input.dispatchKeyEvent', Object.assign({ type: 'keyUp' }, what)); await a.settle();
     };
     const is = async function (open, inside, text, what) { assert.deepStrictEqual([await a.shows('chat'), await a.eval('document.activeElement.id === "chat-text"'), await a.eval('document.getElementById("chat-text").value')], [open, inside, text || ''], what); };
+    const sound = function () { return a.eval('document.getElementById("mute").title'); };
+    const list = function () { return a.eval('Array.from(document.querySelectorAll("#mixer-menu .Keys > div")).filter(function (r) { return r.getClientRects().length; }).map(function (r) { return r.innerText.replace(/\\s+/g, " ").trim(); }).join(", ")'); };
     const hint = function () { return a.eval('document.getElementById("chat-text").placeholder'); };
     try {
         await t.dev({ does: 'ready', n: 0 }); await t.admin('admin_tester', { id: IDS[0], tester: true }); await t.admin('admin_together', { mode: 'testers' });
         a = await page(t, 0); await a.here(); await a.wait('document.getElementById("seen").getClientRects().length', 'the line'); await a.eval('document.getElementById("seen-ok").click();0');
-        await test('keys: while the chat is off, Enter and C do nothing', async function () { await hit('KeyC', 'c'); await hit('Enter', '\r'); await is(false, false); });
+        await test('keys: while the chat is off, Enter and C do nothing', async function () { await hit('KeyC', 'c'); await hit('Enter', '\r'); await is(false, false); await a.click('#mixer'); assert.strictEqual(await list(), 'Walk Arrow keys or WASD, Your profile P, Sound on or off M, Zoom Z', 'and the list doesn’t name them'); await a.click('#mixer'); });
         await t.dev({ does: 'talk', mode: 'testers' }); await a.wait('document.getElementById("chat").getClientRects().length', 'the box');
         await test('keys: the empty field says “Press Enter to chat”, and something else once you are in it', async function () { assert.strictEqual(await hint(), 'Press Enter to chat'); await hit('Enter', '\r'); await is(true, true); assert.strictEqual(await hint(), 'Say something'); });
         await test('keys: Enter without a word closes it, also after blanks, and Enter opens it again', async function () { await hit('Enter', '\r'); await is(false, false); await hit('Enter', '\r'); await is(true, true); await a.type('  '); await hit('Enter', '\r'); await is(false, false); });
@@ -385,9 +387,9 @@ async function keys() {
             await a.eval('document.getElementById("chat-send").focus();0'); await a.press('Escape'); await is(false, false); await hit('KeyC', 'c'); await a.eval('document.getElementById("chat-text").blur();0'); await is(true, false); await a.press('Escape'); await is(false, false);
         });
         await test('keys: while you type, every key only writes; closed again, the keys walk and zoom at once', async function () {
-            await hit('KeyC', 'c'); const at = await a.me(), zoom = await a.eval('World.zoom.level()');
-            for (const k of ['w', 'a', 's', 'd', 'z', 'm']) await hit('Key' + k.toUpperCase(), k, 3); for (const k of ['ArrowLeft', 'ArrowUp', 'ArrowRight']) await a.press(k, 150);
-            near(await a.me(), at, 0.1, 'it stood still'); assert.strictEqual(await a.eval('World.zoom.level()'), zoom); await is(true, true, 'wwwwaaaassssddddzzzzmmmm'); await a.eval('document.getElementById("chat-text").value = "";0');
+            await hit('KeyC', 'c'); const at = await a.me(), zoom = await a.eval('World.zoom.level()'), was = await sound();
+            for (const k of ['w', 'a', 's', 'd', 'z', 'm', 'p']) await hit('Key' + k.toUpperCase(), k, 3); for (const k of ['ArrowLeft', 'ArrowUp', 'ArrowRight']) await a.press(k, 150);
+            near(await a.me(), at, 0.1, 'it stood still'); assert.strictEqual(await a.eval('World.zoom.level()'), zoom); await is(true, true, 'wwwwaaaassssddddzzzzmmmmpppp'); assert.strictEqual(await sound(), was); assert.strictEqual(await a.shows('menu'), false); await a.eval('document.getElementById("chat-text").value = "";0');
             await hit('Enter', '\r'); await a.press('KeyA', 300); assert.ok((await a.me()).x < at.x - 10, 'it walks'); await hit('KeyC', 'c'); await a.press('Escape'); const x = (await a.me()).x; await a.press('ArrowRight', 300); assert.ok((await a.me()).x > x + 10); await hit('KeyZ', 'z'); assert.notStrictEqual(await a.eval('World.zoom.level()'), zoom);
         });
         await test('keys: on a button Enter presses the button', async function () { await a.eval('document.getElementById("mute").focus();0'); const was = await a.eval('document.getElementById("mute").title'); await hit('Enter', '\r'); assert.notStrictEqual(await a.eval('document.getElementById("mute").title'), was); await is(false, false); await a.eval('document.activeElement.blur();0'); });
@@ -397,10 +399,25 @@ async function keys() {
                 await hit('KeyC', 'c'); await hit('Enter', '\r'); await is(false, false, '', id); await a.eval('World.chat.open(true);0'); await a.press('Escape'); await is(true, false, '', id); assert.strictEqual(await a.eval('document.querySelectorAll(".Bar .Menu:not([hidden])").length'), 0); await a.eval('document.activeElement.blur();0'); await a.press('Escape'); await is(false, false, '', id);
             }
         });
+        await test('keys: P opens and closes the profile, Escape closes it too, and then Enter chats', async function () {
+            for (const [end, text] of [['KeyP', 'p'], ['Escape', null]]) {
+                await hit('KeyP', text === 'p' ? 'P' : 'p'); assert.ok(await a.shows('menu')); assert.strictEqual(await a.eval('document.getElementById("who").getAttribute("aria-expanded")'), 'true');
+                if (text) await hit(end, text); else await a.press(end); assert.strictEqual(await a.shows('menu'), false, end); await hit('Enter', '\r'); assert.strictEqual(await a.shows('menu'), false); await is(true, true, '', end); await a.press('Escape');
+            }
+            await hit('KeyP', 'p', 5); assert.ok(await a.shows('menu'), 'held down it opens once'); const x = (await a.me()).x; await a.press('ArrowLeft', 300); assert.ok((await a.me()).x < x - 10, 'you can still walk'); await hit('KeyP', 'p');
+        });
+        await test('keys: M turns the sound off and on, also with a menu open', async function () {
+            const was = await sound(), other = was === 'Turn the sound off' ? 'Turn the sound on' : 'Turn the sound off'; await hit('KeyM', 'm', 5); assert.strictEqual(await sound(), other); await hit('KeyM', 'M'); assert.strictEqual(await sound(), was);
+            await a.click('#mixer'); await a.eval('document.getElementById("volume-music").focus();0'); await hit('KeyM', 'm'); assert.strictEqual(await sound(), other); await hit('KeyM', 'm'); assert.strictEqual(await sound(), was); await a.click('#mixer');
+        });
+        await test('keys: the settings have the list of all keys, and after Escape Enter chats', async function () {
+            await a.click('#mixer'); assert.strictEqual(await a.eval('document.getElementById("mixer").title'), 'Settings'); assert.strictEqual(await list(), 'Walk Arrow keys or WASD, Chat Enter or C, Your profile P, Sound on or off M, Zoom Z');
+            await a.press('Escape'); assert.strictEqual(await a.shows('mixer-menu'), false); await hit('Enter', '\r'); assert.strictEqual(await a.shows('mixer-menu'), false); await is(true, true); await a.press('Escape');
+        });
         await test('keys: in the windows for your name and your whale, C is a letter and Enter does what it did', async function () {
-            await t.dev({ does: 'clock', add: 8 * 24 * 3600000 / 1000 }); await a.menu('Change my name'); await a.wait('document.getElementById("name")', 'the window'); await a.eval('document.getElementById("name").focus(); document.getElementById("name").value = "";0'); await hit('KeyC', 'c'); await hit('KeyO', 'o');
-            assert.strictEqual(await a.eval('document.getElementById("name").value'), 'co'); await is(false, false); await a.eval('document.getElementById("name").value = "Coco";0'); await hit('Enter', '\r'); await a.wait('document.getElementById("gate").hidden && document.getElementById("who-name").textContent === "Coco"', 'the new name'); await is(false, false);
-            await a.menu('Choose my whale'); await a.wait('document.querySelector("button.Og")', 'the whales'); await a.eval('document.activeElement.blur();0'); await hit('KeyC', 'c'); await hit('Enter', '\r'); await is(false, false);
+            await t.dev({ does: 'clock', add: 8 * 24 * 3600000 / 1000 }); await a.menu('Change my name'); await a.wait('document.getElementById("name")', 'the window'); await a.eval('document.getElementById("name").focus(); document.getElementById("name").value = "";0'); await hit('KeyC', 'c'); await hit('KeyO', 'o'); const was = await sound(); await hit('KeyP', 'p'); await hit('KeyM', 'm');
+            assert.strictEqual(await a.eval('document.getElementById("name").value'), 'copm'); assert.strictEqual(await sound(), was); assert.strictEqual(await a.shows('menu'), false); await is(false, false); await a.eval('document.getElementById("name").value = "Coco";0'); await hit('Enter', '\r'); await a.wait('document.getElementById("gate").hidden && document.getElementById("who-name").textContent === "Coco"', 'the new name'); await is(false, false);
+            await a.menu('Choose my whale'); await a.wait('document.querySelector("button.Og")', 'the whales'); await a.eval('document.activeElement.blur();0'); await hit('KeyC', 'c'); await hit('Enter', '\r'); await is(false, false); await hit('KeyP', 'p'); assert.strictEqual(await a.shows('menu'), false, 'no profile behind a window');
             await a.eval('Array.from(document.querySelectorAll("button.Og")).pop().focus();0'); await hit('Enter', '\r'); assert.strictEqual(await a.eval('document.activeElement.getAttribute("aria-pressed")'), 'true'); await is(false, false); await a.press('Escape'); await a.wait('document.getElementById("gate").hidden', 'the town'); await is(false, false); await hit('KeyC', 'c'); await is(true, true); await a.press('Escape');
         });
         await test('keys: at a door Enter goes in and C chats, and the field says so', async function () {

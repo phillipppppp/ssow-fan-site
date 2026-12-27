@@ -37,6 +37,11 @@ await test('rules: links, however they are written', () => all([
     'https://evil.com', 'go to evil.com now', 'evil.com/claim', 'www.evil.site', 'http evil', 'hxxp://evil', 'evil . com', 'evil .com', 'evil. com', 'evil dot com', 'evil (dot) com', 'evil[.]xyz', 'evil d o t com', 'e v i l . c o m', 'evil,com',
     'h t t p s : / / evil', 'ｅｖｉｌ．ｃｏｍ', 'evil。com', 'evil•com', 'еvil.соm', 'evil.c0m', 'evil.c\u200bom', 'EVIL.COM', 'mint-whales.xyz', 'opensea.io', 'free nft at claim.app', 'me@mail.com', 'name at gmail dot com', 'vitalik.eth', 'send to deez . eth', 'deez dot eth', 'bit.ly/abc', 't.me/abc', 'w w w . evil', '1.2.3.4/abc', 'evil·io', 'evil.co.uk', 'ssow.finance', 'evil/.com', 'evil._com'
 ], 'link'));
+await test('rules: links with rare endings, with invisible signs in them, or that begin with the dot', () => {
+    all(['whales-claim.icu', 'go to ssow-claim.cfd now', 'a-claim.sbs', 'claim.cyou', 'claim.quest', 'whales-claim.us', 'whales-claim.in', 'claim-ssow.de', 'ssow.id/x', 'whales-claim.my', 'youtu.be', 'forms.gle', '.com is my site', '. xyz is my site', 'evil.ᴄᴏᴍ', 'evil.🅲🅾🅼', 'ᴅɪsᴄᴏʀᴅ.ɢɢ/abc', 'evil.comㅤ', 'evil.comц', 'evil◦com', 'evilꓸcom', 'evil.ϲom', 'evil.ⲥⲟⲙ'], 'link');
+    ['\u0001', '\u2065', '\ufff0', '\ufff8', '\u{e0080}', '\u{e0fff}', '\u034f', '\ufe00', '\u{e0100}'].forEach((c) => { assert.strictEqual(why('ssow-claim.c' + c + 'om'), 'link', escape(c)); assert.strictEqual(why('discord.g' + c + 'g/abc'), 'link', escape(c)); assert.strictEqual(why('po' + c + 'op'), 'rude', escape(c)); assert.strictEqual(why(c + c), 'empty', escape(c)); });
+    assert.strictEqual(why('\ufe0f'), 'empty'); ['❤️', '1️⃣', '👨‍👩‍👧', '👍🏽', '🏴‍☠️', '?!', '...'].forEach((t) => assert.deepStrictEqual(rules.check(t), { text: t }));
+});
 await test('rules: Discord and Telegram invites', () => all(['discord.gg/abc', 'discord gg abc', 'd i s c o r d . g g / abc', 'disc0rd.gg', 'dïscord․gg', 'discord com invite abc', 'discord (dot) gg', 'dsc.gg/abc', 'discordapp invite', 'discord/invite/abc', 'telegram.me/x', 'join t . me / abc'], 'link'));
 await test('rules: wallet addresses, however they are written', () => all([
     '0x7a5e1bC04d9f3A2286417b5C9d0e8F1a2B3c4D5e', '7a5e1bC04d9f3A2286417b5C9d0e8F1a2B3c4D5e', '0x7a5e1b', '0x 7a5e 1bc0 4d9f 3a22', '0 x 7 a 5 e 1 b c 0 4 d 9 f', '0x-7a5e-1bc0-4d9f', 'Ox7a5e1bc04d9f3a22', '7a5e 1bc0 4d9f 3a22 8641', '0х7a5e1bc04d9f',
@@ -45,12 +50,14 @@ await test('rules: wallet addresses, however they are written', () => all([
 await test('rules: bad words, also stretched, with signs, digits, dots, blanks and letters of other alphabets', () => all([
     'poop', 'you POOP!', 'pooooop', 'p00p', 'p.o.o.p', 'p o o p', 'p-o-o-p', 'po op', 'p*op', 'рооp', 'poops', 'you darnhead', 'd4rn', 'daaarn', 'blip blop', 'blip  BLOP', 'blipblop', 'blip-blop', 'puta', 'putang', 'pu ta', '@ss', 'a$$', 'as5', 'dick', 'pooppoop', 'p\u200boop', 'pöop', '𝓹𝓸𝓸𝓹', 'ⓟⓞⓞⓟ', 'po_op', 'poop1', 'xx poop xx', 'tin foil', 'moby  dick and dick'
 ], 'rude'));
+await test('rules: short forms of two words are not one bad word', () => { const r = createRules(['whore\nhell\nwere\n']); ['who\'re you?', 'Who’re they', 'he\'ll come'].forEach((t) => assert.deepStrictEqual(r.check(t), { text: t })); ['w.hore', 'he-ll', 'who\'r\'e'].forEach((t) => assert.strictEqual(r.check(t).why, 'rude', t)); });
 await test('rules: harmless words with a bad one in them, or next to each other, are fine', () => all([
     'pass the class', 'put a whale there', 'I love u lol', 'I saw Moby Dick', 'reputation', 'spoop', 'a s soon', 'assassin', 'tin and foil', 'as soon as', '455 whales', 'as s... ok', 'dickens', 'compute'
 ], null));
 await test('rules: ordinary sentences are no link and no address', () => all([
     'gm everyone', 'ok. me too', 'yes. so good', 'nice one. gg', 'gg wp', 'I sold it. eth is up', 'eth to the moon', '1.5 eth floor', 'price is 0.25', 'see you at 7.30', 'wait...what', 'hmm... ok', 'lol...no', 'e.g. a whale', 'I.D. please', '10:30pm', '1/2 or 3/4', 'on 28 dec 8pm or 29 at 9', '2pm 3pm 4pm ok', 'join us in discord', 'the discord is great', 'app is cool. link it later',
-    'connect the dot to me', '10x a good trade', '0x is a prefix', 'whale 1234 and 5678', '1000000000000000 whales', 'awwww what', 'haha www', 'net worth', 'come here', 'com', 'I like io games', 'a.m. or p.m.', 'Mr. Whale', 'wow!nice', 'hahahahahahahahahahahahahahaha', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'Salamat po! Ingat.', 'at 3.45pm. Ok', '3 2 1 go', 'level 99 in 2 days, 4 to go'
+    'connect the dot to me', '10x a good trade', '0x is a prefix', 'whale 1234 and 5678', '1000000000000000 whales', 'awwww what', 'haha www', 'net worth', 'come here', 'com', 'I like io games', 'a.m. or p.m.', 'Mr. Whale', 'wow!nice', 'hahahahahahahahahahahahahahaha', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'Salamat po! Ingat.', 'at 3.45pm. Ok', '3 2 1 go', 'level 99 in 2 days, 4 to go',
+    'I can\'t. Me neither', 'I don’t. Me too', 'wait. is it on?', 'ok. in a minute', 'lol. us too', 'nice . red one', 'ok . mom called', 'I was no.1 in it', 'at 5.am sharp'
 ], null));
 await test('rules: without a single word in the lists there are no rules, and then there is no chat', () => { [[], [''], ['# only a note\n\n'], [undefined], ['ok: this']].forEach((l) => assert.strictEqual(createRules(l), null)); });
 await test('rules: signs with a meaning in a pattern do no harm in a list', () => { const r = createRules(['a+b(\n[x\npoop\n**\n*\n']); assert.strictEqual(r.check('hello there').why, undefined); assert.strictEqual(r.check('poop').why, 'rude'); });
@@ -110,6 +117,10 @@ await test('back: only the last ten minutes, and only when you were here in the 
 await test('back: at most thirty messages, and nothing from somebody who has been muted since', () => {
     const t = town(), a = t.come('a', { until: t.now + 99 * MIN }), b = t.come('b'), c = t.come('c'); t.say(c, 'rude'); t.room.gone(b.seat); for (let i = 0; i < 40; i++) t.say(a, 'n' + i, 7000); t.room.quiet('c', t.now + 9 * MIN, t.now); const l = missed(t, t.come('b')); assert.strictEqual(l.length, BACK.most); assert.strictEqual(l.at(-1), 'n39');
     const u = town(), d = u.come('d'), e = u.come('e'), f = u.come('f'); u.say(d, 'rude'); u.say(f, 'nice'); u.room.gone(e.seat); u.room.gone(d.seat); u.now += 1; u.room.quiet('d', u.now + 9 * MIN, u.now); assert.deepStrictEqual(missed(u, u.come('e')), ['nice']);
+});
+await test('back: what testers said among themselves stays with them when it is on for everybody', () => {
+    const tester = { tester: true }, t = town(); t.room.talk('testers'); const a = t.come('a', tester); let b = t.come('b'), c = t.come('c', tester); t.say(a, 'only testers'); t.room.gone(b.seat); t.room.gone(c.seat); t.now += 5000; t.room.talk('everybody', t.now); t.say(a, 'all of you'); assert.deepStrictEqual(missed(t, t.come('b')), ['all of you']); assert.deepStrictEqual(missed(t, t.come('c', tester)), ['only testers', 'all of you']);
+    const u = town(); u.room.turn('testers'); const d = u.come('d', tester), e = u.come('e', tester); u.say(d, 'not yet'); u.room.gone(e.seat); u.room.turn('everybody'); assert.deepStrictEqual(missed(u, u.come('e')), [], 'no tester any more');
 });
 await test('back: nothing while the chat is off, or was off meanwhile; who hides can read it, and it can be reported', async () => {
     const t = town({ seal: async (x) => JSON.stringify(x) }), a = t.come('a'), b = t.come('b'); t.room.gone(b.seat); t.say(a, 'one'); const c = t.come('b', { unseen: true }); assert.deepStrictEqual(missed(t, c), ['one']); assert.strictEqual(c.got.at(-1).chat, 'read');

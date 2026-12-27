@@ -75,7 +75,7 @@ export function createRoom(o) {
     const talks = new Map();                                             /* who → { said, tried }: times of the last minute */
     const quiets = new Map();                                            /* who → { until, at }: what the owner said since their pass was made */
     const stays = new Map();                                             /* who → { from, left }: in town since when, and since when away, or null */
-    let said = [];                                                       /* [{ number, at, who, name, badge, text }], the oldest first */
+    let said = [];                                                       /* [{ number, at, who, name, badge, text, few }], the oldest first */
     let mode = 'off', chat = 'off', chatAt = 0;
 
     const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -102,15 +102,19 @@ export function createRoom(o) {
 
     /* ---------- coming in ---------- */
 
+    /* counts it, and says whether it was not too often. Showing up again counts too: the others have to load the look once more. */
+    function mayCome(who) {
+        const t = now(), times = (comes.get(who) || []).filter((at) => at > t - MINUTE).concat(t);
+        comes.set(who, times.slice(-LIMITS.comes - 1));
+        return times.length <= LIMITS.comes;
+    }
+
     function come(line, pass) {
         const t = now(), no = (code) => { try { line.close(code); } catch (e) { /* gone */ } return null; };
         if (!allowed(pass)) return no(CODES.off);
         if (pass.until <= t) return no(CODES.over);
         if (banned.get(pass.who) > t) return no(CODES.cheat);
-        const times = (comes.get(pass.who) || []).filter((at) => at > t - MINUTE);
-        times.push(t);
-        comes.set(pass.who, times.slice(-LIMITS.comes - 1));
-        if (times.length > LIMITS.comes) return no(CODES.often);
+        if (!mayCome(pass.who)) return no(CODES.often);
         const before = seats.get(pass.who);
         if (!before && seats.size >= most) return no(CODES.full);
         if (before) close(before, CODES.elsewhere);
@@ -220,19 +224,20 @@ export function createRoom(o) {
         if (r.why || typeof r.text !== 'string') return r.why || 'off';
         mine.said.push(t);
         const number = newId();
-        said.push({ number, at: t, who: s.pass.who, name: s.pass.name, badge: s.pass.badge === true, text: r.text });
+        said.push({ number, at: t, who: s.pass.who, name: s.pass.name, badge: s.pass.badge === true, text: r.text, few: chat === 'testers' || mode === 'testers' });      /* few: only testers could hear it */
         if (said.length > KEEP.most) said.shift();
         for (const one of seats.values()) if (chats(one.pass)) push(one, 'said', [number, one === s ? 0 : s.id, s.pass.name, s.pass.badge === true, r.text]);
         wake();
         return null;
     }
 
-    /* What was said in the last minutes, for somebody who was here just before and has come back. Not what somebody wrote who is muted by now. */
+    /* What was said in the last minutes, for somebody who was here just before and has come back. Not what somebody wrote who is muted
+       by now, and what testers said among themselves only for testers. */
     function missed(s) {
         if (!s.back || voice(s) === 'off') return null;
         const t = now(), from = Math.max(stays.get(s.pass.who).from, t - BACK.ms);
         const shut = (who) => { const one = seats.get(who), q = quiets.get(who); return (one ? quietOf(one.pass) : q && q.until) > t; };
-        return said.filter((m) => m.at > from && !shut(m.who)).slice(-BACK.most).map((m) => [m.number, m.who === s.pass.who ? 1 : 0, m.name, m.badge, m.text]);
+        return said.filter((m) => m.at > from && !shut(m.who) && (!m.few || s.pass.tester === true)).slice(-BACK.most).map((m) => [m.number, m.who === s.pass.who ? 1 : 0, m.name, m.badge, m.text]);
     }
 
     /* The player gets the message sealed and takes it to our login server. Only one who was here when it was said, or just before, can have its number. */
@@ -251,6 +256,7 @@ export function createRoom(o) {
         if (!allowed(pass)) { close(s, CODES.off); return; }
         const old = s.pass, was = seen(s);
         if (pass.at <= old.at) return;
+        if (s.placed && !pass.unseen && (!was || pass.whale !== old.whale) && !mayCome(pass.who)) { close(s, CODES.often); return; }
         wake();
         if (was && (pass.unseen || pass.whale !== old.whale)) { vanish(s); s.id = newId(); s.pass = pass; if (!pass.unseen) appear(s); return; }
         s.pass = pass;

@@ -4,7 +4,7 @@
 import assert from 'node:assert';
 import Town from '../world/map.js';
 import Game from '../world/game.js';
-import { createRoom, LIMITS } from '../cloudflare/whale-town/room.js';
+import { createRoom, CODES, LIMITS } from '../cloudflare/whale-town/room.js';
 
 let passed = 0, failed = 0;
 async function test(name, run) {
@@ -120,6 +120,11 @@ await test('one player is there once: the newer place counts', async () => {
 });
 await test('no endless coming and going', async () => {
     const t = town(); let p; for (let i = 0; i < LIMITS.comes + 1; i++) p = await t.come('a'); assert.strictEqual(p.closed, 4009); t.now += MIN + 1; assert.strictEqual((await t.come('a')).closed, null);
+});
+await test('no endless hiding and showing up again either, because the others load the look each time', async () => {
+    const t = town(), a = await t.come('a'), b = await t.come('b'); for (let i = 0; i < 8; i++) { t.now += 500; t.room.renew(a.seat, t.pass('a', { unseen: i % 2 === 0 })); t.room.tick(); } assert.strictEqual(a.closed, null, 'now and then is fine'); assert.strictEqual(all(b, 'in').length, 5);
+    for (let i = 0; i < 40; i++) { t.now += 500; t.room.renew(a.seat, t.pass('a', { unseen: i % 2 === 0 })); t.room.tick(); } assert.strictEqual(a.closed, CODES.often); assert.ok(all(b, 'look').length <= LIMITS.comes + 1, 'looks: ' + all(b, 'look').length);
+    const c = await t.come('c'); for (let i = 0; i < 40; i++) { t.now += 500; t.room.renew(c.seat, t.pass('c', { whale: 2000 + i })); } assert.strictEqual(c.closed, CODES.often, 'another whale each time');
 });
 await test('a pass is over after a few minutes, and a new one keeps you in', async () => {
     const t = town(), a = await t.come('a'), b = await t.come('b');

@@ -349,7 +349,7 @@
         reportTab(r);
         $('town').replaceChildren(together(r, part), chat(r, part),
             r.closed ? part('The town square is closed', about, 'Open the town square', 'Open the town square for everybody again?', 'Yes, open it', 'admin_close', { closed: false })
-                : part('The town square is open', about, 'Close the town square', 'Close the town square? Nobody can come in, and whoever is inside is back at the entrance within 5 minutes.', 'Yes, close it', 'admin_close', { closed: true }),
+                : part('The town square is open', about, 'Close the town square', 'Close the town square? Nobody can come in, and whoever is inside is back at the entrance within 5 minutes. Somebody with a changed page can still walk among the others for up to 7 minutes: to stop that at once, turn seeing each other off first.', 'Yes, close it', 'admin_close', { closed: true }),
             r.check ? part('Only whales in checked wallets count', [el('p', '', 'Players show that a wallet is theirs with a code in their OpenSea bio, and pick one of the OG whales in it.')], 'Let players type their number again', 'Whoever has the holder role can type any whale number then, and nobody checks it. The checked wallets stay saved.', 'Yes, let them type', 'admin_check', { on: false })
                 : part('Players type the number of their whale', [el('p', '', 'Nobody checks it, so their profile says “not verified”.')], 'Count only checked whales', 'Whoever has no checked wallet yet is back at the entrance within 5 minutes, and gets a code for the OpenSea bio there. First we try whether OpenSea and the SSoW indexer answer.', 'Yes, only checked whales', 'admin_check', { on: true }));
     }

@@ -24,18 +24,21 @@ export const MOST = 100;                 /* signs in a message */
 
 /* ---------- tidy ---------- */
 
+/* also takes out what can't be seen, or nobody could read along with the filter; \u0001 is our own mark */
 function tidy(raw) {
-    return raw.normalize('NFC').replace(/[\s\u115f\u1160\u2800\u3164\uffa0]+/gu, ' ')
+    return raw.normalize('NFC').replace(/\u0001/g, '').replace(/[\s\u115f\u1160\u2800\u3164\uffa0]+/gu, ' ')
         .replace(/(?<=[\p{Extended_Pictographic}\ufe0f\p{Emoji_Modifier}])\u200d(?=\p{Extended_Pictographic})/gu, '\u0001')      /* what holds a family of emojis together stays */
-        .replace(/[\u0000\u0002-\u001f\u007f-\u009f\p{Cf}\p{Co}\p{Cs}]/gu, '').replace(/\u0001/g, '\u200d')
+        .replace(/[\u0000\u0002-\u001f\u007f-\u009f\p{Cf}\p{Co}\p{Cs}]|(?!\p{Extended_Pictographic})\p{Cn}|(?!\ufe0f)\p{Default_Ignorable_Code_Point}/gu, '').replace(/\u0001/g, '\u200d')
         .replace(/(\p{M}{2})\p{M}+/gu, '$1').replace(/ +/g, ' ').trim();
 }
 
 /* ---------- letters ---------- */
 
-const TWINS = new Map('аa вb еe кk мm нh оo рp сc тt уy хx ѕs іi јj ԁd һh ӏl үy ԛq ԝw αa βb εe ηn ιi κk νv οo ρp τt υu χx ωw ıi łl đd øo ħh ŧt ƒf ɡg ɑa ɩi 。. ・. •. ·. ∙. ⋅. ‧. ●. ⁄/ ∕/ ⧸/ ꞉: ∶:'.split(' ').map((p) => [p[0], p.slice(1)]));
+const TWINS = new Map('аa вb еe кk мm нh оo рp сc тt уy хx ѕs іi јj ԁd һh ӏl үy ԛq ԝw αa βb εe ηn ιi κk νv οo ρp τt υu χx ωw ıi łl đd øo ħh ŧt ƒf ɡg ɑa ɩi 。. ・. •. ·. ∙. ⋅. ‧. ●. ⁄/ ∕/ ⧸/ ꞉: ∶: ᴀa ʙb ᴄc ᴅd ᴇe ꜰf ɢg ʜh ɪi ᴊj ᴋk ʟl ᴍm ɴn ᴏo ᴘp ʀr ꜱs ᴛt ᴜu ᴠv ᴡw ʏy ᴢz օo ꓸ. ꞏ. ◦. ⚬. ⸱. ⸳. ᛫. ˙. ςc ⲥc ⲟo ⲣp ⲙm ⲓi ⲛn ꓚc ꓳo ꓟm ꓑp ꮯc ꮳc'.split(' ').map((p) => [p[0], p.slice(1)]));
+/* white letters in black circles and boxes */
+const boxed = (c) => { const n = c.codePointAt(0) - 0x1f150; return n >= 0 && n < 58 && n % 32 < 26 ? String.fromCharCode(97 + n % 32) : c; };
 /* small letters without marks; letters that look like ours are ours */
-const fold = (s) => Array.from(s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().normalize('NFKD').replace(/\p{M}/gu, ''), (c) => TWINS.get(c) ?? c).join('');
+const fold = (s) => Array.from(s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().normalize('NFKD').replace(/\p{M}/gu, ''), (c) => TWINS.get(c) ?? boxed(c)).join('');
 /* signs that stand alone, three or more in a row, are one word: e v i l */
 const pulled = (s) => s.replace(/(?<!\S)(?:\S ){2,}\S(?!\S)/gu, (m) => m.replace(/ /g, ''));
 
@@ -43,17 +46,21 @@ const pulled = (s) => s.replace(/(?<!\S)(?:\S ){2,}\S(?!\S)/gu, (m) => m.replace
 
 const PLAIN = 'com|net|org|edu|gov|io|gg|xyz|app|link|ph|co|info|biz|site|online|shop|store|finance|eth|sol|cc|tv|ly|dev|ai';
 const ALL = PLAIN + '|me|to|so|club|live|fun|top|vip|money|cash|art|ru|cn|pro|click|win|bid|page|web|website|space|world|tech|network|exchange|market|games?|gifts?|claims?|airdrop|drop|nft|crypto|wallet|bet|casino|chat|social|zone|host|pw|su|ws|uk|eu|tk|ml|cf|gq|sh|st|fm|im|lol|wtf|today|life|news|team|run|blog|cloud|digital|email|group|support';
+/* only without a blank after the dot, because many of these are words: other endings that tricksters like, and those of countries */
+const TIGHT = 'icu|cfd|sbs|cyou|bond|quest|beauty|hair|skin|makeup|autos|boats|homes|lat|rest|monster|buzz|zip|mov|gle|pics|mom|bar|uno|surf|wiki|ltd|gdn|ooo|guru|ninja|trade|promo|foundation|capital|fund|one|name|mobi|asia|press|events|center|services|agency|solutions|studio|design|media|tools|software|systems|company|city|loan|review|reviews|stream|download|date|party|racing|science|men|webcam|cam|rocks|works|express|direct|codes|community|academy|fyi|ink|red|blue|black|pink|gold|poker|plus|sale|deals|discount|tips|tours|video|photos?|gallery|land|farm|fish|pet|dog|vet|build|dao|bio|eco|earth|energy|global|international|institute|school|training|ventures|partners|holdings|investments|credit|creditcard|loans|tax|legal|help|care|health|expert|vision|best|cool|kim|xin|wang|tel|travel|jobs|page|dad|esq|foo|inc|llc|gmbh|bot|box|case|bz'
+    + '|ac|ad|ae|af|ag|al|am|ao|aq|ar|as|at|au|aw|ax|az|ba|bb|bd|be|bf|bg|bh|bi|bj|bm|bn|bo|br|bs|bt|bw|by|ca|cd|ch|ck|cl|cm|cr|cu|cv|cw|cx|cy|cz|de|dj|dk|dm|do|dz|ec|ee|eg|er|es|et|fi|fj|fk|fo|fr|ga|gd|ge|gf|gh|gi|gl|gm|gn|gp|gr|gt|gu|gw|gy|hk|hm|hn|hr|ht|hu|id|ie|il|in|iq|ir|is|it|je|jm|jo|jp|ke|kg|kh|ki|km|kn|kr|kw|ky|kz|la|lb|lc|li|lk|lr|ls|lt|lu|lv|ma|mc|md|mg|mh|mk|mm|mn|mo|mp|mq|mr|ms|mt|mu|mv|mw|mx|my|mz|na|nc|ne|nf|ng|ni|nl|no|np|nr|nu|nz|om|pa|pe|pf|pg|pk|pl|pm|pn|pr|ps|pt|py|qa|re|ro|rs|rw|sa|sb|sc|sd|se|sg|si|sk|sl|sm|sn|sr|ss|sv|sx|sy|sz|tc|td|tg|th|tj|tl|tn|tr|tt|tw|tz|ua|ug|us|uy|uz|va|vc|ve|vg|vi|vn|vu|wf|ye|yt|za|zm|zw';
 const LINKS = [
+    new RegExp('(?<![a-z0-9-])(?=[a-z0-9-]*[a-z])[a-z0-9-]{2,}\\.(?:' + TIGHT + ')(?![a-z0-9])', 'u'),      /* evil.us */
     /(?<![a-z])h(?:tt|xx)ps?(?![a-z])|:\s?\/\s?\//u,
     /(?<![a-z])www\s?(?:\.|dot(?![a-z]))/u,
-    new RegExp('[^\\s.]\\.[^\\p{L}\\p{N}\\s.]{0,3}(?:' + ALL + ')(?![\\p{L}\\p{N}])', 'u'),      /* evil.com */
+    new RegExp('[^\\s.]\\.[^\\p{L}\\p{N}\\s.]{0,3}(?:' + ALL + ')(?![a-z0-9])', 'u'),      /* evil.com */
     /[\p{L}\p{N}]\.\p{L}{2,}\s?\//u,                                                              /* evil.anything/ */
-    new RegExp('\\s\\.\\s?(?:' + ALL + ')(?![\\p{L}\\p{N}])', 'u'),                               /* evil .com */
+    new RegExp('(?:^|\\s)\\.\\s?(?:' + ALL + ')(?![\\p{L}\\p{N}])', 'u'),                               /* evil .com */
     new RegExp('(?<![a-z])dot\\s?(?:' + PLAIN + ')(?![\\p{L}\\p{N}])', 'u'),                      /* evil dot com */
     /[\p{L}\p{N}](?:\. (?:com|org|io|xyz)|,(?:com|net|org|io|xyz))(?![\p{L}\p{N}])/u,             /* evil. com, evil,com */
     /(?<!\d)\d{1,3}(?:\.\d{1,3}){3}(?!\d)/u,
     /discord\s?\/|discordapp|discord[^\p{L}\p{N}]*(?:gg|com|io|li)(?![a-z])|(?<![a-z])dsc[^\p{L}\p{N}]*gg/u,
-    /telegram[^\p{L}\p{N}]*(?:me|org|dog)(?![a-z])|(?<![\p{L}\p{N}])t\s?\.\s?me(?![a-z])/u
+    /telegram[^\p{L}\p{N}]*(?:me|org|dog)(?![a-z])|(?<![\p{L}\p{N}]|\p{L}['’`´])t\s?\.\s?me(?![a-z])|['’`´]t\s?\.\s?me\s?\//u      /* t.me, but not: can't. Me too */
 ];
 function isLink(s) {
     const t = s.replace(/\s?[([{<]\s?(?:dot|\.)\s?[)\]}>]\s?/gu, '.')                             /* (dot), [.] */
@@ -82,6 +89,7 @@ const spelled = (s, one) => s.split(' ').map((w) => /[a-z]/.test(w) ? w.replace(
 /* Harmless little words: next to each other they may look like a bad one (put a, u lol, pen is) */
 const SMALL = new Set('a i u o s an as at am al be by do go he hi if in is it me my no of oh ok on or so to up us we you the and put pen lol tan ten his her not all ang ako ay ba ka ko mo na ng ni pa po sa si at yan may lang man'.split(' '));
 const squeeze = (s) => s.replace(/(.)\1+/gu, '$1');
+const SHORT = /^\P{L}*\p{L}+['’](?:re|s|t|ll|ve|d|m)\P{L}*$/u;                 /* who're, he'll: two words */
 const ENDS = '(?:ng|ka|mo|nyo|es|s|z)?';
 
 /* a word, also with stretched letters: gooood */
@@ -110,7 +118,7 @@ export function createRules(lists) {
             if (alone && alone.test(t) || within && within.test(t)) return true;
             const tokens = t.split(' ');
             for (const w of tokens) {
-                const parts = w.split(/[^\p{L}\p{N}]+/u).filter(Boolean);                       /* p.o_o-p */
+                const parts = SHORT.test(w) ? [] : w.split(/[^\p{L}\p{N}]+/u).filter(Boolean);   /* p.o_o-p */
                 if (parts.length > 1) { const one = parts.join(''); if (whole.test(one) || within && parts.every((p) => p.length < 3) && within.test(one)) return true; }
                 const hidden = w.replace(/^[^\p{L}]+|[^\p{L}*#%]+$/gu, '');                       /* p**p */
                 if (/^\p{L}[\p{L}*#%]*$/u.test(hidden) && /[*#%]/.test(hidden) && count(hidden, /\p{L}/gu) > 1 && short.some((b) => b.length === hidden.length && Array.from(hidden).every((c, i) => /[*#%]/.test(c) || c === b[i]))) return true;
@@ -133,7 +141,7 @@ export function createRules(lists) {
             if (typeof raw !== 'string') return { why: 'empty' };
             if (raw.length > 1000) return { why: 'long' };
             const text = tidy(raw);
-            if (!text) return { why: 'empty' };
+            if (!/[\p{L}\p{N}\p{P}\p{S}\p{Extended_Pictographic}]/u.test(text)) return { why: 'empty' };
             if (Array.from(text).length > MOST) return { why: 'long' };
             const plain = pulled(fold(text).replace(/\s+/g, ' ').trim());
             if (plain.length > 6 * MOST) return { why: 'long' };

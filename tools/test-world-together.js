@@ -285,6 +285,7 @@ async function chat() {
         });
         await a.press('Enter'); await a.eval('document.getElementById("chat-text").value = "";0');
         await test('chat: code in a message is only text, in the box and in the bubble', async function () {
+            await sleep(3000); const tall = String.fromCodePoint(0xfdfd).repeat(100); await says(a, tall); await c.wait('Array.from(document.querySelectorAll("#tags .Bubble")).some(function (x) { return x.textContent === ' + JSON.stringify(tall) + '; })', 'the tall one'); const high = await c.eval('Math.max.apply(null, Array.from(document.querySelectorAll("#tags .Bubble")).map(function (x) { return x.getBoundingClientRect().height; }))'); assert.ok(high > 20 && high < 300, 'a bubble that covers the town: ' + high);
             const evil = '<img src=x onerror=window.bad=1><b>x</b>'; await sleep(3000); await says(a, evil); await c.wait('Array.from(document.querySelectorAll("#tags .Bubble")).some(function (x) { return x.textContent === ' + JSON.stringify(evil) + '; })', 'the bubble');
             for (const b of [a, c]) { assert.strictEqual(await b.eval('document.querySelectorAll("#chat-list img, #tags img, #chat-list b, #tags b").length + (window.bad || 0)'), 0); assert.ok((await b.eval('document.getElementById("chat-list").textContent')).includes(evil)); }
         });

@@ -1860,11 +1860,17 @@ await test('usernames: pick one, and it is there on every device and with every 
     same((await into(a, x.key, 3)).you.name, 'Deez');
 });
 
+await test('usernames: none that looks like a link or a wallet', async () => {
+    await fresh(); const x = await guest(a);
+    for (const bad of ['ssow-claim.xyz', 'claim-ssow.com', 'discord.gg-abc', 'opensea.io', 'champ.eth', 'Whale.us', '0x7a5e1bc04d9f3a', '0X7A5E1', 'Mr.Whale']) { const r = await name(x, bad); same([r.status, r.why, /link/.test(r.error), r.ideas.length], [400, 'link', true, 3], bad); yes(r.ideas.every((i: string) => !/\.\S/.test(i)), 'the ideas: ' + r.ideas); }
+    for (const good of ['Mr. Whale', 'J. R. Whale', 'Whale v2.0', 'Whale.', '0xWhale']) same('name' in Names.check(good, []), true, good);
+    same(Names.check('champ.eth', [], true), { name: 'champ.eth' }, 'the owner may give it');
+});
 await test('usernames: every name once, and capitals make no difference', async () => {
     await fresh();
     const x = await guest(a), y = await guest(b), z = await guest(c);
     await name(x, 'Deez');
-    for (const [n, why, part] of [['Deez', 'taken', '“Deez”'], ['deez', 'taken', '“deez”'], ['DEEZ', 'taken', '“DEEZ”'], ['D33z', 'close', '“Deez”'], ['De.ez', 'close', '“Deez”']]) {
+    for (const [n, why, part] of [['Deez', 'taken', '“Deez”'], ['deez', 'taken', '“deez”'], ['DEEZ', 'taken', '“DEEZ”'], ['D33z', 'close', '“Deez”'], ['De-ez', 'close', '“Deez”']]) {
         const r = await name(y, n);
         same([r.status, r.why, r.error.includes(part), r.ideas.length], [409, why, true, 3], n);
         same(r.you, undefined);
@@ -2224,6 +2230,12 @@ await test('room: hiding yourself, and showing yourself again', async () => {
     for (const bad of [undefined, 'yes', 1, null]) same((await call('unseen', { key: x.key, unseen: bad })).status, 400);
     same((await call('unseen', { key: 'ab'.repeat(32), unseen: true })).status, 401);
     await mode('off'); r = await call('unseen', { key: x.key, unseen: true }); same([r.status, r.own.unseen, r.town], [200, true, null], 'also while it is off');
+});
+await test('room: hiding and showing yourself looks into the wallets too, so a sold whale gets no pass that way', async () => {
+    await fresh(); await mode('everybody'); await only_(true);
+    const x = await checkedIn(a); yes(await opened(x.r), 'a pass at the door'); wallet((await rows('select wallet from ww_wallets'))[0].wallet, []);
+    clock += 30 * M; yes(await opened(await call('unseen', { key: x.key, unseen: true })), 'the last look still counts');
+    clock += 31 * M; same((await call('unseen', { key: x.key, unseen: false })).town, null);
 });
 await test('room: when anything about it is broken or missing, you walk as before', async () => {
     await fresh(); await mode('everybody');

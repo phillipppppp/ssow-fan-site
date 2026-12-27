@@ -173,6 +173,8 @@ body:not(.is-inside) :is(.Me, .Sound, .Zoom, .Hint, .Stick, .Door, .Count, .Wish
     border: 2px solid #211823;
     border-radius: 13px;
 }
+/* some signs are very wide or tall: no more than a hundred emojis need. On the text only, the tail hangs below the box */
+.Bubble bdi { display: block; max-height: 16.25em; overflow: hidden; }
 .Bubble::after {
     content: '';
     position: absolute;

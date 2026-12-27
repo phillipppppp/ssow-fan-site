@@ -5,7 +5,7 @@ import assert from 'node:assert';
 import http from 'node:http';
 import net from 'node:net';
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +22,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (what, why, ms = 4000) => { const from = Date.now(); let v; while (!(v = await what())) { if (Date.now() - from > ms) throw new Error('waited too long for ' + why); await sleep(20); } return v; };
 const free = () => new Promise((done) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => done(p)); }); });
 
+await test('settings: messages are not packed, or a few KB could become many MB in the memory of the room', () => { const text = readFileSync(path.join(ROOT, 'cloudflare/whale-town/wrangler.jsonc'), 'utf8'); assert.match(text, /"compatibility_flags": \["no_web_socket_compression"\]/); });
 await test('pass: only who knows the secret can make, read or change one, and each is only good for one thing', async () => {
     const what = { who: 'x', whale: 5, name: 'Ünï 🐋' }, text = await seal(SECRET, 'walk', what);
     assert.deepStrictEqual(await unseal(SECRET, 'walk', text), what); assert.match(text, /^[\w-]+$/); assert.notStrictEqual(await seal(SECRET, 'walk', what), text);

@@ -28,8 +28,8 @@
 import { checkName } from '../whallion/names.ts';
 
 export type Reserved = { name: string; inside: boolean };
-export type Why = 'short' | 'long' | 'signs' | 'mixed' | 'letter' | 'rude' | 'reserved' | 'taken' | 'close' | 'resting' | 'banned' | 'early' | 'same';
-export const WHYS: Why[] = ['short', 'long', 'signs', 'mixed', 'letter', 'rude', 'reserved', 'taken', 'close', 'resting', 'banned', 'early', 'same'];
+export type Why = 'short' | 'long' | 'signs' | 'link' | 'mixed' | 'letter' | 'rude' | 'reserved' | 'taken' | 'close' | 'resting' | 'banned' | 'early' | 'same';
+export const WHYS: Why[] = ['short', 'long', 'signs', 'link', 'mixed', 'letter', 'rude', 'reserved', 'taken', 'close', 'resting', 'banned', 'early', 'same'];
 type About = { name?: string; other?: string; left?: number };
 
 const LEAST = 2, MOST = 16;
@@ -167,6 +167,9 @@ function isRude(name: string): boolean {
     });
 }
 
+/* ssow-claim.xyz, deez.eth, 0x7a5e1b: the name stands above the whale and before every message in the chat */
+const LINK = /[\p{L}\p{N}]\.\p{L}[\p{L}\p{M}\p{N}]|^0x[0-9a-f]{4,}/iu;
+
 /* `free`: a name the owner gives by hand. Only its form is checked. */
 export function check(raw: unknown, list: Reserved[], free = false): { name: string } | { why: Why; says: string } {
     const name = tidy(raw), letters = [...name], no = (why: Why, about: About = {}) => ({ why, says: says(why, { name, ...about }) });
@@ -182,6 +185,7 @@ export function check(raw: unknown, list: Reserved[], free = false): { name: str
     if (used.size > 1 && !(used.size === 2 && used.has('latin') && used.has('asian'))) return no('mixed');
     if (isLoose(name)) return no('signs');
     if (free) return { name };
+    if (LINK.test(name)) return no('link');
     if (isRude(name)) return no('rude');
     const r = reserved(name, list);
     return r ? no('reserved', { other: r.name }) : { name };
@@ -218,7 +222,7 @@ function clean(name: string): string {
 
 export function ideas(raw: unknown, list: Reserved[]): string[] {
     const given = tidy(raw), wrong = check(given, list), odd = 'why' in wrong && (wrong.why === 'signs' || wrong.why === 'mixed');
-    const kept = odd ? clean(given) : given, one = reserved(kept, list);
+    const kept = odd ? clean(given) : 'why' in wrong && wrong.why === 'link' ? tidy(given.replace(/^0x[0-9a-f]*/i, '').replace(/\./g, ' ')) : given, one = reserved(kept, list);
     let base = kept, all: string[] = [];
     if (one) {
         base = splits(kept).map((words) => words.filter((w) => !list.some((r) => fits(looks(w), forms(r))) && !SMALL.includes(w.toLowerCase())).join(' ')).find((b) => [...b].length >= LEAST && !reserved(b, list)) ?? '';
@@ -263,6 +267,7 @@ export function says(why: Why, o: About): string {
         short: 'A name needs at least 2 characters.',
         long: 'That is a bit long. 16 characters is the most.',
         signs: 'Only letters, numbers, spaces and _ . - fit on a name tag.',
+        link: 'A name can’t look like a link or a wallet.',
         mixed: 'Please use letters from one alphabet only.',
         letter: 'Please use at least one letter, so nobody takes it for a whale number.',
         rude: 'That one isn’t friendly enough for the town square.',

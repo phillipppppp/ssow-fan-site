@@ -20,7 +20,8 @@
    promise of a text that only our login server can read; without it
    nothing can be reported.
 
-   What a player says:     [x * 10, y * 10, way, walking], or { say: text }, or { report: number of a message }
+   What a player says:     [x * 10, y * 10, way, walking], or { say: text }, or { report: number of a message },
+                           or { ping: 1 } (are you still there?), or { missed: 1 } (what was said while I was away?)
    What a player hears:    in    [[id, name, badge, x, y, way, walking]]
                            at    [[id, x, y, way, walking]]
                            name  [[id, name, badge]]
@@ -30,13 +31,18 @@
                            chat  may you write? 'write', 'read' (you hide), 'muted', 'off'; nothing at all while it is off
                            said  [[number of the message, id or 0 for yourself, name, badge, text]]
                            report [[number, the sealed report, or null: we don't remember that message any more]]
+                           pong  1: yes, I am
+                           missed [[number, 1 when it is your own, else 0, name, badge, text]], the oldest first, or null: we don't know
+                                 that you were here just now. With it always comes chat, also when it is off
                            no    why your message was not passed on: see chat-rules.js, or 'often', 'read', 'muted', 'off'
    An id is made up anew each time somebody comes in. The number of a
    whale, and who a player is, never leave this file, except sealed in a
-   report. Who isn't there doesn't hear a message. Only in here we
-   remember it for a while (KEEP), so that somebody can report it and
-   nobody can make one up. Whatever goes wrong with a
-   message, the line stays open and walking goes on.
+   report. Only in here we remember a message for a while (KEEP), so that
+   somebody can report it and nobody can make one up. Who isn't there
+   doesn't hear it, with one exception (BACK): whoever was in town just
+   before, and lost the line or looked elsewhere, can ask for the last
+   minutes. Never for anything from before they came. Whatever goes wrong
+   with a message, the line stays open and walking goes on.
    ============================================================ */
 
 import { createWays } from './ways.js';
@@ -55,6 +61,8 @@ export const LIMITS = {
 /* messages: so many ms between two, so many a minute, and so many tries a minute; text on the line (one sign can be 12 long there) */
 export const TALK = { pause: 3000, most: 10, tries: 20, size: 2600 };
 export const KEEP = { most: 400, ms: 30 * MINUTE };      /* so many messages, and so long, for reports */
+/* coming back: away for no longer than this you are still the one who was here, and get what was said in the last minutes, so many at most */
+export const BACK = { away: 30 * MINUTE, ms: 10 * MINUTE, most: 30 };
 const PASS = 10 * MINUTE;                                /* by then every pass from before is over */
 /* why a line is closed. The page tells some of them apart: after 4001, 4008 and 4010 it doesn't come back by itself. */
 export const CODES = { silent: 4000, elsewhere: 4001, nonsense: 4002, full: 4003, over: 4004, cheat: 4008, often: 4009, off: 4010 };
@@ -66,7 +74,8 @@ export function createRoom(o) {
     const most = o.seats || LIMITS.seats;
     const talks = new Map();                                             /* who → { said, tried }: times of the last minute */
     const quiets = new Map();                                            /* who → { until, at }: what the owner said since their pass was made */
-    let said = [];                                                       /* [{ number, at, who, name, text }], the oldest first */
+    const stays = new Map();                                             /* who → { from, left }: in town since when, and since when away, or null */
+    let said = [];                                                       /* [{ number, at, who, name, badge, text }], the oldest first */
     let mode = 'off', chat = 'off', chatAt = 0;
 
     const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -80,7 +89,7 @@ export function createRoom(o) {
     const card = (s) => [s.id, s.pass.name, s.pass.badge === true, s.x, s.y, s.way, s.walking];
 
     function close(s, code) {
-        if (seats.get(s.pass.who) === s) seats.delete(s.pass.who);
+        if (seats.get(s.pass.who) === s) { seats.delete(s.pass.who); const stay = stays.get(s.pass.who); if (stay) stay.left = now(); }
         if (s.open) { s.open = false; if (seen(s)) tell('out', s.id, s); }
         try { s.line.close(code); } catch (e) { /* it is over already */ }
         wake();
@@ -107,6 +116,9 @@ export function createRoom(o) {
         if (before) close(before, CODES.elsewhere);
         const s = { line, pass, id: newId(), open: true, at: t, placed: false, x: 0, y: 0, way: 0, walking: 0, moved: false, news: {}, words: LIMITS.burst, spoke: t, far: 0, walked: t, strikes: [], wants: false, voice: 'off' };
         seats.set(pass.who, s);
+        const stay = stays.get(pass.who);
+        s.back = !!stay && (stay.left === null || t - stay.left <= BACK.away);
+        if (s.back) stay.left = null; else stays.set(pass.who, { from: t, left: null });
         for (const one of seats.values()) if (one !== s && seen(one)) { push(s, 'in', card(one)); showLook(one, s); }
         wake();
         return s;
@@ -146,6 +158,8 @@ export function createRoom(o) {
         if (!spend(s)) return;
         if (typeof text === 'string' && text.startsWith('{"say":')) { say(s, text); return; }
         if (typeof text === 'string' && text.startsWith('{"report":')) { report(s, text); return; }
+        if (text === '{"ping":1}') { s.news.pong = 1; wake(); return; }
+        if (text === '{"missed":1}') { s.news.missed = missed(s); s.news.chat = s.voice = voice(s); wake(); return; }
         const m = read(text);
         if (m) step(s, m, now()); else close(s, CODES.nonsense);
     }
@@ -206,14 +220,22 @@ export function createRoom(o) {
         if (r.why || typeof r.text !== 'string') return r.why || 'off';
         mine.said.push(t);
         const number = newId();
-        said.push({ number, at: t, who: s.pass.who, name: s.pass.name, text: r.text });
+        said.push({ number, at: t, who: s.pass.who, name: s.pass.name, badge: s.pass.badge === true, text: r.text });
         if (said.length > KEEP.most) said.shift();
         for (const one of seats.values()) if (chats(one.pass)) push(one, 'said', [number, one === s ? 0 : s.id, s.pass.name, s.pass.badge === true, r.text]);
         wake();
         return null;
     }
 
-    /* The player gets the message sealed and takes it to our login server. Only one who was here when it was said can have its number. */
+    /* What was said in the last minutes, for somebody who was here just before and has come back. Not what somebody wrote who is muted by now. */
+    function missed(s) {
+        if (!s.back || voice(s) === 'off') return null;
+        const t = now(), from = Math.max(stays.get(s.pass.who).from, t - BACK.ms);
+        const shut = (who) => { const one = seats.get(who), q = quiets.get(who); return (one ? quietOf(one.pass) : q && q.until) > t; };
+        return said.filter((m) => m.at > from && !shut(m.who)).slice(-BACK.most).map((m) => [m.number, m.who === s.pass.who ? 1 : 0, m.name, m.badge, m.text]);
+    }
+
+    /* The player gets the message sealed and takes it to our login server. Only one who was here when it was said, or just before, can have its number. */
     function report(s, line) {
         const m = /^\{"report":"([0-9a-f]{12})"\}$/.exec(line);
         if (!m) { close(s, CODES.nonsense); return; }
@@ -258,6 +280,7 @@ export function createRoom(o) {
         for (const [who, until] of banned) if (until <= t) banned.delete(who);
         for (const [who, times] of comes) if (times.at(-1) <= t - MINUTE) comes.delete(who);
         while (said.length && said[0].at <= t - KEEP.ms) said.shift();
+        for (const [who, stay] of stays) if (stay.left !== null && stay.left < t - BACK.away) stays.delete(who);
         for (const [who, q] of quiets) if (q.at <= t - PASS) quiets.delete(who);
         for (const [who, mine] of talks) if (!mine.tried.length || mine.tried.at(-1) <= t - MINUTE) talks.delete(who);
     }

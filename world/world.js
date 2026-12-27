@@ -109,10 +109,14 @@
         me: function () { return scene.me; }, map: function () { return World.town; },
         add: function (w) { scene.whales.push(w); }, remove: function (w) { const i = scene.whales.indexOf(w); if (i >= 0) scene.whales.splice(i, 1); },
         make: Art.fromRoom, guest: Art.guest,
-        chat: { may: chat.may, no: chat.no, sealed: sealed, said: function (w, m) { if (chat.said(m) && w) w.says = { text: m.text, until: performance.now() + SAYS }; } },
+        chat: { may: chat.may, no: chat.no, sealed: sealed, lost: chat.lost, missed: chat.missed, said: function (w, m) { if (chat.said(m) && w) w.says = { text: m.text, until: performance.now() + SAYS }; } },
+        /* not from a tab nobody looks at: it gets a new pass when you come back */
+        pass: function () { if (document.hidden || Math.abs(Date.now() - fetched) < 15000) return; fetched = Date.now(); World.gate.beat(); },
         shown: function () { if (!hides && !keep.get('seen')) $('seen').hidden = false; }
     });
     World.others = others;
+    let fetched = 0;                     /* when we last asked for a new pass because of the line */
+    setInterval(others.pulse, 5000);     /* a hidden page paints no pictures, but its line has to live on */
     /* A report: the room gives us the message sealed, and we take it to the login server. So nobody can make one up, and the page isn't believed. */
     const waiting = new Map();           /* number of the message -> what to do when it comes */
     function report(number) {
@@ -125,7 +129,8 @@
     }
     function sealed(number, text) { if (waiting.has(number)) waiting.get(number)(text); }
     $('seen-ok').addEventListener('click', function () { keep.set('seen', 'yes'); $('seen').hidden = true; });
-    document.addEventListener('visibilitychange', function () { if (document.hidden) others.rest(); });
+    document.addEventListener('visibilitychange', function () { if (document.hidden) others.rest(); else others.wake(); });
+    ['focus', 'pageshow', 'online'].forEach(function (what) { window.addEventListener(what, function () { if (what === 'online') fetched = 0; if (!document.hidden) others.wake(); }); });
     /* town: the way to them from the gate, or null. On your own computer it is that computer, by whatever address you came. */
     function way(town, unseen) {
         hides = unseen;

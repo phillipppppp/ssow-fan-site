@@ -125,32 +125,39 @@
         $('admin').hidden = false;
         looking = null; $('find').value = '';
         show('players');
+        ask('admin_town').then(reportTab, function () { /* the page says it anyway */ });
     }
+    function reportTab(r) { $('tabReports').textContent = r.reports ? 'Reports (' + r.reports + ')' : 'Reports'; }
 
     function signedOut(message) {
         keep(null); turn++;
-        ['people', 'count', 'words', 'banned', 'town', 'say'].forEach(function (id) { $(id).textContent = ''; });
+        ['people', 'count', 'reported', 'reportCount', 'words', 'banned', 'town', 'say'].forEach(function (id) { $(id).textContent = ''; });
         ['find', 'word', 'pw'].forEach(function (id) { $(id).value = ''; });
+        reportTab({});
         $('admin').hidden = true;
         $('signin').hidden = false;
         $('signSay').textContent = message || '';
     }
     $('signOut').addEventListener('click', function () { signedOut(''); $('pw').focus(); });
 
-    /* ---------- the three parts ---------- */
+    /* ---------- the four parts ---------- */
 
-    const TABS = [['players', 'tabPlayers', people], ['list', 'tabList', words], ['town', 'tabTown', town]];
+    const TABS = [['players', 'tabPlayers', people], ['reports', 'tabReports', reports], ['list', 'tabList', words], ['town', 'tabTown', town]];
     function show(which) {
+        ['town', 'reported', 'reportCount'].forEach(function (id) { $(id).textContent = ''; });      /* nothing old that would be replaced under your finger */
         TABS.forEach(function (t) {
             $(t[0]).hidden = t[0] !== which;
             $(t[1]).setAttribute('aria-pressed', String(t[0] === which));
         });
-        load(TABS.find(function (t) { return t[0] === which; })[2]);
+        open = TABS.find(function (t) { return t[0] === which; })[2];
+        load(open);
     }
     TABS.forEach(function (t) { $(t[1]).addEventListener('click', function () { show(t[0]); }); });
 
     /* asks and paints; job(mine): mine() is false when something newer was asked meanwhile */
+    let open = null;                    /* what paints the part you see. Something that ends after you went on to another part doesn't paint any more */
     async function load(job) {
+        if (job !== open && TABS.some(function (t) { return t[2] === job; })) return;
         const now = ++turn;
         say('');
         try { await job(function () { return now === turn; }); } catch (e) { if (now === turn && session) say(e.message); }
@@ -192,6 +199,7 @@
         if (p.tester) chip('Tester', 'is-team');
         if (p.hidden) chip('Hidden', 'is-flag');
         if (p.here) chip('In town', 'is-today');
+        if (p.quiet) chip(quiet(p, now), 'is-flag');
         li.append(name);
         if (chips.childNodes.length) li.append(chips);
         li.append(el('p', 'Wa-meta', (p.whale === null ? 'No whale number yet' : 'Whale #' + p.whale + (p.verified ? ', checked' : ', not verified')) + (p.wallets ? '. ' + plural(p.wallets, 'checked wallet', 'checked wallets') : '')));
@@ -213,9 +221,59 @@
                 await ask('admin_reset', { id: p.id, name: p.name }); await again();
             }));
         }
+        silence(li, acts, p, status, again);
         acts.append(does(p.tester ? 'Not a tester any more' : 'Make a tester', 'admin_tester', { tester: !p.tester }));
         li.append(acts, status);
         return li;
+    }
+
+    /* ---------- the chat: who may only read, and what was reported ---------- */
+
+    const EVER = 250000000000000;       /* a time so far away means: banned */
+    function quiet(p, now) {
+        const left = p.quiet - now, a = left > DAY - MINUTE ? [Math.ceil(left / DAY), 'day'] : left > HOUR - MINUTE ? [Math.ceil(left / HOUR), 'hour'] : [Math.max(1, Math.ceil(left / MINUTE)), 'minute'];
+        return p.quiet > EVER ? 'Banned from chat' : 'Muted in chat for ' + a[0] + ' ' + a[1] + (a[0] === 1 ? '' : 's');
+    }
+    /* the buttons for it. The player can still walk and read. */
+    function silence(li, acts, p, status, again) {
+        const set = async function (time) {
+            const r = await ask('admin_quiet', { id: p.id, time: time });
+            await again();
+            if (r.late) say('Saved, but Cloudflare didn’t answer. It counts within 5 minutes.');
+        };
+        if (p.quiet) { const b = button('Let them chat again', function () { once(b, status, function () { return set(null); }); }); acts.append(b); return; }
+        acts.append(button('Mute in chat', function () {
+            li.querySelectorAll('.Wa-confirm, .Wa-form').forEach(function (old) { old.remove(); });
+            const box = el('div', 'Wa-confirm'), row = el('div', 'Wa-form-actions');
+            [['hour', '1 hour'], ['day', '1 day'], ['week', '7 days'], ['ever', 'Ban from chat']].forEach(function (t) { const b = button(t[1], function () { once(b, status, function () { return set(t[0]); }); }, 'Btn--primary'); row.append(b); });
+            row.append(button('Cancel', function () { box.remove(); }));
+            box.append(el('p', 'Wa-sure', 'For how long? The player can still walk and read, but not write.'), row);
+            li.append(box);
+            row.firstChild.focus();
+        }));
+    }
+    async function reports(mine) {
+        const r = await ask('admin_reports');
+        if (!mine()) return;
+        reportTab({ reports: r.total });
+        $('reportCount').textContent = !r.total ? 'Nothing has been reported.' : plural(r.total, 'message', 'messages') + (r.total > r.rows.length ? '. These are the newest ' + r.rows.length + '.' : '');
+        $('reported').replaceChildren.apply($('reported'), r.rows.map(function (m) {
+            const p = m.player, li = el('li', 'Wa-item'), status = el('p', 'Wa-status'), acts = el('div', 'Wa-actions'), again = function () { return load(reports); };
+            const name = el('p', 'Ad-name'), words = el('p', 'Ad-said'), who = el('p', 'Ad-who', 'Discord: '), by = el('p', 'Wa-meta', 'Reported by ');
+            status.setAttribute('role', 'status');
+            name.append(el('bdi', '', m.as));
+            words.append(el('bdi', '', m.words));
+            who.append(el('bdi', '', '@' + p.discord.name));
+            m.by.forEach(function (n, i) { if (i) by.append(', '); by.append(el('bdi', '', n)); });
+            li.append(name, words);
+            if (p.quiet) { const chips = el('div', 'Wa-chips'); chips.append(el('span', 'Wa-chip is-flag', quiet(p, r.now))); li.append(chips); }
+            li.append(el('p', 'Wa-meta', 'Said ' + ago(r.now - m.said) + (p.name && p.name !== m.as ? '. The name is “' + p.name + '” now' : '') + '.'), who, by);
+            silence(li, acts, p, status, again);
+            const done = button('Done, delete it', function () { once(done, status, async function () { await ask('admin_report_drop', { message: m.message }); await again(); }); });
+            acts.append(done);
+            li.append(acts, status);
+            return li;
+        }));
     }
 
     /* the form to give somebody a name, also a reserved one */
@@ -288,11 +346,37 @@
         const about = [
             el('p', '', plural(r.here, 'whale is', 'whales are') + ' walking around right now. ' + plural(r.players, 'player has', 'players have') + ' logged in, ' + Number(r.names).toLocaleString('en-US') + ' of them ' + (r.names === 1 ? 'has' : 'have') + ' a name.'),
             el('p', 'Wa-meta', 'To keep one player out, take the holder role away in Discord. The town notices that within 15 minutes.')];
-        $('town').replaceChildren(together(r, part),
+        reportTab(r);
+        $('town').replaceChildren(together(r, part), chat(r, part),
             r.closed ? part('The town square is closed', about, 'Open the town square', 'Open the town square for everybody again?', 'Yes, open it', 'admin_close', { closed: false })
                 : part('The town square is open', about, 'Close the town square', 'Close the town square? Nobody can come in, and whoever is inside is back at the entrance within 5 minutes.', 'Yes, close it', 'admin_close', { closed: true }),
             r.check ? part('Only whales in checked wallets count', [el('p', '', 'Players show that a wallet is theirs with a code in their OpenSea bio, and pick one of the OG whales in it.')], 'Let players type their number again', 'Whoever has the holder role can type any whale number then, and nobody checks it. The checked wallets stay saved.', 'Yes, let them type', 'admin_check', { on: false })
                 : part('Players type the number of their whale', [el('p', '', 'Nobody checks it, so their profile says “not verified”.')], 'Count only checked whales', 'Whoever has no checked wallet yet is back at the entrance within 5 minutes, and gets a code for the OpenSea bio there. First we try whether OpenSea and the SSoW indexer answer.', 'Yes, only checked whales', 'admin_check', { on: true }));
+    }
+
+    /* the buttons of a switch with three places, without the one where it is. late: what to say when Cloudflare didn't hear it */
+    function choices(box, is, action, late) {
+        const acts = box.querySelector('.Wa-actions'), status = box.querySelector('.Wa-status');
+        return function (mode, label, question, yes) {
+            if (is === mode) return;
+            acts.append(asking(box, label, question, yes, status, async function () {
+                const did = await ask(action, { mode: mode });
+                await load(town);
+                if (did.late) say(late);
+            }));
+        };
+    }
+
+    /* The chat has a switch of its own: without it whales still see each other walk. */
+    function chat(r, part) {
+        const NOW = { off: 'The chat is off', testers: 'Only testers can chat', everybody: 'Everybody in town can chat' };
+        const box = part(NOW[r.chat], [el('p', '', r.chat === 'off' ? 'Nobody can write or read messages.' : 'Messages go to everybody who takes part and is in town. They are not kept, only reported ones. Players who hide can only read.'),
+            r.together === 'off' ? el('p', 'Wa-meta', 'It only works while whales see each other, and that is off right now.') : el('p', 'Wa-meta', 'Turning it off doesn’t stop whales from seeing each other.')]);
+        const to = choices(box, r.chat, 'admin_chat', 'It is off, but Cloudflare didn’t answer. Whoever chats right now still can for up to 7 minutes.');
+        to('off', 'Turn the chat off', 'Nobody can chat any more, at once?', 'Yes, chat off');
+        to('testers', 'Chat for testers', 'Testers can chat, at once. Nobody else sees it.', 'Yes, testers can chat');
+        to('everybody', 'Chat for everybody', 'Everybody who sees other whales can chat too.', 'Yes, everybody can chat');
+        return box;
     }
 
     /* Do whales see each other? Off, only testers, or everybody. */
@@ -300,15 +384,7 @@
         const NOW = { off: 'Everybody walks alone', testers: 'Only testers see each other', everybody: 'Whales see each other' }, testers = plural(r.testers, 'player is a tester', 'players are testers');
         const box = part(NOW[r.together], [el('p', '', r.together === 'off' ? 'Nobody sees the whales of others. Our server at Cloudflare refuses every connection.' : 'At most 20 at the same time, the rest walk alone. They see whales, names and gold badges, nothing else.'),
             el('p', 'Wa-meta', testers + '. You choose them under Players. Only players with a checked whale can take part.')]);
-        const acts = box.querySelector('.Wa-actions'), status = box.querySelector('.Wa-status');
-        const to = function (mode, label, question, yes) {
-            if (r.together === mode) return;
-            acts.append(asking(box, label, question, yes, status, async function () {
-                const did = await ask('admin_together', { mode: mode });
-                await load(town);
-                if (did.late) say('It is off, but Cloudflare didn’t answer. Whoever sees others right now still does for up to 7 minutes.');
-            }));
-        };
+        const to = choices(box, r.together, 'admin_together', 'It is off, but Cloudflare didn’t answer. Whoever sees others right now still does for up to 7 minutes.');
         to('off', 'Turn it off', 'Everybody walks alone again, at once?', 'Yes, turn it off');
         to('testers', 'Only testers', 'Testers see each other, within 5 minutes. Everybody else walks alone.', 'Yes, only testers');
         to('everybody', 'Everybody', 'All players with a checked whale see each other, within 5 minutes.', 'Yes, everybody');

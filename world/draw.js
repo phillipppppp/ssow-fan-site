@@ -271,10 +271,11 @@
             canvas.style.width = size.w * whole / room.dpr + 'px';
             canvas.style.height = size.h * whole / room.dpr + 'px';
         }
-        function lay(zoom, me, cam) {
+        function lay(zoom, me, cam, raise) {
             const k = zoom / room.dpr, still = zoom === size.pixel, at = still ? { left: 0, top: 0 } : place(me.x, me.y, room.w, room.h, k, size, cam, map, room.low);
+            at.top -= raise;
             Object.assign(size, at, { css: k });
-            canvas.style.transform = still ? '' : 'translate(' + at.left.toFixed(2) + 'px,' + at.top.toFixed(2) + 'px) scale(' + zoom / size.pixel + ')';
+            canvas.style.transform = still && !raise ? '' : 'translate(' + at.left.toFixed(2) + 'px,' + at.top.toFixed(2) + 'px) scale(' + zoom / size.pixel + ')';
         }
 
         /* a picture, with the left upper corner of its thing on x, y */
@@ -711,6 +712,7 @@
         /* ---------- one moment ----------
            scene: { now: ms, look: from sky.js or just a name like 'day', snow: yes or no, calm: less motion, zoom: from zoom.js,
                     me: the player, or null at the entrance, eye: where the camera looks when that is not at the player,
+                    raise: CSS pixels, so far up the whole picture lies: only while something covers the lower part of the window,
                     whales: everybody, prints: footprints, clock: { hour, minute },
                     birds: from game.js, pose: which picture a bird shows, party: from party.js, or null }
            a whale: { x, y, view, move, ms, whale: from whale-art.js } */
@@ -748,7 +750,7 @@
             const zoom = scene.zoom || room.levels.normal, now = scene.now;
             cut(zoom);
             const eye = scene.eye || scene.me, look = lightOf(scene.look), cam = camera(eye.x, eye.y, size.w, size.h, map, room.low);
-            lay(zoom, eye, cam);
+            lay(zoom, eye, cam, scene.raise || 0);
             view.cam = cam;
             const past = Math.max(0, Math.min(100, now - last));
             last = now;

@@ -85,7 +85,8 @@ const tag = function (html, name) { const m = new RegExp('<meta (?:property|name
         for (const m of more.matchAll(/create table (?:if not exists )?public\.(ww_\w+)/g)) all[m[1]] = 'new';
         for (const m of more.matchAll(/alter table public\.(ww_\w+) add column if not exists ([a-z_]+)/g)) all[m[1]] += ' ' + m[2];
         assert.deepStrictEqual(all, {
-            ww_players: 'discord handle shown nick at checked_at whale name name_read name_look first_at changed_at fixes hidden badge seen_at unseen tester',
+            ww_players: 'discord handle shown nick at checked_at whale name name_read name_look first_at changed_at fixes hidden badge seen_at unseen tester quiet_until room',
+            ww_reports: 'new',
             ww_wallets: 'wallet player at whales looked_at staked',
             ww_codes: 'player wallet code until whales looked_at staked',
             ww_visits: 'id player key_hash token at until',

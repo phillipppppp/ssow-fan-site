@@ -84,6 +84,7 @@
         other_wallet: 'OpenSea doesn’t show that this wallet belongs to your profile. Log in there with it, or make it public under Settings, Linked Wallets.',
         opensea: 'OpenSea doesn’t answer right now. Your code stays good, so please try again in a minute.',
         tomorrow: 'There were too many checks today. Please try again tomorrow.',
+        too_late: 'This message can’t be reported any more.',
         /* only here */
         offline: 'We can’t reach the town. Please check your internet and try again.',
         picture: 'The picture of this whale didn’t arrive. Please try again.',
@@ -718,6 +719,8 @@
             try { await call('unseen', { key: key, unseen: want }); fill(); }
             catch (e) { if (['signed_out', 'no_role', 'closed'].includes(e.why)) { goodbye(e); return; } fill(); if (!menu.hidden) menu.prepend(make('p', { className: 'Gate-note', role: 'alert', textContent: say(e.why) })); }
         }
+        /* a message from the chat, as the room has sealed it for us. It fails with why. */
+        function report(sealed) { return call('report', { key: key, report: sealed }); }
         function openMenu(yes) {
             menu.hidden = !yes;
             chip.setAttribute('aria-expanded', yes);
@@ -742,7 +745,7 @@
 
         if (document.documentElement.hasAttribute('data-framed')) {
             show([line('Whale World only opens on its own page, so that you always know where you log in.', 'Gate-lead'), make('a', { className: 'Gate-btn is-gold', textContent: 'Open Whale World', href: location.pathname, target: '_top' })]);
-            return { beat: beat, close: close, home: function () { return home; } };
+            return { beat: beat, close: close, report: report, home: function () { return home; } };
         }
         const came = fromDiscord(), before = o.last();
         home = !!key && before !== null && !(came && came.code);
@@ -751,7 +754,7 @@
             if (home) o.fetch(before).catch(function () { /* asked again below */ });       /* most likely this one: it is on its way while the gate thinks */
             enter();
         } else entrance(came && came.why);
-        return { beat: beat, close: close, home: function () { return home; } };
+        return { beat: beat, close: close, report: report, home: function () { return home; } };
     }
 
     return { WORDS: WORDS, say: say, wait: wait, start: start };

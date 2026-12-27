@@ -539,11 +539,11 @@ If Safari can't open the address at home, Windows is blocking it. On the owner's
 
 ## Part 3: seeing each other
 
-Built since 27 December 2026. **Nothing of it is live.** The town works without it, as now.
+Built since 27 December 2026. **Live since the same day, with the switch OFF.** The town works without it, as before.
 
 ### The owner's rules
 
-- Only see other whales walk, with their username. No chat, no emotes. At most 20 players; the rest walk alone.
+- Only see other whales walk, with their username. No chat (since then: [Part 4](#part-4-chat)), no emotes. At most 20 players; the rest walk alone.
 - Only checked holders, with a short pass from our login server. Whale numbers, wallets and Discord names never go to anybody else.
 - The server checks everything: speed, position, the size of messages and how often they come.
 - A switch on the admin page: Off, Testers only, Everybody. It begins with Off, and then the server refuses every connection. **Everybody stays locked until the security review has passed** (`REVIEWED` in `admin.ts`).
@@ -570,7 +570,7 @@ Built since 27 December 2026. **Nothing of it is live.** The town works without 
 |---|---|
 | 27 December, session 1 | **Done:** the room and the pass, with all checks. Only on the owner's computer |
 | 27 December, session 2 | **Done, waiting for the owner's look:** the other whales in the town, hiding in the profile, the line at the first time, the switch and the testers on the admin page, the privacy note, and a town with 20 pretend whales to try at home |
-| 27 December, session 3 | Two days early, as the owner asked. Bigger text and buttons on phones, a big "Choose your whale" for holders with many whales, then going live with the switch OFF, after the owner's yes. After that Testers only, for the owner and a friend |
+| 27 December, session 3 | **Live since 27 December, with the switch OFF.** Two days early, as the owner asked. Bigger text and buttons on phones, a big "Choose your whale" for holders with many whales, then going live with the switch OFF, after the owner's yes. After that Testers only, for the owner and a friend |
 | 30 December | The launch, with it OFF |
 | 31 December, from 01:00 | The big security review by a fresh agent, fixes, a test with at least three testers for 20 minutes, on iPhone and Android. All good by 15:00: ON. If not, January |
 
@@ -593,6 +593,40 @@ The address will be `whale-town.ssow-town.workers.dev`, if `ssow-town` is free. 
 - `node tools/test-world-others.mjs`: how the others come, walk and go, and what happens when the line breaks, 24 tests with the real rules of the room.
 - `node tools/test-world-together.js`: invisible browsers that see each other, hiding, the admin switch, and the 20 whales, also 4 times slower. `:two`, `:admin` or `:crowd` for one part.
 - `tools/world-room.ts` is the room at home, with the same `room.js` as at Cloudflare.
+
+## Part 4: chat
+
+Wished for by all testers on 27 December, planned and approved the same day. **Not live.** "Everybody" only after the security review on 31 December. The launch on 30 December goes first.
+
+### The owner's rules
+
+- A bubble above the whale for a few seconds and a small box with the last messages. Easy on phones; typing never moves the whale. Everybody in town sees it, through the room at Cloudflare that is there already.
+- Only checked holders. Hidden players read but can't write.
+- No links, wallet addresses or invites, also with tricks. Short messages, a limit on how often, a word filter in English and Filipino. Always as plain text.
+- Players can mute and report. The owner can mute or ban somebody from the chat, and sees reports with the message.
+- Nothing is saved but reported messages, deleted after 30 days; in the privacy note too.
+- At the top: "Never share your seed phrase. The team will never ask for it."
+- A switch of its own (Off, Only testers, Everybody), beginning with Off. When the chat breaks, walking together goes on.
+
+### How it works
+
+- `cloudflare/whale-town/chat-rules.js`: what may be said. 100 characters; links, addresses and words are looked for after look-alike letters, blanks and signs are taken away. No filter catches everything, for example not an address cut into several messages.
+- **The lists of bad words are private:** `whale-chat/` beside this project, never in the repo and never on the page (`tools/world-words.js` finds them). At Cloudflare they become a secret. Without them the chat can't be turned on.
+- `room.js`: `say` → `said` or `no`. One message every 3 seconds, 10 a minute, 20 tries a minute, counted by player and not by line. It keeps nothing, except the last 400 messages for 30 minutes at most, only in its memory: so that players can report one and nobody can invent one.
+- **Keys on a computer:** Enter or C opens the box and goes into the field, Enter sends and stays, Enter without a word or Escape closes it. At a door Enter still goes in, so there it is C. In windows, menus and on buttons the keys do what they always did.
+- **Mute:** click or tap a name. It goes by the name and stays in that browser. The muted player doesn't notice. After a new name (once every 7 days) you have to mute again.
+- **Report:** the room seals the message for our login server, and the player's page only carries it there. So the page can't change it or make one up. 10 an hour and 30 a day per player. `ww_reports` keeps it with both names and the time, for 30 days or until the owner presses "Done, delete it".
+- **The owner** mutes for 1 hour, 1 day or 7 days, or bans from the chat, under Reports or Players. It counts at once: our login server tells the room, and every pass says it too.
+- **The switch** is an order to the room of its own. When Cloudflare doesn't hear it, the chat still ends within 7 minutes, because the passes say it too. Walking goes on.
+- Two secrets at Cloudflare hold the lists of words: `WORDS_FILIPINO` and `WORDS_ENGLISH`, filled from `whale-chat/` when it goes live.
+- `world/chat.js`: the box, on a phone a sheet above the keyboard. `world/tags.js`: the bubbles, and names that now move slowly when whales pass each other.
+- Try it: `tools/try-the-chat.cmd`, with 20 pretend whales that talk and answer.
+
+### The sessions
+
+1. **27 December, at home: done.** Checks, filter, box, bubbles, typing on a phone, calm names.
+2. **27 December, at home: done, a day early.** Not live, waits for the owner's try. The plan was: mute and report for players (the room remembers messages for some minutes, so that nobody can invent a report); table `ww_reports` in a new migration, gone after 30 days; `quiet` in the pass (the room knows it already); reports, mute, ban and the switch on the admin page, with its own lock until the review; the order for the switch and the secret with the words in `worker.js`; privacy note; all tests. The owner tries it at home, says yes, live with Off, then "Only testers". Not ready by 20:00: it waits until after the launch.
+3. **31 December:** the security review covers the chat too.
 
 ## The whales
 
@@ -989,7 +1023,7 @@ Your phone can open the test version over your home Wi-Fi, so nothing has to be 
 
 ### Phase 2: together
 
-**Seeing each other is now [Part 3](#part-3-seeing-each-other), at Cloudflare and not on the owner's own server.** What stands here is the older plan, and still counts for chat.
+**Seeing each other is now [Part 3](#part-3-seeing-each-other), at Cloudflare and not on the owner's own server.** What stands here is the older plan, and no longer counts for chat either: see [Part 4](#part-4-chat).
 
 See who is online, chat bubbles, emotes.
 
@@ -1118,3 +1152,7 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 - **2026-12-27, seeing each other, session 1:** the room at Cloudflare and the pass from our login server, see [Part 3](#part-3-seeing-each-other). 41 new tests, and all older ones of the gate, the entrance, the admin page and the release ran again. Also ready: the file for the login at Cloudflare, not used yet. Pushed as a backup, which the owner allows after every session. Not merged, not live, nothing at Cloudflare or Supabase touched.
 - **2026-12-27, seeing each other, session 2:** the other whales walk in the town, on the owner's computer only, see [Part 3](#part-3-seeing-each-other). Slowed down 4 times it still shows about 70 to 140 pictures a second with 20 whales; while they arrive, single pictures take up to 0.2 seconds, once 0.6. Not tried on a real phone yet. All tests of the gate, the entrance, the admin page, the art, the town and the release ran again. Pushed as a backup. Not merged, not live, nothing at Cloudflare or Supabase touched.
 - **2026-12-27, session 3, what the testers said:** on phones and tablets the text of the entrance, the profile and the sliders is at least 17 pixels high, small links are real buttons, and what a finger has to hit is at least 48 pixels, the zoom buttons 60. For holders with more than 12 whales "Choose your whale" fills the window on a computer; on a phone it always takes the whole screen. The whale you walk with comes first. The pictures: those in sight first, then the next rows (three times what is in sight), 28 at a time instead of 3, from OpenSea's server, because the others refuse whoever asks a lot, and only as big as the card needs (200, 300 or 400 pixels). With 200 whales nobody had asked for before, the first screen was complete after 2 to 4 seconds. Measured on the owner's computer, also at phone size.
+- **2026-12-27, about 11:21 to 11:30, going live with the switch OFF** (merge 5d051a5), after the owner's yes. In this order: fingerprint, the second migration, the name `ssow-town`, the room (`npx wrangler@4.177.0 deploy` in `cloudflare/whale-town`), `WORLD_TOWN_URL` at Supabase, the function `whale-world`, the merge. A new workers.dev name needs about five minutes until its certificate is there. Checked: the 626 database objects of the other games are the same, all 213 files are live as rehearsed on both sites, all game pages open without errors, and the room refuses everybody.
+- **2026-12-27, the first real meeting:** with "Testers only", the owner on a laptop and a tester on Android Chrome saw each other in the live square. Walking, hiding, leaving and coming back, a door, the phone, and 15 minutes in a row: all OK. Open: on that phone the page is about 980 pixels wide instead of about 400, so all buttons and letters are tiny. That is the width of Chrome's "Desktop site", to be confirmed.
+- 27 December, about 12:20: chat, session 1 (at home, nothing live). Seen on the way: when you sign out while pictures of "Choose your whale" are still being looked for, the places of those pictures can stay in the browser. Harmless, to be fixed with session 2 if the owner wants.
+- **2026-12-27, chat, session 2 (at home, not live):** keys for the chat on a computer (Enter, C, Escape); mute and report for players; reports, mute, ban and the switch on the admin page; `20261228000000_whale_world_chat.sql`; the orders and the word lists in `worker.js`; the privacy note. Signing out no longer leaves places of pictures behind that were still on their way. On the admin page, something that ends after you went on to another part no longer paints over it. To go live, in this order: the new file for the database, the two word secrets and the room at Cloudflare, the login server, the site. Everything begins with the chat off.

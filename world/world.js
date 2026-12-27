@@ -5,7 +5,7 @@
    and the joystick, zoom.js knows the three views, sky.js the light of
    every hour, party.js what happens at New Year, draw.js draws,
    whale-art.js brings the whales, others.js those of the other players,
-   tags.js the names above them and gate.js lets you in: until then the camera strolls over the square and
+   tags.js the names above them, chat.js what they say, and gate.js lets you in: until then the camera strolls over the square and
    nobody walks. This file starts them, keeps the clock and works the
    buttons.
 
@@ -17,7 +17,7 @@
 (function () {
     'use strict';
 
-    const Art = window.WhaleArt, Town = window.WorldMap, Game = window.WorldGame, Draw = window.WorldDraw, Zoom = window.WorldZoom, Sky = window.WorldSky, Party = window.WorldParty, Tags = window.WorldTags, Others = window.WorldOthers;
+    const Art = window.WhaleArt, Town = window.WorldMap, Game = window.WorldGame, Draw = window.WorldDraw, Zoom = window.WorldZoom, Sky = window.WorldSky, Party = window.WorldParty, Tags = window.WorldTags, Others = window.WorldOthers, Chat = window.WorldChat;
     const $ = function (id) { return document.getElementById(id); };
 
     /* only on the owner's computer (also in its Wi-Fi), never on the site */
@@ -25,6 +25,7 @@
     const CLOUD = ((window.WHALE_ROAD_CONFIG || {}).supabaseUrl || '').replace(/\/+$/, '') + '/functions/v1/whale-world?forceFunctionRegion=ap-northeast-1';      /* next to the database (Tokyo) */
     const ROUND = 80000, GLIDE = 900;    /* ms: one stroll of the camera at the entrance, see draw.js; from there to your whale */
     const NAME = 26;                     /* CSS pixels: the tag above a whale */
+    const SAYS = 6000;                   /* ms: so long a bubble stays above a whale */
     const HURRY = 9.5;                   /* ms: screens that are quicker than this get every second picture */
     const RING = 4;                      /* CSS pixels: the dark edge around the sign at a door, and a little air */
 
@@ -80,7 +81,7 @@
         scene.look = Sky.light(time, World.soon);
         scene.snow = World.snow === null ? Sky.snow(time) : World.snow;
         if (scene.me) {
-            Game.step(me, input.way(), Math.min(past, 1000), World.town);
+            Game.step(me, chat.typing() ? STILL : input.way(), Math.min(past, 1000), World.town);
             me.view = me.whale.turn(me.way, me.view);
         }
         others.step(Math.min(past, 1000));
@@ -92,7 +93,7 @@
         World.view.paint(scene);
         if (sound) listen();
         atDoor(past);
-        names.step(scene.whales, World.view, shown && scene.me ? $('door').getBoundingClientRect() : null, scene.me);
+        names.step(scene.whales, World.view, shown && scene.me ? $('door').getBoundingClientRect() : null, scene.me, Math.min(past, 100));
         if (me.move === 'walk') $('hint').hidden = true;
     }
 
@@ -100,13 +101,29 @@
        They come and go as others.js says. The first time that somebody can see you, a line tells you so. */
 
     let hides = false;                   /* you don't want to be seen */
+    const STILL = { x: 0, y: 0 };        /* nobody walks while typing */
+    const chat = Chat.start({ bar: document.querySelector('.Bar'), town: $('town'), keep: keep, send: function (text) { return others.talk(text); }, busy: function () { return !scene.me || !$('gate').hidden || !!document.querySelector('.Bar .Menu:not([hidden])'); }, report: report,
+        hush: function (name) { scene.whales.forEach(function (w) { if (w !== me && w.tag && w.tag.name === name) w.says = null; }); } });
+    World.chat = chat;
     const others = Others.start({
         me: function () { return scene.me; }, map: function () { return World.town; },
         add: function (w) { scene.whales.push(w); }, remove: function (w) { const i = scene.whales.indexOf(w); if (i >= 0) scene.whales.splice(i, 1); },
         make: Art.fromRoom, guest: Art.guest,
+        chat: { may: chat.may, no: chat.no, sealed: sealed, said: function (w, m) { if (chat.said(m) && w) w.says = { text: m.text, until: performance.now() + SAYS }; } },
         shown: function () { if (!hides && !keep.get('seen')) $('seen').hidden = false; }
     });
     World.others = others;
+    /* A report: the room gives us the message sealed, and we take it to the login server. So nobody can make one up, and the page isn't believed. */
+    const waiting = new Map();           /* number of the message -> what to do when it comes */
+    function report(number) {
+        const why = function (w) { return Object.assign(new Error(w), { why: w }); };
+        return new Promise(function (ok, no) {
+            if (!others.report(number)) { no(why('line')); return; }
+            const timer = setTimeout(function () { waiting.delete(number); no(why('line')); }, 8000);
+            waiting.set(number, function (text) { clearTimeout(timer); waiting.delete(number); if (text) ok(text); else no(why('too_late')); });
+        }).then(function (text) { return World.gate.report(text); });
+    }
+    function sealed(number, text) { if (waiting.has(number)) waiting.get(number)(text); }
     $('seen-ok').addEventListener('click', function () { keep.set('seen', 'yes'); $('seen').hidden = true; });
     document.addEventListener('visibilitychange', function () { if (document.hidden) others.rest(); });
     /* town: the way to them from the gate, or null. On your own computer it is that computer, by whatever address you came. */
@@ -129,13 +146,15 @@
         const css = scene.zoom / (window.devicePixelRatio || 1), feet = World.view.low() * window.innerHeight;
         if (scene.me) {
             /* a card lies over the lower part of the town: the whale moves up until it stands above it, but its name stays on the screen */
-            const up = Math.max(0, Math.min(feet - me.whale.high * css - NAME - 14, feet + 12 - room.bottom));
+            const covered = window.innerHeight - chat.top(), up = Math.max(0, Math.min(feet - me.whale.high * css - NAME - 14, feet + 12 - Math.min(room.bottom, window.innerHeight - covered)));
             lifted = scene.calm || Math.abs(up - lifted) < 1 ? up : lifted + (up - lifted) * Math.min(1, past / 110);
             const to = { x: me.x, y: me.y + lifted / css };
             if (glide) glide.ms += past;
             const k = !glide || scene.calm ? 1 : Math.min(1, glide.ms / GLIDE), soft = k * k * (3 - 2 * k);
             scene.eye = k < 1 ? { x: glide.x + (to.x - glide.x) * soft, y: glide.y + (to.y - glide.y) * soft } : lifted ? to : null;
             if (k === 1) glide = null;
+            /* at the lower edge of the town the camera goes no further. Behind the sheet of the chat the picture itself can. */
+            scene.raise = covered ? Math.max(0, Math.min(covered, lifted, (to.y - World.town.h) * css + window.innerHeight - feet)) : 0;
         } else if (!World.gate.home()) {
             World.round += past;
             const to = Draw.stroll(scene.calm ? 0 : World.round / ROUND % 1, Town.face, room, css, feet), k = fresh || scene.calm ? 1 : Math.min(1, past / 900);
@@ -173,8 +192,11 @@
         scene.eye = { x: me.x, y: me.y };
         World.round = 0;
         others.leave();
+        chat.leave();
+        me.says = null;
         $('seen').hidden = true;
         scene.me = glide = null;
+        scene.raise = 0;
         scene.whales.splice(scene.whales.indexOf(me), 1);
         document.body.classList.remove('is-inside');
         if (sound) sound.town(false);
@@ -196,6 +218,7 @@
         if (door !== shown) {
             shown = door;
             sign.hidden = !door;
+            chat.door(!!door);
             if (door) { $('enter').textContent = 'Enter ' + door.name; $('enter').href = '../' + door.page; if (sound) sound.knock(); }
             else if (scene.me) keep.forget('door');
         }
@@ -226,9 +249,8 @@
     });
     window.addEventListener('keydown', function (e) {
         /* on a button or in a field Enter has its own work to do */
-        if (e.key !== 'Enter' || e.repeat || !shown || e.ctrlKey || e.metaKey || e.altKey || Zoom.typing(e) || (e.target.closest && e.target.closest('button, a'))) return;
-        e.preventDefault();
-        $('enter').click();
+        if (e.key !== 'Enter' || e.repeat || !scene.me || e.ctrlKey || e.metaKey || e.altKey || Zoom.typing(e) || (e.target.closest && e.target.closest('button, a'))) return;
+        if (shown) { e.preventDefault(); $('enter').click(); }      /* away from the doors it is for the chat, see chat.js */
     });
     /* a button that was clicked gives the keys back to the game */
     window.addEventListener('click', function (e) { const on = document.activeElement; if (e.detail && on && on.tagName === 'BUTTON') on.blur(); });
@@ -299,7 +321,7 @@
         if (!World.view) show(Town, window.TownArt, plain);
         window.addEventListener('resize', measure);
         input = window.WorldInput.listen({ stick: $('stick') });
-        Zoom.listen({ zoom: zoom, town: $('town'), closer: $('closer'), further: $('further'), scrolls: '.Pick, .Menu, .Gate', changed: viewed });
+        Zoom.listen({ zoom: zoom, town: $('town'), closer: $('closer'), further: $('further'), scrolls: '.Pick, .Menu, .Gate, .Chat-list', changed: viewed });
         last = performance.now() - 16;
         requestAnimationFrame(moment);
     });

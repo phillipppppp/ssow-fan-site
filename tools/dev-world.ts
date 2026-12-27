@@ -28,7 +28,8 @@
 // the switch is on the admin page. --crowd turns it on, with 20 pretend
 // whales in it, and nobody has to log in: the page gets a visit of a
 // test account that is ready to walk (try.js asks for it). This computer
-// gets the first one, every other device the second.
+// gets the first one, every other device the second. --chat: they also
+// talk, and so can you. That needs the lists of words (world-words.js).
 //
 // POST /dev { does, ... } is what that page and the test panel (try.js)
 // can do:
@@ -41,6 +42,7 @@
 //   ready { n }               → { key } of a visit with a checked whale and
 //                               a name, of the first (0) or second (1)
 //                               test account
+//   talk { mode }             → the chat off, for testers or everybody
 //   nick { id, nick }         → another name in the SSoW server
 //   discord { down }          → Discord doesn't answer any more; the same
 //                               with opensea and indexer
@@ -61,7 +63,7 @@ import { createProof } from '../supabase/functions/whale-world/proof.ts';
 import { makeLocalDb } from './dev-backend.ts';
 import { APP, pretendDiscord, withoutSecret } from './world-discord.ts';
 import { KEY, LOGIN, pretendWallets, type Wallet } from './world-opensea.ts';
-import { homeRoom } from './world-room.ts';
+import { CROWD, homeRoom } from './world-room.ts';
 
 const given = (name: string) => Deno.args.find((a) => a.startsWith('--' + name + '='))?.slice(name.length + 3);
 const port = Number(given('port') ?? 8790), numbers = given('real')?.split(',');
@@ -100,7 +102,7 @@ asBefore();
 
 /* ---------- the gate ---------- */
 
-const { client } = await makeLocalDb();
+const { client, pg } = await makeLocalDb();
 const HOME = real ? /^http:\/\/localhost:8080$/ : /^http:\/\/(localhost|127(\.\d+){3}|10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2})(:\d+)?$/;
 const home = (origin: string) => (HOME.test(origin) ? origin + '/world/' : null);
 const password = Deno.env.get('WORLD_ADMIN_PASSWORD') ?? 'local-' + crypto.randomUUID().slice(0, 13), serverKey = crypto.randomUUID() + crypto.randomUUID();
@@ -139,7 +141,19 @@ async function ready(n: number) {
     return key as string;
 }
 const visits: Promise<string>[] = [], visit = async (n: 0 | 1) => ({ key: await (visits[n] ??= ready(n)) });
-if (crowded) { await client.rpc('ww_together', { p_mode: 'everybody', p_now: new Date(now()).toISOString() }); room.fill(); }
+if (crowded) { await client.rpc('ww_together', { p_mode: 'everybody', p_now: new Date(now()).toISOString() }); room.fill(await crowd()); }
+/* The pretend whales are players too, so that you can report them, and mute them on the admin page. */
+async function crowd() {
+    const whos: string[] = [];
+    for (const [i, [name, whale]] of CROWD.entries()) {
+        const id = '9000000000000002' + String(i).padStart(2, '0'), print = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('whale-world room|' + serverKey + '|' + id)));
+        whos.push(Array.from(print, (b) => b.toString(16).padStart(2, '0')).join('').slice(0, 24));
+        await pg.query('insert into ww_players (discord, handle, name, name_read, name_look, whale, room, at, checked_at, seen_at, first_at, changed_at) values ($1, $2, $3, $4, $4, $5, $6, $7, $7, $7, $7, $7)', [id, 'pretend.whale.' + (i + 1), name.slice(0, 16), 'pretend ' + i, whale, whos[i], new Date(now())]);
+    }
+    return whos;
+}
+const talks = crowded && Deno.args.includes('--chat') ? room.chatter() : null;
+if (talks) await client.rpc('ww_chat_set', { p_mode: 'everybody', p_now: new Date(now()).toISOString() });
 
 /* ---------- the pretend page and the test panel ---------- */
 
@@ -170,6 +184,7 @@ const DOES: Record<string, (b: any) => unknown> = {
     /* a page that has one of the two visits already keeps it */
     async crowd(b) { return !crowded ? { key: null } : b.key && (await Promise.all(visits)).includes(b.key) ? { key: b.key } : await visit(b.mine ? 0 : 1); },
     ready: (b) => visit(b.n ? 1 : 0),
+    async talk(b) { const on = room.talk(b.mode); await client.rpc('ww_chat_set', { p_mode: on ? b.mode : 'off', p_now: new Date(now()).toISOString() }); return { on }; },
     nick(b) { account(b.id).nick = b.nick; return true; },
     discord(b) { pretend.mood = b.down === true ? 'down' : 'good'; return { down: b.down === true }; },
     opensea(b) { sea.opensea.mood = b.down === true ? 'down' : 'good'; return { down: b.down === true }; },
@@ -184,7 +199,7 @@ const DOES: Record<string, (b: any) => unknown> = {
 
 Deno.serve({
     port, hostname: '127.0.0.1',
-    onListen: (at) => console.log('ready ' + JSON.stringify({ port: at.port, password, checks }))
+    onListen: (at) => console.log('ready ' + JSON.stringify({ port: at.port, password, checks, talks }))
 }, async (req) => {
     if (new URL(req.url).pathname === '/walk') return await room.walk(req);
     if (new URL(req.url).pathname !== '/dev') return await handle(req);

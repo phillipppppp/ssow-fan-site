@@ -98,7 +98,7 @@ async function open(o) {
     const CODES = { ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Enter: 13 };
     const key = function (type, code) {
         const letter = code.startsWith('Key') ? code[3].toLowerCase() : code;
-        return send('Input.dispatchKeyEvent', { type: type, code: code, key: letter, windowsVirtualKeyCode: CODES[code] || code.charCodeAt(3) });
+        return send('Input.dispatchKeyEvent', { type: type, code: code, key: letter, windowsVirtualKeyCode: CODES[code] || code.charCodeAt(3), text: code === 'Enter' && type === 'keyDown' ? '\r' : undefined });
     };
     const b = {
         errors: errors, asked: asked, send: send,

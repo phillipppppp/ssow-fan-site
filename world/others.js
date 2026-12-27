@@ -11,6 +11,11 @@
    add(whale), remove(whale): somebody comes and goes, a whale as in
    game.js. make(picture, traits) → what draws it (whale-art.js).
    shown(): from now on the others can see you, unless you hide.
+   chat: { may(voice), said(whale, message), no(why) }, see chat.js; the
+   whale is null when it can't be seen yet. others.talk(text) says
+   something: false when there is no line. others.report(number) asks the
+   room for that message, sealed for our login server: it comes with
+   chat.sealed(number, text), null when the room doesn't know it any more.
 
    The room is ours, at Cloudflare (cloudflare/whale-town, there you find
    what is said on the line). It only tells names and looks, no numbers
@@ -46,11 +51,13 @@
     /* why the room closes a line, see its room.js. After ASKS it doesn't come back by itself, only with the next pass */
     const CODES = { elsewhere: 4001, full: 4003, cheat: 4008, off: 4010 }, ASKS = [CODES.elsewhere, CODES.cheat, CODES.off];
 
+    const VOICES = ['off', 'read', 'muted', 'write'];
     const isId = function (v) { return typeof v === 'string' && /^[0-9a-f]{12}$/.test(v); };
     const list = function (v) { return Array.isArray(v) ? v.filter(Array.isArray) : []; };
 
     function start(o) {
         const now = o.now || function () { return performance.now(); }, random = o.random || Math.random;
+        const chat = o.chat || { may: function () {}, said: function () {}, no: function () {}, sealed: function () {} };
         const open = o.open || function (url, words) { return new WebSocket(url, words); };
         const all = new Map();           /* id -> { w: the whale, path: where it goes, ... } */
         let way = null, since = 0;       /* the newest { url, pass }, and since when */
@@ -78,7 +85,7 @@
             line.ws.send(JSON.stringify({ pass: way.pass }));
         }
         function connect() {
-            const mine = line = { ws: null, at: now(), open: 0, url: way.url, pass: way.pass, told: false, first: true };
+            const mine = line = { ws: null, at: now(), open: 0, url: way.url, pass: way.pass, told: false, first: true, voice: 'off' };
             try { mine.ws = open(way.url, ['whale-town', way.pass]); } catch (e) { broken(0); return; }
             mine.ws.onopen = function () { if (line !== mine) return; mine.open = now(); said = ''; saidAt = 0; doubts = []; if (way) renew(); if (line === mine) say(); };
             mine.ws.onmessage = function (m) { if (line === mine) hear(m.data); };
@@ -112,6 +119,18 @@
             saidAt = t;
         }
 
+        function talk(text) {
+            if (!line || !line.open) return false;
+            line.ws.send(JSON.stringify({ say: text }));
+            return true;
+        }
+
+        function report(number) {
+            if (!line || !line.open) return false;
+            line.ws.send(JSON.stringify({ report: number }));
+            return true;
+        }
+
         /* ---------- what the room says ---------- */
 
         function hear(text) {
@@ -125,6 +144,10 @@
             list(m.at).forEach(function (p) { go(all.get(p[0]), p.slice(1)); });
             list(m.name).forEach(function (n) { const one = all.get(n[0]); if (one) one.w.tag = tag(n[1], n[2]); });
             list(m.look).forEach(function (l) { if (all.has(l[0]) && typeof l[1] === 'string') look(all.get(l[0]), l[1], l[2]); });
+            if (VOICES.includes(m.chat)) chat.may(line.voice = m.chat);
+            list(m.said).forEach(spoken);
+            if (typeof m.no === 'string') chat.no(m.no);
+            list(m.report).forEach(function (r) { chat.sealed(r[0], typeof r[1] === 'string' ? r[1] : null); });
             (Array.isArray(m.out) ? m.out : []).forEach(drop);
             if (m.back) {
                 const t = now();
@@ -132,6 +155,12 @@
                 said = '';
                 if (doubts.length > DOUBTS) { cut(); next = t + 10000; hold = t + HOLD + 10000; }
             }
+        }
+        /* [number, id, name, badge, text]; the id is 0 when it is your own */
+        function spoken(m) {
+            const one = all.get(m[1]);
+            if (m[1] !== 0 && !isId(m[1]) || typeof m[2] !== 'string' || typeof m[4] !== 'string') return;
+            chat.said(m[1] === 0 ? o.me() : one ? one.w : null, { number: String(m[0]), name: m[2].slice(0, 32), badge: m[3] === true, text: m[4].slice(0, 400), mine: m[1] === 0 });
         }
         const tag = function (name, badge) { return { name: String(name).slice(0, 32), badge: badge === true }; };
         /* [x * 10, y * 10, way, walking] → a place on the map, or null */
@@ -224,7 +253,7 @@
             const t = now(), l = line;
             if (l && !l.open && t - l.at > ANSWER) broken(0);
             if (l && l === line && l.open) {
-                if (!l.told && t - l.open > 700) { l.told = true; o.shown(); }
+                if (!l.told && t - l.open > 700) { l.told = true; o.shown(); if (l.voice === 'off') chat.may('off'); }
                 if (l.first && t - l.open > FIRST) { l.first = false; clear(); }       /* nobody is there */
                 say();
             }
@@ -237,7 +266,7 @@
         }
 
         return {
-            town: town, step: step,
+            town: town, step: step, talk: talk, report: report,
             open: function () { return !!way; },                 /* is there a way into the room? */
             rest: function () { say(true, true); },
             leave: function () { way = null; waits = false; tries = 0; next = 0; cut(); clear(); }

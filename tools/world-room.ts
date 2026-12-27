@@ -7,6 +7,7 @@
 //     room.deps          for the gate: the secret, the address, and who hears the switch
 //     room.walk(req)     a line of a page (WebSocket)
 //     room.fill()        20 pretend whales come in and walk around
+//     room.chatter()     they say something now and then, and answer you
 //
 // crowd: there is room for you and your phone beside the 20. How the
 // whales look comes from the public IPFS servers and is kept on this
@@ -15,19 +16,26 @@
 
 import { createRequire } from 'node:module';
 import { createRoom } from '../cloudflare/whale-town/room.js';
+import { createRules } from '../cloudflare/whale-town/chat-rules.js';
 import { lookOf } from '../cloudflare/whale-town/look.js';
-import { unseal } from '../supabase/functions/whale-world/pass.js';
+import { seal, unseal } from '../supabase/functions/whale-world/pass.js';
 
-const require = createRequire(import.meta.url), Town = require('../world/map.js'), Game = require('../world/game.js');
+const require = createRequire(import.meta.url), Town = require('../world/map.js'), Game = require('../world/game.js'), Words = require('./world-words.js');
 const KEPT = (Deno.env.get('LOCALAPPDATA') ?? Deno.env.get('TMPDIR') ?? '/tmp') + '/whale-world/looks';
 const OTHER = Deno.env.get('WORLD_IPFS');
 const TICK = 200, MINUTE = 60000, PAUSE = 400;
 
 /* made-up names, and whales that are nobody's in particular: with fire, lasers, hats and none of it */
-const CROWD: [name: string, whale: number][] = [
+export const CROWD: [name: string, whale: number][] = [
     ['Salty Anchor', 2076], ['Bubbles', 100], ['Bibingka', 137], ['Captain Finn', 4890], ['Kuya Balyena', 174], ['mo', 211], ['Moonlit Harbour', 2804], ['Sir Splash', 248], ['Tita Tide', 285], ['Coral', 2837],
     ['Big Blue', 322], ['Nori', 359], ['Harpo', 9435], ['Lola Laguna', 396], ['Pearl Diver', 433], ['Krill Bill', 8429], ['Old Barnacle', 470], ['Seafoam', 507], ['Taho', 5172], ['WW 1234567890123', 544]
 ];
+
+const LINES = [
+    'gm whales 🐳', 'Kumusta kayo?', 'Anyone up for a game of Whale Pool?', 'I love this fountain', 'Magandang gabi po!', 'haha nice hat', 'Who is at the Cigar Lounge?', 'brb, getting coffee ☕', 'Ang ganda dito', 'My whale has lasers, yours too?',
+    'Happy to be here with all of you', 'lol', 'Did you see the boat over there by the quay? I could look at it all day, it is so pretty.', 'Tara, poker tayo mamaya', 'See you at the New Year party! 🎆', 'The snow is falling ❄️', 'wen harbour?', 'Sige, ingat!'
+];
+const ANSWERS = ['Hi {}! 👋', 'gm {}', 'Welcome {}!', 'haha', 'So true, {}', 'Kumusta {}!', 'Nice to see you, {}'];
 
 async function look(number: number) {
     if (OTHER) return await lookOf(number, OTHER);
@@ -42,15 +50,17 @@ let busy: Promise<unknown> = Promise.resolve();
 const inTurn = (number: number) => { const mine = busy.then(() => look(number)); busy = mine.catch(() => {}).then(() => new Promise((r) => setTimeout(r, PAUSE / 4))); return mine; };
 
 export function homeRoom(o: { now: () => number; home: (origin: string) => string | null; crowd: boolean }) {
+    const rules = createRules(Words.read());
     const secret = crypto.randomUUID() + crypto.randomUUID();
-    const room = createRoom({ now: Date.now, map: Town, speed: Game.SPEED, look: inTurn, seats: o.crowd ? CROWD.length + 10 : 0 });
+    const room = createRoom({ now: Date.now, map: Town, speed: Game.SPEED, look: inTurn, seats: o.crowd ? CROWD.length + 10 : 0, rules,
+        seal: (what: Record<string, number>) => { const late = o.now() - Date.now(); return seal(secret, 'report', { ...what, said: what.said + late, at: what.at + late }); } });
     if (o.crowd) room.turn('everybody');
     const timer = setInterval(() => room.tick(), TICK);
     Deno.unrefTimer(timer);
 
     /* The clock of the gate can be turned in the test panel, and the room at Cloudflare has its own: so what counts here is how long a pass is good for */
     // deno-lint-ignore no-explicit-any
-    const passOf = async (text: unknown): Promise<any> => { const p = await unseal(secret, 'walk', text), late = o.now() - Date.now(); return p && { ...p, at: p.at - late, until: p.until - late }; };
+    const passOf = async (text: unknown): Promise<any> => { const p = await unseal(secret, 'walk', text), late = o.now() - Date.now(); return p && { ...p, at: p.at - late, until: p.until - late, quiet: p.quiet && p.quiet - late }; };
 
     async function walk(req: Request) {
         const [first, text] = (req.headers.get('sec-websocket-protocol') ?? '').split(',').map((s) => s.trim()), pass = await passOf(text);
@@ -74,17 +84,20 @@ export function homeRoom(o: { now: () => number; home: (origin: string) => strin
 
     /* ---------- the pretend whales: they say where they are like a page does ---------- */
 
-    function fill() {
+    // deno-lint-ignore no-explicit-any
+    let crowd: any[] = [], heard = (_: string) => {};
+    function fill(who?: string[]) {      /* who: the made-up words that stand for them */
         const any = <T>(list: T[]) => list[Math.floor(Math.random() * list.length)];
         /* where people meet: by the fountain, where everybody arrives, on the round floor and at the doors */
         const spots = [Town.start, Town.start, { x: 480, y: 660 }, { x: 960, y: 700 }, ...Town.doors.map((d: { back: { x: number; y: number } }) => d.back)];
         const place = () => { const s = any(spots); for (let n = 0; n < 40; n++) { const p = { x: s.x + (Math.random() - 0.5) * 300, y: s.y + (Math.random() - 0.5) * 130 }; if (Town.free(p.x, p.y)) return p; } return s; };
         const all = CROWD.map(([name, whale], i) => {
             const p = place(), w = Game.whale(Math.round(p.x), Math.round(p.y));
-            const pass = () => ({ who: 'crowd ' + i, name, badge: i === 3, whale, unseen: false, tester: false, at: Date.now(), until: Date.now() + 7 * MINUTE });
-            const seat = room.come({ send() {}, close() {} }, pass());
+            const pass = () => ({ who: who?.[i] ?? 'crowd ' + i, name, badge: i === 3, whale, unseen: false, tester: false, at: Date.now(), until: Date.now() + 7 * MINUTE });
+            const seat = room.come({ send(t: string) { if (!i) heard(t); }, close() {} }, pass());
             return { w, seat, pass, to: p, rest: 1000 + Math.random() * 6000, stuck: 0, said: '' };
         });
+        crowd = all;
         const WAYS = ['right', 'left', 'down', 'up'];
         let last = Date.now(), n = 0;
         Deno.unrefTimer(setInterval(() => {
@@ -105,11 +118,28 @@ export function homeRoom(o: { now: () => number; home: (origin: string) => strin
         }, 50));
     }
 
+    // deno-lint-ignore no-explicit-any
+    function obey(order: any): number {
+        const at = order.at - (o.now() - Date.now());
+        if (order.who) room.quiet(order.who, order.quiet - (o.now() - Date.now()), at); else if (order.chat) return room.talk(order.chat, at) ? 200 : 409; else room.turn(order.mode);
+        return 200;
+    }
+
+    /* like the messages of real players: they go through the same checks. false: the lists of words are not on this computer */
+    function chatter() {
+        if (!room.talk('everybody')) return false;
+        const any = <T>(list: T[]) => list[Math.floor(Math.random() * list.length)], names = new Set(CROWD.map((c) => c[0])), say = (a: { seat: unknown }, text: string) => room.hear(a.seat, JSON.stringify({ say: text }));
+        const next = () => Deno.unrefTimer(setTimeout(() => { say(any(crowd), any(LINES)); next(); }, 3500 + Math.random() * 6000));
+        next();
+        heard = (t) => { for (const m of JSON.parse(t).said ?? []) if (!names.has(m[2])) Deno.unrefTimer(setTimeout(() => say(any(crowd), any(ANSWERS).replace('{}', m[2])), 1200 + Math.random() * 1800)); };
+        return true;
+    }
+
     return {
-        walk, fill,
+        walk, fill, chatter, talk: (mode: string) => room.talk(mode),
         deps: {
             secret: () => secret, url: () => 'http://localhost:8080',      /* the page goes to where it came from itself: see world.js */
-            ask: async (_: string, init: RequestInit) => { const order = await unseal(secret, 'switch', init.body); if (order) room.turn(order.mode); return new Response(null, { status: order ? 200 : 403 }); }
+            ask: async (_: string, init: RequestInit) => { const order = await unseal(secret, 'switch', init.body); return new Response(null, { status: order ? obey(order) : 403 }); }
         }
     };
 }

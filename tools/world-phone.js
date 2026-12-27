@@ -5,6 +5,7 @@
        node tools/world-phone.js --open   opens it on this computer too (tools/play-whale-world.cmd)
        node tools/world-phone.js --listen the page where you listen to all sounds (tools/listen-to-whale-world.cmd)
        node tools/world-phone.js --crowd  with 20 pretend whales that walk around, nobody has to log in (tools/play-with-20-whales.cmd)
+       node tools/world-phone.js --crowd --chat  the same, and they talk: try the chat (tools/try-the-chat.cmd)
        node tools/world-phone.js --real   with the real Discord, only on this computer (tools/play-with-real-discord.cmd)
 
    Prints an address to type on the phone. It works as long as the
@@ -215,11 +216,11 @@ function kept() {
 }
 
 /* Starts tools/dev-world.ts and waits until it is there: { port, password, checks: do only checked whales count?, stop }, or null.
-   o.crowd: with 20 pretend whales; o.real: the numbers for the real Discord, o.secrets: what kept() gives */
+   o.crowd: with 20 pretend whales, o.chat: they talk; o.real: the numbers for the real Discord, o.secrets: what kept() gives */
 function gate(o) {
     return new Promise(function (ok) {
         const real = o && o.real ? ['--real=' + [o.real.client, o.real.server, o.real.role]] : [];
-        const here = deno(), what = ['run', '-A', 'tools/dev-world.ts', '--with-parent', '--port=0'].concat(real, o && o.crowd ? '--crowd' : []), how = { cwd: ROOT, windowsHide: true, stdio: ['pipe', 'pipe', o && o.quiet ? 'ignore' : 'inherit'], env: Object.assign({}, process.env, o && o.secrets) };
+        const here = deno(), what = ['run', '-A', 'tools/dev-world.ts', '--with-parent', '--port=0'].concat(real, o && o.crowd ? '--crowd' : [], o && o.chat ? '--chat' : []), how = { cwd: ROOT, windowsHide: true, stdio: ['pipe', 'pipe', o && o.quiet ? 'ignore' : 'inherit'], env: Object.assign({}, process.env, o && o.secrets) };
         const child = here ? spawn(here, what, how) : spawn('npx --yes deno@2 ' + what.join(' '), Object.assign({ shell: true }, how));
         let heard = '';
         const stop = function () { return new Promise(function (gone) { child.on('exit', gone); child.stdin.end(); }); };
@@ -242,10 +243,10 @@ function question(text) {
     return new Promise(function (ok) { window_.question(text, function (answer) { window_.close(); ok(answer); }); });
 }
 
-async function start(open, real, listen_, crowd) {
+async function start(open, real, listen_, crowd, chat) {
     const app = real ? await numbers(question) : null, found = real ? null : await address(), here = found && isHome(found) ? found : null;
     if (!listen_) console.log('\n  Starting Whale World' + (real ? ' with the real Discord' : crowd ? ' with 20 pretend whales' : '') + '...');
-    const door = listen_ ? null : await gate({ crowd: crowd, real: app, secrets: real ? kept() : {} });      /* to listen nobody has to log in */
+    const door = listen_ ? null : await gate({ crowd: crowd, chat: chat, real: app, secrets: real ? kept() : {} });      /* to listen nobody has to log in */
     if (!door && !listen_) console.log('  The gate did not start, so nobody can log in. The town itself works.');
     const servers = ['127.0.0.1'].concat(here && here !== '127.0.0.1' ? here : []).map(function (host) { return { host: host, server: serve({ gate: door && door.port, real: real }) }; });
     let port = PORT;
@@ -266,6 +267,8 @@ async function start(open, real, listen_, crowd) {
     if (crowd && door) {
         console.log('\n  Whale World with 20 pretend whales is ready. You don’t have to log in.\n\n  On this computer:   ' + mine + '/world/' + (here ? '\n  On your phone:      http://' + here + ':' + port + '   (in the same Wi-Fi)' : '\n  On your phone:      not now. This computer is not on a home network. If a VPN is on, turn it off and start again.')
             + '\n\n  Open both at the same time, and your computer and your phone see each other too.\n  Leave this window open while you play. Nothing is published.\n  If Windows asks, allow Node.js on private networks.\n');
+        if (chat && !door.talks) console.log('  The chat is off: the lists of bad words are missing. They belong in\n  ' + require('./world-words.js').FOLDER + '\n');
+        else if (chat) console.log('  The chat is on, and the pretend whales talk and answer you.\n\n  The admin page:     ' + mine + '/world/admin.html   (only on this computer)\n                      password for this test: ' + door.password + '\n\n  Changed the lists of bad words? Close this window and start again.\n');
         if (open && process.platform === 'win32') spawn('cmd', ['/c', 'start', '', mine + '/world/'], { stdio: 'ignore', windowsHide: true });
         return;
     }
@@ -281,4 +284,4 @@ async function start(open, real, listen_, crowd) {
 
 module.exports = { serve: serve, isHome: isHome, gate: gate, deno: deno, numbers: numbers, kept: kept };
 
-if (require.main === module) start(process.argv.includes('--open'), process.argv.includes('--real'), process.argv.includes('--listen'), process.argv.includes('--crowd'));
+if (require.main === module) start(process.argv.includes('--open'), process.argv.includes('--real'), process.argv.includes('--listen'), process.argv.includes('--crowd'), process.argv.includes('--chat'));

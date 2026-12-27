@@ -23,6 +23,7 @@
     const KEY = 'ssow-world:og', MOST = 600;         /* so many places are remembered */
 
     let places = {};                                 /* number -> where its picture is */
+    let since = 0;                                   /* goes up with forget(): what was asked before that is not kept */
     try { places = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { /* nothing there, damaged or blocked */ }
     const ready = new Map();                         /* number and size -> promise of the address of its picture in this page */
 
@@ -34,8 +35,10 @@
         return asked.get(number);
     }
     async function search(number) {
+        const mine = since;
         const about = await window.WhaleArt.ask(COLLECTION + '/' + number, function (res) { return res.json(); }, SMALL);
         const found = /ipfs(?::\/\/|\/)(?:ipfs\/)?([\w./-]+)$/.exec(about.image)[1];
+        if (mine !== since) return found;
         if (Object.keys(places).length >= MOST) places = {};
         places[number] = found;
         try { localStorage.setItem(KEY, JSON.stringify(places)); } catch (e) { /* asked again next time */ }
@@ -67,7 +70,9 @@
     }
 
     function forget() {
+        since++;
         places = {};
+        asked.clear();
         ready.forEach(function (one) { one.then(URL.revokeObjectURL, function () { /* it never came */ }); });
         ready.clear();
         try { localStorage.removeItem(KEY); } catch (e) { /* blocked: there was nothing */ }

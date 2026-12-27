@@ -3,7 +3,7 @@
 
    The town fills the whole window. On top of it lie the names of the
    whales, a button with your whale, the sign at a door, + and - for
-   zooming, on a phone the joystick, and at first the entrance. Colours and fonts come from ../theme.css.
+   zooming, the chat, on a phone the joystick, and at first the entrance. Colours and fonts come from ../theme.css.
    ============================================================ */
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -124,7 +124,7 @@ button { cursor: pointer; touch-action: none; }
 .Volume input::-moz-range-thumb { width: 22px; height: 22px; background: var(--gold); border: 2px solid var(--ink); border-radius: 50%; }
 
 /* at the entrance there is nobody to steer */
-body:not(.is-inside) :is(.Me, .Sound, .Zoom, .Hint, .Stick, .Door, .Count, .Wish, .Seen) { display: none; }
+body:not(.is-inside) :is(.Me, .Sound, .Zoom, .Hint, .Stick, .Door, .Count, .Wish, .Seen, .Chat, .Talk) { display: none; }
 
 /* ------------------------------------------------------------
    The names above the whales: always the same size, see tags.js
@@ -144,9 +144,40 @@ body:not(.is-inside) :is(.Me, .Sound, .Zoom, .Hint, .Stick, .Door, .Count, .Wish
     background: rgba(29, 27, 32, 0.84);
     border-radius: 7px;
 }
-.Tags .Tag { position: absolute; top: 0; left: 0; z-index: 0; transition: opacity 0.16s; }
+.Tags .Tag { position: absolute; top: 0; left: 0; z-index: 0; transition: opacity 0.26s; }
 .Tags .Tag.is-mine { z-index: 1; }
-.Tags .Tag.is-away { opacity: 0; }
+.Tags .Tag.is-away { opacity: 0; transition-duration: 0.18s; }
+
+/* what a whale says, above its name; --tail: how far from its middle the name is */
+.Bubble {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: max-content;
+    max-width: min(230px, calc(100vw - 16px));
+    padding: 0.3rem 0.7rem 0.4rem;
+    font-size: 0.95rem;
+    font-weight: 800;
+    line-height: 1.25;
+    text-align: center;
+    overflow-wrap: anywhere;
+    color: #211823;
+    background: #fffaf1;
+    border: 2px solid #211823;
+    border-radius: 13px;
+}
+.Bubble::after {
+    content: '';
+    position: absolute;
+    bottom: -7px;
+    left: calc(50% + var(--tail, 0px) - 5px);
+    width: 9px;
+    height: 9px;
+    background: inherit;
+    border: solid #211823;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+}
 
 .Badge { flex: none; width: 17px; height: 17px; margin: 1px 5px 0 -3px; }
 .Menu-name .Badge { width: 22px; height: 22px; margin: 0; }
@@ -622,6 +653,85 @@ body:has(#menu:not([hidden])) .Seen { visibility: hidden; }        /* the open p
 }
 
 /* ------------------------------------------------------------
+   The chat (chat.js): a box in the lower left corner, on a phone a
+   sheet right above the keyboard. --keys: how much of the screen that
+   covers.
+   ------------------------------------------------------------ */
+
+.Bar .Talk { position: relative; display: grid; place-items: center; flex: none; width: 44px; margin-left: auto; padding: 0; border-radius: var(--radius-sm); box-shadow: 3px 3px 0 var(--shadow-ink); }
+.Talk + .Sound { margin-left: 0; }
+.Talk[hidden] + .Sound { margin-left: auto; }
+.Talk svg, .Chat-close svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.Talk[aria-expanded=true] { background: var(--paper-2); }
+/* somebody said something that you haven't seen */
+.Talk.is-new::after { content: ''; position: absolute; top: -6px; right: -6px; width: 16px; height: 16px; background: var(--c-gold); border: 2px solid var(--c-ink); border-radius: 50%; }
+
+.Chat {
+    position: fixed;
+    left: calc(16px + env(safe-area-inset-left));
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    width: min(340px, calc(100vw - 32px));
+    color: var(--text);
+    background: var(--paper);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: var(--radius-sm);
+    box-shadow: 3px 3px 0 var(--shadow-ink);
+}
+.Chat-top { display: flex; align-items: center; gap: 6px; padding: 5px 5px 5px 12px; background: var(--paper-2); border-bottom: 2px solid var(--ink); border-radius: calc(var(--radius-sm) - 3px) calc(var(--radius-sm) - 3px) 0 0; }
+.Chat-safe { flex: 1; font-size: 0.82rem; font-weight: 800; line-height: 1.25; text-wrap: balance; }
+.Chat-close { display: grid; place-items: center; flex: none; width: 36px; height: 36px; background: none; border: 0; border-radius: 8px; }
+.Chat-close:hover { background: var(--paper); }
+.Chat-close svg { width: 20px; height: 20px; stroke-width: 2.6; }
+
+.Chat-list { height: 150px; padding: 8px 12px; overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y; }
+.Chat-line { font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.Chat-line + .Chat-line { margin-top: 3px; }
+.Chat-line .Badge { display: inline-block; margin: 0 4px 0 0; vertical-align: -3px; }
+.Chat-name { margin-right: 3px; font-weight: 900; color: var(--accent); }
+button.Chat-name { padding: 0; text-align: start; background: none; border: 0; border-radius: 3px; cursor: pointer; overflow-wrap: anywhere; }
+button.Chat-name:hover { text-decoration: underline; text-underline-offset: 3px; }
+.Chat-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 5px 0 8px; font-size: 0.9rem; font-weight: 800; }
+.Chat-acts span { flex: 1 0 100%; }
+.Chat-act { min-height: 34px; padding: 0 0.7rem; font-size: 0.9rem; font-weight: 800; color: var(--text); background: var(--paper-2); border: 2px solid var(--ink); border-radius: 8px; overflow-wrap: anywhere; }
+.Chat-act:hover { background: var(--paper); }
+.Chat-mute { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.Chat-muted { display: block; width: 100%; min-height: 32px; padding: 4px 12px; font-size: 0.85rem; font-weight: 800; text-align: start; color: var(--text-2); background: none; border: 0; border-top: 1px solid var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.Chat-muted[hidden] { display: none; }
+.Chat-line.is-mine .Chat-name { color: inherit; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.Chat-empty { font-weight: 700; color: var(--text-2); }
+.Chat-note, .Chat-only { padding: 6px 12px; font-size: 0.9rem; font-weight: 800; line-height: 1.3; }
+.Chat-note { border-top: 2px solid var(--error); }
+.Chat-only { border-top: 2px solid var(--ink); color: var(--text-2); }
+
+.Chat-form { display: flex; gap: 8px; padding: 8px; border-top: 2px solid var(--ink); }
+.Chat-form input { flex: 1; min-width: 0; height: 44px; padding: 0 0.7rem; font-size: 1rem; font-weight: 800; color: var(--text); background: var(--field, var(--paper)); border: var(--line-thin) solid var(--ink); border-radius: var(--radius-sm); }
+.Chat-form input::placeholder { color: var(--text-2); opacity: 1; }
+.Chat-send { flex: none; min-height: 44px; padding: 0 0.9rem; font-weight: 900; color: var(--c-ink); background: var(--gold); border: var(--line-thin) solid var(--ink); border-radius: var(--radius-sm); }
+.Chat-send:hover { background: var(--gold-bright); }
+.Chat button { touch-action: manipulation; }
+
+@media (max-width: 520px), (pointer: coarse) {
+    .Bar .Talk { width: 50px; }
+    .Me { min-width: 56px; max-width: min(50vw, 260px); }
+    .Me .Chip { max-width: 100%; }
+    .Bubble { max-width: min(210px, calc(100vw - 16px)); }
+    .Chat { left: 0; right: 0; bottom: var(--keys, 0px); width: auto; max-width: 640px; margin: 0 auto; padding-bottom: max(0px, calc(env(safe-area-inset-bottom) - var(--keys, 0px))); border-width: 3px 0 0; border-radius: 16px 16px 0 0; box-shadow: none; }
+    .Chat-top { padding: 6px 6px 6px 14px; border-radius: 13px 13px 0 0; }
+    .Chat-safe { font-size: 0.95rem; }
+    .Chat-close { width: 48px; height: 48px; }
+    .Chat-list { height: clamp(60px, calc((100vh - var(--keys, 0px)) * 0.24), 210px); padding: 8px 14px; }
+    .Chat-line, .Chat-empty { font-size: 1.05rem; }
+    .Chat-note, .Chat-only { padding: 8px 14px; font-size: 1rem; }
+    .Chat-act { min-height: 44px; font-size: 1rem; }
+    .Chat-muted { min-height: 44px; font-size: 1rem; padding: 4px 14px; }
+    .Chat-form input { height: 50px; font-size: 1.05rem; }
+    .Chat-send { min-height: 50px; padding: 0 1.1rem; }
+}
+
+/* ------------------------------------------------------------
    Small windows
    ------------------------------------------------------------ */
 
@@ -639,7 +749,6 @@ body:has(#menu:not([hidden])) .Seen { visibility: hidden; }        /* the open p
 @media (max-width: 520px), (pointer: coarse) {
     body { font-size: 1.05rem; }
     .Bar button, .Seen button { min-height: 50px; }
-    .Chip { max-width: min(50vw, 260px); }
     .Menu { width: min(330px, calc(100vw - 20px)); max-height: calc(100vh - 90px); gap: 10px; }
     .Menu-name { font-size: 1.3rem; }
     .Bar .Sound > button, .Bar .Sound > #mixer { width: 50px; }
@@ -683,4 +792,5 @@ body:has(#menu:not([hidden])) .Seen { visibility: hidden; }        /* the open p
     .Chip { max-width: 158px; }                       /* the New Year wish is beside it */
     .Stick { width: 104px; height: 104px; bottom: calc(14px + env(safe-area-inset-bottom)); }
     .Stick i { width: 48px; height: 48px; }
+    .has-touch:has(#chat-text:focus) .Bar { visibility: hidden; }       /* above the keyboard there is only room for the chat */
 }

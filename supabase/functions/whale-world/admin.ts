@@ -1,6 +1,6 @@
 // ============================================================
 // Whale World's admin page (world/admin.html): names, the list of
-// reserved names, and the two switches.
+// reserved names, the reported messages, and the switches.
 //
 //   admin_login     { password } → a pass that lasts 2 hours
 //   admin_town      is the gate open, do only checked whales count, how
@@ -13,6 +13,13 @@
 //                   or everybody. late: Cloudflare didn't hear us; then
 //                   the last ones are out when their passes are over
 //   admin_tester    { id, tester }
+//   admin_chat      { mode }: the chat, a switch of its own. late: as above,
+//                   then it is over within 7 minutes
+//   admin_quiet     { id, time }: hour, day, week or ever: this player may
+//                   only read in the chat until then; null: may write
+//                   again. late: it counts within 5 minutes
+//   admin_reports   the messages that players have reported
+//   admin_report_drop { message }: seen, throw it away
 //   admin_find      { whale }, or { name }: a part of the name in town
 //                   or at Discord (also with an @ before it), or { id }:
 //                   the number of the Discord account → players
@@ -53,6 +60,8 @@ type Any = any;
 /* The owner's rule: nobody but testers before the security review has passed. Then this becomes true. */
 const REVIEWED = false;
 
+const QUIET: Record<string, number> = { hour: 3600000, day: 24 * 3600000, week: 7 * 24 * 3600000 }, EVER = 253402300799000;      // the year 9999
+
 const PASSWORD_MIN = 16, PASS_MS = 2 * 3600000, HOUR = 3600000;
 const PER_NETWORK = 5, TOTAL = 600;
 
@@ -76,6 +85,7 @@ export function createAdmin(o: {
     printOfNetwork: (network: string) => Promise<string>;
     problems: () => Promise<string[]>;                            // what keeps us from checking wallets, in words
     room: Room;
+    whoIs: (player: string) => Promise<string>;                   // the made-up word for a player in the room
     password: () => string | undefined; serverKey: () => string | undefined;
 }) {
     const { run, now, No } = o, iso = (t: number) => new Date(t).toISOString();
@@ -131,6 +141,28 @@ export function createAdmin(o: {
             await set();
             return { ok: true, late: false };
         },
+        /* If this fails, whales still see each other walk. Off: from now on every pass says so too. */
+        admin_chat: async (b) => {
+            if (!isMode(b.mode)) throw bad('Off, testers or everybody?');
+            const set = () => run('ww_chat_set', { p_mode: b.mode, p_now: iso(now()) });
+            if (b.mode === 'off') { await set(); return { ok: true, late: o.room.ready() && await o.room.talk('off') !== 'ok' }; }
+            if (b.mode === 'everybody' && !REVIEWED) throw new No(409, 'not_ready', 'Only testers for now. “Everybody” comes after the security review.');
+            if (!o.room.ready()) throw new No(409, 'not_ready', 'This isn’t set up yet. Nothing has changed.');
+            const said = await o.room.talk(b.mode);
+            if (said === 'words') throw new No(409, 'not_ready', 'The lists of bad words aren’t at Cloudflare yet. Nothing has changed.');
+            if (said !== 'ok') throw new No(409, 'not_ready', 'Cloudflare doesn’t answer right now. Nothing has changed, please try again in a minute.');
+            await set();
+            return { ok: true, late: false };
+        },
+        admin_quiet: async (b) => {
+            const player = id(b.id), t = now(), ever = b.time === 'ever';
+            if (b.time !== null && !ever && !(typeof b.time === 'string' && Object.hasOwn(QUIET, b.time))) throw bad('For how long?');
+            const until = b.time === null ? 0 : ever ? EVER : t + QUIET[b.time];
+            if (!await run('ww_admin_quiet', { p_player: player, p_until: ever ? 'infinity' : until ? iso(until) : null })) throw nobody();
+            return { ok: true, late: o.room.ready() && !await o.room.quiet(await o.whoIs(player), until) };
+        },
+        admin_reports: async () => ({ now: now(), ...await run('ww_admin_reports', { p_now: iso(now()) }) }),
+        admin_report_drop: async (b) => { if (typeof b.message !== 'string') throw bad('Which message?'); await run('ww_admin_report_drop', { p_message: b.message }); return { ok: true }; },
         admin_tester: async (b) => { if (!await run('ww_admin_tester', { p_player: id(b.id), p_tester: b.tester === true })) throw nobody(); return { ok: true }; },
 
         admin_find: async (b) => {

@@ -51,6 +51,7 @@
             <div class="Wa-bar">
                 <div class="Wa-tabs" role="group" aria-label="Show">
                     <button type="button" class="Wa-tab" id="tabPlayers" aria-pressed="true" aria-controls="players">Players</button>
+                    <button type="button" class="Wa-tab" id="tabReports" aria-pressed="false" aria-controls="reports">Reports</button>
                     <button type="button" class="Wa-tab" id="tabList" aria-pressed="false" aria-controls="list">Reserved names</button>
                     <button type="button" class="Wa-tab" id="tabTown" aria-pressed="false" aria-controls="town">Town</button>
                 </div>
@@ -70,6 +71,12 @@
                 <ol class="Wa-list" id="people"></ol>
                 <button type="button" class="Btn Wa-more" id="more" hidden>Show more</button>
                 <button type="button" class="Btn Wa-more" id="all" hidden>Show all names</button>
+            </section>
+
+            <section class="Wa-card" id="reports" aria-label="Reports" hidden>
+                <p class="Wa-note">Chat messages that players have reported. Each one is deleted after 30 days, or when you press “Done, delete it”.</p>
+                <p class="Wa-count" id="reportCount" role="status" aria-live="polite"></p>
+                <ol class="Wa-list" id="reported"></ol>
             </section>
 
             <section class="Wa-card" id="list" aria-label="Reserved names" hidden>

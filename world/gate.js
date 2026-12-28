@@ -90,7 +90,6 @@
         picture: 'The picture of this whale didn’t arrive. Please try again.',
         nobody_knows: 'Nobody could look right now. Please try again in a few minutes.',
         nothing_new: 'We have just looked. A new whale can take a while to show up here.',
-        trades: 'New trades can take longer to show right now.',
         number: 'Whale numbers go from 0 to 9999.',
         cancelled: 'You pressed Cancel on Discord’s page, so nothing happened. We only ever ask about the SSoW server, even if that page sounds like more.',
         forgetful: 'This browser doesn’t let this page remember anything, so the login can’t work. Please allow cookies for it, or use another browser.'
@@ -147,7 +146,7 @@
 
         /* you: your name tag, { name, hidden, badge, next, fix }. own: what only you get to see, { whale, verified, as: your name at Discord,
            unseen: hidden from the others, check: only checked whales count, code: { wallet, code, until } or null, wallets: [{ wallet, whales: their numbers, or null when nobody could tell yet }] } */
-        let key = o.keep.get('key'), ticket = null, you = null, own = null, old = false;       /* old: our lists of whales are, right now */
+        let key = o.keep.get('key'), ticket = null, you = null, own = null;
         let turn = 0;                    /* goes up when something new begins; an answer to something older is ignored */
         let clock = { now: Date.now(), at: performance.now() }, last = 0, due = BEAT;
         let over = null;                 /* a card over the town that you can close again: 'name' or 'whale' */
@@ -168,7 +167,6 @@
             } catch (e) { throw wrong('offline'); } finally { clearTimeout(timer); }
             if (b && typeof b.now === 'number') clock = { now: b.now, at: performance.now() };
             if (b && b.own) { you = b.you; own = b.own; }
-            if (b && typeof b.old === 'boolean') old = b.old;
             if (r.ok && b && b.town !== undefined && more && more.key === key) o.town(b.town, own.unseen);      /* the way to the others, see others.js */
             if (!r.ok || !b) throw wrong(b && b.why || 'broken', b);
             return b;
@@ -328,11 +326,11 @@
         function walletCard(why) {
             turn++;
             openMenu(false);
-            const field = make('input', { id: 'my-wallet', maxLength: 300, autocomplete: 'off', spellcheck: false, placeholder: '0x…' }), typed = own.whale !== null && !own.verified;
+            const field = make('input', { id: 'my-wallet', maxLength: 300, autocomplete: 'off', spellcheck: false, placeholder: '0x…' }), old = own.whale !== null && !own.verified;
             field.setAttribute('autocapitalize', 'off');
             field.setAttribute('autocorrect', 'off');
             field.setAttribute('aria-label', 'Address of your wallet');
-            const says = make('p', { className: 'Gate-note', role: 'alert', hidden: !why || why === 'not_yours', textContent: say(why) + (why === 'no_whales' && old ? ' ' + say('trades') : '') });
+            const says = make('p', { className: 'Gate-note', role: 'alert', hidden: !why || why === 'not_yours', textContent: say(why) });
             const form = make('form', { className: 'Gate-name', noValidate: true }, [field, make('button', { type: 'submit', className: 'Gate-btn is-gold', textContent: 'Next' })]);
             form.addEventListener('submit', function (e) {
                 e.preventDefault();
@@ -343,7 +341,7 @@
                 says.hidden = false;
                 field.focus();
             });
-            show([title('Which wallet has your whale?'), typed || why === 'not_yours' ? line('Only checked whales can come in now.' + (typed ? ' #' + own.whale + ' isn’t checked yet.' : ''), 'Gate-lead') : null,
+            show([title('Which wallet has your whale?'), old || why === 'not_yours' ? line('Only checked whales can come in now.' + (old ? ' #' + own.whale + ' isn’t checked yet.' : ''), 'Gate-lead') : null,
                 line('Paste its address. Then you get a code for your OpenSea bio, to show that it’s yours.', 'Gate-small is-strong'), form, says,
                 line('Only the address: you connect nothing and you sign nothing. Other players never see it.'),
                 links([goOn(), own.wallets.length ? small('My wallets', walletsCard) : null, wayOut()])], closable(field));
@@ -469,7 +467,7 @@
             };
             const again = function () { return small('Look again', function () { look(true); }); };
             const paint = function () {
-                const news = JSON.stringify([own.wallets, old]), numbers = Array.from(new Set(own.wallets.flatMap(function (w) { return w.whales || []; }))).sort(function (a, b) { return (b === own.whale) - (a === own.whale) || a - b; });       /* the one you have comes first */
+                const news = JSON.stringify(own.wallets), numbers = Array.from(new Set(own.wallets.flatMap(function (w) { return w.whales || []; }))).sort(function (a, b) { return (b === own.whale) - (a === own.whale) || a - b; });       /* the one you have comes first */
                 const staked = new Set(own.wallets.flatMap(function (w) { return w.staked || []; }));
                 if (news === drawn) return;
                 drawn = news;
@@ -487,7 +485,7 @@
                 choose(numbers.includes(chosen) ? chosen : numbers.includes(own.whale) ? own.whale : numbers.length === 1 ? numbers[0] : null);
                 find.hidden = tiles.length <= MANY;
                 if (find.hidden) find.value = '';
-                hints.replaceChildren.apply(hints, [old ? line(say('trades'), 'Gate-small') : null, dark.length ? line('We couldn’t look into ' + dark.map(function (w) { return short(w.wallet); }).join(' and ') + ' yet.') : null, dark.length || !tiles.length ? again() : null].filter(Boolean));
+                hints.replaceChildren.apply(hints, [dark.length ? line('We couldn’t look into ' + dark.map(function (w) { return short(w.wallet); }).join(' and ') + ' yet.') : null, dark.length || !tiles.length ? again() : null].filter(Boolean));
                 if (seen) seen.stop();
                 sift();
                 seen = Choose.pictures(list, tiles, on);

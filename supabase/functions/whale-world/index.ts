@@ -17,6 +17,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2.117.2';
 import { createDiscord } from './discord.ts';
+import { createEthereum } from './ethereum.ts';
 import { createHandler } from './handler.ts';
 import { createIndexer } from './indexer.ts';
 import { createOpenSea } from './opensea.ts';
@@ -31,7 +32,8 @@ Deno.serve(createHandler(db, {
     }),
     proof: createProof({
         opensea: createOpenSea({ key: () => secret('OPENSEA_API_KEY') }),
-        indexer: createIndexer({ login: () => ({ user: secret('WORLD_INDEXER_USER'), password: secret('WORLD_INDEXER_PASSWORD') }) })
+        indexer: createIndexer({ login: () => ({ user: secret('WORLD_INDEXER_USER'), password: secret('WORLD_INDEXER_PASSWORD') }) }),
+        ethereum: createEthereum()
     }),
     room: { secret: () => secret('WORLD_TOWN_SECRET'), url: () => secret('WORLD_TOWN_URL') },
     password: () => secret('WORLD_ADMIN_PASSWORD'),

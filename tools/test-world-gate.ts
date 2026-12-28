@@ -11,6 +11,7 @@
 // ============================================================
 
 import { createDiscord } from '../supabase/functions/whale-world/discord.ts';
+import { createEthereum } from '../supabase/functions/whale-world/ethereum.ts';
 import { createIndexer } from '../supabase/functions/whale-world/indexer.ts';
 import * as Names from '../supabase/functions/whale-world/names.ts';
 import { createOpenSea } from '../supabase/functions/whale-world/opensea.ts';
@@ -22,6 +23,7 @@ import { seal, unseal } from '../supabase/functions/whale-world/pass.js';
 import { createRequire } from 'node:module';
 import { makeLocalDb } from './dev-backend.ts';
 import { APP, challenge, type Person, pretendDiscord, withoutSecret } from './world-discord.ts';
+import { pretendEthereum } from './world-ethereum.ts';
 import { KEY, LOGIN, pretendWallets, type Wallet } from './world-opensea.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -298,9 +300,9 @@ await test('indexer: asks with its login for one wallet, one collection, one cha
 
 await test('indexer: says which of them are staked, and only when it is sure', async () => {
     const all = [sheet([held(7), held(5, { staked: true }), held(9, { staked: 'yes' })], 'x'), sheet([held(3, { staked: true }), held(5, { staked: true })])];
-    same(await indexerOf(all).real.whalesOf(A), { whales: [3, 5, 7, 9], staked: [3, 5] });
-    same(await indexerOf(all.slice(1)).real.atOnce(A), { whales: [3, 5], staked: [3, 5] });
-    same(await indexerOf([sheet([])]).real.whalesOf(A), { whales: [], staked: [] });
+    same(await indexerOf(all).real.whalesOf(A), { whales: [3, 5, 7, 9], staked: [3, 5], old: false });
+    same(await indexerOf(all.slice(1)).real.atOnce(A), { whales: [3, 5], staked: [3, 5], old: false });
+    same(await indexerOf([sheet([])]).real.whalesOf(A), { whales: [], staked: [], old: false });
 });
 
 await test('indexer: a login with any letters works', async () => {
@@ -343,30 +345,17 @@ await test('indexer: when it does not know, it says so and never throws', async 
     same(await indexerOf([sheet([held(1)], 'x'), new Response('', { status: 500 })]).indexer.whalesOf(A), null, 'half a list is no list');
 });
 
-await test('indexer: its list counts while its news are not older than three days', async () => {
-    const list = (status: Any) => indexerOf([sheet([held(1)])], {}, status).indexer.whalesOf(A), old = '2026-12-27T11:59:00Z';
-    same(await list(state()), [1]);
-    same(await list(state({ vault: part('vault', '2026-12-30T11:15:00Z') })), [1], 'three quarters of an hour is fine');
-    for (const name of ['ownership', 'tenure', 'vault']) {
-        same(await list(state({ [name]: part(name, old) })), null, name + ' is more than three days behind');
-        same(await list(state({ [name]: part(name, '2026-12-27T12:01:00Z') })), [1], name + ' is almost three days behind');
-        same(await list(state({ [name]: part(name, NEWS, false) })), null, name + ' was never finished');
-        same(await list(state({ [name]: part('other', NEWS) })), null, name + ' is missing');
-        same(await list(state({ [name]: { ...part(name, NEWS), last_refreshed_at: null } })), null, name + ' has no time');
-    }
-    for (const no of [new Response('', { status: 500 }), {}, { pairs: [] }, null]) same(await list(no), null);
-});
-
-await test('indexer: it says when its news are older than an hour, and by itself when they no longer are', async () => {
-    const behind = (status: Any, more: Any = {}) => indexerOf([], more, status).real.behind();
-    same([await behind(state()), await behind(state({ vault: part('vault', '2026-12-30T11:01:00Z') }))], [false, false]);
-    for (const name of ['ownership', 'tenure', 'vault']) same([await behind(state({ [name]: part(name, '2026-12-30T10:59:00Z') })), await behind(state({ [name]: part(name, '2026-12-27T12:01:00Z') }))], [true, true], name);
-    same(await behind(state({ vault: part('vault', '2026-12-27T11:59:00Z') })), false, 'then there is no list at all');
-    for (const no of [new Response('', { status: 500 }), {}, null, () => { throw new TypeError('nobody there'); }]) await logged(async () => same(await behind(no), false));
-    same(await behind(state(), { login: () => ({}) }), false);
-    let time = Date.UTC(2026, 11, 30, 12), at = '2026-12-29T12:00:00Z'; const x = indexerOf([sheet([held(1)])], { now: () => time }, () => Promise.resolve(state({ ownership: part('ownership', at) })));
-    same([await x.indexer.whalesOf(A), await x.real.behind(), x.about.length], [[1], true, 1], 'one question for both');
-    at = '2026-12-30T12:04:00Z'; time += 5 * 60000; same([await x.real.behind(), x.about.length], [false, 2], 'up to date again');
+await test('indexer: when its news are older than an hour, its list says that it is old', async () => {
+    const list = async (status: Any) => { const r = await indexerOf([sheet([held(1)])], {}, status).real.whalesOf(A); return r && [r.whales, r.old]; };
+    same(await list(state()), [[1], false]);
+    same(await list(state({ vault: part('vault', '2026-12-30T11:01:00Z') })), [[1], false], 'almost an hour is fine');
+    await logged(async () => {
+        for (const name of ['ownership', 'tenure', 'vault']) for (const one of [part(name, '2026-12-30T10:59:00Z'), part(name, '2026-12-01T00:00:00Z'), part(name, NEWS, false), part('other', NEWS), { ...part(name, NEWS), last_refreshed_at: null }]) same(await list(state({ [name]: one })), [[1], true], name + ' ' + JSON.stringify(one));
+        for (const no of [new Response('', { status: 500 }), {}, { pairs: [] }, null]) same(await list(no), null);
+    });
+    let time = Date.UTC(2026, 11, 30, 12), at = '2026-12-29T12:00:00Z'; const x = indexerOf([sheet([held(1)]), sheet([held(1)])], { now: () => time }, () => Promise.resolve(state({ ownership: part('ownership', at) })));
+    const log = await logged(async () => same((await x.real.whalesOf(A))?.old, true)); yes(/behind/.test(log) && !log.includes(A), log);
+    at = '2026-12-30T12:04:00Z'; time += 5 * 60000 + 1; same((await x.real.whalesOf(A))?.old, false, 'up to date again, by itself');
 });
 
 await test('indexer: how up to date it is, is asked once in five minutes', async () => {
@@ -414,7 +403,7 @@ await test('indexer: one failure alone keeps nobody waiting, two in a row or “
 
 await test('indexer: our log says why there was no list, and never for which wallet', async () => {
     const why = (one: Any, status: Any = state()) => logged(() => indexerOf([one], {}, status).indexer.whalesOf(A));
-    for (const [text, like] of [[await why(new Response(A, { status: 503 })), /HTTP 503/], [await why(() => { throw new TypeError(A); }), /TypeError/], [await why(new Response('{"data":"' + A)), /SyntaxError/], [await why(sheet([], undefined, [A])), /not read everything/], [await why(sheet([]), state({ vault: part('vault', '2026-12-27T10:00:00Z') })), /too old/]] as [string, RegExp][]) yes(like.test(text) && !text.includes(A) && !text.includes('secret word'), text + ' is not like ' + like);
+    for (const [text, like] of [[await why(new Response(A, { status: 503 })), /HTTP 503/], [await why(() => { throw new TypeError(A); }), /TypeError/], [await why(new Response('{"data":"' + A)), /SyntaxError/], [await why(sheet([], undefined, [A])), /not read everything/]] as [string, RegExp][]) yes(like.test(text) && !text.includes(A) && !text.includes('secret word'), text + ' is not like ' + like);
 });
 
 await test('indexer: without a login, or when it was asked too often, nobody is asked', async () => {
@@ -508,10 +497,72 @@ await test('opensea: without a good key it is off, and the log names the secret,
     same((await openseaOf({ key: () => ' ' + KEY + '\r\n' }).opensea.bio(A)).state, 'ok', 'blanks from copying do no harm');
 });
 
+/* ---------- Ethereum itself ---------- */
+
+const C2 = '0x' + 'c3'.repeat(20), D2 = '0x' + 'd4'.repeat(20);
+const ethOf = (eth: ReturnType<typeof pretendEthereum>, more: Any = {}) => createEthereum({ ask: eth.ask, servers: eth.servers, patience: 60, pause: 5, ...more });
+const whose = (m: Map<number, { owner: string; staked: boolean }>) => [...m].sort((a, b) => a[0] - b[0]).map(([w, x]) => w + ' ' + x.owner + (x.staked ? ' staked' : ''));
+
+await test('ethereum: who owns a whale, also a staked one', async () => {
+    const eth = pretendEthereum(); eth.owner.set(0, A); eth.owner.set(5915, B); eth.guard(3, C2); eth.stake(10, 20, D2);
+    same(whose(await ethOf(eth).owners([0, 5915, 3, 10, 20, 777])), ['0 ' + A, '3 ' + C2 + ' staked', '10 ' + D2 + ' staked', '20 ' + D2 + ' staked', '5915 ' + B]);
+    same(whose(await ethOf(eth).owners([20])), [], 'the second whale of a pair alone: nobody can tell, so nobody walks with it');
+    eth.unstake(10); eth.stake(20, 30, A);
+    same(whose(await ethOf(eth).owners([10, 20])), ['10 ' + D2, '20 ' + A + ' staked'], 'staked again by somebody else');
+    eth.pair.set(40, { other: 20, owner: B }); eth.owner.set(40, '0x75ae4d64df4d08e5067ca7820583ef5d63d13474');
+    same(whose(await ethOf(eth).owners([20, 40])), ['40 ' + B + ' staked'], 'two records with different owners: nobody can tell');
+    for (let n = 1000; n < 1500; n++) eth.owner.set(n, B);
+    eth.asked.length = 0; same((await ethOf(eth).owners(Array.from({ length: 500 }, (_, n) => 1000 + n))).size, 500); yes(eth.asked.every((x) => x.calls <= 400), 'no question is too big for a free server');
+});
+
+await test('ethereum: two servers have to say the same, a third one decides, and one alone is not enough', async () => {
+    for (let liar = 0; liar < 4; liar++) for (let run = 0; run < 6; run++) {
+        const eth = pretendEthereum(); for (let n = 0; n < 5; n++) eth.owner.set(n, A);
+        eth.mood.set(eth.servers[liar], (e) => ({ ...e, owner: new Map([...e.owner, [2, B]]) }));
+        same(whose(await ethOf(eth).owners([0, 1, 2, 3])), ['0 ' + A, '1 ' + A, '2 ' + A, '3 ' + A], 'server ' + liar + ' lies');
+    }
+    const eth = pretendEthereum(); eth.owner.set(1, A); [0, 1, 2].forEach((n) => eth.mood.set(eth.servers[n], 'down'));
+    await ends(Away, () => ethOf(eth).owners([1]), 'one server'); same(await ethOf(eth).holdings(A), [1], 'but it is enough for a list');
+    const split = pretendEthereum(); [A, B, C2, D2].forEach((w, n) => split.mood.set(split.servers[n], (e) => ({ ...e, owner: new Map([[1, w]]) })));
+    await ends(Away, () => ethOf(split).owners([1]), 'four different answers');
+});
+
+await test('ethereum: servers that are down, slow, busy or broken are passed over', async () => {
+    for (const mood of ['down', 'slow', 'busy', 'broken'] as const) for (let gone = 0; gone < 4; gone++) {
+        const eth = pretendEthereum();
+        eth.owner.set(1, A);
+        eth.mood.set(eth.servers[gone], mood);
+        eth.mood.set(eth.servers[(gone + 1) % 4], mood);
+        same(whose(await ethOf(eth).owners([1])), ['1 ' + A], mood + ' ' + gone);
+    }
+});
+
+await test('ethereum: when all are too busy it tries once more a moment later', async () => {
+    const eth = pretendEthereum(); eth.owner.set(1, A); let n = 0;
+    const slowly = { ask: (s: string, b: string, g: AbortSignal) => ++n <= 4 ? Promise.reject(new Error('HTTP 429')) : eth.ask(s, b, g) };
+    same(await ethOf(eth, slowly).holdings(A), [1]); same(n, 5);
+    n = -1000; eth.servers.forEach((s) => eth.mood.set(s, 'busy')); await ends(Away, () => ethOf(eth, slowly).holdings(A), 'not for ever'); same(n, -992);
+});
+
+await test('ethereum: the whales of a wallet, none, a few and a lot, and nobody leaves one out', async () => {
+    const eth = pretendEthereum(), many = Array.from({ length: 280 }, (_, i) => 3000 + i);
+    eth.owner.set(0, A); eth.owner.set(17, A); many.forEach((n) => eth.owner.set(n, B));
+    same([await ethOf(eth).holdings(A), await ethOf(eth).holdings(B), await ethOf(eth).holdings(C2)], [[0, 17], many, []]); yes(eth.asked.length <= 4, 'few questions: ' + eth.asked.length);
+    for (let one = 0; one < 4; one++) { const e = pretendEthereum(); many.forEach((n) => e.owner.set(n, B)); e.mood.set(e.servers[one], 'holes'); same((await ethOf(e).holdings(B)).length, 280); }
+});
+
+await test('ethereum: who has staked, with one question for all who come at the same time', async () => {
+    const eth = pretendEthereum(); for (let n = 0; n < 900; n += 2) eth.stake(n, n + 1, n % 3 ? A : B); for (let n = 1000; n < 1100; n++) eth.guard(n, C2);
+    let time = 0; const e = ethOf(eth, { now: () => time }), all = await Promise.all([e.stakedBy(A), e.stakedBy(B), e.stakedBy(C2), e.stakedBy(D2)]);
+    same(all.map((x) => x.length), [600, 300, 100, 0]); const asked = eth.asked.length; yes(asked <= 9, asked + ' questions'); yes(eth.asked.every((x) => x.calls <= 400), 'no question is too big');
+    time = 600000; await e.stakedBy(A); same(eth.asked.length, asked); time++; await e.stakedBy(A); same(eth.asked.length, 2 * asked, 'again after ten minutes');
+    time += 600001; eth.servers.forEach((s) => eth.mood.set(s, 'down')); await ends(Away, () => e.stakedBy(A), 'nobody there'); eth.servers.forEach((s) => eth.mood.delete(s)); same((await e.stakedBy(C2)).length, 100, 'a failure is not kept');
+});
+
 /* both together */
 function proofOf() {
-    const x = openseaOf(), indexer = createIndexer({ login: () => LOGIN, ask: x.p.indexer.ask, now: () => NOW, patience: 60 });
-    return { ...x, proof: createProof({ opensea: x.opensea, indexer }) };
+    const x = openseaOf(), eth = pretendEthereum(), indexer = createIndexer({ login: () => LOGIN, ask: x.p.indexer.ask, now: () => NOW, patience: 60 });
+    return { ...x, eth, proof: createProof({ opensea: x.opensea, indexer, ethereum: ethOf(eth) }) };
 }
 
 await test('code: easy to read, never the same, and found in the bio however it was typed', async () => {
@@ -526,12 +577,29 @@ await test('code: easy to read, never the same, and found in the bio however it 
     same([await proof.shows(B, code), await proof.shows(C, code)], ['nobody', 'other']);
 });
 
+await test('proof: when the indexer is behind or away, Ethereum decides, and nobody has a whale that isn’t theirs', async () => {
+    const { W, p, eth, proof } = proofOf(), none = () => Promise.resolve([] as number[]);
+    W(A, { whales: [1, 2, 3, 10, 20] }); eth.owner.set(1, A); eth.owner.set(2, B); eth.guard(3, A); eth.stake(10, 20, A); eth.owner.set(7976, A);
+    same(await proof.whalesOf(A), { whales: [1, 2, 3, 10, 20], staked: [2, 10] }, 'up to date: the indexer alone, as before'); same(eth.asked.length, 0);
+    p.indexer.hours = 41; const now_ = proofOf(); now_.W(A, { whales: [1, 2, 3, 10, 20] }); now_.p.indexer.hours = 41; for (const k of ['owner', 'orca', 'pair'] as const) (now_.eth as Any)[k] = eth[k];
+    const right = { whales: [1, 3, 10, 20, 7976], staked: [3, 10, 20] };
+    await logged(async () => {
+        same(await now_.proof.whalesOf(A), right, 'a new one is there, a sold one is gone'); same(await now_.proof.atOnce(A), right, 'and with the code');
+        same(await now_.proof.whalesOf(B), { whales: [2], staked: [] }, 'the new owner has it');
+        now_.p.indexer.mood = 'down'; same(await now_.proof.whalesOf(A), right, 'away: Ethereum alone knows the staked ones too');
+        same(await now_.proof.whalesOf(B, undefined, () => Promise.resolve([1, 3, 10, 9999])), { whales: [2], staked: [] }, 'what the wallet once had proves nothing');
+        same(await now_.proof.whalesOf(OG, undefined, none), { whales: [], staked: [] });
+        now_.eth.servers.forEach((s) => now_.eth.mood.set(s, 'down')); const log = await logged(async () => same(await now_.proof.whalesOf(A), null, 'nobody can tell')); yes(/Ethereum/.test(log) && !log.includes(A), log);
+        now_.p.indexer.mood = 'good'; same([await now_.proof.whalesOf(A), await now_.proof.atOnce(A)], [null, null], 'an old list alone is not enough');
+    });
+});
+
 await test('proof: before the switch is turned on, it says what does not work yet', async () => {
     const may = () => Promise.resolve(true), OLD = { user: 'x', password: 'y' };
     const says = async (key: string | undefined, login: Any, change: (p: ReturnType<typeof pretendWallets>) => void = () => { /* nothing */ }, m = may) => {
         const p = pretendWallets(() => NOW);
         change(p);
-        const proof = createProof({ opensea: createOpenSea({ key: () => key, ask: p.opensea.ask, now: () => NOW, patience: 60 }), indexer: createIndexer({ login: () => login, ask: p.indexer.ask, now: () => NOW, patience: 60 }) });
+        const proof = createProof({ opensea: createOpenSea({ key: () => key, ask: p.opensea.ask, now: () => NOW, patience: 60 }), indexer: createIndexer({ login: () => login, ask: p.indexer.ask, now: () => NOW, patience: 60 }), ethereum: ethOf(pretendEthereum(), { servers: [] }) });
         let list: string[] = [];
         const log = await logged(async () => { list = await proof.problems(m); });
         yes(!log.includes('pretend') && !/0x[0-9a-f]{40}/.test(log + list), log);
@@ -679,8 +747,10 @@ function person(username: string, roles: string[] | null = [APP.role], more: Any
     d.people.set(p.id, p);
     return p;
 }
-/* a new day: empty tables, a new pretend Discord, a new server */
+let eth = pretendEthereum();
+/* a new day: empty tables, a new pretend Discord, a new server. Ethereum is away, but in the tests that are about it */
 async function fresh() {
+    eth = pretendEthereum(); eth.servers.forEach((s) => eth.mood.set(s, 'down'));
     await pg.exec('truncate ww_reports, ww_seats, ww_visits, ww_players, ww_counts, ww_state, ww_old_names, ww_wallets, ww_codes');
     await pg.exec('delete from ww_reserved');
     for (const r of LIST) await pg.query('insert into ww_reserved (name, inside) values ($1, $2)', [r.name, r.inside]);
@@ -699,7 +769,7 @@ function restart(now = () => clock) {
     waiting = [];
     handle = createHandler(client, {
         now, discord: createDiscord({ settings: () => app, ask: (url, init) => d.ask(url, init), now, patience: 60 }), later: (p: Promise<unknown>) => { waiting.push(p); },
-        proof: createProof({ opensea: createOpenSea({ key: () => key, ask: (url, init) => w.opensea.ask(url, init), now, patience: 60 }), indexer: createIndexer({ login: () => LOGIN, ask: (url, init) => w.indexer.ask(url, init), now, patience: 60 }) }),
+        proof: createProof({ opensea: createOpenSea({ key: () => key, ask: (url, init) => w.opensea.ask(url, init), now, patience: 60 }), indexer: createIndexer({ login: () => LOGIN, ask: (url, init) => w.indexer.ask(url, init), now, patience: 60 }), ethereum: createEthereum({ ask: eth.ask, servers: eth.servers, patience: 60, pause: 5, now }) }),
         password: () => password, serverKey: () => SERVER_KEY,
         room: { secret: () => room.secret, url: () => room.url, ask: (url, init) => room.ask(String(url), init) }
     });
@@ -1224,16 +1294,27 @@ await test('wallets: when the indexer does not answer, the check still counts, a
     for (let n = 0; n < 5; n++) { clock += 5 * H; same((await call('enter', { key: await signIn(a) })).status, 200, 'its last answer goes on counting'); }
 });
 
-await test('wallets: an old list counts for up to three days, and the page gets to know that it is old', async () => {
-    await fresh(); await only_(true);
-    wallet(W1, [1, 2]); wallet(W2, []); w.indexer.hours = 41;
-    const key = await signIn(a);
-    let r = await call('wallet_code', { key, wallet: W2 }); same([r.status, r.why, r.old], [409, 'no_whales', true]);
-    r = await prove(key, W1); same([r.status, r.own.wallets, r.old], [200, [has(W1, [1, 2])], true]);
-    const x = await into(a, key, 1); restart(); r = await call('wallet_look', { key }); same([r.status, r.old], [200, true], 'also a server that has just begun and has no reason to look');
-    for (let n = 0; n < 60; n++) { clock += H; same((await beat(x)).status, 200, 'you keep your whale, hour ' + n); }
-    w.indexer.hours = 0; clock += 6 * 60 * S; r = await call('wallet_look', { key: x.key }); same([r.status, r.old, r.own.wallets], [200, false, [has(W1, [1, 2])]], 'and back to normal by itself');
-    w.indexer.hours = 73; clock += H; await logged(async () => { const k = await signIn(b); wallet(W3, [7]); r = await prove(k, W3); same([r.status, r.own.wallets, r.old], [200, [has(W3, null)], false]); same((await call('enter', { key: k, whale: 7 })).why, 'not_yours', 'older than that: as before'); });
+await test('wallets: while the indexer is behind, new players get in, new trades show, and a sold whale is out', async () => {
+    await fresh(); await only_(true); eth.mood.clear(); w.indexer.hours = 41;
+    wallet(W1, [1, 2]); wallet(W2, []); wallet(W3, [5]); eth.owner.set(1, W1); eth.guard(2, W1); eth.owner.set(7976, W1); eth.owner.set(5, W2);
+    await logged(async () => {
+        const key = await signIn(a); let r = await prove(key, W1); const mine = { wallet: W1, whales: [1, 2, 7976], staked: [2] };
+        same([r.status, r.own.wallets, 'old' in r], [200, [mine], false]); const x = await into(a, key, 7976);
+        const kb = await signIn(b); r = await call('wallet_code', { key: kb, wallet: W3 }); same([r.status, r.why], [409, 'no_whales'], 'the old list has it, but it is sold');
+        r = await prove(kb, W2); same(r.own.wallets, [{ wallet: W2, whales: [5], staked: [] }], 'the indexer doesn’t know the new owner yet'); same((await call('enter', { key: kb, whale: 7976 })).why, 'not_yours');
+        for (let n = 0; n < 50; n++) { clock += H; same((await beat(x)).status, 200, 'you keep your whale, hour ' + n); }
+        eth.owner.set(7976, W2); clock += H + S; r = await beat(x); same([r.status, r.why], [409, 'whale_first'], 'sold: out at the next look');
+        same((await call('enter', { key, whale: 2 })).status, 200, 'and the staked one is still there');
+        w.indexer.mood = 'down'; clock += H + S; r = await call('wallet_look', { key }); same(r.own.wallets, [{ wallet: W1, whales: [1, 2], staked: [2] }], 'also when the indexer doesn’t answer at all');
+        w.indexer.mood = 'good'; w.indexer.hours = 0; clock += H; eth.asked.length = 0; r = await call('wallet_look', { key }); same([r.own.wallets, eth.asked.length], [[has(W1, [1, 2])], 0], 'up to date again: the indexer alone');
+    });
+});
+
+await test('wallets: thirty new players at the same moment', async () => {
+    await fresh(); await only_(true); eth.mood.clear(); w.indexer.hours = 41; const they: string[] = [], at = (i: number) => '0x' + (i + 16).toString(16).padStart(40, '7');
+    for (let i = 0; i < 30; i++) { they.push(await signIn(person('rush' + i), { ip: '203.0.113.' + (i + 20) } as Any)); wallet(at(i), i % 3 ? [] : [100 + i]); if (i % 3) eth.owner.set(100 + i, at(i)); else eth.guard(100 + i, at(i)); }
+    await logged(async () => { const all = await Promise.all(they.map((key, i) => prove(key, at(i)))); all.forEach((r, i) => same([r.status, r.own.wallets[0].whales], [200, [100 + i]], 'player ' + i)); });
+    yes(eth.asked.length <= 130, eth.asked.length + ' questions to Ethereum');
 });
 
 await test('wallets: when nobody could look for two days, the old list is over, and it comes back with the next answer', async () => {

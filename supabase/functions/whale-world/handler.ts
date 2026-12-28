@@ -85,7 +85,7 @@ const AT_THE_DOOR = 2 * MINUTE, IN_TOWN = 10 * MINUTE;      // how old Discord's
 const AWAY = HOUR;                           // and how old while Discord doesn't answer
 const CODE_LASTS = 15 * MINUTE, WALLETS = 10;                // a code for the bio; wallets of one player
 const LOOK = HOUR, LOOK_NOW = MINUTE;        // how old the last look into the wallets may be, at the door and in town, and when the player wants to see the newest
-const TOO_OLD = 2 * DAY;                     // and how old while the indexer doesn't answer
+const TOO_OLD = 2 * DAY;                     // and how old while neither the indexer nor Ethereum answers
 const LOOKING = 10000;                       // ms: after that we begin with no other wallet. One can take 20 seconds, and the page waits 45
 const INDEXER = 40;                          // questions a minute. The indexer allows 60
 const FLOOD = 240, FLOOD_ALL = 3000;         // requests a minute from one network, and from all; counted before the database is asked
@@ -284,7 +284,8 @@ export function createHandler(db: Any, deps: {
         for (const wallet of theirs || await fits('ours', player) ? wallets : []) {
             const asked = now();
             if (asked - from > LOOKING) break;
-            const found = await proof.whalesOf(wallet, may(theirs ? player : ''));
+            const had = async () => (await aboutYou(player)).own.wallets.find((w: Any) => w.wallet === wallet)?.whales ?? [];
+            const found = await proof.whalesOf(wallet, may(theirs ? player : ''), had);
             if (!found) continue;
             await run('ww_looked', { p_player: player, p_wallet: wallet, p_whales: found.whales, p_at: iso(asked), p_staked: found.staked });
             known++;
@@ -318,8 +319,6 @@ export function createHandler(db: Any, deps: {
             return is && await room.pass(who, is);
         } catch { return null; }
     }
-    /* the same after a question about wallets. old: the lists of whales are, so a new trade can be missing */
-    const aboutWallets = async (player: string) => ({ ...await aboutYou(player), old: await proof.behind(may(player)), now: now() });
     /* "no", with everything the page needs to go on */
     const refused = async (why: string, player: string) => new No(409, why, undefined, { ...await aboutYou(player), now: now() });
 
@@ -422,13 +421,13 @@ export function createHandler(db: Any, deps: {
             await onlyWhenChecking(player);
             await limit('code', '', player);
             const asked = now(), found = await proof.atOnce(wallet, may(player));
-            if (found?.whales.length === 0) throw new No(409, 'no_whales', undefined, await aboutWallets(player));
+            if (found?.whales.length === 0) throw await refused('no_whales', player);
             const state = await run('ww_code_new', {
                 p_player: player, p_wallet: wallet, p_code: proof.code(), p_most: WALLETS, p_now: iso(now()), p_until: iso(now() + CODE_LASTS), p_whales: found && found.whales, p_asked: found && iso(asked), p_staked: found && found.staked
             });
             if (state === 'full') throw await refused(state, player);
             if (state === 'mine') await look(player, LOOK_NOW, true);
-            return await aboutWallets(player);
+            return { ...await aboutYou(player), now: now() };
         },
 
         async wallet_check(b) {
@@ -446,7 +445,7 @@ export function createHandler(db: Any, deps: {
             const state = await run('ww_wallet_add', { p_player: player, p_wallet: open.wallet, p_code: open.code, p_most: WALLETS, p_now: iso(now()) });
             if (state !== 'ok') throw await refused(state === 'full' ? state : 'code_over', player);
             await look(player, LOOK, true);                              // most lists have come with the code
-            return await aboutWallets(player);
+            return { ...await aboutYou(player), now: now() };
         },
 
         async wallet_look(b) {
@@ -454,7 +453,7 @@ export function createHandler(db: Any, deps: {
             await onlyWhenChecking(player);
             await limit('look', '', player);
             await look(player, LOOK_NOW, true);
-            return await aboutWallets(player);
+            return { ...await aboutYou(player), now: now() };
         },
 
         async wallet_drop(b) {

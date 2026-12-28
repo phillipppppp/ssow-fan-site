@@ -188,7 +188,7 @@ const DOES: Record<string, (b: any) => unknown> = {
     nick(b) { account(b.id).nick = b.nick; return true; },
     discord(b) { pretend.mood = b.down === true ? 'down' : 'good'; return { down: b.down === true }; },
     opensea(b) { sea.opensea.mood = b.down === true ? 'down' : 'good'; return { down: b.down === true }; },
-    indexer(b) { sea.indexer.mood = b.down === true ? 'down' : 'good'; return { down: b.down === true }; },
+    indexer(b) { sea.indexer.mood = b.down === true ? 'down' : 'good'; sea.indexer.hours = b.hours ?? 0; return { down: b.down === true }; },
     wallets: () => WALLETS.map(([wallet, what]) => ({ wallet, what, bio: walletAt(wallet).bio })),
     bio(b) { walletAt(b.wallet).bio = b.bio === null ? null : String(b.bio); return true; },
     whales(b) { walletAt(b.wallet).whales = b.whales; return true; },

@@ -21,7 +21,7 @@
 //   p.opensea    { ask, asked, mood }: ask instead of fetch, asked: the
 //                wallets it heard of, mood: 'good', 'down', 'slow',
 //                'busy', or a function that answers instead (null: as usual)
-//   p.indexer    the same
+//   p.indexer    the same, and hours: so old its news are
 // ============================================================
 
 /* they open nothing */
@@ -52,7 +52,7 @@ export function pretendWallets(now: () => number = Date.now) {
     function sheet(url: URL, head: Headers): Response {
         if (url.origin !== 'https://indexer.secretsocietyofwhales.com') throw new Error('that is not the indexer: ' + url.href);
         if (head.get('authorization') !== 'Basic ' + btoa(LOGIN.user + ':' + LOGIN.password)) return say(401, { detail: 'Not authenticated' });
-        const news = new Date(now() - 120000).toISOString();
+        const news = new Date(now() - 120000 - indexer.hours * 3600000).toISOString();
         if (url.pathname === '/api/v1/index-status') return say(200, { pairs: [{ chain: 'ethereum', contract_address: OG, classes: ['ownership', 'tenure', 'vault'].map((data_class) => ({ data_class, initial_indexing_complete: true, last_refreshed_at: news })) }] });
         const wallet = /^\/api\/v1\/wallets\/(0x[0-9a-f]{40})\/tokens$/.exec(url.pathname)?.[1];
         if (!wallet || url.searchParams.get('contract_address') !== OG || url.searchParams.get('chain') !== 'ethereum') return say(404, { detail: 'Not Found' });
@@ -77,6 +77,7 @@ export function pretendWallets(now: () => number = Date.now) {
         };
         return me;
     }
-    return { wallets, opensea: server(profile), indexer: server(sheet) };
+    const indexer = Object.assign(server(sheet), { hours: 0 });
+    return { wallets, opensea: server(profile), indexer };
 }
 export type Pretend = ReturnType<typeof pretendWallets>;

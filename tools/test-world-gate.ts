@@ -343,17 +343,30 @@ await test('indexer: when it does not know, it says so and never throws', async 
     same(await indexerOf([sheet([held(1)], 'x'), new Response('', { status: 500 })]).indexer.whalesOf(A), null, 'half a list is no list');
 });
 
-await test('indexer: its list counts only while it is up to date', async () => {
-    const list = (status: Any) => indexerOf([sheet([held(1)])], {}, status).indexer.whalesOf(A), old = '2026-12-30T10:55:00Z';
+await test('indexer: its list counts while its news are not older than three days', async () => {
+    const list = (status: Any) => indexerOf([sheet([held(1)])], {}, status).indexer.whalesOf(A), old = '2026-12-27T11:59:00Z';
     same(await list(state()), [1]);
     same(await list(state({ vault: part('vault', '2026-12-30T11:15:00Z') })), [1], 'three quarters of an hour is fine');
     for (const name of ['ownership', 'tenure', 'vault']) {
-        same(await list(state({ [name]: part(name, old) })), null, name + ' is more than an hour behind');
+        same(await list(state({ [name]: part(name, old) })), null, name + ' is more than three days behind');
+        same(await list(state({ [name]: part(name, '2026-12-27T12:01:00Z') })), [1], name + ' is almost three days behind');
         same(await list(state({ [name]: part(name, NEWS, false) })), null, name + ' was never finished');
         same(await list(state({ [name]: part('other', NEWS) })), null, name + ' is missing');
         same(await list(state({ [name]: { ...part(name, NEWS), last_refreshed_at: null } })), null, name + ' has no time');
     }
     for (const no of [new Response('', { status: 500 }), {}, { pairs: [] }, null]) same(await list(no), null);
+});
+
+await test('indexer: it says when its news are older than an hour, and by itself when they no longer are', async () => {
+    const behind = (status: Any, more: Any = {}) => indexerOf([], more, status).real.behind();
+    same([await behind(state()), await behind(state({ vault: part('vault', '2026-12-30T11:01:00Z') }))], [false, false]);
+    for (const name of ['ownership', 'tenure', 'vault']) same([await behind(state({ [name]: part(name, '2026-12-30T10:59:00Z') })), await behind(state({ [name]: part(name, '2026-12-27T12:01:00Z') }))], [true, true], name);
+    same(await behind(state({ vault: part('vault', '2026-12-27T11:59:00Z') })), false, 'then there is no list at all');
+    for (const no of [new Response('', { status: 500 }), {}, null, () => { throw new TypeError('nobody there'); }]) await logged(async () => same(await behind(no), false));
+    same(await behind(state(), { login: () => ({}) }), false);
+    let time = Date.UTC(2026, 11, 30, 12), at = '2026-12-29T12:00:00Z'; const x = indexerOf([sheet([held(1)])], { now: () => time }, () => Promise.resolve(state({ ownership: part('ownership', at) })));
+    same([await x.indexer.whalesOf(A), await x.real.behind(), x.about.length], [[1], true, 1], 'one question for both');
+    at = '2026-12-30T12:04:00Z'; time += 5 * 60000; same([await x.real.behind(), x.about.length], [false, 2], 'up to date again');
 });
 
 await test('indexer: how up to date it is, is asked once in five minutes', async () => {
@@ -401,7 +414,7 @@ await test('indexer: one failure alone keeps nobody waiting, two in a row or “
 
 await test('indexer: our log says why there was no list, and never for which wallet', async () => {
     const why = (one: Any, status: Any = state()) => logged(() => indexerOf([one], {}, status).indexer.whalesOf(A));
-    for (const [text, like] of [[await why(new Response(A, { status: 503 })), /HTTP 503/], [await why(() => { throw new TypeError(A); }), /TypeError/], [await why(new Response('{"data":"' + A)), /SyntaxError/], [await why(sheet([], undefined, [A])), /not read everything/], [await why(sheet([]), state({ vault: part('vault', '2026-12-30T10:00:00Z') })), /too old/]] as [string, RegExp][]) yes(like.test(text) && !text.includes(A) && !text.includes('secret word'), text + ' is not like ' + like);
+    for (const [text, like] of [[await why(new Response(A, { status: 503 })), /HTTP 503/], [await why(() => { throw new TypeError(A); }), /TypeError/], [await why(new Response('{"data":"' + A)), /SyntaxError/], [await why(sheet([], undefined, [A])), /not read everything/], [await why(sheet([]), state({ vault: part('vault', '2026-12-27T10:00:00Z') })), /too old/]] as [string, RegExp][]) yes(like.test(text) && !text.includes(A) && !text.includes('secret word'), text + ' is not like ' + like);
 });
 
 await test('indexer: without a login, or when it was asked too often, nobody is asked', async () => {
@@ -1209,6 +1222,18 @@ await test('wallets: when the indexer does not answer, the check still counts, a
     same((await call('enter', { key, whale: 1 })).status, 200);
     w.indexer.mood = 'down';
     for (let n = 0; n < 5; n++) { clock += 5 * H; same((await call('enter', { key: await signIn(a) })).status, 200, 'its last answer goes on counting'); }
+});
+
+await test('wallets: an old list counts for up to three days, and the page gets to know that it is old', async () => {
+    await fresh(); await only_(true);
+    wallet(W1, [1, 2]); wallet(W2, []); w.indexer.hours = 41;
+    const key = await signIn(a);
+    let r = await call('wallet_code', { key, wallet: W2 }); same([r.status, r.why, r.old], [409, 'no_whales', true]);
+    r = await prove(key, W1); same([r.status, r.own.wallets, r.old], [200, [has(W1, [1, 2])], true]);
+    const x = await into(a, key, 1); restart(); r = await call('wallet_look', { key }); same([r.status, r.old], [200, true], 'also a server that has just begun and has no reason to look');
+    for (let n = 0; n < 60; n++) { clock += H; same((await beat(x)).status, 200, 'you keep your whale, hour ' + n); }
+    w.indexer.hours = 0; clock += 6 * 60 * S; r = await call('wallet_look', { key: x.key }); same([r.status, r.old, r.own.wallets], [200, false, [has(W1, [1, 2])]], 'and back to normal by itself');
+    w.indexer.hours = 73; clock += H; await logged(async () => { const k = await signIn(b); wallet(W3, [7]); r = await prove(k, W3); same([r.status, r.own.wallets, r.old], [200, [has(W3, null)], false]); same((await call('enter', { key: k, whale: 7 })).why, 'not_yours', 'older than that: as before'); });
 });
 
 await test('wallets: when nobody could look for two days, the old list is over, and it comes back with the next answer', async () => {

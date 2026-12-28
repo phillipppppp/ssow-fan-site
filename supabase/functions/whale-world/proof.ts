@@ -13,6 +13,7 @@
 //                        may() counts the questions (indexer.ts)
 //   atOnce(wallet, may)  the same with one question only: null also when
 //                        there are too many for one answer
+//   behind(may)          are those numbers old? Then a new trade can be missing
 //   problems(may)        asks both once. → what doesn't work, in words
 //                        for the owner; an empty list: everything does
 //
@@ -51,6 +52,6 @@ export function createProof(o: { opensea: OpenSea; indexer: Indexer }) {
         if (!indexer) out.push('The SSoW indexer doesn’t answer, or its login is missing or not right (the secrets WORLD_INDEXER_USER and WORLD_INDEXER_PASSWORD).');
         return out;
     }
-    return { code, shows, whalesOf: o.indexer.whalesOf, atOnce: o.indexer.atOnce, problems };
+    return { code, shows, whalesOf: o.indexer.whalesOf, atOnce: o.indexer.atOnce, behind: o.indexer.behind, problems };
 }
 export type Proof = ReturnType<typeof createProof>;

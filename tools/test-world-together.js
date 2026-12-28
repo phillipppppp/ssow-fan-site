@@ -461,10 +461,10 @@ async function admin() {
         await test('admin: somebody becomes a tester, and you see it', async function () { await push('Make a tester'); await wait(/You TESTER Whale/); await push('Not a tester any more'); await wait(/MAKE A TESTER/); await push('Make a tester'); await wait(/NOT A TESTER ANY MORE/); });
         await push('Town');
         await test('admin: it says off, and only testers can be let in', async function () {
-            await wait(/Everybody walks alone Nobody sees the whales of others\. Our server at Cloudflare refuses every connection\. 1 player is a tester/); assert.ok(!/Turn it off/.test(await text()));
+            await wait(/Everybody walks alone Nobody sees the whales of others\. Our server at Cloudflare refuses every connection\. 1 player is a tester/); assert.ok(!/TURN IT OFF/.test(await text()));
             await push('Only testers'); await wait(/Testers see each other, within 5 minutes/); await push('Yes, only testers'); await wait(/Only testers see each other/);
         });
-        await test('admin: everybody can be let in', async function () { await push('Everybody'); await push('Yes, everybody'); await wait(/Turn it off/); await wait(/(^| )Whales see each other/); assert.strictEqual((await t.admin('admin_town')).together, 'everybody'); });
+        await test('admin: everybody can be let in', async function () { await push('Everybody'); await push('Yes, everybody'); await wait(/ Whales see each other At most 20.* TURN IT OFF/); assert.strictEqual((await t.admin('admin_town')).together, 'everybody'); });
         await test('admin: off again', async function () { await push('Turn it off'); await push('Yes, turn it off'); await wait(/Nobody sees the whales of others/); assert.strictEqual((await t.admin('admin_town')).together, 'off'); });
         await test('admin: nothing sticks out on a phone, and no errors', async function () { assert.ok(await b.eval('document.documentElement.scrollWidth <= innerWidth')); assert.deepStrictEqual(b.errors, []); });
     } finally { if (b) await b.close(); await t.close(); }

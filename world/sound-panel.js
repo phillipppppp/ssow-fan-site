@@ -1,11 +1,15 @@
 /* ============================================================
-   Whale World — the sound buttons in the upper right corner.
+   Whale World — the sound button and the settings, in the upper right
+   corner.
 
-       WorldSoundPanel.start({ sound, bar, town })
+       WorldSoundPanel.start({ sound, bar, town, inside, chat })
 
-   The loudspeaker turns everything off and on again. The button beside
-   it opens two sliders, one for the music and one for the sounds. What
-   you choose is remembered, see sound.js.
+   inside() → your whale is in town; chat() → there is a chat for you.
+
+   The loudspeaker turns everything off and on again, and so does the
+   M key. The button beside it opens the settings: two sliders, one for
+   the music and one for the sounds, and on a computer the list of all
+   keys. What you choose is remembered, see sound.js.
    ============================================================ */
 
 (function () {
@@ -16,11 +20,14 @@
     const BOX = 'M3 8v4h3l4 4V4L6 8z', LOUD = [BOX, 'M13 7.5q2 2.5 0 5', 'M15.5 5q4 5 0 10'], QUIET = [BOX, 'M13.5 7.5l4.5 5', 'M18 7.5l-4.5 5'];
     const SLIDERS = ['M3 6h14', 'M3 14h14', 'M7 3.5v5', 'M13 11.5v5'];
 
+    /* all keys of the town, for the list in the settings. Where they work: input.js, chat.js, gate.js, here and zoom.js */
+    const KEYS = [['Walk', ['Arrow keys', 'or', 'WASD']], ['Chat', ['Enter', 'or', 'C']], ['Your profile', ['P']], ['Sound on or off', ['M']], ['Zoom', ['Z']]];
+
     function start(o) {
         const sound = o.sound;
         if (!sound.can) return;
-        const mute = make('button', { id: 'mute', type: 'button' }), more = make('button', { id: 'mixer', type: 'button', title: 'Music and sounds' }, [picture(SLIDERS)]), menu = make('div', { id: 'mixer-menu', className: 'Menu', hidden: true });
-        more.setAttribute('aria-label', 'Music and sounds');
+        const mute = make('button', { id: 'mute', type: 'button' }), more = make('button', { id: 'mixer', type: 'button', title: 'Settings' }, [picture(SLIDERS)]), menu = make('div', { id: 'mixer-menu', className: 'Menu', hidden: true });
+        more.setAttribute('aria-label', 'Settings');
         more.setAttribute('aria-controls', 'mixer-menu');
 
         const slider = function (name, text) {
@@ -33,6 +40,9 @@
         };
         const music = slider('music', 'Music'), sounds = slider('sounds', 'Sounds');
 
+        const rows = KEYS.map(function (k) { return make('div', {}, [make('dt', { textContent: k[0] }), make('dd', {}, k[1].map(function (key) { return key === 'or' ? make('span', { textContent: 'or' }) : make('kbd', { textContent: key }); }))]); });
+        menu.append(make('dl', { className: 'Keys' }, rows));
+
         function show() {
             const v = sound.volumes(), text = v.mute ? 'Turn the sound on' : 'Turn the sound off';
             mute.replaceChildren(picture(v.mute ? QUIET : LOUD));
@@ -42,13 +52,20 @@
             sounds.value = Math.round(v.sounds * 100);
             [music, sounds].forEach(function (f) { f.style.setProperty('--at', f.value + '%'); });
         }
-        function open(yes) { menu.hidden = !yes; more.setAttribute('aria-expanded', yes); }
-        mute.addEventListener('click', function () { sound.set({ mute: !sound.volumes().mute }); show(); });
+        function toggle() { sound.set({ mute: !sound.volumes().mute }); show(); }
+        function open(yes) { rows[1].hidden = !o.chat(); menu.hidden = !yes; more.setAttribute('aria-expanded', yes); }
+        mute.addEventListener('click', toggle);
         more.addEventListener('click', function () { open(menu.hidden); });
         o.town.addEventListener('pointerdown', function () { open(false); });
-        window.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !menu.hidden) { open(false); more.focus(); } });
+        window.addEventListener('keydown', function (e) {
+            if (window.WorldZoom.letter(e, 'm') && o.inside()) toggle();
+            if (e.key !== 'Escape' || menu.hidden) return;
+            const inside = menu.contains(document.activeElement);
+            open(false);
+            if (inside) more.focus();                                /* or Enter would open it again */
+        });
         show();
-        open(false);
+        more.setAttribute('aria-expanded', false);
         o.bar.append(make('div', { className: 'Sound' }, [mute, more, menu]));
     }
 

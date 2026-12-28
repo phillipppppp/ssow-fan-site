@@ -398,6 +398,7 @@ export function createHandler(db: Any, deps: {
             if (typeof b.unseen !== 'boolean') throw bad('Seen or not?');
             await limit('unseen', '', visit.player);
             await holder(b.key, visit, IN_TOWN);
+            if (await checking()) await look(visit.player, LOOK);            // the answer has a new pass in it
             await run('ww_unseen', { p_player: visit.player, p_unseen: b.unseen });
             return { ...await aboutYou(visit.player), town: await townOf(visit.player), now: now() };
         },

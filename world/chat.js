@@ -5,9 +5,12 @@
        chat.may('write')     what the room says about you: 'write', 'read', 'muted' or 'off'
        chat.said({ number, name, badge, text, mine })      somebody said something; false: you have muted them
        chat.no('link')       your message was stopped, and why
+       chat.lost(true)       no connection right now; false: it is back
+       chat.missed({ list, gap })      you have a new line: what was said in the last minutes, see others.js
        chat.leave()          you are out of town: everything is forgotten
        chat.open(true)       chat.type(): into the field, false when there is none
        chat.typing()         your whale stands still then
+       chat.on()             there is a chat for you
        chat.door(true)       you stand at a door, where Enter goes in
        chat.top()            CSS pixels: how far down the town can be seen
 
@@ -37,6 +40,7 @@
     'use strict';
 
     const LAST = 30, MOST = 100;         /* messages in the box; signs in one */
+    const KNOWN = 9 * 60000, BLINK = 15000;      /* ms: for so long the room certainly remembers all; a shorter break than that is nothing to talk about */
     const MUTES = 200;                   /* so many muted names are remembered */
     const SAFE = 'Never share your seed phrase. The team will never ask for it.';
     const WHY = {
@@ -47,8 +51,10 @@
         rude: 'That one isn’t friendly enough for the town square.',
         often: 'A bit slower, please: one message every 3 seconds, and 10 a minute.',
         off: 'The chat isn’t open right now.',
-        line: 'No connection right now. Try again in a moment.'
+        line: 'No connection right now. Try again in a moment.',
+        lost: 'Your message didn’t get through. Please send it again.'
     };
+    const AWAY = 'You were away, you may have missed some messages.', MISSED = 'You missed these messages:', BEFORE = 'From the last 10 minutes:', GONE = 'No connection. Trying again…';
     const NOT_SENT = { too_late: 'This message is too old to report.', too_often: 'You have reported a lot. Please try again later.', tomorrow: 'You have reported a lot. Please try again tomorrow.', line: 'No connection right now. Try again in a moment.' };
     const ONLY = { read: 'You hide your whale, so you can only read. Show it in your profile to write.', muted: 'You can’t write at the moment, but you can read.' };
 
@@ -59,7 +65,7 @@
         const small = window.matchMedia('(max-width: 520px), (pointer: coarse)'), box = document.getElementById('chat');
         const button = make('button', { id: 'talk', className: 'Talk', type: 'button', hidden: true }, [picture(['M3 4h14v9.5H9L5 17v-3.5H3z', 'M6.5 7.5h7', 'M6.5 10.2h4.5'])]);
         const close = make('button', { id: 'chat-close', className: 'Chat-close', type: 'button' }, [picture(['M5 5l10 10', 'M15 5L5 15'])]);
-        const list = make('div', { id: 'chat-list', className: 'Chat-list', tabIndex: 0 }), note = make('p', { id: 'chat-note', className: 'Chat-note', hidden: true });
+        const list = make('div', { id: 'chat-list', className: 'Chat-list', tabIndex: 0 }), note = make('p', { id: 'chat-note', className: 'Chat-note', hidden: true }), lost = make('p', { id: 'chat-lost', className: 'Chat-note', textContent: GONE, hidden: true });
         const field = make('input', { id: 'chat-text', type: 'text', maxLength: MOST, placeholder: 'Say something', autocomplete: 'off', enterKeyHint: 'send' }), go = make('button', { id: 'chat-send', className: 'Chat-send', type: 'submit', textContent: 'Send' });
         const form = make('form', { id: 'chat-form', className: 'Chat-form', noValidate: true }, [field, go]), only = make('p', { id: 'chat-only', className: 'Chat-only', hidden: true });
         let voice = 'off', is = false, sent = '';      /* is: the box is open; sent: on its way, until it comes back */
@@ -73,9 +79,10 @@
         list.setAttribute('role', 'log');
         list.setAttribute('aria-label', 'Messages');
         note.setAttribute('role', 'status');
+        lost.setAttribute('role', 'status');
         field.setAttribute('aria-label', 'Your message');
         field.setAttribute('autocapitalize', 'sentences');
-        box.append(make('div', { className: 'Chat-top' }, [make('p', { className: 'Chat-safe', textContent: SAFE }), close]), list, mutedBy, note, form, only);
+        box.append(make('div', { className: 'Chat-top' }, [make('p', { className: 'Chat-safe', textContent: SAFE }), close]), list, mutedBy, lost, note, form, only);
         o.bar.insertBefore(button, o.bar.querySelector('.Sound'));
 
         function show() {
@@ -196,6 +203,40 @@
             tell('');
         });
 
+        function put(e) { if (list.firstElementChild && list.firstElementChild.className === 'Chat-empty') list.replaceChildren(); list.append(e); }
+        function said(m) {
+            if (voice === 'off') return false;
+            if (!m.mine && muted(m.name)) return false;
+            const low = !acts && list.scrollHeight - list.scrollTop - list.clientHeight < 30, name = make(m.mine ? 'bdi' : 'button', { className: 'Chat-name', textContent: m.name });
+            const line = make('p', { className: 'Chat-line' + (m.mine ? ' is-mine' : '') }, (m.badge ? [window.WorldTags.badge()] : []).concat(name, ' ', make('bdi', { textContent: m.text })));
+            line.dataset.name = m.name;
+            line.dataset.number = m.number;
+            if (!m.mine) {
+                Object.assign(name, { type: 'button', title: 'Mute or report', dir: 'auto' });
+                /* on a phone the whole line is easier to hit */
+                line.addEventListener('click', function (e) { if (e.target === name || small.matches) pick(line, m, !e.detail); });
+            }
+            put(line);
+            while (list.querySelectorAll('.Chat-line').length > LAST) { if (acts && acts.previousElementSibling === list.firstElementChild) drop(); list.firstElementChild.remove(); }
+            if (low || m.mine) list.scrollTop = list.scrollHeight;
+            if (m.mine) sent = ''; else if (box.hidden) button.classList.add('is-new');
+            return true;
+        }
+        /* After a new line to the room. A line of ours comes first, when there is something to say: what you missed, or that nobody knows
+           whether you did. What is in the box already doesn't come twice. */
+        function missed(m) {
+            if (voice === 'off') return;
+            const have = new Set(Array.from(list.children, function (l) { return l.dataset.number; }));
+            const fresh = (m.list || []).filter(function (one) { return !have.has(one.number) && (one.mine || !muted(one.name)); }), others = fresh.some(function (one) { return !one.mine; });
+            const sure = m.list !== null && m.gap < KNOWN, low = list.scrollHeight - list.scrollTop - list.clientHeight < 30;
+            const says = m.gap === null ? fresh.length ? BEFORE : null : !sure && m.gap > BLINK ? AWAY : others ? MISSED : null;
+            if (says) { list.querySelectorAll('.Chat-away').forEach(function (e) { e.remove(); }); put(make('p', { className: 'Chat-away', textContent: says })); if (box.hidden) button.classList.add('is-new'); }
+            const waited = sent;
+            fresh.forEach(said);
+            if (low) list.scrollTop = list.scrollHeight;
+            if (waited && sent) { sent = ''; if (!field.value) field.value = waited; tell(WHY.lost); }       /* yours was on its way when the line was lost */
+        }
+
         /* how much the keyboard of a phone covers */
         const view = window.visualViewport;
         if (view) {
@@ -208,37 +249,23 @@
             may: function (v) {
                 if (v === voice) return;
                 if (voice === 'off') is = !small.matches && o.keep.get('chat') !== 'closed';
-                if (v === 'off') { field.blur(); drop(); list.replaceChildren(); tell(''); }
+                if (v === 'off') { field.blur(); drop(); list.replaceChildren(); tell(''); lost.hidden = true; }
                 voice = v;
                 show();
             },
-            said: function (m) {
-                if (voice === 'off') return false;
-                if (!m.mine && muted(m.name)) return false;
-                const low = !acts && list.scrollHeight - list.scrollTop - list.clientHeight < 30, name = make(m.mine ? 'bdi' : 'button', { className: 'Chat-name', textContent: m.name });
-                const line = make('p', { className: 'Chat-line' + (m.mine ? ' is-mine' : '') }, (m.badge ? [window.WorldTags.badge()] : []).concat(name, ' ', make('bdi', { textContent: m.text })));
-                line.dataset.name = m.name;
-                if (!m.mine) {
-                    Object.assign(name, { type: 'button', title: 'Mute or report', dir: 'auto' });
-                    /* on a phone the whole line is easier to hit */
-                    line.addEventListener('click', function (e) { if (e.target === name || small.matches) pick(line, m, !e.detail); });
-                }
-                if (list.firstElementChild && list.firstElementChild.className === 'Chat-empty') list.replaceChildren();
-                list.append(line);
-                while (list.querySelectorAll('.Chat-line').length > LAST) { if (acts && acts.previousElementSibling === list.firstElementChild) drop(); list.firstElementChild.remove(); }
-                if (low || m.mine) list.scrollTop = list.scrollHeight;
-                if (m.mine) sent = ''; else if (box.hidden) button.classList.add('is-new');
-                return true;
-            },
+            said: said,
             no: function (why) {
                 if (sent && !field.value) field.value = sent;      /* so that you can change it */
                 sent = '';
                 if (!is && small.matches) button.classList.add('is-new'); else if (!is) open(true, true);      /* closed in the meantime: you still get to know */
                 tell(WHY[why] || ONLY[why] || WHY.off);
             },
-            leave: function () { drop(); if (showsMutes) mutedList(false); voice = 'off'; sent = field.value = ''; field.blur(); list.replaceChildren(); tell(''); button.classList.remove('is-new'); show(); },
+            leave: function () { drop(); if (showsMutes) mutedList(false); voice = 'off'; sent = field.value = ''; field.blur(); list.replaceChildren(); tell(''); button.classList.remove('is-new'); lost.hidden = true; show(); },
+            lost: function (yes) { lost.hidden = !yes || voice === 'off'; },
+            missed: missed,
             open: open, type: type,
             typing: typing,
+            on: function () { return voice !== 'off'; },
             door: function (yes) { atDoor = yes; hint(); },
             top: function () { return !box.hidden && small.matches ? box.getBoundingClientRect().top : window.innerHeight; }
         };

@@ -155,6 +155,7 @@ async function open(o) {
         fingers: function (type, list) { return send('Input.dispatchTouchEvent', { type: type, touchPoints: list.map(function (p, i) { return { x: p[0], y: p[1], id: i }; }) }); },
         me: async function () { return JSON.parse(await b.eval('JSON.stringify({ x: World.me.x, y: World.me.y, up: World.me.up, move: World.me.move, way: World.me.way, view: World.me.view })')); },
         put: async function (x, y) { await b.eval('World.me.x = ' + x + '; World.me.y = ' + y + '; 0'); await b.settle(); },
+        pid: edge.pid,
         close: async function () { try { await send('Browser.close'); } catch (e) { /* gone already */ } edge.kill(); setTimeout(function () { try { fs.rmSync(home, { recursive: true, force: true }); } catch (e) { /* Windows cleans its temp folder */ } }, 1200).unref(); }
     };
     return b;

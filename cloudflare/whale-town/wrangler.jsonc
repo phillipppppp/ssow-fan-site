@@ -4,6 +4,8 @@
     "name": "whale-town",
     "main": "worker.js",
     "compatibility_date": "2026-11-01",
+    /* messages are small anyway; packed, a few KB from a trickster could become many MB in the memory of the room */
+    "compatibility_flags": ["no_web_socket_compression"],
     "workers_dev": true,
     "preview_urls": false,
     "vars": { "HOMES": "https://ssow-fan-site.vercel.app https://phillipppppp.github.io" },

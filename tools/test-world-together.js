@@ -2,7 +2,7 @@
    Whale World — tests for whales that see each other, in the real page.
 
        node tools/test-world-together.js [part of a name]
-       node tools/test-world-together.js :two     only that group: two, chat, keys, safe, admin, crowd
+       node tools/test-world-together.js :two     only that group: two, chat, keys, safe, away, admin, crowd
        node tools/test-world-together.js --chat folder     only takes pictures of the chat, with 20 pretend whales that talk
        node tools/test-world-together.js --look folder     only takes pictures of the town with 20 pretend whales
 
@@ -16,8 +16,10 @@
 'use strict';
 
 const assert = require('assert');
+const { execFileSync } = require('child_process');
 const fs = require('fs');
 const http = require('http');
+const net = require('net');
 const path = require('path');
 const zlib = require('zlib');
 const B = require('./world-browser.js');
@@ -60,17 +62,113 @@ const pictures = http.createServer(function (q, r) {
     r.writeHead(a.code, { 'Content-Type': a.type }); r.end(a.type === 'image/png' ? big(a.body) : a.body.replace(/picture-of-(\d+)/, function (_, n) { return 'Qm' + 'x'.repeat(30) + n.padStart(4, '0'); }));
 });
 
-async function town(crowd, chat) {
+/* The way between the page and the room, which can go wrong. Only the lines to the room, everything else always gets through.
+   swallow(): from now on nothing comes through any more and nobody is told, like with a router that has forgotten a quiet line;
+   lines that are opened later are fine. cut(): they end, and both sides get to know it. shut: no new ones. */
+async function between(to) {
+    const lines = new Set(), all = new Set(), r = { shut: false, opened: 0 };
+    const server = net.createServer(function (page) {
+        const on = net.connect(to, '127.0.0.1'), one = { page: page, on: on, lost: false };
+        let first = true;
+        all.add(page); page.setNoDelay(true); on.setNoDelay(true);
+        page.on('data', function (d) {
+            if (first) { first = false; if (/^GET \/walk/.test(d.toString('latin1', 0, 20))) { if (r.shut) { page.destroy(); on.destroy(); return; } r.opened++; lines.add(one); } }
+            if (!one.lost) on.write(d);
+        });
+        on.on('data', function (d) { if (!one.lost) page.write(d); });
+        const end = function () { all.delete(page); lines.delete(one); if (one.lost) return; page.destroy(); on.destroy(); };
+        for (const s of [page, on]) { s.on('error', function () {}); s.on('close', end); }
+    });
+    await new Promise(function (ok) { server.listen(0, '127.0.0.1', ok); });
+    return Object.assign(r, {
+        port: server.address().port,
+        swallow: function () { lines.forEach(function (l) { l.lost = true; }); },
+        cut: function () { lines.forEach(function (l) { l.page.destroy(); l.on.destroy(); }); },
+        close: function () { server.close(); all.forEach(function (p) { p.destroy(); }); }
+    });
+}
+async function town(crowd, chat, far) {
     const gate = await Phone.gate({ quiet: true, crowd: crowd, chat: chat }), server = Phone.serve({ gate: gate.port });
     await new Promise(function (ok) { server.listen(0, '127.0.0.1', ok); });
-    const base = 'http://127.0.0.1:' + server.address().port + '/', post = async function (where, q) { return (await fetch(base + where, { method: 'POST', headers: { Origin: base.slice(0, -1) }, body: JSON.stringify(q) })).json(); };
+    const relay = far ? await between(server.address().port) : null;
+    const base = 'http://127.0.0.1:' + (relay || server.address()).port + '/', post = async function (where, q) { return (await fetch(base + where, { method: 'POST', headers: { Origin: base.slice(0, -1) }, body: JSON.stringify(q) })).json(); };
     let pass = null;
     return {
-        gate: gate, base: base, dev: function (q) { return post('dev', q); }, post: post,
+        gate: gate, base: base, relay: relay, direct: 'http://127.0.0.1:' + server.address().port + '/', dev: function (q) { return post('dev', q); }, post: post,
         admin: async function (action, more) { pass = pass || (await post('gate', { action: 'admin_login', password: gate.password })).pass; return post('gate', Object.assign({ action: action, pass: pass }, more)); },
-        close: async function () { server.close(); server.closeAllConnections(); await gate.stop(); }
+        close: async function () { if (relay) relay.close(); server.close(); server.closeAllConnections(); await gate.stop(); }
     };
 }
+/* ---------- away for a while: a tab nobody looks at, a laptop that sleeps, a locked phone, a line that is lost without a word ---------- */
+
+const AWAY = 'You were away, you may have missed some messages.', MISSED = 'You missed these messages:';
+async function away() {
+    const t = await town(false, false, true);
+    let a = null, c = null;
+    const list = function (b) { return b.eval('document.getElementById("chat-list").textContent'); };
+    const says = function (b, text) { return b.eval('(function (f) { f.value = ' + JSON.stringify(text) + '; f.form.requestSubmit(); })(document.getElementById("chat-text"));0'); };
+    /* c says it and hears it back from the room: like JAYPEE, who saw his own message. Slowly, or the room stops it */
+    const tells = async function (text) { await sleep(3100); await says(c, text); await c.wait('document.getElementById("chat-list").textContent.includes(' + JSON.stringify(text) + ')', 'your own message: ' + text); };
+    const gets = function (text, ms) { return a.wait('document.getElementById("chat-list").textContent.includes(' + JSON.stringify(text) + ')', 'the message: ' + text, ms); };
+    const times = async function (text) { return a.eval('Array.from(document.querySelectorAll("#chat-list .Chat-line > bdi:last-child")).filter(function (e) { return e.textContent === ' + JSON.stringify(text) + '; }).length'); };
+    try {
+        for (const n of [0, 1]) await t.dev({ does: 'ready', n: n });
+        for (const id of IDS) await t.admin('admin_tester', { id: id, tester: true });
+        await t.admin('admin_together', { mode: 'testers' }); await t.dev({ does: 'talk', mode: 'testers' });
+        /* only the computer has the bad line */
+        const direct = Object.assign({}, t, { base: t.direct });
+        a = await page(t, 0); c = await page(direct, 1); await a.here(); await c.here(); await a.sees(1); await c.sees(1);
+        for (const b of [a, c]) await b.wait('document.getElementById("chat").getClientRects().length', 'the box');
+        await tells('one'); await gets('one');
+        await test('away: a line that is lost without a word is noticed while you look on, and what was said comes after all', async function () {
+            t.relay.swallow(); await tells('into the void'); assert.strictEqual(await times('into the void'), 0, 'the line was not lost');
+            await gets('into the void', 32000); assert.ok((await list(a)).includes(MISSED)); await a.sees(1);
+            await tells('and on it goes'); await gets('and on it goes', 3000); assert.strictEqual(await times('into the void'), 1); assert.strictEqual(await times('one'), 1, 'nothing comes twice');
+        });
+        await test('away: a tab nobody looks at loses its line; when you come back it is there at once, with what you missed', async function () {
+            const other = (await a.send('Target.createTarget', { url: 'about:blank' })).targetId; await a.send('Target.activateTarget', { targetId: other }); await a.wait('document.hidden', 'the tab in the background');
+            t.relay.shut = true; t.relay.cut(); await tells('while you looked elsewhere'); assert.strictEqual(await times('while you looked elsewhere'), 0);
+            t.relay.shut = false; await a.send('Target.closeTarget', { targetId: other }); await a.send('Page.bringToFront'); await a.wait('!document.hidden', 'the tab in front');
+            await gets('while you looked elsewhere', 5000);
+        });
+        await test('away: a locked phone, its page stops and its line is lost without a word: unlocked it is back in a few seconds', async function () {
+            const other = (await a.send('Target.createTarget', { url: 'about:blank' })).targetId; await a.send('Target.activateTarget', { targetId: other }); await a.wait('document.hidden', 'the locked phone');
+            await a.send('Page.setWebLifecycleState', { state: 'frozen' }); t.relay.swallow(); await tells('to the locked phone'); await sleep(2000);
+            await a.send('Page.setWebLifecycleState', { state: 'active' }); await a.send('Target.closeTarget', { targetId: other }); await a.send('Page.bringToFront'); await a.wait('!document.hidden', 'the phone unlocked');
+            await gets('to the locked phone', 9000); assert.strictEqual(await times('to the locked phone'), 1);
+        });
+        await test('away: a laptop that sleeps with the town open, and its line is forgotten meanwhile: awake it is back in a few seconds', async function () {
+            naps(a.pid, true);
+            try { t.relay.swallow(); await tells('to the sleeping laptop'); await sleep(16000); } finally { naps(a.pid, false); }
+            await gets('to the sleeping laptop', 12000); assert.strictEqual(await times('to the sleeping laptop'), 1); assert.strictEqual(await a.eval('document.getElementById("chat-lost").hidden'), true); await a.sees(1);
+        });
+        await test('away: without a line the chat says so, and your own message comes back into the field', async function () {
+            t.relay.shut = true; t.relay.cut(); await a.wait('!document.getElementById("chat-lost").hidden', 'the line about no connection', 6000); await says(a, 'hello?'); assert.strictEqual(await a.eval('document.getElementById("chat-text").value'), 'hello?');
+            t.relay.shut = false; await a.wait('document.getElementById("chat-lost").hidden', 'the connection', 20000); await says(a, 'hello again'); await c.wait('document.getElementById("chat-list").textContent.includes("hello again")', 'the other gets it');
+        });
+        await test('away: what the box says after a break: certain, not certain, a new page, only a blink, and never somebody you muted', async function () {
+            const box = function (does) { return a.eval('(function (chat) { ' + does + '; return JSON.stringify(Array.from(document.querySelectorAll("#chat-list > p")).map(function (e) { return e.className === "Chat-away" ? "* " + e.textContent : e.querySelector("bdi:last-child").textContent; })); })(World.chat)').then(JSON.parse); };
+            const m = function (n, name, mine) { return JSON.stringify({ number: String(n), name: name, badge: false, text: 'text ' + n, mine: !!mine }); }, off = 'chat.may("off"); chat.may("write"); chat.said(' + m(1, 'Ada') + ')', MIN = 60000;
+            assert.deepStrictEqual(await box(off + '; chat.missed({ gap: ' + 2 * MIN + ', list: [' + m(1, 'Ada') + ', ' + m(2, 'Ada') + '] })'), ['text 1', '* ' + MISSED, 'text 2']);
+            assert.deepStrictEqual(await box(off + '; chat.missed({ gap: ' + 25 * MIN + ', list: [' + m(3, 'Ada') + '] })'), ['text 1', '* ' + AWAY, 'text 3']);
+            assert.deepStrictEqual(await box(off + '; chat.missed({ gap: ' + 40 * MIN + ', list: null })'), ['text 1', '* ' + AWAY]);
+            assert.deepStrictEqual(await box(off + '; chat.missed({ gap: ' + 40 * MIN + ', list: null }); chat.missed({ gap: ' + 40 * MIN + ', list: null })'), ['text 1', '* ' + AWAY], 'one line is enough');
+            assert.deepStrictEqual(await box(off + '; chat.missed({ gap: 4000, list: null })'), ['text 1']); assert.deepStrictEqual(await box(off + '; chat.missed({ gap: ' + 3 * MIN + ', list: [' + m(1, 'Ada') + '] })'), ['text 1'], 'nothing was said');
+            assert.deepStrictEqual(await box('chat.may("off"); chat.may("write"); chat.missed({ gap: null, list: [' + m(4, 'Ada') + ', ' + m(5, 'Me', true) + '] })'), ['* From the last 10 minutes:', 'text 4', 'text 5']);
+            await box(off); await a.eval('document.querySelector("#chat-list button.Chat-name").click();0'); await a.eval('Array.from(document.querySelectorAll("#chat-list button")).find(function (x) { return x.textContent === "Mute Ada"; }).click();0');
+            assert.deepStrictEqual(await box('chat.may("off"); chat.may("write"); chat.said(' + m(6, 'Bo') + '); chat.missed({ gap: ' + 2 * MIN + ', list: [' + m(7, 'Ada') + '] })'), ['text 6'], 'muted');
+        });
+        await test('away: no errors', function () { assert.deepStrictEqual([a.errors.filter(function (e) { return !/WebSocket/.test(JSON.stringify(e)); }), c.errors], [[], []]); });
+    } finally { if (a) await a.close(); if (c) await c.close(); await t.close(); }
+}
+/* the whole browser of a test stops, or goes on: all its programs, like in a laptop that sleeps. Only the one with this number, which we started */
+function naps(pid, yes) {
+    const script = 'Add-Type -Namespace W -Name N -MemberDefinition \'[DllImport("ntdll.dll")] public static extern int NtSuspendProcess(System.IntPtr h); [DllImport("ntdll.dll")] public static extern int NtResumeProcess(System.IntPtr h);\';' +
+        '$all = Get-CimInstance Win32_Process -Filter "Name=\'msedge.exe\'"; $ids = @(' + pid + '); do { $n = $ids.Count; $ids += @($all | Where-Object { $ids -contains $_.ParentProcessId -and $ids -notcontains $_.ProcessId } | ForEach-Object { $_.ProcessId }) } while ($ids.Count -gt $n);' +
+        'foreach ($i in $ids) { $p = Get-Process -Id $i -ErrorAction SilentlyContinue; if ($p) { [void][W.N]::Nt' + (yes ? 'Suspend' : 'Resume') + 'Process($p.Handle) } }; $ids.Count';
+    const n = Number(execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8' })); assert.ok(n > 1, 'the programs of the browser: ' + n);
+}
+
 /* the switch for everybody is locked until the review: this turns the room with testers, and makes both of them testers */
 const IDS = ['900000000000000101', '900000000000000102'];
 
@@ -187,6 +285,7 @@ async function chat() {
         });
         await a.press('Enter'); await a.eval('document.getElementById("chat-text").value = "";0');
         await test('chat: code in a message is only text, in the box and in the bubble', async function () {
+            await sleep(3000); const tall = String.fromCodePoint(0xfdfd).repeat(100); await says(a, tall); await c.wait('Array.from(document.querySelectorAll("#tags .Bubble")).some(function (x) { return x.textContent === ' + JSON.stringify(tall) + '; })', 'the tall one'); const high = await c.eval('Math.max.apply(null, Array.from(document.querySelectorAll("#tags .Bubble")).map(function (x) { return x.getBoundingClientRect().height; }))'); assert.ok(high > 20 && high < 300, 'a bubble that covers the town: ' + high);
             const evil = '<img src=x onerror=window.bad=1><b>x</b>'; await sleep(3000); await says(a, evil); await c.wait('Array.from(document.querySelectorAll("#tags .Bubble")).some(function (x) { return x.textContent === ' + JSON.stringify(evil) + '; })', 'the bubble');
             for (const b of [a, c]) { assert.strictEqual(await b.eval('document.querySelectorAll("#chat-list img, #tags img, #chat-list b, #tags b").length + (window.bad || 0)'), 0); assert.ok((await b.eval('document.getElementById("chat-list").textContent')).includes(evil)); }
         });
@@ -201,7 +300,7 @@ async function chat() {
             await a.menu('Hide my whale from others'); await a.wait('document.getElementById("chat-only").getClientRects().length', 'the line'); assert.match(await a.eval('document.getElementById("chat-only").textContent'), /only read/); assert.strictEqual(await a.shows('chat-form'), false);
             await sleep(3000); await says(c, 'can you read this'); await a.wait('/can you read this/.test(document.getElementById("chat-list").textContent)', 'reading'); await a.menu('Show my whale to others'); await a.wait('document.getElementById("chat-form").getClientRects().length', 'writing again');
         });
-        await test('chat: closed on a computer it stays closed the next time', async function () { await a.eval('document.getElementById("menu").hidden || document.getElementById("who").click();0'); await a.click('#chat-close'); await a.here(); await a.wait('document.getElementById("talk").getClientRects().length', 'the button'); assert.strictEqual(await a.shows('chat'), false); await a.click('#talk'); assert.strictEqual(await a.shows('chat'), true); assert.match(await box(a), /Say hi!/); });
+        await test('chat: closed on a computer it stays closed the next time', async function () { await a.eval('document.getElementById("menu").hidden || document.getElementById("who").click();0'); await a.click('#chat-close'); await a.here(); await a.wait('document.getElementById("talk").getClientRects().length', 'the button'); assert.strictEqual(await a.shows('chat'), false); await a.click('#talk'); assert.strictEqual(await a.shows('chat'), true); await a.wait('/From the last 10 minutes:.*can you read this/s.test(document.getElementById("chat-list").textContent)', 'what was said before the page came again'); assert.strictEqual(await a.eval('window.bad'), undefined); });
         await test('chat: turned off, it is gone at once, and whales still see each other walk', async function () {
             await t.dev({ does: 'talk', mode: 'off' }); await a.wait('!document.getElementById("chat").getClientRects().length && !document.getElementById("talk").getClientRects().length', 'gone'); await c.sees(1); const before = (await c.others())[0].x; await a.press('ArrowRight', 500); await sleep(700); assert.ok(Math.abs((await c.others())[0].x - before) > 15);
         });
@@ -269,11 +368,13 @@ async function keys() {
         await a.send('Input.dispatchKeyEvent', Object.assign({ type: 'keyUp' }, what)); await a.settle();
     };
     const is = async function (open, inside, text, what) { assert.deepStrictEqual([await a.shows('chat'), await a.eval('document.activeElement.id === "chat-text"'), await a.eval('document.getElementById("chat-text").value')], [open, inside, text || ''], what); };
+    const sound = function () { return a.eval('document.getElementById("mute").title'); };
+    const list = function () { return a.eval('Array.from(document.querySelectorAll("#mixer-menu .Keys > div")).filter(function (r) { return r.getClientRects().length; }).map(function (r) { return r.innerText.replace(/\\s+/g, " ").trim(); }).join(", ")'); };
     const hint = function () { return a.eval('document.getElementById("chat-text").placeholder'); };
     try {
         await t.dev({ does: 'ready', n: 0 }); await t.admin('admin_tester', { id: IDS[0], tester: true }); await t.admin('admin_together', { mode: 'testers' });
         a = await page(t, 0); await a.here(); await a.wait('document.getElementById("seen").getClientRects().length', 'the line'); await a.eval('document.getElementById("seen-ok").click();0');
-        await test('keys: while the chat is off, Enter and C do nothing', async function () { await hit('KeyC', 'c'); await hit('Enter', '\r'); await is(false, false); });
+        await test('keys: while the chat is off, Enter and C do nothing', async function () { await hit('KeyC', 'c'); await hit('Enter', '\r'); await is(false, false); await a.click('#mixer'); assert.strictEqual(await list(), 'Walk Arrow keys or WASD, Your profile P, Sound on or off M, Zoom Z', 'and the list doesn’t name them'); await a.click('#mixer'); });
         await t.dev({ does: 'talk', mode: 'testers' }); await a.wait('document.getElementById("chat").getClientRects().length', 'the box');
         await test('keys: the empty field says “Press Enter to chat”, and something else once you are in it', async function () { assert.strictEqual(await hint(), 'Press Enter to chat'); await hit('Enter', '\r'); await is(true, true); assert.strictEqual(await hint(), 'Say something'); });
         await test('keys: Enter without a word closes it, also after blanks, and Enter opens it again', async function () { await hit('Enter', '\r'); await is(false, false); await hit('Enter', '\r'); await is(true, true); await a.type('  '); await hit('Enter', '\r'); await is(false, false); });
@@ -287,9 +388,9 @@ async function keys() {
             await a.eval('document.getElementById("chat-send").focus();0'); await a.press('Escape'); await is(false, false); await hit('KeyC', 'c'); await a.eval('document.getElementById("chat-text").blur();0'); await is(true, false); await a.press('Escape'); await is(false, false);
         });
         await test('keys: while you type, every key only writes; closed again, the keys walk and zoom at once', async function () {
-            await hit('KeyC', 'c'); const at = await a.me(), zoom = await a.eval('World.zoom.level()');
-            for (const k of ['w', 'a', 's', 'd', 'z', 'm']) await hit('Key' + k.toUpperCase(), k, 3); for (const k of ['ArrowLeft', 'ArrowUp', 'ArrowRight']) await a.press(k, 150);
-            near(await a.me(), at, 0.1, 'it stood still'); assert.strictEqual(await a.eval('World.zoom.level()'), zoom); await is(true, true, 'wwwwaaaassssddddzzzzmmmm'); await a.eval('document.getElementById("chat-text").value = "";0');
+            await hit('KeyC', 'c'); const at = await a.me(), zoom = await a.eval('World.zoom.level()'), was = await sound();
+            for (const k of ['w', 'a', 's', 'd', 'z', 'm', 'p']) await hit('Key' + k.toUpperCase(), k, 3); for (const k of ['ArrowLeft', 'ArrowUp', 'ArrowRight']) await a.press(k, 150);
+            near(await a.me(), at, 0.1, 'it stood still'); assert.strictEqual(await a.eval('World.zoom.level()'), zoom); await is(true, true, 'wwwwaaaassssddddzzzzmmmmpppp'); assert.strictEqual(await sound(), was); assert.strictEqual(await a.shows('menu'), false); await a.eval('document.getElementById("chat-text").value = "";0');
             await hit('Enter', '\r'); await a.press('KeyA', 300); assert.ok((await a.me()).x < at.x - 10, 'it walks'); await hit('KeyC', 'c'); await a.press('Escape'); const x = (await a.me()).x; await a.press('ArrowRight', 300); assert.ok((await a.me()).x > x + 10); await hit('KeyZ', 'z'); assert.notStrictEqual(await a.eval('World.zoom.level()'), zoom);
         });
         await test('keys: on a button Enter presses the button', async function () { await a.eval('document.getElementById("mute").focus();0'); const was = await a.eval('document.getElementById("mute").title'); await hit('Enter', '\r'); assert.notStrictEqual(await a.eval('document.getElementById("mute").title'), was); await is(false, false); await a.eval('document.activeElement.blur();0'); });
@@ -299,10 +400,25 @@ async function keys() {
                 await hit('KeyC', 'c'); await hit('Enter', '\r'); await is(false, false, '', id); await a.eval('World.chat.open(true);0'); await a.press('Escape'); await is(true, false, '', id); assert.strictEqual(await a.eval('document.querySelectorAll(".Bar .Menu:not([hidden])").length'), 0); await a.eval('document.activeElement.blur();0'); await a.press('Escape'); await is(false, false, '', id);
             }
         });
+        await test('keys: P opens and closes the profile, Escape closes it too, and then Enter chats', async function () {
+            for (const [end, text] of [['KeyP', 'p'], ['Escape', null]]) {
+                await hit('KeyP', text === 'p' ? 'P' : 'p'); assert.ok(await a.shows('menu')); assert.strictEqual(await a.eval('document.getElementById("who").getAttribute("aria-expanded")'), 'true');
+                if (text) await hit(end, text); else await a.press(end); assert.strictEqual(await a.shows('menu'), false, end); await hit('Enter', '\r'); assert.strictEqual(await a.shows('menu'), false); await is(true, true, '', end); await a.press('Escape');
+            }
+            await hit('KeyP', 'p', 5); assert.ok(await a.shows('menu'), 'held down it opens once'); const x = (await a.me()).x; await a.press('ArrowLeft', 300); assert.ok((await a.me()).x < x - 10, 'you can still walk'); await hit('KeyP', 'p');
+        });
+        await test('keys: M turns the sound off and on, also with a menu open', async function () {
+            const was = await sound(), other = was === 'Turn the sound off' ? 'Turn the sound on' : 'Turn the sound off'; await hit('KeyM', 'm', 5); assert.strictEqual(await sound(), other); await hit('KeyM', 'M'); assert.strictEqual(await sound(), was);
+            await a.click('#mixer'); await a.eval('document.getElementById("volume-music").focus();0'); await hit('KeyM', 'm'); assert.strictEqual(await sound(), other); await hit('KeyM', 'm'); assert.strictEqual(await sound(), was); await a.click('#mixer');
+        });
+        await test('keys: the settings have the list of all keys, and after Escape Enter chats', async function () {
+            await a.click('#mixer'); assert.strictEqual(await a.eval('document.getElementById("mixer").title'), 'Settings'); assert.strictEqual(await list(), 'Walk Arrow keys or WASD, Chat Enter or C, Your profile P, Sound on or off M, Zoom Z');
+            await a.press('Escape'); assert.strictEqual(await a.shows('mixer-menu'), false); await hit('Enter', '\r'); assert.strictEqual(await a.shows('mixer-menu'), false); await is(true, true); await a.press('Escape');
+        });
         await test('keys: in the windows for your name and your whale, C is a letter and Enter does what it did', async function () {
-            await t.dev({ does: 'clock', add: 8 * 24 * 3600000 / 1000 }); await a.menu('Change my name'); await a.wait('document.getElementById("name")', 'the window'); await a.eval('document.getElementById("name").focus(); document.getElementById("name").value = "";0'); await hit('KeyC', 'c'); await hit('KeyO', 'o');
-            assert.strictEqual(await a.eval('document.getElementById("name").value'), 'co'); await is(false, false); await a.eval('document.getElementById("name").value = "Coco";0'); await hit('Enter', '\r'); await a.wait('document.getElementById("gate").hidden && document.getElementById("who-name").textContent === "Coco"', 'the new name'); await is(false, false);
-            await a.menu('Choose my whale'); await a.wait('document.querySelector("button.Og")', 'the whales'); await a.eval('document.activeElement.blur();0'); await hit('KeyC', 'c'); await hit('Enter', '\r'); await is(false, false);
+            await t.dev({ does: 'clock', add: 8 * 24 * 3600000 / 1000 }); await a.menu('Change my name'); await a.wait('document.getElementById("name")', 'the window'); await a.eval('document.getElementById("name").focus(); document.getElementById("name").value = "";0'); await hit('KeyC', 'c'); await hit('KeyO', 'o'); const was = await sound(); await hit('KeyP', 'p'); await hit('KeyM', 'm');
+            assert.strictEqual(await a.eval('document.getElementById("name").value'), 'copm'); assert.strictEqual(await sound(), was); assert.strictEqual(await a.shows('menu'), false); await is(false, false); await a.eval('document.getElementById("name").value = "Coco";0'); await hit('Enter', '\r'); await a.wait('document.getElementById("gate").hidden && document.getElementById("who-name").textContent === "Coco"', 'the new name'); await is(false, false);
+            await a.menu('Choose my whale'); await a.wait('document.querySelector("button.Og")', 'the whales'); await a.eval('document.activeElement.blur();0'); await hit('KeyC', 'c'); await hit('Enter', '\r'); await is(false, false); await hit('KeyP', 'p'); assert.strictEqual(await a.shows('menu'), false, 'no profile behind a window');
             await a.eval('Array.from(document.querySelectorAll("button.Og")).pop().focus();0'); await hit('Enter', '\r'); assert.strictEqual(await a.eval('document.activeElement.getAttribute("aria-pressed")'), 'true'); await is(false, false); await a.press('Escape'); await a.wait('document.getElementById("gate").hidden', 'the town'); await is(false, false); await hit('KeyC', 'c'); await is(true, true); await a.press('Escape');
         });
         await test('keys: at a door Enter goes in and C chats, and the field says so', async function () {
@@ -406,7 +522,7 @@ async function crowd() {
     await new Promise(function (ok) { pictures.listen(0, '127.0.0.1', ok); }); process.env.WORLD_IPFS = 'http://127.0.0.1:' + pictures.address().port + '/';
     const run = async function (name, does) { if (!group || group === name) await does(); };
     if (!album) process.env.WORLD_WORDS = lists();
-    if (album) await pictures_(album); else if (look) await crowd(); else await Promise.all([run('two', two), run('chat', chat), run('keys', keys), run('safe', safe), run('admin', admin), run('crowd', crowd)]);
+    if (album) await pictures_(album); else if (look) await crowd(); else await Promise.all([run('two', two), run('chat', chat), run('keys', keys), run('safe', safe), run('away', away), run('admin', admin), run('crowd', crowd)]);
     if (!look && !album) console.log('\n' + passed + ' passed, ' + failed + ' failed');
     process.exit(failed ? 1 : 0);
 })().catch(function (e) { console.log('FAIL  ' + (e && e.stack || e)); process.exit(1); });

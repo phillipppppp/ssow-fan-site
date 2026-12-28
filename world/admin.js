@@ -239,7 +239,7 @@
         const set = async function (time) {
             const r = await ask('admin_quiet', { id: p.id, time: time });
             await again();
-            if (r.late) say('Saved, but Cloudflare didn’t answer. It counts within 5 minutes.');
+            if (r.late) say('Saved, but Cloudflare didn’t answer. It counts within 7 minutes.');
         };
         if (p.quiet) { const b = button('Let them chat again', function () { once(b, status, function () { return set(null); }); }); acts.append(b); return; }
         acts.append(button('Mute in chat', function () {
@@ -345,11 +345,11 @@
         };
         const about = [
             el('p', '', plural(r.here, 'whale is', 'whales are') + ' walking around right now. ' + plural(r.players, 'player has', 'players have') + ' logged in, ' + Number(r.names).toLocaleString('en-US') + ' of them ' + (r.names === 1 ? 'has' : 'have') + ' a name.'),
-            el('p', 'Wa-meta', 'To keep one player out, take the holder role away in Discord. The town notices that within 15 minutes.')];
+            el('p', 'Wa-meta', 'To keep one player out, take the holder role away in Discord. The town notices that within 17 minutes.')];
         reportTab(r);
         $('town').replaceChildren(together(r, part), chat(r, part),
             r.closed ? part('The town square is closed', about, 'Open the town square', 'Open the town square for everybody again?', 'Yes, open it', 'admin_close', { closed: false })
-                : part('The town square is open', about, 'Close the town square', 'Close the town square? Nobody can come in, and whoever is inside is back at the entrance within 5 minutes.', 'Yes, close it', 'admin_close', { closed: true }),
+                : part('The town square is open', about, 'Close the town square', 'Close the town square? Nobody can come in, and whoever is inside is back at the entrance within 5 minutes. Somebody with a changed page can still walk among the others for up to 7 minutes: to stop that at once, turn seeing each other off first.', 'Yes, close it', 'admin_close', { closed: true }),
             r.check ? part('Only whales in checked wallets count', [el('p', '', 'Players show that a wallet is theirs with a code in their OpenSea bio, and pick one of the OG whales in it.')], 'Let players type their number again', 'Whoever has the holder role can type any whale number then, and nobody checks it. The checked wallets stay saved.', 'Yes, let them type', 'admin_check', { on: false })
                 : part('Players type the number of their whale', [el('p', '', 'Nobody checks it, so their profile says “not verified”.')], 'Count only checked whales', 'Whoever has no checked wallet yet is back at the entrance within 5 minutes, and gets a code for the OpenSea bio there. First we try whether OpenSea and the SSoW indexer answer.', 'Yes, only checked whales', 'admin_check', { on: true }));
     }
@@ -383,7 +383,7 @@
     function together(r, part) {
         const NOW = { off: 'Everybody walks alone', testers: 'Only testers see each other', everybody: 'Whales see each other' }, testers = plural(r.testers, 'player is a tester', 'players are testers');
         const box = part(NOW[r.together], [el('p', '', r.together === 'off' ? 'Nobody sees the whales of others. Our server at Cloudflare refuses every connection.' : 'At most 20 at the same time, the rest walk alone. They see whales, names and gold badges, nothing else.'),
-            el('p', 'Wa-meta', testers + '. You choose them under Players. Only players with a checked whale can take part.')]);
+            el('p', 'Wa-meta', testers + '. You choose them under Players. Only players with a checked whale can take part. A new name, a badge or a tester you change there reaches the others within 7 minutes.')]);
         const to = choices(box, r.together, 'admin_together', 'It is off, but Cloudflare didn’t answer. Whoever sees others right now still does for up to 7 minutes.');
         to('off', 'Turn it off', 'Everybody walks alone again, at once?', 'Yes, turn it off');
         to('testers', 'Only testers', 'Testers see each other, within 5 minutes. Everybody else walks alone.', 'Yes, only testers');

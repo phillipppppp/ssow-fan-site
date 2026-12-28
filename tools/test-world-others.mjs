@@ -4,6 +4,7 @@
 import assert from 'node:assert';
 import { createRequire } from 'node:module';
 import { createRoom, CODES } from '../cloudflare/whale-town/room.js';
+import { createRules } from '../cloudflare/whale-town/chat-rules.js';
 const require = createRequire(import.meta.url), Town = require('../world/map.js'), Game = require('../world/game.js'), Others = require('../world/others.js');
 
 let passed = 0, failed = 0;
@@ -14,10 +15,14 @@ async function test(name, run) {
 }
 const S = Town.start, soon = () => new Promise((r) => setTimeout(r, 0)), LOOK = { art: 'QUJD', traits: { Hat: 'Halo' } };
 
+/* what a line said about places: the rest is about the line itself */
+const steps = (l) => l.said.filter((s) => s[1].startsWith('['));
+/* what the chat box hears */
+const ear = () => { const e = { lost: [], missed: [], may: [], texts: [] }; e.chat = { may: (v) => e.may.push(v), said: (w, m) => e.texts.push(m.text), no() {}, sealed() {}, lost: (y) => e.lost.push(y), missed: (m) => e.missed.push([m.list && m.list.map((x) => x.text), m.gap]) }; return e; };
 /* a town with one page in it, a clock of its own, and a pretend network. o: made: what makes a whale of a look */
 function world(o = {}) {
-    const w = { t: 1000000, lines: [], delay: 40, down: false, seen: 0, made: [], scene: [], refuse: false };
-    w.room = createRoom({ now: () => w.t, map: Town, speed: Game.SPEED, look: async (n) => o.look ? o.look(n) : LOOK, wake() {} });
+    const w = { t: 1000000, lines: [], delay: 40, down: false, asks: 0, seen: 0, made: [], scene: [], refuse: false };
+    w.room = createRoom({ now: () => w.t, map: Town, speed: Game.SPEED, look: async (n) => o.look ? o.look(n) : LOOK, wake() {}, rules: createRules(['darn']) });
     w.room.turn('everybody');
     w.post = []; let latest = 0;                                   /* what is on its way: [when, does], and it never overtakes */
     const post = (does) => { latest = Math.max(latest, w.t + w.delay); w.post.push([latest, does]); };
@@ -35,14 +40,14 @@ function world(o = {}) {
             if (w.refuse || w.down) { l.code = 1006; l.readyState = 3; l.onerror && l.onerror({}); l.onclose({ code: 1006 }); return; }
             l.readyState = 1; l.onopen({}); l.seat = w.room.come(there, w.passes.get(words[1]));
         });
-        l.send = (text) => { assert.strictEqual(l.readyState, 1); l.said.push([w.t, text]); post(() => { if (l.code !== null || w.down) return; if (text.startsWith('{')) { if (w.room.spend(l.seat)) w.room.renew(l.seat, w.passes.get(JSON.parse(text).pass)); } else w.room.hear(l.seat, text); }); };
+        l.send = (text) => { assert.strictEqual(l.readyState, 1); l.said.push([w.t, text]); post(() => { if (l.code !== null || w.down) return; if (text.startsWith('{"pass":"')) { if (w.room.spend(l.seat)) w.room.renew(l.seat, w.passes.get(JSON.parse(text).pass)); } else w.room.hear(l.seat, text); }); };
         l.close = () => { if (l.code !== null) return; l.code = 1000; l.readyState = 3; post(() => { if (l.seat) w.room.gone(l.seat); }); };
         l.cut = (code = 1006) => { over(code); if (l.seat) w.room.gone(l.seat); };
         return l;
     };
     w.me = Game.whale(S.x, S.y);
     w.others = Others.start({
-        now: () => w.t, open: w.open, random: () => 0.5, map: () => Town, me: () => w.me,
+        now: () => w.t, time: () => w.t, pass: () => { w.asks++; o.pass && o.pass(w); }, chat: o.chat, open: w.open, random: () => 0.5, map: () => Town, me: () => w.me,
         add: (x) => { w.scene.push(x); }, remove: (x) => { w.scene.splice(w.scene.indexOf(x), 1); },
         make: async (art, traits) => { w.made.push(art); if (o.make) return o.make(art, traits); return { look: art, turn: (way, view) => (way === 'left' || way === 'right' ? way : view), high: 80 }; }, guest: () => ({ guest: true, turn: (a, b) => b, high: 80 }),
         shown: () => { w.seen++; }
@@ -83,7 +88,7 @@ await test('off: without a way into the room nothing happens at all', async () =
 await test('in: a line opens with the pass in it, says where I am, and I don’t see myself', async () => {
     const w = world(); w.others.town(w.town()); await w.run(1000);
     assert.deepStrictEqual([w.lines.length, w.lines[0].url, w.lines[0].words], [1, 'wss://whale-town.example/walk', ['whale-town', 'pass0']]);
-    assert.deepStrictEqual(w.lines[0].said.map((s) => s[1]), [JSON.stringify([S.x * 10, S.y * 10, 0, 0])], 'standing still costs nothing'); assert.deepStrictEqual([w.seen, w.scene.length], [1, 0]);
+    assert.deepStrictEqual(steps(w.lines[0]).map((s) => s[1]), [JSON.stringify([S.x * 10, S.y * 10, 0, 0])], 'standing still costs nothing'); assert.deepStrictEqual([w.seen, w.scene.length], [1, 0]);
 });
 await test('in: nobody is told that they can be seen while they hide', async () => {
     const w = world(); w.others.town(w.town({ unseen: true })); await w.run(1000); assert.strictEqual(w.lines.length, 1);
@@ -98,7 +103,7 @@ await test('see: they also see me, and where I stop', async () => {
     const w = world(), a = w.friend('a'); a.say(500, 700); w.others.town(w.town()); await w.run(500);
     await w.run(2000, () => Game.step(w.me, { x: 1, y: 0 }, 16, Town)); await w.run(500, () => Game.step(w.me, { x: 0, y: 0 }, 16, Town));
     const last = a.all('at').at(-1); assert.deepStrictEqual(last.slice(1), [Math.round(w.me.x * 10), Math.round(w.me.y * 10), 0, 0]); assert.ok(w.me.x > S.x + 150);
-    assert.strictEqual(a.all('back').length, 0); const gaps = w.lines[0].said.map((s, i, l) => i ? s[0] - l[i - 1][0] : 999); assert.ok(Math.min(...gaps.slice(1)) >= 190, 'five times a second at most: ' + gaps); assert.ok(w.lines[0].said.length < 16);
+    assert.strictEqual(a.all('back').length, 0); const gaps = steps(w.lines[0]).map((s, i, l) => i ? s[0] - l[i - 1][0] : 999); assert.ok(Math.min(...gaps.slice(1)) >= 190, 'five times a second at most: ' + gaps); assert.ok(steps(w.lines[0]).length < 16);
 });
 for (const speed of [100, 45]) await test('smooth: at ' + speed + ' a second they walk steadily, without a jump, and end where they stopped', async () => {
     const w = world(), a = w.friend('a'); a.say(400, 660); w.others.town(w.town()); await w.run(1500);
@@ -157,12 +162,12 @@ await test('Cloudflare is gone: you walk alone, it tries a few times more and mo
     w.refuse = false; w.friend('z').say(520, 700); w.others.town(w.town()); await w.run(1000); assert.deepStrictEqual([w.lines.length, w.scene.length], [n + 1, 1]);
 });
 await test('a line that never answers counts as broken', async () => {
-    const w = world(); w.open = null; const lines = []; const o = Others.start({ now: () => w.t, open: () => { const l = { readyState: 0, close() { this.closed = true; } }; lines.push(l); return l; }, random: () => 0.5, map: () => Town, me: () => w.me, add() {}, remove() {}, make() {}, guest() {}, shown() {} });
+    const w = world(); w.open = null; const lines = []; const o = Others.start({ now: () => w.t, time: () => w.t, open: () => { const l = { readyState: 0, close() { this.closed = true; } }; lines.push(l); return l; }, random: () => 0.5, map: () => Town, me: () => w.me, add() {}, remove() {}, make() {}, guest() {}, shown() {} });
     o.town({ url: 'https://whale-town.example', pass: 'x' }); for (let i = 0; i < 1200; i++) { w.t += 16; o.step(16); } assert.strictEqual(lines.length, 2); assert.strictEqual(lines[0].closed, true);
 });
-await test('full: you walk alone, and it asks again after a minute', async () => {
+await test('full: you walk alone, and it asks again after five minutes, because every knock counts for the free plan', async () => {
     const w = world(), all = Array.from({ length: 20 }, (_, i) => w.friend('f' + i)); all.forEach((f) => f.say(500, 700)); w.others.town(w.town()); await w.run(3000); assert.deepStrictEqual([w.scene.length, w.lines.length, w.lines[0].code], [0, 1, CODES.full]);
-    await w.run(50000); assert.strictEqual(w.lines.length, 1); all[0].gone(); await w.run(15000); assert.deepStrictEqual([w.lines.length, w.scene.length, w.seen], [2, 19, 1]);
+    await w.run(280000); assert.strictEqual(w.lines.length, 1); all[0].gone(); await w.run(25000); assert.deepStrictEqual([w.lines.length, w.scene.length, w.seen], [2, 19, 1]);
 });
 await test('elsewhere, or thrown out: it doesn’t come back by itself', async () => {
     for (const code of [CODES.elsewhere, CODES.cheat, CODES.off]) { const w = world(); w.others.town(w.town()); await w.run(500); w.lines[0].cut(code); await w.run(100000); assert.strictEqual(w.lines.length, 1, String(code)); }
@@ -184,6 +189,38 @@ await test('nonsense from the line changes nothing and breaks nothing', async ()
     await w.run(500); assert.deepStrictEqual([w.scene.length, w.scene[0].tag.name], [1, 'Na']);
     say({ in: [['0123456789ab', 'x'.repeat(500), false, 5000, 7000, 0, 0]], look: [['0123456789ab', 'QUJD', {}]] }); await w.run(500); assert.ok(w.scene[1].tag.name.length <= 32);
     say({ in: Array.from({ length: 500 }, (_, i) => [i.toString(16).padStart(12, '0'), 'x', false, 5000, 7000, 0, 0]) }); await w.run(6000); assert.ok(w.scene.length <= 40, String(w.scene.length));
+});
+const quiet = async (w, ms) => { for (const end = w.t + ms; w.t < end;) { w.others.pulse(); await w.run(48); w.t += 4950; w.room.tick(); } };       /* a long time without pictures: only the pulse */
+await test('line: when it is quiet we ask whether the room is there, and it stays', async () => {
+    const w = world(); w.others.town(w.town()); await w.run(500); await quiet(w, 5 * 60000); const n = w.lines[0].said.filter((s) => s[1] === '{"ping":1}').length;
+    assert.ok(n >= 10 && n <= 16, n + ' times in five minutes'); assert.deepStrictEqual([w.lines.length, w.lines[0].code, w.asks], [1, null, 0]);
+});
+await test('line: lost without a word: a new one within half a minute, and what was said meanwhile', async () => {
+    const e = ear(), w = world({ chat: e.chat }), a = w.friend('a', { talk: true }); w.room.talk('everybody', w.t); a.say(500, 700); w.others.town(w.town({ talk: true })); await w.run(4000);
+    assert.deepStrictEqual(e.missed, [[null, null]]); const l = w.lines[0]; l.deaf = true; const hear = l.onmessage; l.onmessage = () => {}; w.room.hear(a.seat, '{"say":"are you there"}'); await w.run(1000); assert.deepStrictEqual(e.texts, []);
+    await w.run(29000); assert.strictEqual(w.lines.length, 2); assert.deepStrictEqual(e.missed.length, 2); assert.deepStrictEqual(e.missed[1][0], ['are you there']); assert.ok(e.missed[1][1] > 20000 && e.missed[1][1] < 32000, String(e.missed[1][1])); assert.strictEqual(w.scene.length, 1); l.onmessage = hear;
+});
+await test('line: you come back to the page, and the lost line is replaced within a few seconds, also when the clock of the page stood still', async () => {
+    let still = 0; const w = world(), now = () => w.t - still; const o = w.others; w.me = null; o.leave();
+    const lines = []; const mine = Others.start({ now, time: () => w.t, pass: () => w.asks++, open: (u, p) => { const l = w.open(u, p); lines.push(l); return l; }, random: () => 0.5, map: () => Town, me: () => Game.whale(S.x, S.y), add() {}, remove() {}, make: async () => ({}), guest: () => ({}), shown() {} });
+    w.others = mine; mine.town(w.town()); await w.run(1000); lines[0].onmessage = () => {}; w.t += 5 * 60000; still = 5 * 60000; mine.wake(); await w.run(4000); assert.deepStrictEqual([lines.length, lines[1].readyState, w.asks], [2, 1, 0]);
+});
+await test('line: a computer that slept with the page open: nobody tells the page, the pulse notices it', async () => {
+    const w = world(); w.others.town(w.town()); await w.run(1000); w.others.pulse(); await w.run(3000); w.lines[0].onmessage = () => {}; w.t += 5 * 60000; w.others.pulse(); await w.run(3500); assert.deepStrictEqual([w.lines.length, w.lines[1].readyState], [2, 1]);
+});
+await test('pass: too old after a long sleep: it asks for a new one first, and connects as soon as that is here', async () => {
+    const w = world(); w.others.town(w.town()); await w.run(1000); w.lines[0].cut(4004); await w.run(500); assert.ok(w.asks > 0); assert.strictEqual(w.lines.length, 1); w.others.town(w.town()); await w.run(300); assert.deepStrictEqual([w.lines.length, w.lines[1].readyState], [2, 1]);
+    w.t += 20 * 60000; w.lines[1].cut(); w.asks = 0; await w.run(500); w.others.wake(); await w.run(500); assert.strictEqual(w.lines.length, 2, 'not with an old pass'); assert.ok(w.asks > 0); w.others.town(w.town()); await w.run(300); assert.strictEqual(w.lines.length, 3);
+});
+await test('elsewhere: two pages don’t push each other out: coming back to one asks for nothing', async () => {
+    const w = world(); w.others.town(w.town()); await w.run(1000); w.lines[0].cut(CODES.elsewhere); await w.run(1000); w.others.wake(); await w.run(20000); assert.deepStrictEqual([w.lines.length, w.asks], [1, 0]);
+});
+await test('Cloudflare is gone: a fresh pass is not asked for again and again', async () => {
+    const w = world(); w.others.town(w.town()); await w.run(1000); w.refuse = true; w.lines[0].cut(); await w.run(60000); assert.strictEqual(w.asks, 0); assert.ok(w.lines.length < 8, String(w.lines.length));
+});
+await test('chat: it hears that there is no line, and that it is back, but not of a blink', async () => {
+    const e = ear(), w = world({ chat: e.chat }); w.others.town(w.town()); await w.run(1000); w.lines[0].cut(); await w.run(2500); assert.deepStrictEqual(e.lost, []); w.refuse = true; w.lines.at(-1).cut(); await w.run(6000); assert.deepStrictEqual(e.lost, [true]);
+    w.refuse = false; await w.run(40000); assert.deepStrictEqual(e.lost, [true, false]);
 });
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

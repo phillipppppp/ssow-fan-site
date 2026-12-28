@@ -256,5 +256,12 @@ test('the Z key: on every keyboard, but not together with Ctrl, not held down, a
     assert(!key({ target: { tagName: 'DIV', isContentEditable: true } }), 'a chat field');
 });
 
+test('the other letters: P and M follow the same rules, and a slider is not typing', function () {
+    const key = function (letter, o) { return Zoom.letter(Object.assign({ key: letter, code: 'KeyP', target: { tagName: 'BODY' } }, o), 'p'); };
+    assert(key('p') && key('P') && key('p', { target: { tagName: 'BUTTON' } }) && key('p', { target: { tagName: 'INPUT', type: 'range' } }));
+    assert(!key('m') && !key('p', { ctrlKey: true }) && !key('p', { metaKey: true }) && !key('p', { altKey: true }) && !key('p', { repeat: true }) && !key('p', { isComposing: true }));
+    ['text', 'number', undefined].forEach(function (type) { assert(!key('p', { target: { tagName: 'INPUT', type: type } }), type); });
+});
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

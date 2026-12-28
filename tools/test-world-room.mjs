@@ -4,7 +4,7 @@
 import assert from 'node:assert';
 import Town from '../world/map.js';
 import Game from '../world/game.js';
-import { createRoom, LIMITS } from '../cloudflare/whale-town/room.js';
+import { createRoom, CODES, LIMITS } from '../cloudflare/whale-town/room.js';
 
 let passed = 0, failed = 0;
 async function test(name, run) {
@@ -121,6 +121,11 @@ await test('one player is there once: the newer place counts', async () => {
 await test('no endless coming and going', async () => {
     const t = town(); let p; for (let i = 0; i < LIMITS.comes + 1; i++) p = await t.come('a'); assert.strictEqual(p.closed, 4009); t.now += MIN + 1; assert.strictEqual((await t.come('a')).closed, null);
 });
+await test('no endless hiding and showing up again either, because the others load the look each time', async () => {
+    const t = town(), a = await t.come('a'), b = await t.come('b'); for (let i = 0; i < 8; i++) { t.now += 500; t.room.renew(a.seat, t.pass('a', { unseen: i % 2 === 0 })); t.room.tick(); } assert.strictEqual(a.closed, null, 'now and then is fine'); assert.strictEqual(all(b, 'in').length, 5);
+    for (let i = 0; i < 40; i++) { t.now += 500; t.room.renew(a.seat, t.pass('a', { unseen: i % 2 === 0 })); t.room.tick(); } assert.strictEqual(a.closed, CODES.often); assert.ok(all(b, 'look').length <= LIMITS.comes + 1, 'looks: ' + all(b, 'look').length);
+    const c = await t.come('c'); for (let i = 0; i < 40; i++) { t.now += 500; t.room.renew(c.seat, t.pass('c', { whale: 2000 + i })); } assert.strictEqual(c.closed, CODES.often, 'another whale each time');
+});
 await test('a pass is over after a few minutes, and a new one keeps you in', async () => {
     const t = town(), a = await t.come('a'), b = await t.come('b');
     t.now += 5 * MIN; t.room.renew(a.seat, t.pass('a')); t.now += 2 * MIN + 1; t.room.tick();
@@ -165,5 +170,17 @@ await test('twenty whales that all walk: little work for the server, and small m
     for (let i = 0; i < 240; i++) { t.now += 250; x = i % 16 < 8 ? (i % 16) * 20 : (16 - i % 16) * 20; list.forEach((p) => t.room.hear(p.seat, move(S.x + x, S.y))); t.room.tick(); }
     const ms = performance.now() - from; assert.ok(list.every((p) => !p.closed && !p.got.some((m) => m.back)));
     console.log('        one minute with 20 walking: ' + Math.round(ms) + ' ms of work, ' + Math.round(list[0].bytes / 1024) + ' KB for each player'); assert.ok(ms < 1500); assert.ok(list[0].bytes < 250000);
+});await test('hidden: a newcomer gets nothing about somebody who hides, and nobody hears when that one walks, gets a new name or leaves', async () => {
+    const t = town(), h = await t.come('h', { unseen: true }), n = await t.come('n'); t.walk(h, S.x + 5, S.y); t.room.renew(h.seat, t.pass('h', { unseen: true, name: 'New', at: t.now + 1 })); t.room.tick(); t.room.gone(h.seat); t.room.tick(); assert.deepStrictEqual(n.got, []);
 });
+await test('hidden: who shows up again has another id, so nobody can tell who it was', async () => {
+    const t = town(), a = await t.come('a'), b = await t.come('b'), was = a.seat.id; b.got.length = 0; t.now += 1000; t.room.renew(a.seat, t.pass('a', { unseen: true })); t.room.tick(); t.now += 1000; t.room.renew(a.seat, t.pass('a')); await later(); t.room.tick(); const ids = all(b, 'in').map((c) => c[0]); assert.strictEqual(ids.length, 1); assert.notStrictEqual(ids[0], was);
+});
+await test('testers only: a new pass of somebody who is no tester any more ends the line', async () => {
+    const t = town(); t.room.turn('testers'); const a = await t.come('a', { tester: true }); t.now += 1000; t.room.renew(a.seat, t.pass('a')); assert.strictEqual(a.closed, CODES.off);
+});
+await test('whoever stands for a long time can’t jump afterwards: only a few seconds of walking are saved up', async () => {
+    const t = town(), a = await t.come('a', {}, { x: 100, y: 700 }), b = await t.come('b'); for (let i = 0; i < 6; i++) { t.now += MIN; t.room.tick(); } b.got.length = 0; t.room.hear(a.seat, move(1700, 700)); t.room.tick(); assert.deepStrictEqual(all(b, 'at'), []); assert.ok(a.got.at(-1).back);
+});
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed'); process.exit(failed ? 1 : 0);

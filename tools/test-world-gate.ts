@@ -1860,11 +1860,19 @@ await test('usernames: pick one, and it is there on every device and with every 
     same((await into(a, x.key, 3)).you.name, 'Deez');
 });
 
+await test('usernames: none that looks like a link or a wallet', async () => {
+    await fresh(); const x = await guest(a);
+    for (const bad of ['ssow-claim.xyz', 'claim-ssow.com', 'discord.gg-abc', 'opensea.io', 'champ.eth', 'Whale.us', '0x7a5e1bc04d9f3a', '0X7A5E1', 'Mr.Whale']) { const r = await name(x, bad); same([r.status, r.why, /link/.test(r.error), r.ideas.length], [400, 'link', true, 3], bad); yes(r.ideas.every((i: string) => !/\.\S/.test(i)), 'the ideas: ' + r.ideas); }
+    for (const bad of ['evilmint .xyz', 'evilmint. xyz', 'evil . com', 'evil dot com', 'evil_dot_com', 'evil-dot-com', 'Evil Dot C0m', 'evil .eth', 'evil .trading', 'www evil com', 'discord gg x7Kq9', 'Disc0rd GG abc', 'dc gg x7Kq9', 'discord com abc', 'bit ly 3xYz', 't me evil']) { const r = Names.check(bad, []) as Any; same(r.why, 'link', bad); yes(Names.ideas(bad, []).every((i) => 'name' in Names.check(i, [])), bad); }
+    for (const good of ['Polka Dot', 'dot dot dot', 'Dot', 'Com Port', 'Discordia', 'GG WP', 'gg', 'Info Desk', 'St. Nick', 'A. Santos', 'Ma. Teresa', 'Jose M.', 'T.J.', 'So Me', 'Me Too', 'T Rex', 'Bit Lyrical', 'Sea_Lion']) same('name' in Names.check(good, []), true, good);
+    for (const good of ['Mr. Whale', 'J. R. Whale', 'Whale v2.0', 'Whale.', '0xWhale']) same('name' in Names.check(good, []), true, good);
+    same(Names.check('champ.eth', [], true), { name: 'champ.eth' }, 'the owner may give it');
+});
 await test('usernames: every name once, and capitals make no difference', async () => {
     await fresh();
     const x = await guest(a), y = await guest(b), z = await guest(c);
     await name(x, 'Deez');
-    for (const [n, why, part] of [['Deez', 'taken', '“Deez”'], ['deez', 'taken', '“deez”'], ['DEEZ', 'taken', '“DEEZ”'], ['D33z', 'close', '“Deez”'], ['De.ez', 'close', '“Deez”']]) {
+    for (const [n, why, part] of [['Deez', 'taken', '“Deez”'], ['deez', 'taken', '“deez”'], ['DEEZ', 'taken', '“DEEZ”'], ['D33z', 'close', '“Deez”'], ['De-ez', 'close', '“Deez”']]) {
         const r = await name(y, n);
         same([r.status, r.why, r.error.includes(part), r.ideas.length], [409, why, true, 3], n);
         same(r.you, undefined);
@@ -2225,6 +2233,18 @@ await test('room: hiding yourself, and showing yourself again', async () => {
     same((await call('unseen', { key: 'ab'.repeat(32), unseen: true })).status, 401);
     await mode('off'); r = await call('unseen', { key: x.key, unseen: true }); same([r.status, r.own.unseen, r.town], [200, true, null], 'also while it is off');
 });
+await test('room: hiding and showing yourself looks into the wallets too, so a sold whale gets no pass that way', async () => {
+    await fresh(); await mode('everybody'); await only_(true);
+    const x = await checkedIn(a); yes(await opened(x.r), 'a pass at the door'); wallet((await rows('select wallet from ww_wallets'))[0].wallet, []);
+    clock += 30 * M; yes(await opened(await call('unseen', { key: x.key, unseen: true })), 'the last look still counts');
+    clock += 31 * M; same((await call('unseen', { key: x.key, unseen: false })).town, null);
+});
+await test('room: hiding asks Discord for the role too, gives no pass while the square is closed, and only so many an hour', async () => {
+    await fresh(); await mode('everybody'); let x = await checkedIn(a); clock += 11 * M; yes(await opened(await call('unseen', { key: x.key, unseen: true })), 'with the role');
+    const roles = d.people.get(a.id)!.roles; try { d.people.get(a.id)!.roles = []; clock += 11 * M; const r = await call('unseen', { key: x.key, unseen: false }); yes(r.status !== 200 && !r.town, 'without the role: ' + r.status); } finally { d.people.get(a.id)!.roles = roles; }
+    await fresh(); await mode('everybody'); x = await checkedIn(a); await admin('admin_close', { closed: true }); let r = await call('unseen', { key: x.key, unseen: true }); yes(r.status !== 200 && !r.town, 'closed: ' + r.status);
+    await fresh(); await mode('everybody'); x = await checkedIn(a); let n = 0; for (let i = 0; i < 80; i++) { r = await call('unseen', { key: x.key, unseen: i % 2 === 0 }); if (r.status === 200) n++; } same([n <= 60, n > 20, r.status], [true, true, 429]);
+});
 await test('room: when anything about it is broken or missing, you walk as before', async () => {
     await fresh(); await mode('everybody');
     const x = await checkedIn(a);
@@ -2293,6 +2313,10 @@ await test('chat: nobody can make up a report', async () => {
     await none(await t.send(t.y, {}, 'x'.repeat(40)), 'another secret'); await none(await t.send(t.y, {}, ROOM_SECRET, 'walk'), 'a pass is no report'); await none(await t.send(t.x), 'somebody else’s'); await none(await t.send(t.y, { who: t.wy }), 'yourself'); await none(await t.send(t.y, { at: clock - 6 * M }), 'too old'); await none(await t.send(t.y, { who: 'f'.repeat(24) }), 'nobody');
     for (const bad of [undefined, 5, '', 'x'.repeat(3000), 'x'.repeat(6000), t.x.r.town.pass]) { clock += H; await none(await call('report', { key: t.y.key, report: bad }), String(bad).slice(0, 9)); } same((await call('report', { key: 'ab'.repeat(32), report: await t.paper() })).status, 401);
     await none({ ...await call('report', { key: t.y.key, report: await t.paper({ text: '' }) }) }, 'no words');
+});
+await test('chat: a report counts only from the player it was made for, and not while the square is closed', async () => {
+    const t = await talkers(), z = await checkedIn(c, 1), paper = await t.paper(); same([(await call('report', { key: z.key, report: paper })).status, (await rows('select 1 from ww_reports')).length], [409, 0]);
+    await admin('admin_close', { closed: true }); same([(await call('report', { key: t.y.key, report: paper })).status, (await rows('select 1 from ww_reports')).length], [503, 0]); await admin('admin_close', { closed: false }); same((await call('report', { key: t.y.key, report: paper })).status, 200);
 });
 await test('chat: 10 reports an hour and 30 a day from one player', async () => {
     const t = await talkers(); const many = async () => { let n = 0; for (let i = 0; i < 12; i++) { const r = await t.send(t.y, { number: (clock * 100 + i).toString(16).padStart(12, '0').slice(-12), at: clock }); if (r.status === 200) n++; else same([r.status, ['too_often', 'tomorrow'].includes(r.why)], [429, true]); } return n; };

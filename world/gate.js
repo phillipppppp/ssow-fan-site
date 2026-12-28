@@ -36,8 +36,8 @@
 
 (function (root, factory) {
     if (typeof module === 'object' && module.exports) module.exports = factory(null);
-    else root.WorldGate = factory(root.WorldTags, root.WorldChoose);
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Tags, Choose) {
+    else root.WorldGate = factory(root.WorldTags, root.WorldChoose, root.WorldZoom);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Tags, Choose, Zoom) {
     'use strict';
 
     const MINUTE = 60000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
@@ -308,7 +308,7 @@
                 stage.show(n);
                 Choose.picture(n).then(function (p) { Choose.put(one, p); }, function () { /* the shadow and the number are enough here */ });
             };
-            field.addEventListener('input', function () { says.hidden = true; clearTimeout(timer); timer = setTimeout(see, PAUSE); });
+            field.addEventListener('input', function () { says.hidden = true; clearTimeout(timer); timer = setTimeout(function () { if (field.isConnected) see(); }, PAUSE); });      /* you may have left this card by then */
             const form = make('form', { className: 'Gate-name', noValidate: true }, [field, make('button', { type: 'submit', className: 'Gate-btn is-gold', textContent: 'That’s my whale' })]);
             form.addEventListener('submit', function (e) {
                 e.preventDefault();
@@ -729,8 +729,12 @@
         chip.addEventListener('click', function () { openMenu(menu.hidden); });
         $('town').addEventListener('pointerdown', function () { openMenu(false); });
         window.addEventListener('keydown', function (e) {
-            if (e.key !== 'Escape') return;
-            if (!menu.hidden) { openMenu(false); chip.focus(); } else if (over) close();
+            /* P opens and closes it, but not at the entrance and not behind a window */
+            const p = Zoom.letter(e, 'p') && o.inside() && gate.hidden, inside = menu.contains(document.activeElement);
+            if (p && menu.hidden) { openMenu(true); return; }
+            if (!p && e.key !== 'Escape') return;
+            /* only who was in there with Tab goes back to the button: for the others Enter is for the chat and the doors */
+            if (!menu.hidden) { openMenu(false); if (inside) chip.focus(); } else if (over) close();
         });
 
         /* on a phone the keyboard lies over the page: the card moves up above it */

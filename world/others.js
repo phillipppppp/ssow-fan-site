@@ -5,6 +5,8 @@
        others.town(town);               the gate's answer: { url, pass } of the room where whales see each other, or null
        others.step(16);                 one moment later: says where you are, and lets the others walk
        others.rest();                   the page goes to sleep: say that you stand still
+       others.pulse();                  every few seconds, also while nobody looks at the page: is the line still there?
+       others.wake();                   you are back at the page: find out right now
        others.leave();                  you are out of town
 
    me() and map(): your whale, or null at the entrance, and the town.
@@ -16,6 +18,15 @@
    something: false when there is no line. others.report(number) asks the
    room for that message, sealed for our login server: it comes with
    chat.sealed(number, text), null when the room doesn't know it any more.
+   chat.lost(yes): no line to the room, for longer than a moment; or it is
+   back. chat.missed({ list, gap }) comes with every new line: what was
+   said in the last minutes, or null when the room doesn't know that you
+   were here just now; gap: so many ms you heard nothing, null for the
+   first line of this page. pass(): please get a new pass, ours is too old.
+
+   A quiet line can be lost without a word: a router forgets it, a laptop
+   sleeps, a phone is locked. So we ask the room now and then whether it
+   is there (PING), and without an answer we open a new line.
 
    The room is ours, at Cloudflare (cloudflare/whale-town, there you find
    what is said on the line). It only tells names and looks, no numbers
@@ -44,12 +55,15 @@
     const HOLD = 5000, FIRST = 1500;     /* ms: after a broken line the others stay so long; so long the room may take to say who is there */
     const ANSWER = 10000;                /* ms: a line that isn't open by then is broken */
     const TRIES = [2, 5, 15, 30, 60, 120];       /* seconds until the next try, one after the other; then only with a new pass */
-    const GOOD = 30000, FULL = 60000;    /* ms: a line that held so long was a good one; when the room is full */
+    const GOOD = 30000, FULL = 5 * 60000;      /* ms: a line that held so long was a good one; until the next try when the room is full: each counts for the free plan */
+    const PING = 20000, PONG = 8000, QUICK = 3000;       /* ms: after so much silence we ask; so long the room may take, and when you have just come back */
+    const SLEPT = 15000;                 /* ms: after a longer break than this between two pulses the computer has slept */
+    const LOST = 3000;                   /* ms without a line until you get to know it */
     const OLD = 6.5 * 60000;             /* ms: a pass is good for 7 minutes */
     const DOUBT = 600, DOUBTS = 10;      /* ms of silence after a step that the room doesn't believe; so many and we begin again */
     const MANY = 40, LOOKS = 60;         /* whales in town, and looks that are kept */
     /* why the room closes a line, see its room.js. After ASKS it doesn't come back by itself, only with the next pass */
-    const CODES = { elsewhere: 4001, full: 4003, cheat: 4008, off: 4010 }, ASKS = [CODES.elsewhere, CODES.cheat, CODES.off];
+    const CODES = { elsewhere: 4001, full: 4003, cheat: 4008, off: 4010 }, OVER = 4004, ASKS = [CODES.elsewhere, CODES.cheat, CODES.off];
 
     const VOICES = ['off', 'read', 'muted', 'write'];
     const isId = function (v) { return typeof v === 'string' && /^[0-9a-f]{12}$/.test(v); };
@@ -57,14 +71,20 @@
 
     function start(o) {
         const now = o.now || function () { return performance.now(); }, random = o.random || Math.random;
-        const chat = o.chat || { may: function () {}, said: function () {}, no: function () {}, sealed: function () {} };
+        const chat = o.chat || { may: function () {}, said: function () {}, no: function () {}, sealed: function () {}, lost: function () {}, missed: function () {} };
+        const time = o.time || Date.now;                         /* a clock that also goes on while the computer sleeps */
+        const pass = o.pass || function () {};
         const open = o.open || function (url, words) { return new WebSocket(url, words); };
         const all = new Map();           /* id -> { w: the whale, path: where it goes, ... } */
         let way = null, since = 0;       /* the newest { url, pass }, and since when */
         let line = null;                 /* { ws, at, open: since when or 0, url, pass, told, first: nothing has been heard yet } */
+        let beat = null;                 /* the last pulse, by that clock */
+        let asks = false;                /* a new pass is on its way */
         let next = 0, tries = 0, waits = false;                  /* when it may try again; waits: only with a new pass */
         let hold = 0;                    /* until then the others stay after a broken line */
         let said = '', saidAt = 0, doubts = [];
+        let heard = null;                /* when the room last said anything, by that clock; null: never on this visit */
+        let gone = 0, tells = false;     /* without a line since when, or 0; do you know it? */
 
         /* ---------- the line ---------- */
 
@@ -74,7 +94,8 @@
             if (!url || !/^https?:$/.test(url.protocol)) { way = null; cut(); clear(); return; }
             url.protocol = url.protocol === 'http:' ? 'ws:' : 'wss:';
             way = { url: url.href, pass: t.pass };
-            since = now();
+            since = time();
+            if (asks) { asks = false; if (!line) next = 0; }
             if (waits) { waits = false; tries = 0; next = 0; }
             if (line && line.open) renew();
         }
@@ -85,9 +106,10 @@
             line.ws.send(JSON.stringify({ pass: way.pass }));
         }
         function connect() {
-            const mine = line = { ws: null, at: now(), open: 0, url: way.url, pass: way.pass, told: false, first: true, voice: 'off' };
+            const mine = line = { ws: null, at: now(), open: 0, url: way.url, pass: way.pass, told: false, first: true, asked: 0, may: PONG, heard: time() };
+            if (!gone) gone = now();
             try { mine.ws = open(way.url, ['whale-town', way.pass]); } catch (e) { broken(0); return; }
-            mine.ws.onopen = function () { if (line !== mine) return; mine.open = now(); said = ''; saidAt = 0; doubts = []; if (way) renew(); if (line === mine) say(); };
+            mine.ws.onopen = function () { if (line !== mine) return; mine.open = now(); mine.heard = time(); said = ''; saidAt = 0; doubts = []; if (way) renew(); if (line === mine) { say(); mine.ws.send('{"missed":1}'); } };
             mine.ws.onmessage = function (m) { if (line === mine) hear(m.data); };
             mine.ws.onclose = function (e) { if (line === mine) broken(e.code); };
         }
@@ -99,12 +121,41 @@
         function broken(code) {
             const l = line, t = now();
             cut();
+            if (!gone) gone = t;
+            if (code === OVER) since = -Infinity;                    /* the room says that our pass is too old, whatever our clock says */
+            if (code === CODES.off) { gone = 0; chat.may('off'); }
             if (ASKS.includes(code)) { waits = true; clear(); return; }
             if (code === CODES.full) { next = t + FULL; clear(); return; }
             if (l.open && t - l.open > GOOD) tries = 0;
             if (tries >= TRIES.length) { waits = true; clear(); return; }
             next = t + TRIES[tries++] * 1000 * (0.8 + 0.4 * random());      /* not everybody at the same moment */
             if (!hold) hold = t + HOLD;
+        }
+
+        /* what a line needs, also while nobody looks at the page */
+        function tend() {
+            const t = now(), l = line;
+            if (l && !l.open && t - l.at > ANSWER) broken(0);
+            if (l && l === line && l.open) {
+                if (l.asked && t - l.asked > l.may) { tries = 0; broken(0); next = t; }                /* it was good until now: don't wait */
+                else if (!l.asked && quiet(l) > PING) ping(PONG);
+            }
+            if (!line && way && o.me()) { if (time() - since > OLD) { asks = true; pass(); } else if (!waits && t >= next) connect(); }
+            if (gone && !tells && t - gone > LOST) chat.lost(tells = true);
+        }
+        const quiet = function (l) { return Math.abs(time() - l.heard); };
+        function ping(may) { line.asked = now(); line.may = may; line.ws.send('{"ping":1}'); }
+        function wake() {
+            if (line && line.open && quiet(line) > 1000) { if (!line.asked) ping(QUICK); else line.may = Math.min(line.may, QUICK); }
+            if (!line && !waits) next = Math.min(next, now());
+            tend();
+        }
+
+        /* Every few seconds. Much later than that: the computer was asleep, and nobody tells the page. */
+        function pulse() {
+            const t = time(), slept = beat !== null && Math.abs(t - beat) > SLEPT;
+            beat = t;
+            if (slept) wake(); else tend();
         }
 
         /* where you are, when it is new. now_: also when it was just said */
@@ -137,6 +188,11 @@
             let m = null;
             try { m = JSON.parse(text); } catch (e) { /* nonsense */ }
             if (!m || typeof m !== 'object') return;
+            const gap = heard === null ? null : time() - heard;
+            heard = time();
+            line.heard = heard;
+            line.asked = gone = 0;
+            if (tells) chat.lost(tells = false);
             const here = list(m['in']);
             /* after a broken line: who isn't there any more? */
             if (line.first) { line.first = false; hold = 0; Array.from(all.keys()).forEach(function (id) { if (!here.some(function (c) { return c[0] === id; })) drop(id); }); }
@@ -144,7 +200,10 @@
             list(m.at).forEach(function (p) { go(all.get(p[0]), p.slice(1)); });
             list(m.name).forEach(function (n) { const one = all.get(n[0]); if (one) one.w.tag = tag(n[1], n[2]); });
             list(m.look).forEach(function (l) { if (all.has(l[0]) && typeof l[1] === 'string') look(all.get(l[0]), l[1], l[2]); });
-            if (VOICES.includes(m.chat)) chat.may(line.voice = m.chat);
+            if (VOICES.includes(m.chat)) chat.may(m.chat);
+            /* the news before the answer may have come first: what counts is how long it was quiet before this line */
+            if (line.gap === undefined) line.gap = gap;
+            if (m.missed !== undefined) chat.missed({ list: Array.isArray(m.missed) ? list(m.missed).map(old).filter(Boolean) : null, gap: line.gap });
             list(m.said).forEach(spoken);
             if (typeof m.no === 'string') chat.no(m.no);
             list(m.report).forEach(function (r) { chat.sealed(r[0], typeof r[1] === 'string' ? r[1] : null); });
@@ -162,6 +221,8 @@
             if (m[1] !== 0 && !isId(m[1]) || typeof m[2] !== 'string' || typeof m[4] !== 'string') return;
             chat.said(m[1] === 0 ? o.me() : one ? one.w : null, { number: String(m[0]), name: m[2].slice(0, 32), badge: m[3] === true, text: m[4].slice(0, 400), mine: m[1] === 0 });
         }
+        /* [number, 1 when it is your own, name, badge, text] */
+        function old(m) { return typeof m[2] === 'string' && typeof m[4] === 'string' ? { number: String(m[0]), name: m[2].slice(0, 32), badge: m[3] === true, text: m[4].slice(0, 400), mine: m[1] === 1 } : null; }
         const tag = function (name, badge) { return { name: String(name).slice(0, 32), badge: badge === true }; };
         /* [x * 10, y * 10, way, walking] → a place on the map, or null */
         function spot(p) {
@@ -250,14 +311,13 @@
         /* ---------- one moment ---------- */
 
         function step(past) {
+            tend();
             const t = now(), l = line;
-            if (l && !l.open && t - l.at > ANSWER) broken(0);
-            if (l && l === line && l.open) {
-                if (!l.told && t - l.open > 700) { l.told = true; o.shown(); if (l.voice === 'off') chat.may('off'); }
+            if (l && l.open) {
+                if (!l.told && t - l.open > 700) { l.told = true; o.shown(); }
                 if (l.first && t - l.open > FIRST) { l.first = false; clear(); }       /* nobody is there */
                 say();
             }
-            if (!line && way && !waits && o.me() && t >= next && t - since < OLD) connect();
             if (hold && t > hold) clear();
             all.forEach(function (one) {
                 if (!one.shows && t - one.since > PLAIN) wear(one, o.guest());
@@ -268,8 +328,8 @@
         return {
             town: town, step: step, talk: talk, report: report,
             open: function () { return !!way; },                 /* is there a way into the room? */
-            rest: function () { say(true, true); },
-            leave: function () { way = null; waits = false; tries = 0; next = 0; cut(); clear(); }
+            rest: function () { say(true, true); }, pulse: pulse, wake: wake,
+            leave: function () { way = null; waits = asks = tells = false; tries = 0; next = 0; gone = 0; heard = null; cut(); clear(); }
         };
     }
 

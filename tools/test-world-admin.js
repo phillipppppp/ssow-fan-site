@@ -198,7 +198,7 @@ async function site(gate) {
         await test('town: how many are here, and one switch that closes it for everybody', async function () {
             await b.push('Town'); await b.says('The town square is open'); await b.says('3 whales are walking around'); await b.says('3 players have logged in, 3 of them have a name');
             await b.says('take the holder role away in Discord');
-            await b.push('Close the town square'); await b.push('Yes, close it'); await b.says('The town square is closed');
+            await b.push('Close the town square'); await b.says('to stop that at once, turn seeing each other off first'); await b.push('Yes, close it'); await b.says('The town square is closed');
             assert.strictEqual((await t.still(deez)).why, 'closed');
             await b.push('Open the town square'); await b.push('Yes, open it'); await b.says('The town square is open');
             assert.ok((await t.still(deez)).you || true);

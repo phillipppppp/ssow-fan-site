@@ -120,7 +120,7 @@ async function scan() {
     const files = fs.readdirSync(WORLD).filter(function (f) { return /\.(js|html)$/.test(f); }), visitors = files.filter(function (f) { return f !== 'try.js'; });
     const text = function (f) { return fs.readFileSync(path.join(WORLD, f), 'utf8'); }, code = function (f) { return text(f).replace(/\/\*[\s\S]*?\*\//g, ''); };
     await test('code: nothing in the town can connect a wallet or ask it to sign', function () {
-        const left = files.concat(fs.readdirSync(WORLD).filter(function (f) { return /\.css$/.test(f); })).flatMap(function (f) { return (text(f).replace("'Never share your seed phrase. The team will never ask for it.'", '').match(/.{0,30}(\beth_\w+|_sign\b|signTyped|signMessage|eip-?\d{3,4}|delegate\.xyz|\bethereum\b|\bweb3|walletconnect|coinbase|metamask|seed phrase|private key|connect\w* (your |a |the )?wallet).{0,30}/gi) || []).map(function (m) { return f + ': ' + m.trim(); }); });
+        const left = files.concat(fs.readdirSync(WORLD).filter(function (f) { return /\.css$/.test(f); })).flatMap(function (f) { return (text(f).replace("'Never share your seed phrase. The team will never ask for it.'", '').replace(f === 'privacy.html' ? 'we look the address up on public Ethereum servers.' : /$^/, '').match(/.{0,30}(\beth_\w+|_sign\b|signTyped|signMessage|eip-?\d{3,4}|delegate\.xyz|\bethereum\b|\bweb3|walletconnect|coinbase|metamask|seed phrase|private key|connect\w* (your |a |the )?wallet).{0,30}/gi) || []).map(function (m) { return f + ': ' + m.trim(); }); });
         assert.deepStrictEqual(left, []);
         assert.match(text('gate.js'), /'No wallet connection needed\.'/);
     });
@@ -645,12 +645,11 @@ async function wallets(at) {
             await b.eval('World.gate.beat()'); await b.says('#7790 isn’t in your checked wallets'); assert.strictEqual(await b.where(), '0 false', 'nobody walks with a whale that is sold');
             await w.pick(9001); await b.inside(9001);
         });
-        await test('checks: when the list of whales is old it says so, until it no longer is', async function () {
-            const NOTE = 'New trades can take longer to show right now.';
-            await b.menu(); await b.push('Choose my whale'); await b.says('Choose your whale'); await sleep(400); assert.ok(!(await b.card()).includes(NOTE)); await b.push('Back to the square');
-            await b.dev({ does: 'indexer', hours: 41 }); await b.dev({ does: 'clock', add: 6 * MINUTE }); await b.menu(); await b.push('Choose my whale'); await b.says(NOTE); assert.strictEqual(await w.whales(), '#9001 #4203');
-            await b.push('Add another wallet'); await b.dev({ does: 'whales', wallet: NONE, whales: [] }); await w.paste(NONE); await b.says('There is no OG whale in this wallet right now. Is it in another one? ' + NOTE); await b.push('Back to the square');
-            await b.dev({ does: 'indexer' }); await b.dev({ does: 'clock', add: 6 * MINUTE }); await b.menu(); await b.push('Choose my whale'); await b.wait('!document.getElementById("card").innerText.includes(' + JSON.stringify(NOTE) + ')', 'the note goes'); await b.push('Back to the square');
+        await test('checks: while the indexer is behind, a new whale is there at once, because Ethereum knows it', async function () {
+            await b.dev({ does: 'indexer', hours: 41 }); await b.dev({ does: 'whales', wallet: THREE, whales: [4203, 9001, 7976] }); await b.dev({ does: 'clock', add: 6 * MINUTE });
+            await b.menu(); await b.push('Choose my whale'); await b.wait('document.getElementById("card").innerText.includes("#7976")', 'the new one'); assert.strictEqual(await w.whales(), '#9001 #4203 #7976');
+            await b.push('Back to the square'); await b.dev({ does: 'indexer' }); await b.dev({ does: 'whales', wallet: THREE, whales: [4203, 9001] }); await b.dev({ does: 'clock', add: 6 * MINUTE });
+            await b.menu(); await b.push('Choose my whale'); await b.wait('!document.getElementById("card").innerText.includes("#7976")', 'as before'); await b.push('Back to the square');
         });
         await test('checks: another wallet, all wallets at a glance, and one that goes again', async function () {
             await b.menu(); await b.push('Choose my whale'); await b.push('Add another wallet'); await b.asks(); await w.prove(ONE); assert.strictEqual(await w.whales(), '#9001 #4203 #8541');

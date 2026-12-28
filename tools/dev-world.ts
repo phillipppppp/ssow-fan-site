@@ -56,12 +56,14 @@
 // ============================================================
 
 import { createDiscord } from '../supabase/functions/whale-world/discord.ts';
+import { createEthereum } from '../supabase/functions/whale-world/ethereum.ts';
 import { createHandler } from '../supabase/functions/whale-world/handler.ts';
 import { createIndexer } from '../supabase/functions/whale-world/indexer.ts';
 import { createOpenSea } from '../supabase/functions/whale-world/opensea.ts';
 import { createProof } from '../supabase/functions/whale-world/proof.ts';
 import { makeLocalDb } from './dev-backend.ts';
 import { APP, pretendDiscord, withoutSecret } from './world-discord.ts';
+import { pretendEthereum } from './world-ethereum.ts';
 import { KEY, LOGIN, pretendWallets, type Wallet } from './world-opensea.ts';
 import { CROWD, homeRoom } from './world-room.ts';
 
@@ -110,9 +112,14 @@ const secrets = real ? Deno.env.toObject() : { OPENSEA_API_KEY: KEY, WORLD_INDEX
 const checks = !!(real && secrets.OPENSEA_API_KEY && secrets.WORLD_INDEXER_USER && secrets.WORLD_INDEXER_PASSWORD);
 const turn = (on: boolean) => client.rpc('ww_mark', { p_what: 'checked', p_at: on ? new Date(now()).toISOString() : null });
 await turn(checks);
+/* the pretend Ethereum knows the same wallets as the pretend indexer, but its news are never old */
+const eth = pretendEthereum(), inWallets = () => { const w = pretendEthereum(); sea.wallets.forEach((x, a) => x.whales.forEach((n, i) => i % 2 ? w.guard(n, a) : w.owner.set(n, a))); return w; };
+const awake = (on: boolean) => eth.servers.forEach((s) => eth.mood.set(s, on ? inWallets : 'down'));
+awake(true);
 const proof = createProof({
     opensea: createOpenSea({ key: () => secrets.OPENSEA_API_KEY, now, ...(real ? {} : { ask: sea.opensea.ask }) }),
-    indexer: createIndexer({ login: () => ({ user: secrets.WORLD_INDEXER_USER, password: secrets.WORLD_INDEXER_PASSWORD }), now, ...(real ? {} : { ask: sea.indexer.ask }) })
+    indexer: createIndexer({ login: () => ({ user: secrets.WORLD_INDEXER_USER, password: secrets.WORLD_INDEXER_PASSWORD }), now, ...(real ? {} : { ask: sea.indexer.ask }) }),
+    ethereum: createEthereum(real ? {} : { ask: eth.ask, servers: eth.servers, pause: 50, now })
 });
 const discord = createDiscord(real ? { settings: () => real, ask: withoutSecret(real.client), now } : { settings: () => APP, ask: pretend.ask, now });
 const crowded = Deno.args.includes('--crowd') && !real, room = homeRoom({ now, home, crowd: crowded });
@@ -188,7 +195,7 @@ const DOES: Record<string, (b: any) => unknown> = {
     nick(b) { account(b.id).nick = b.nick; return true; },
     discord(b) { pretend.mood = b.down === true ? 'down' : 'good'; return { down: b.down === true }; },
     opensea(b) { sea.opensea.mood = b.down === true ? 'down' : 'good'; return { down: b.down === true }; },
-    indexer(b) { sea.indexer.mood = b.down === true ? 'down' : 'good'; sea.indexer.hours = b.hours ?? 0; return { down: b.down === true }; },
+    indexer(b) { sea.indexer.mood = b.down === true ? 'down' : 'good'; sea.indexer.hours = b.hours ?? 0; awake(b.down !== true); return { down: b.down === true }; },
     wallets: () => WALLETS.map(([wallet, what]) => ({ wallet, what, bio: walletAt(wallet).bio })),
     bio(b) { walletAt(b.wallet).bio = b.bio === null ? null : String(b.bio); return true; },
     whales(b) { walletAt(b.wallet).whales = b.whales; return true; },

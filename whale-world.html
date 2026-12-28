@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Whale World | Secret Society of Whales</title>
+    <!-- what Discord and X show under a link; the picture is made by tools/world-link.js -->
+    <meta name="description" content="A cosy pixel town where you walk around as your own Pixel Whale. For OG whale holders of the Secret Society of Whales.">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Whale World">
+    <meta property="og:description" content="A cosy pixel town where you walk around as your own Pixel Whale. For OG whale holders of the Secret Society of Whales.">
+    <meta property="og:url" content="https://ssow-fan-site.vercel.app/whale-world.html">
+    <meta property="og:image" content="https://ssow-fan-site.vercel.app/images/world-link.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Pixel Whales by the whale fountain on the town square at sunset">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="images/favicon-180.png">
+    <script>
+        /* Dark or light, decided before anything is drawn so the page never
+           flashes the wrong colours: the visitor's own pick, else the device
+           setting. theme.js makes the 🌙/☀️ button work; colours live in theme.css. */
+        (function (d) {
+            var t = null;
+            try { t = localStorage.getItem('ssow-theme'); } catch (e) {}
+            if (t !== 'dark' && t !== 'light') {
+                t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+            }
+            d.setAttribute('data-theme', t);
+            d.style.colorScheme = t;   /* so even the blank before the styles load is the right colour */
+        })(document.documentElement);
+    </script>
+    <script defer src="theme.js"></script>
+    <link rel="stylesheet" href="theme.css">
+    <link rel="stylesheet" href="base.css">
+    <link rel="stylesheet" href="whale-world.css">
+    <script>
+        /* Runs before <body> paints: if the boot screen already played
+           this session, mark the document so CSS skips it outright.
+           Deferring this to a file would flash the intro on every page. */
+        try {
+            if (sessionStorage.getItem('ssow-booted')) {
+                document.documentElement.classList.add('booted');
+            }
+            sessionStorage.setItem('ssow-booted', '1');
+        } catch (e) { /* private mode - the intro just plays again */ }
+    </script>
+</head>
+<body>
+<div class="Boot" aria-hidden="true">
+    <div class="Boot-inner">
+        <p class="Boot-mark">Secret Society of Whales</p>
+        <div class="Boot-bar"><span></span></div>
+    </div>
+</div>
+
+<header>
+
+    <nav class="Nav" aria-label="Main">
+        <a class="Nav-logo" href="index.html" aria-label="Secret Society of Whales — home">
+            <img src="images/OG_logo-nav.webp" alt="" width="46" height="39">
+            <span class="Nav-brand" aria-hidden="true">SSoW</span>
+        </a>
+        <div class="Nav-links">
+            <a href="index.html">Home</a>
+            <a href="history.html">Whalestory</a>
+            <a href="meme.html">Meme</a>
+            <a href="idcard.html">ID Generator</a>
+            <a href="minigames.html">Minigames</a>
+        </div>
+        <a class="Nav-cta" href="game.html">Play Whale Road</a>
+        <button type="button" class="Theme-toggle" aria-label="Switch between dark and light mode" title="Dark or light mode"><span class="Theme-toggle-moon" aria-hidden="true">🌙</span><span class="Theme-toggle-sun" aria-hidden="true">☀️</span></button>
+    </nav>
+
+</header>
+
+<main>
+    <section class="Intro">
+        <h1 data-stroke-text>Whale World</h1>
+        <p class="Tagline">Walk around as your own Pixel Whale, in a cosy town by the sea.</p>
+    </section>
+
+    <!-- the pictures come from the real game: tools/world-page-art.js -->
+    <section class="Welcome" aria-label="Go in">
+        <img src="images/world-page/town.webp" width="1600" height="760" fetchpriority="high"
+             alt="Four Pixel Whales around the whale fountain on the town square at sunset">
+        <div class="Welcome-in">
+            <a class="Btn Welcome-go" href="world/">Enter Whale World</a>
+            <p>For verified OG whale holders of the SSoW Discord</p>
+        </div>
+    </section>
+
+    <section aria-labelledby="doTitle">
+        <h2 class="Part-title" id="doTitle">What you can do in town</h2>
+        <ul class="Things">
+            <li class="Thing">
+                <img src="images/world-page/walk.webp" width="800" height="600" loading="lazy" alt="Two Pixel Whales walking towards each other">
+                <h3>Walk as your own whale</h3>
+                <p>Pick one of your OG whales. It walks with all of its traits.</p>
+            </li>
+            <li class="Thing">
+                <img src="images/world-page/doors.webp" width="800" height="600" loading="lazy" alt="A Pixel Whale at the door of the Whale Arcade at night">
+                <h3>Step into the games</h3>
+                <p>The doors lead to the Cigar Lounge, the Whale Arcade and the Pool Hall.</p>
+            </li>
+            <li class="Thing">
+                <img src="images/world-page/snow.webp" width="800" height="600" loading="lazy" alt="The town square covered in snow">
+                <h3>See the day go by</h3>
+                <p>Morning, sunset and night come when they do where you are. In winter it snows.</p>
+            </li>
+            <li class="Thing">
+                <img src="images/world-page/new-year.webp" width="800" height="600" loading="lazy" alt="Fireworks and party lights over a big 2027 on the town square">
+                <h3>Ring in the New Year</h3>
+                <p>Be in town on 31 December for the countdown and the fireworks.</p>
+            </li>
+        </ul>
+    </section>
+
+    <div class="Ways">
+        <section class="Way" aria-labelledby="inTitle">
+            <h2 class="Part-title" id="inTitle">How to get in</h2>
+            <ol>
+                <li>Log in with Discord.</li>
+                <li>Show that a whale is yours with a code in your OpenSea bio.</li>
+                <li>Pick your whale and a name.</li>
+            </ol>
+            <p class="Way-note">No wallet connection needed.</p>
+        </section>
+        <section class="Way" aria-labelledby="newTitle">
+            <h2 class="Part-title" id="newTitle">Not verified yet?</h2>
+            <ol>
+                <li>Join the <a href="https://discord.com/invite/bbjkvw29VY" target="_blank" rel="noopener noreferrer">SSoW Discord</a>.</li>
+                <li>Verify your OG whale in #whale-wallet-verification. Then you get the holder role.</li>
+                <li>Come back here and log in with the same Discord account.</li>
+            </ol>
+            <p class="Way-note">No whale yet? <a href="https://opensea.io/collection/secretsocietyofwhales" target="_blank" rel="noopener noreferrer">See the OG collection</a></p>
+        </section>
+    </div>
+
+    <p class="Small"><a href="world/privacy.html">Privacy in Whale World</a></p>
+</main>
+
+<footer class="Footer" data-footer></footer>
+
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script defer src="strokeText.js"></script>
+<script defer src="footer.js"></script>
+<script defer src="data/gold.js"></script>
+<script defer src="easteregg.js"></script>
+</body>
+</html>

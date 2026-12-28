@@ -1028,7 +1028,7 @@ Your phone can open the test version over your home Wi-Fi, so nothing has to be 
 
 ## Later phases (plan only)
 
-### The page of its own (approved and built 2026-12-28, not live)
+### The page of its own (LIVE since 2026-12-28, 14:36)
 
 Decided by the owner: Whale World is a main game, so it gets a page of its own and **no card on the Minigames page**. No link in the menu of the other pages and no button on the home page. This replaces every older line about a menu link or a Minigames card.
 
@@ -1187,3 +1187,4 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 - **2026-12-28, night, the security review (at home, nothing live):** two attacks, the second by a fresh agent, and the repairs of both with their tests, see [the security review](#the-security-review-of-seeing-each-other-and-the-chat). Passed. To go live after 09:00, once the owner writes “go”, together with the messages while you are away, the new privacy sentence, the keys and the sign-out repair, in this order: the room at Cloudflare, the login server (no new file for the database), the site. Both switches stay on “Only testers”.
 - **2026-12-28, 09:08 to about 09:20, LIVE** (merge 231b09a), after the owner's “go”: the messages while you are away, the new privacy sentence, the keys, the sign-out repair and everything from the security review. In this order: the room at Cloudflare, the function `whale-world` (version 6), the site. Checked: no other function changed, all 215 files are live as rehearsed on both sites, all game pages open without errors, Whale 2048 plays with its contest running, and both switches are on “Only testers”. No existing name looks like a link. Reserving a name never touches players who have it already: they log in and keep it (new test). Next: the 20-minute test with the testers.
 - **2026-12-28, the test with the testers: everything between players passed.** Four players on a computer, an iPhone, two Androids and a Mac: walking, chat, a link that was stopped, hiding, coming back after two minutes away, a door and the way back, mute and report. Still to do on the live admin page: the database shows no chat switched off, no report deleted and no new reserved names today. After that “Everybody” is the owner’s decision.
+- **2026-12-28, 14:35 to 14:45, THE LAUNCH** (merge 5044712), after the owner's “launch it”: the page `whale-world.html` and the function `whale-world` (version 7), in which “Everybody” can be switched on. The room at Cloudflare and the database didn't change. All 222 files on both sites are as rehearsed, all pages open without errors, Whale 2048 plays. Both switches still stood on “testers” then: the owner presses them on the admin page. The owner makes the post.

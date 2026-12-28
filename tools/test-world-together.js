@@ -169,7 +169,7 @@ function naps(pid, yes) {
     const n = Number(execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8' })); assert.ok(n > 1, 'the programs of the browser: ' + n);
 }
 
-/* the switch for everybody is locked until the review: this turns the room with testers, and makes both of them testers */
+/* this turns the room with testers, and makes both of them testers */
 const IDS = ['900000000000000101', '900000000000000102'];
 
 async function page(t, n, o) {
@@ -324,7 +324,7 @@ async function safe() {
         o = await page(t, null, { w: 1100, h: 900 }); await o.send('Page.navigate', { url: t.base + 'world/admin.html' }); await o.wait('document.getElementById("signin") && document.getElementById("signin").getClientRects().length', 'the admin page');
         await test('owner: the chat is off, and turned on for testers it is there at once', async function () {
             await o.eval('document.getElementById("pw").value = ' + JSON.stringify(t.gate.password) + '; document.getElementById("signForm").requestSubmit();0'); await o.wait('document.getElementById("tabTown").getClientRects().length', 'signed in'); await press(o, 'Town', 'main'); await shows('The chat is off'); if (shots) await o.picture(path.join(shots, 'admin-off.png'));
-            await press(o, 'Chat for everybody', '#town'); await press(o, 'Yes, everybody can chat', '#town'); await shows('after the security review'); await press(o, 'Chat for testers', '#town'); await press(o, 'Yes, testers can chat', '#town'); await shows('Only testers can chat');
+            await press(o, 'Chat for everybody', '#town'); await press(o, 'Yes, everybody can chat', '#town'); await shows('Everybody in town can chat'); await press(o, 'Chat for testers', '#town'); await press(o, 'Yes, testers can chat', '#town'); await shows('Only testers can chat');
             await a.wait('document.getElementById("chat").getClientRects().length', 'the box', 2000); await c.click('#talk');
         });
         await test('mute: click a name, and it offers to mute or report; a second click closes it', async function () {
@@ -464,7 +464,7 @@ async function admin() {
             await wait(/Everybody walks alone Nobody sees the whales of others\. Our server at Cloudflare refuses every connection\. 1 player is a tester/); assert.ok(!/Turn it off/.test(await text()));
             await push('Only testers'); await wait(/Testers see each other, within 5 minutes/); await push('Yes, only testers'); await wait(/Only testers see each other/);
         });
-        await test('admin: everybody is locked until the security review, and it says so', async function () { await push('Everybody'); await push('Yes, everybody'); await wait(/Only testers for now\. “Everybody” comes after the security review\./); assert.strictEqual((await t.admin('admin_town')).together, 'testers'); });
+        await test('admin: everybody can be let in', async function () { await push('Everybody'); await push('Yes, everybody'); await wait(/Turn it off/); await wait(/(^| )Whales see each other/); assert.strictEqual((await t.admin('admin_town')).together, 'everybody'); });
         await test('admin: off again', async function () { await push('Turn it off'); await push('Yes, turn it off'); await wait(/Nobody sees the whales of others/); assert.strictEqual((await t.admin('admin_town')).together, 'off'); });
         await test('admin: nothing sticks out on a phone, and no errors', async function () { assert.ok(await b.eval('document.documentElement.scrollWidth <= innerWidth')); assert.deepStrictEqual(b.errors, []); });
     } finally { if (b) await b.close(); await t.close(); }

@@ -2258,11 +2258,11 @@ await test('room: when anything about it is broken or missing, you walk as befor
     freshRoom(); await pg.exec('alter function ww_room_pass(text, text, timestamptz) rename to ww_gone');
     try { let r: Any; const log = await logged(async () => { r = await call('beat', x); }); same([r.status, r.town], [200, null]); yes(!log.includes(a.id), log); } finally { await pg.exec('alter function ww_gone(text, text, timestamptz) rename to ww_room_pass'); }
 });
-await test('admin: the switch for the room, and never “everybody” before the security review', async () => {
+await test('admin: the switch for the room: testers, everybody, off', async () => {
     await fresh();
     let r = await admin('admin_together', { mode: 'testers' });
     same([r.status, (await admin('admin_town')).together], [200, 'testers']); same(room.orders, [{ url: ROOM + '/switch', mode: 'testers', at: clock }]);
-    r = await admin('admin_together', { mode: 'everybody' }); same([r.status, r.why, (await admin('admin_town')).together, room.orders.length], [409, 'not_ready', 'testers', 1]); yes(/security review/.test(r.error), r.error);
+    clock += 1; r = await admin('admin_together', { mode: 'everybody' }); same([r.status, r.late, (await admin('admin_town')).together, room.orders.at(-1)], [200, false, 'everybody', { url: ROOM + '/switch', mode: 'everybody', at: clock }]);
     clock += 1; r = await admin('admin_together', { mode: 'off' }); same([r.status, r.late, (await admin('admin_town')).together, room.orders.at(-1).mode], [200, false, 'off', 'off']);
     for (const bad of [undefined, 'on', true]) same((await admin('admin_together', { mode: bad })).status, 400);
 });
@@ -2276,11 +2276,11 @@ await test('admin: when Cloudflare doesn’t answer, the room can’t go on, but
 });
 /* ---------- the chat: its switch, mutes and reports ---------- */
 
-await test('chat: its switch is its own, begins with off, and never “everybody” before the security review', async () => {
+await test('chat: its switch is its own, begins with off, and goes to testers, everybody and off', async () => {
     await fresh(); await mode('testers'); const x = await checkedIn(a); await admin('admin_tester', { id: a.id, tester: true });
     const now_ = async () => [(await admin('admin_town')).chat, (await admin('admin_town')).together, (await opened(await call('beat', x)))?.talk];
     same(await now_(), ['off', 'testers', false]); let r = await admin('admin_chat', { mode: 'testers' }); same(r.status, 200); same(room.orders, [{ url: ROOM + '/switch', chat: 'testers', at: clock }]); same(await now_(), ['testers', 'testers', true]);
-    r = await admin('admin_chat', { mode: 'everybody' }); same([r.status, r.why, room.orders.length], [409, 'not_ready', 1]); yes(/security review/.test(r.error), r.error); same(await now_(), ['testers', 'testers', true]);
+    clock += 1; r = await admin('admin_chat', { mode: 'everybody' }); same([r.status, r.late, room.orders.at(-1)], [200, false, { url: ROOM + '/switch', chat: 'everybody', at: clock }]); same(await now_(), ['everybody', 'testers', true]);
     clock += 1; r = await admin('admin_chat', { mode: 'off' }); same([r.status, r.late, room.orders.at(-1).chat], [200, false, 'off']); same(await now_(), ['off', 'testers', false], 'whales still see each other');
     for (const bad of [undefined, 'on', 1]) same((await admin('admin_chat', { mode: bad })).status, 400);
 });

@@ -546,7 +546,7 @@ Built since 27 December 2026. **Live since the same day, with the switch OFF.** 
 - Only see other whales walk, with their username. No chat (since then: [Part 4](#part-4-chat)), no emotes. At most 20 players; the rest walk alone.
 - Only checked holders, with a short pass from our login server. Whale numbers, wallets and Discord names never go to anybody else.
 - The server checks everything: speed, position, the size of messages and how often they come.
-- A switch on the admin page: Off, Testers only, Everybody. It begins with Off, and then the server refuses every connection. **Everybody stays locked until the security review has passed** (`REVIEWED` in `admin.ts`).
+- A switch on the admin page: Off, Testers only, Everybody. It begins with Off, and then the server refuses every connection. Everybody was locked until the security review had passed; the owner unlocked it on 28 December 2026.
 - If Cloudflare fails or the free limit is used up, everybody walks alone.
 - Players are visible from the start and can hide in the profile. One line the first time: "Other holders can see your whale and name. You can hide in your profile." The same goes into the privacy note.
 

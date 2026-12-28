@@ -120,7 +120,7 @@ async function scan() {
     const files = fs.readdirSync(WORLD).filter(function (f) { return /\.(js|html)$/.test(f); }), visitors = files.filter(function (f) { return f !== 'try.js'; });
     const text = function (f) { return fs.readFileSync(path.join(WORLD, f), 'utf8'); }, code = function (f) { return text(f).replace(/\/\*[\s\S]*?\*\//g, ''); };
     await test('code: nothing in the town can connect a wallet or ask it to sign', function () {
-        const left = files.concat(fs.readdirSync(WORLD).filter(function (f) { return /\.css$/.test(f); })).flatMap(function (f) { return (text(f).replace("'Never share your seed phrase. The team will never ask for it.'", '').match(/.{0,30}(\beth_\w+|_sign\b|signTyped|signMessage|eip-?\d{3,4}|delegate\.xyz|\bethereum\b|\bweb3|walletconnect|coinbase|metamask|seed phrase|private key|connect\w* (your |a |the )?wallet).{0,30}/gi) || []).map(function (m) { return f + ': ' + m.trim(); }); });
+        const left = files.concat(fs.readdirSync(WORLD).filter(function (f) { return /\.css$/.test(f); })).flatMap(function (f) { return (text(f).replace("'Never share your seed phrase. The team will never ask for it.'", '').replace(f === 'privacy.html' ? 'we look the address up on public Ethereum servers.' : /$^/, '').match(/.{0,30}(\beth_\w+|_sign\b|signTyped|signMessage|eip-?\d{3,4}|delegate\.xyz|\bethereum\b|\bweb3|walletconnect|coinbase|metamask|seed phrase|private key|connect\w* (your |a |the )?wallet).{0,30}/gi) || []).map(function (m) { return f + ': ' + m.trim(); }); });
         assert.deepStrictEqual(left, []);
         assert.match(text('gate.js'), /'No wallet connection needed\.'/);
     });

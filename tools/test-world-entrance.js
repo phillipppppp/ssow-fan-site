@@ -645,6 +645,13 @@ async function wallets(at) {
             await b.eval('World.gate.beat()'); await b.says('#7790 isn’t in your checked wallets'); assert.strictEqual(await b.where(), '0 false', 'nobody walks with a whale that is sold');
             await w.pick(9001); await b.inside(9001);
         });
+        await test('checks: when the list of whales is old it says so, until it no longer is', async function () {
+            const NOTE = 'New trades can take longer to show right now.';
+            await b.menu(); await b.push('Choose my whale'); await b.says('Choose your whale'); await sleep(400); assert.ok(!(await b.card()).includes(NOTE)); await b.push('Back to the square');
+            await b.dev({ does: 'indexer', hours: 41 }); await b.dev({ does: 'clock', add: 6 * MINUTE }); await b.menu(); await b.push('Choose my whale'); await b.says(NOTE); assert.strictEqual(await w.whales(), '#9001 #4203');
+            await b.push('Add another wallet'); await b.dev({ does: 'whales', wallet: NONE, whales: [] }); await w.paste(NONE); await b.says('There is no OG whale in this wallet right now. Is it in another one? ' + NOTE); await b.push('Back to the square');
+            await b.dev({ does: 'indexer' }); await b.dev({ does: 'clock', add: 6 * MINUTE }); await b.menu(); await b.push('Choose my whale'); await b.wait('!document.getElementById("card").innerText.includes(' + JSON.stringify(NOTE) + ')', 'the note goes'); await b.push('Back to the square');
+        });
         await test('checks: another wallet, all wallets at a glance, and one that goes again', async function () {
             await b.menu(); await b.push('Choose my whale'); await b.push('Add another wallet'); await b.asks(); await w.prove(ONE); assert.strictEqual(await w.whales(), '#9001 #4203 #8541');
             assert.strictEqual(await b.asks(), 'wallet_code wallet_check', 'the whales came with the check, so nobody has to look once more');

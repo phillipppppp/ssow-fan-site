@@ -318,6 +318,8 @@ export function createHandler(db: Any, deps: {
             return is && await room.pass(who, is);
         } catch { return null; }
     }
+    /* the same after a question about wallets. old: the lists of whales are, so a new trade can be missing */
+    const aboutWallets = async (player: string) => ({ ...await aboutYou(player), old: await proof.behind(may(player)), now: now() });
     /* "no", with everything the page needs to go on */
     const refused = async (why: string, player: string) => new No(409, why, undefined, { ...await aboutYou(player), now: now() });
 
@@ -420,13 +422,13 @@ export function createHandler(db: Any, deps: {
             await onlyWhenChecking(player);
             await limit('code', '', player);
             const asked = now(), found = await proof.atOnce(wallet, may(player));
-            if (found?.whales.length === 0) throw await refused('no_whales', player);
+            if (found?.whales.length === 0) throw new No(409, 'no_whales', undefined, await aboutWallets(player));
             const state = await run('ww_code_new', {
                 p_player: player, p_wallet: wallet, p_code: proof.code(), p_most: WALLETS, p_now: iso(now()), p_until: iso(now() + CODE_LASTS), p_whales: found && found.whales, p_asked: found && iso(asked), p_staked: found && found.staked
             });
             if (state === 'full') throw await refused(state, player);
             if (state === 'mine') await look(player, LOOK_NOW, true);
-            return { ...await aboutYou(player), now: now() };
+            return await aboutWallets(player);
         },
 
         async wallet_check(b) {
@@ -444,7 +446,7 @@ export function createHandler(db: Any, deps: {
             const state = await run('ww_wallet_add', { p_player: player, p_wallet: open.wallet, p_code: open.code, p_most: WALLETS, p_now: iso(now()) });
             if (state !== 'ok') throw await refused(state === 'full' ? state : 'code_over', player);
             await look(player, LOOK, true);                              // most lists have come with the code
-            return { ...await aboutYou(player), now: now() };
+            return await aboutWallets(player);
         },
 
         async wallet_look(b) {
@@ -452,7 +454,7 @@ export function createHandler(db: Any, deps: {
             await onlyWhenChecking(player);
             await limit('look', '', player);
             await look(player, LOOK_NOW, true);
-            return { ...await aboutYou(player), now: now() };
+            return await aboutWallets(player);
         },
 
         async wallet_drop(b) {

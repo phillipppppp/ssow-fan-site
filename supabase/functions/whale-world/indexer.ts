@@ -10,10 +10,13 @@
 //   createIndexer({ login }).atOnce(wallet, may)
 //       → the same with one question only: null also when there are more
 //         whales in it than one answer has
+//   createIndexer({ login }).behind(may)
+//       → are its news older than an hour, but still good enough?
 //
 // Its lists don't say how old they are. Every five minutes it is asked
-// how far it has read (index-status): when that is more than an hour
-// ago, its lists don't count, or a new whale would be missing.
+// how far it has read (index-status). Its lists count while that is not
+// more than three days ago; from an hour on the page says that new trades
+// can take longer. With news of the last hour all is as usual again.
 //
 // may() counts the questions: the indexer allows 60 a minute. When it is
 // away (two questions in a row without an answer) or had too many, nobody
@@ -30,7 +33,7 @@ const HOME = 'https://indexer.secretsocietyofwhales.com';
 const PATIENCE = 6000, TOGETHER = 20000;     // ms for one question, and for all pages of a wallet
 const PAGES = 30;                            // of 20 whales
 const QUIET = 30000;                         // ms without a question when it is away
-const BEHIND = 3600000;                      // ms: older news than this don't count
+const BEHIND = 3600000, TOO_FAR = 72 * BEHIND;      // ms: older news than this we call old; and older than that don't count
 const AGAIN = 300000;                        // ms between two looks at how old the news are
 const NEEDS = ['ownership', 'tenure', 'vault'];
 const BIG = 2000000;                         // bytes
@@ -47,7 +50,7 @@ export function createIndexer(o: {
     ask?: (url: string, init: RequestInit) => Promise<Response>;
 }) {
     const ask = o.ask ?? fetch, now = o.now ?? Date.now;
-    let state = { at: -Infinity, chain: null as string | null };      // chain: what it calls Ethereum; null: its news are too old
+    let state = { at: -Infinity, chain: null as string | null, old: false };      // chain: what it calls Ethereum; null: its news are too old to count
     let quiet = 0, missed = 0;               // until then nobody asks; so many questions in a row had no answer
     const noAnswer = (busy = false) => { if (++missed > 1 || busy) quiet = now() + QUIET; };
 
@@ -69,9 +72,10 @@ export function createIndexer(o: {
     async function upToDate(get: Get): Promise<string | null> {
         if (now() - state.at < AGAIN) return state.chain;
         const pair = (await get('/api/v1/index-status')).pairs.find((p: Any) => String(p.contract_address).toLowerCase() === OG);
-        const good = NEEDS.every((name) => pair.classes.some((c: Any) =>
-            c.data_class === name && c.initial_indexing_complete === true && Date.parse(c.last_refreshed_at ?? '') >= now() - BEHIND));
-        state = { at: now(), chain: good ? String(pair.chain) : null };
+        const since = (age: number) => NEEDS.every((name) => pair.classes.some((c: Any) =>
+            c.data_class === name && c.initial_indexing_complete === true && Date.parse(c.last_refreshed_at ?? '') >= now() - age));
+        const good = since(TOO_FAR);
+        state = { at: now(), chain: good ? String(pair.chain) : null, old: good && !since(BEHIND) };
         return state.chain;
     }
 
@@ -95,21 +99,24 @@ export function createIndexer(o: {
         return { whales: sorted(out), staked: sorted(staked), all: !cursor };
     }
 
-    async function list(wallet: string, may: May = () => Promise.resolve(true), most = PAGES) {
+    async function asks<T>(may: May = () => Promise.resolve(true), what: (get: Get) => Promise<T>): Promise<T | null> {
         const { user, password } = o.login();
         if (!user || !password || now() < quiet) return null;
         const login = 'Basic ' + btoa(String.fromCharCode(...new TextEncoder().encode(user + ':' + password)));
         const stop = new AbortController(), timer = setTimeout(() => stop.abort(new Away('too many pages, or too slow')), o.together ?? TOGETHER);
-        try { return await pages(wallet, getter(login, may, stop.signal), most); } catch (e) {
+        try { return await what(getter(login, may, stop.signal)); } catch (e) {
             console.error('No whales from the indexer:', e instanceof Away ? e.message : (e as Error)?.name);
             return null;
         } finally { clearTimeout(timer); }
     }
 
+    const list = (wallet: string, may?: May, most = PAGES) => asks(may, (get) => pages(wallet, get, most));
     const found = (it: Found | null): Found | null => it && { whales: it.whales, staked: it.staked };
     async function whalesOf(wallet: string, may?: May): Promise<Found | null> { return found(await list(wallet, may)); }
     async function atOnce(wallet: string, may?: May): Promise<Found | null> { const it = await list(wallet, may, 1); return it?.all ? found(it) : null; }
 
-    return { whalesOf, atOnce };
+    const behind = async (may?: May) => await asks(may, async (get) => { await upToDate(get); return state.old; }) === true;
+
+    return { whalesOf, atOnce, behind };
 }
 export type Indexer = ReturnType<typeof createIndexer>;

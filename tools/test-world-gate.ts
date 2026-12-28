@@ -2245,6 +2245,12 @@ await test('room: hiding asks Discord for the role too, gives no pass while the 
     await fresh(); await mode('everybody'); x = await checkedIn(a); await admin('admin_close', { closed: true }); let r = await call('unseen', { key: x.key, unseen: true }); yes(r.status !== 200 && !r.town, 'closed: ' + r.status);
     await fresh(); await mode('everybody'); x = await checkedIn(a); let n = 0; for (let i = 0; i < 80; i++) { r = await call('unseen', { key: x.key, unseen: i % 2 === 0 }); if (r.status === 200) n++; } same([n <= 60, n > 20, r.status], [true, true, 429]);
 });
+await test('admin: a name that is reserved later stays with whoever has it: they log in, walk and keep it', async () => {
+    await fresh(); await mode('everybody'); const x = await checkedIn(a); same((await name(x, 'champlification')).status, 200);
+    for (const n of ['Champ', 'Sir Champ', 'champlification']) same((await admin('admin_list_add', { name: n, inside: true })).status, 200);
+    clock += 1000; const k = await signIn(a), r = await call('enter', { key: k, whale: 4203 }); same([r.status, r.you.name, (await opened(r)).name], [200, 'champlification', 'champlification']); same((await call('beat', { key: k, ticket: r.ticket })).status, 200);
+    clock += 40 * DAY; const later = await call('enter', { key: await signIn(a), whale: 4203 }); same([later.status, later.you.name], [200, 'champlification'], 'also much later');
+});
 await test('room: when anything about it is broken or missing, you walk as before', async () => {
     await fresh(); await mode('everybody');
     const x = await checkedIn(a);

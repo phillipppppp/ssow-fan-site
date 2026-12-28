@@ -1028,13 +1028,14 @@ Your phone can open the test version over your home Wi-Fi, so nothing has to be 
 
 ## Later phases (plan only)
 
-### The page of its own (plan of 2026-12-28, not built, waits for the owner’s OK)
+### The page of its own (approved and built 2026-12-28, not live)
 
 Decided by the owner: Whale World is a main game, so it gets a page of its own and **no card on the Minigames page**. No link in the menu of the other pages and no button on the home page. This replaces every older line about a menu link or a Minigames card.
 
 - `whale-world.html`, in the style of the site, light and dark, computer and phone: a big picture of the square with the title and “Enter Whale World” (opens `world/`), what you can do there, how to get in, how to get verified. Our own pictures only.
 - It names meeting and chat only if “Everybody” is on by then.
-- No other page changes.
+- No other page changes, and none leads to it: the owner shares the link. `tools/test-world-release.js` checks that.
+- The pictures come from the real game: `node tools/world-page-art.js`.
 
 ### After the launch, decided by the owner
 

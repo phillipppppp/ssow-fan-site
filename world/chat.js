@@ -28,9 +28,13 @@
    Click or tap a name to mute or report. A mute goes by the name and
    stays in this browser. The muted one gets to know nothing.
 
+   On a computer there is a small box of emojis beside Send. They are
+   only text, and the server looks at them like at everything else.
+
    With keys: Enter or C opens it and goes into the field (at a door only
    C, because Enter goes in there), Enter sends, Enter without a word and
-   Escape close it. While you type, all other keys only write.
+   Escape close it. When the emojis are open, Escape closes only those.
+   While you type, all other keys only write.
 
    On a computer the box sits in the lower left corner. On a phone it is
    a sheet that opens with the button at the top, right above the keys.
@@ -41,6 +45,7 @@
 
     const LAST = 30, MOST = 100;         /* messages in the box; signs in one */
     const KNOWN = 9 * 60000, BLINK = 15000;      /* ms: for so long the room certainly remembers all; a shorter break than that is nothing to talk about */
+    const FACES = ['👋', '😀', '😂', '😍', '😎', '🥳', '😮', '😢', '😴', '🤔', '👍', '👏', '🤝', '🙏', '💪', '❤️', '🔥', '🎉', '✨', '🐳', '🌊'];
     const MUTES = 200;                   /* so many muted names are remembered */
     const SAFE = 'Never share your seed phrase. The team will never ask for it.';
     const WHY = {
@@ -67,7 +72,9 @@
         const close = make('button', { id: 'chat-close', className: 'Chat-close', type: 'button' }, [picture(['M5 5l10 10', 'M15 5L5 15'])]);
         const list = make('div', { id: 'chat-list', className: 'Chat-list', tabIndex: 0 }), note = make('p', { id: 'chat-note', className: 'Chat-note', hidden: true }), lost = make('p', { id: 'chat-lost', className: 'Chat-note', textContent: GONE, hidden: true });
         const field = make('input', { id: 'chat-text', type: 'text', maxLength: MOST, placeholder: 'Say something', autocomplete: 'off', enterKeyHint: 'send' }), go = make('button', { id: 'chat-send', className: 'Chat-send', type: 'submit', textContent: 'Send' });
-        const form = make('form', { id: 'chat-form', className: 'Chat-form', noValidate: true }, [field, go]), only = make('p', { id: 'chat-only', className: 'Chat-only', hidden: true });
+        const smile = make('button', { id: 'chat-smile', className: 'Chat-smile', type: 'button', title: 'Emojis' }, [picture(['M10 2.5a7.5 7.5 0 1 0 .01 0z', 'M7.4 7.8v.6', 'M12.6 7.8v.6', 'M6.6 11.8q3.4 3.6 6.8 0'])]);
+        const faces = make('div', { id: 'chat-faces', className: 'Chat-faces', hidden: true }, FACES.map(function (f) { return make('button', { type: 'button', textContent: f }); }));
+        const form = make('form', { id: 'chat-form', className: 'Chat-form', noValidate: true }, [field, smile, faces, go]), only = make('p', { id: 'chat-only', className: 'Chat-only', hidden: true });
         let voice = 'off', is = false, sent = '';      /* is: the box is open; sent: on its way, until it comes back */
         const mutedBy = make('button', { id: 'chat-muted', className: 'Chat-muted', type: 'button', hidden: true });
         let mutes = [], showsMutes = false, acts = null;      /* acts: the buttons below a message whose name you picked */
@@ -80,6 +87,10 @@
         list.setAttribute('aria-label', 'Messages');
         note.setAttribute('role', 'status');
         lost.setAttribute('role', 'status');
+        smile.setAttribute('aria-label', 'Emojis');
+        smile.setAttribute('aria-controls', 'chat-faces');
+        faces.setAttribute('role', 'group');
+        faces.setAttribute('aria-label', 'Emojis');
         field.setAttribute('aria-label', 'Your message');
         field.setAttribute('autocapitalize', 'sentences');
         box.append(make('div', { className: 'Chat-top' }, [make('p', { className: 'Chat-safe', textContent: SAFE }), close]), list, mutedBy, lost, note, form, only);
@@ -99,7 +110,16 @@
             if (!list.childElementCount) empty();
             mutedBy.hidden = !mutes.length && !showsMutes;
             mutedBy.textContent = showsMutes ? 'Back to the chat' : 'Muted: ' + mutes.length;
+            if (box.hidden || form.hidden) pickFace(false);
             hint();
+        }
+        function pickFace(yes) { faces.hidden = !yes; smile.setAttribute('aria-expanded', yes); }
+        function addFace(face) {
+            const from = field.selectionStart, to = field.selectionEnd;
+            field.focus({ preventScroll: true });
+            if (field.value.length - (to - from) + face.length > MOST) { tell(WHY.long); return; }
+            field.setRangeText(face, from, to, 'end');
+            tell('');
         }
         /* what the empty field says: how to get in, and when you are in it what to do */
         function hint() { field.placeholder = small.matches || typing() ? 'Say something' : atDoor ? 'Press C to chat' : 'Press Enter to chat'; }
@@ -173,7 +193,11 @@
         /* on a phone a tap on the town brings the joystick back; on a computer the keys walk again */
         o.town.addEventListener('pointerdown', function () { if (is && small.matches) open(false); else field.blur(); });
         /* the keyboard of the phone stays when you press Send */
-        ['pointerdown', 'mousedown'].forEach(function (what) { go.addEventListener(what, function (e) { e.preventDefault(); }); });
+        ['pointerdown', 'mousedown'].forEach(function (what) { [go, smile, faces].forEach(function (b) { b.addEventListener(what, function (e) { e.preventDefault(); }); }); });
+        smile.addEventListener('click', function (e) { pickFace(faces.hidden); if (e.detail) field.focus({ preventScroll: true }); });
+        faces.addEventListener('click', function (e) { if (e.target !== faces) addFace(e.target.textContent); });
+        window.addEventListener('pointerdown', function (e) { if (!faces.contains(e.target) && !smile.contains(e.target)) pickFace(false); }, true);
+        small.addEventListener('change', function () { pickFace(false); });
         field.addEventListener('focus', hint);
         field.addEventListener('blur', hint);
         field.addEventListener('keydown', function (e) {
@@ -186,7 +210,12 @@
         window.addEventListener('keydown', function (e) {
             if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || voice === 'off') return;
             const on = e.target.closest ? e.target : document.body, mine = box.contains(on);
-            if (e.key === 'Escape') { if (is && (mine || !o.busy())) { e.stopImmediatePropagation(); open(false); } return; }
+            if (e.key === 'Escape') {
+                if (!is || !mine && o.busy()) return;
+                e.stopImmediatePropagation();
+                if (faces.hidden) open(false); else { pickFace(false); field.focus({ preventScroll: true }); }
+                return;
+            }
             const c = String(e.key).toLowerCase() === 'c', enter = e.key === 'Enter' && !atDoor && !on.closest('button, a');
             if (e.repeat || !c && !enter || o.busy() || on.closest('input, select, textarea') || !type()) return;
             held = e.code;
@@ -196,6 +225,7 @@
         form.addEventListener('submit', function (e) {
             e.preventDefault();
             const text = field.value.trim();
+            pickFace(false);
             if (!text) { field.value = ''; tell(WHY.empty); return; }
             if (!o.send(text)) { tell(WHY.line); return; }
             sent = text;

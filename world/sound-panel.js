@@ -2,14 +2,15 @@
    Whale World — the sound button and the settings, in the upper right
    corner.
 
-       WorldSoundPanel.start({ sound, bar, town, inside, chat })
+       WorldSoundPanel.start({ sound, cursor, bar, town, inside, chat })
 
    inside() → your whale is in town; chat() → there is a chat for you.
 
    The loudspeaker turns everything off and on again, and so does the
    M key. The button beside it opens the settings: two sliders, one for
-   the music and one for the sounds, and on a computer the list of all
-   keys. What you choose is remembered, see sound.js.
+   the music and one for the sounds, and on a computer also "Use normal
+   cursor" and the list of all keys. What you choose is remembered, see
+   sound.js and cursor.js.
    ============================================================ */
 
 (function () {
@@ -40,6 +41,10 @@
         };
         const music = slider('music', 'Music'), sounds = slider('sounds', 'Sounds');
 
+        const plain = make('input', { id: 'normal-cursor', type: 'checkbox', checked: o.cursor.normal() }), check = make('label', { className: 'Check' }, [plain, make('span', { textContent: 'Use normal cursor' })]);
+        plain.addEventListener('change', function () { o.cursor.normal(plain.checked); if (!plain.matches(':focus-visible')) plain.blur(); });
+        menu.append(check);
+
         const rows = KEYS.map(function (k) { return make('div', {}, [make('dt', { textContent: k[0] }), make('dd', {}, k[1].map(function (key) { return key === 'or' ? make('span', { textContent: 'or' }) : make('kbd', { textContent: key }); }))]); });
         menu.append(make('dl', { className: 'Keys' }, rows));
 
@@ -53,7 +58,7 @@
             [music, sounds].forEach(function (f) { f.style.setProperty('--at', f.value + '%'); });
         }
         function toggle() { sound.set({ mute: !sound.volumes().mute }); show(); }
-        function open(yes) { rows[1].hidden = !o.chat(); menu.hidden = !yes; more.setAttribute('aria-expanded', yes); }
+        function open(yes) { rows[1].hidden = !o.chat(); check.hidden = !o.cursor.can(); menu.hidden = !yes; more.setAttribute('aria-expanded', yes); }
         mute.addEventListener('click', toggle);
         more.addEventListener('click', function () { open(menu.hidden); });
         o.town.addEventListener('pointerdown', function () { open(false); });

@@ -2,17 +2,12 @@
 window.FLOOR_DATA = {
   "collection": "Secret Society of Whales",
   "slug": "secretsocietyofwhales",
-  "capturedAt": "2026-12-28T14:23:01.421Z",
-  "currentFloorEth": 0.00876,
-  "totalVolumeEth": 1568.74,
-  "owners": 4037,
+  "capturedAt": "2026-12-29T13:35:16.153Z",
+  "currentFloorEth": 0.008733,
+  "totalVolumeEth": 1568.78,
+  "owners": 4036,
   "note": "series = lowest completed sale per day (floor proxy); currentFloorEth is the live listing floor",
   "series": [
-    {
-      "date": "2026-09-29",
-      "eth": 0.003689,
-      "sales": 1
-    },
     {
       "date": "2026-09-30",
       "eth": 0.0037,
@@ -196,7 +191,7 @@ window.FLOOR_DATA = {
     {
       "date": "2026-12-28",
       "eth": 0.0072,
-      "sales": 7
+      "sales": 10
     }
   ]
 };

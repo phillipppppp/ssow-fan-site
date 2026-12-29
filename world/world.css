@@ -25,6 +25,10 @@ body {
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; touch-action: none; }
 
+/* the flipper instead of the mouse pointer, only with a mouse (cursor.js). Gold: you can click it. */
+.has-fin, .has-fin :is(label, button:disabled) { cursor: var(--fin) !important; }
+.has-fin :is(a[href], button:enabled, input:is([type=range], [type=checkbox]), .Check), .has-fin.is-at-door #town { cursor: var(--fin-gold) !important; }
+
 [hidden] { display: none !important; }
 
 :focus-visible { outline: 3px solid var(--c-paper); outline-offset: 0; box-shadow: 0 0 0 6px var(--c-ink); }
@@ -122,6 +126,9 @@ button { cursor: pointer; touch-action: none; }
 .Volume input::-moz-range-track { height: 8px; background: linear-gradient(to right, var(--gold) var(--at), var(--paper-2) var(--at)); border: 2px solid var(--ink); border-radius: 6px; }
 .Volume input::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -9px; background: var(--gold); border: 2px solid var(--ink); border-radius: 50%; }
 .Volume input::-moz-range-thumb { width: 22px; height: 22px; background: var(--gold); border: 2px solid var(--ink); border-radius: 50%; }
+
+.Check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 900; cursor: pointer; }
+.Check input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--gold); cursor: pointer; }
 
 /* the list of all keys, only where there are keys */
 .Keys { display: grid; gap: 7px; margin: 0; padding-top: 0.8rem; border-top: 2px solid var(--ink); }
@@ -718,14 +725,23 @@ button.Chat-name:hover { text-decoration: underline; text-underline-offset: 3px;
 .Chat-note { border-top: 2px solid var(--error); }
 .Chat-only { border-top: 2px solid var(--ink); color: var(--text-2); }
 
-.Chat-form { display: flex; gap: 8px; padding: 8px; border-top: 2px solid var(--ink); }
+.Chat-form { position: relative; display: flex; gap: 8px; padding: 8px; border-top: 2px solid var(--ink); }
 .Chat-form input { flex: 1; min-width: 0; height: 44px; padding: 0 0.7rem; font-size: 1rem; font-weight: 800; color: var(--text); background: var(--field, var(--paper)); border: var(--line-thin) solid var(--ink); border-radius: var(--radius-sm); }
 .Chat-form input::placeholder { color: var(--text-2); opacity: 1; }
 .Chat-send { flex: none; min-height: 44px; padding: 0 0.9rem; font-weight: 900; color: var(--c-ink); background: var(--gold); border: var(--line-thin) solid var(--ink); border-radius: var(--radius-sm); }
 .Chat-send:hover { background: var(--gold-bright); }
+/* the emojis. A phone has them on its keyboard. */
+.Chat-smile { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; color: var(--text); background: var(--paper-2); border: var(--line-thin) solid var(--ink); border-radius: var(--radius-sm); }
+.Chat-smile:hover, .Chat-smile[aria-expanded=true] { background: var(--paper); }
+.Chat-smile svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* never over the warning at the top of the chat */
+.Chat-faces { position: absolute; right: 8px; bottom: calc(100% + 2px); z-index: 1; display: grid; grid-template-columns: repeat(7, 40px); gap: 2px; padding: 6px; background: var(--paper); border: var(--line-thin) solid var(--ink); border-radius: var(--radius-sm); box-shadow: 3px 3px 0 var(--shadow-ink); }
+.Chat-faces button { height: 40px; padding: 0; font-size: 1.45rem; line-height: 1; background: none; border: 0; border-radius: 8px; }
+.Chat-faces button:hover { background: var(--paper-2); }
 .Chat button { touch-action: manipulation; }
 
 @media (max-width: 520px), (pointer: coarse) {
+    .Chat-smile, .Chat-faces { display: none; }
     .Bar .Talk { width: 50px; }
     .Me { min-width: 56px; max-width: min(50vw, 260px); }
     .Me .Chip { max-width: 100%; }

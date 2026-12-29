@@ -59,7 +59,8 @@
 
     /* the sound, only while your whale is in town; without its four files the town is silent */
     const sound = window.WorldSound ? window.WorldSound.start({ keep: keep }) : null, trees = Town.things.filter(function (t) { return t.art === 'tree' || t.art === 'pine'; });
-    if (sound) window.WorldSoundPanel.start({ sound: sound, bar: document.querySelector('.Bar'), town: $('town'), inside: function () { return !!scene.me; }, chat: function () { return chat.on(); } });
+    const cursor = window.WorldCursor.start({ keep: keep });
+    if (sound) window.WorldSoundPanel.start({ sound: sound, cursor: cursor, bar: document.querySelector('.Bar'), town: $('town'), inside: function () { return !!scene.me; }, chat: function () { return chat.on(); } });
     World.sound = sound;
     function listen() {
         const cam = World.view.cam, size = World.view.size;
@@ -93,6 +94,7 @@
         World.view.paint(scene);
         if (sound) listen();
         atDoor(past);
+        atMouse();
         names.step(scene.whales, World.view, shown && scene.me ? $('door').getBoundingClientRect() : null, scene.me, Math.min(past, 100));
         if (me.move === 'walk') $('hint').hidden = true;
     }
@@ -235,6 +237,16 @@
         const row = door.sign.low + (door.sign.high - door.sign.low) * raised;
         const x = size.left + (door.sign.x - cam.x) * size.css, y = size.top + (row - cam.y) * size.css - RING / 2;
         sign.style.transform = 'translate(' + Math.round(Math.max(wide, Math.min(window.innerWidth - wide, x))) + 'px,' + Math.round(Math.max(high + RING, y)) + 'px) translate(-50%,-100%)';
+    }
+
+    /* the mouse over a door in the picture: the pointer gets gold. Looked at in every picture, because the town also moves below a mouse that rests. */
+    let mouse = null, over = false;
+    $('town').addEventListener('pointermove', function (e) { mouse = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null; });
+    $('town').addEventListener('pointerleave', function () { mouse = null; });
+    function atMouse() {
+        const size = World.view.size, cam = World.view.cam;
+        const on = !!mouse && !!scene.me && !!Town.doorOn(cam.x + (mouse.x - size.left) / size.css, cam.y + (mouse.y - size.top) / size.css);
+        if (on !== over) { over = on; cursor.gold(on); }
     }
 
     /* The game behind a door takes a moment to load, and until then the town goes on. Who walks on in the meantime has still gone through that door. */

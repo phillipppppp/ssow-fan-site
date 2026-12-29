@@ -229,6 +229,9 @@
         return doors.find(function (d) { return x >= d.x && x < d.x + d.w && y >= d.y && y < d.y + d.h; }) || null;
     }
 
+    /* the door itself, as it is drawn on the house: for the mouse */
+    function doorOn(x, y) { return doors.find(function (d) { return x >= d.x && x < d.x + d.w && y >= d.y - 112 && y < d.y + 6; }) || null; }
+
     /* ---------- light: [from the left side, from its foot, half width, half height, colour, strength, glow] ----------
        What it lights up, and how much the air around it glows. */
 
@@ -271,6 +274,6 @@
 
     return {
         w: W, h: H, start: { x: AXIS, y: MIDDLE + 152 }, open: open, ground: ground, floors: floors, decks: decks, water: water, snow: snow, shovelled: shovelled, drifts: drifts, mirrors: mirrors, glitter: glitter, things: things, face: face, tops: tops, marks: marks, birds: birds, garlands: garlands,
-        chimneys: chimneys, lights: lights, doors: doors, FEET: FEET, free: free, up: up, doorAt: doorAt, snowy: snowy
+        chimneys: chimneys, lights: lights, doors: doors, FEET: FEET, free: free, up: up, doorAt: doorAt, doorOn: doorOn, snowy: snowy
     };
 });

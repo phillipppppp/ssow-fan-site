@@ -430,6 +430,68 @@ async function keys() {
     } finally { if (a) await a.close(); await t.close(); }
 }
 
+/* the emojis beside Send, and the flipper that is the mouse pointer: only on a computer */
+async function fin() {
+    const t = await town(), shots = process.env.WORLD_SHOTS;
+    let a = null, c = null;
+    const text = function () { return a.eval('document.getElementById("chat-text").value'); }, typing = function () { return a.eval('document.activeElement.id === "chat-text"'); };
+    const mouse = async function (b, css) {      /* a real mouse: it takes the focus away from the field, unless the page says no */
+        const p = JSON.parse(await b.eval('(function (r) { return JSON.stringify([r.left + r.width / 2, r.top + r.height / 2]); })(document.querySelector(' + JSON.stringify(css) + ').getBoundingClientRect())'));
+        for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await b.send('Input.dispatchMouseEvent', { type: type, x: p[0], y: p[1], button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1 });
+        await b.settle();
+    };
+    const pointer = function (b, css) { return b.eval('(function (e) { const c = getComputedStyle(e).cursor; return /^(-webkit-)?image-set|^url/.test(c) ? (c === getComputedStyle(document.body).cursor ? "fin" : "gold") : c; })(document.querySelector(' + JSON.stringify(css) + '))'); };
+    try {
+        for (const n of [0, 1]) await t.dev({ does: 'ready', n: n });
+        for (const id of IDS) await t.admin('admin_tester', { id: id, tester: true });
+        await t.admin('admin_together', { mode: 'testers' }); await t.dev({ does: 'talk', mode: 'testers' });
+        a = await page(t, 0); c = await page(t, 1, { w: 390, h: 760, dpr: 2, phone: true }); await a.here(); await c.here(); await a.sees(1);
+        for (const b of [a, c]) await b.eval('document.getElementById("seen-ok").click(); World.chat.open(true);0');
+        await a.wait('document.getElementById("chat-form").getClientRects().length', 'the field');
+        await test('emojis: a small box beside Send with 21 of them, closed at first', async function () {
+            assert.deepStrictEqual([await a.shows('chat-faces'), await a.shows('chat-smile')], [false, true]); await mouse(a, '#chat-smile'); assert.strictEqual(await a.shows('chat-faces'), true); assert.strictEqual(await typing(), true);
+            assert.strictEqual(await a.eval('new Set(Array.from(document.querySelectorAll("#chat-faces button"), function (b) { return b.textContent; })).size'), 21);
+            const r = JSON.parse(await a.eval('(function () { const r = document.getElementById("chat-faces").getBoundingClientRect(), c = document.getElementById("chat").getBoundingClientRect(), f = document.getElementById("chat-form").getBoundingClientRect(), s = document.querySelector(".Chat-top").getBoundingClientRect(); return JSON.stringify([r.left >= c.left, r.right <= c.right, r.bottom <= f.top + 4, r.top >= s.bottom - 1]); })()')); assert.deepStrictEqual(r, [true, true, true, true], 'the line about the seed phrase can be read');
+            if (shots) await a.picture(path.join(shots, 'emojis.png'));
+        });
+        await test('emojis: a click puts it where you are writing, and you write on', async function () {
+            await a.eval('(function (f) { f.value = "hi all"; f.setSelectionRange(2, 2); })(document.getElementById("chat-text"));0'); await mouse(a, '#chat-faces button'); assert.strictEqual(await text(), 'hi👋 all'); assert.strictEqual(await typing(), true); await a.send('Input.insertText', { text: '!' }); assert.strictEqual(await text(), 'hi👋! all'); assert.strictEqual(await a.shows('chat-faces'), true, 'open for another one');
+        });
+        await test('emojis: Escape closes only the small box, the next one the chat', async function () { await a.press('Escape'); assert.deepStrictEqual([await a.shows('chat-faces'), await a.shows('chat'), await typing(), await text()], [false, true, true, 'hi👋! all']); await a.press('Escape'); assert.strictEqual(await a.shows('chat'), false); await a.eval('World.chat.type();0'); assert.strictEqual(await a.shows('chat-faces'), false); });
+        await test('emojis: a full field takes no more, and says why', async function () { await a.eval('document.getElementById("chat-text").value = "x".repeat(99);0'); await mouse(a, '#chat-smile'); await mouse(a, '#chat-faces button'); assert.strictEqual(await text(), 'x'.repeat(99)); assert.match(await a.eval('document.getElementById("chat-note").textContent'), /100 characters/); });
+        await test('emojis: a click anywhere else closes the small box', async function () { await mouse(a, '.Chat-safe'); assert.deepStrictEqual([await a.shows('chat-faces'), await a.shows('chat')], [false, true]); await mouse(a, '#chat-smile'); await mouse(a, '#chat-smile'); assert.strictEqual(await a.shows('chat-faces'), false); });
+        await test('emojis: all 21 arrive at the others as they are, and sending closes the small box', async function () {
+            await a.eval('document.getElementById("chat-text").value = "";0'); await mouse(a, '#chat-smile'); await a.eval('document.querySelectorAll("#chat-faces button").forEach(function (b) { b.click(); });0'); const all = await text(); assert.ok(Array.from(all).length >= 21);
+            await mouse(a, '#chat-send'); assert.strictEqual(await a.shows('chat-faces'), false); await c.wait('document.getElementById("chat-list").textContent.includes(' + JSON.stringify(all) + ')', 'all of them'); await sleep(3100);
+            await mouse(a, '#chat-smile'); await a.eval('document.querySelector("#chat-faces button").click();0'); await mouse(a, '#chat-send'); await c.wait('Array.from(document.querySelectorAll("#chat-list .Chat-line")).pop().textContent.trim().endsWith("👋") && document.querySelectorAll("#chat-list .Chat-line").length === 2', 'one alone');
+        });
+        await test('emojis: with the keyboard alone', async function () { await a.eval('document.getElementById("chat-smile").focus();0'); await a.press('Enter'); assert.strictEqual(await a.shows('chat-faces'), true); await a.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 }); await a.settle(); assert.strictEqual(await a.eval('document.activeElement.textContent'), '👋'); await a.press('Enter'); assert.deepStrictEqual([await text(), await typing()], ['👋', true]); await a.press('Escape'); await a.eval('document.getElementById("chat-text").value = "";0'); });
+        await test('emojis: the phone has none, its keyboard has them all', async function () { assert.deepStrictEqual([await c.shows('chat-form'), await c.shows('chat-smile'), await c.shows('chat-faces')], [true, false, false]); });
+
+        await test('pointer: a flipper, gold on what you can click, and a line in a field', async function () {
+            assert.deepStrictEqual([await pointer(a, 'body'), await pointer(a, '#town'), await pointer(a, '.Chat-safe'), await pointer(a, '.Chat-line')], ['fin', 'fin', 'fin', 'fin']);
+            assert.deepStrictEqual([await pointer(a, '#who'), await pointer(a, '#chat-smile'), await pointer(a, '#chat-smile svg'), await pointer(a, '#enter'), await pointer(a, '#volume-music')], ['gold', 'gold', 'gold', 'gold', 'gold']); assert.strictEqual(await pointer(a, '#chat-text'), 'text');
+        });
+        await test('pointer: 32 pixels, sharp on every screen, and the click is at its tip', async function () {
+            const r = JSON.parse(await a.eval('(async function () { const out = []; for (const dpr of [1, 1.25, 1.5, 2]) { const p = WorldCursor.picture(false, dpr), k = p.getContext("2d"), d = k.getImageData(0, 0, p.width, p.height).data; let half = 0; for (let i = 3; i < d.length; i += 4) if (d[i] !== 0 && d[i] !== 255) half++; out.push([p.width, p.height, half, d[3]]); } return JSON.stringify(out); })()'));
+            assert.deepStrictEqual(r, [[32, 32, 0, 255], [40, 40, 0, 255], [48, 48, 0, 255], [64, 64, 0, 255]]); assert.match(await a.eval('getComputedStyle(document.body).cursor'), /\) 0 0, (auto|default)$/);
+        });
+        await test('pointer: gold on the three doors of the town', async function () {
+            const at = async function (n, up) { const p = JSON.parse(await a.eval('(function () { const d = World.town.doors[' + n + '], s = World.view.size, c = World.view.cam; return JSON.stringify([s.left + (d.back.x - c.x) * s.css, s.top + (d.back.y - ' + up + ' - c.y) * s.css]); })()')); await a.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p[0], y: p[1] }); await a.settle(); return pointer(a, '#town'); };
+            for (const n of [0, 1, 2]) {
+                await a.eval('(function (d) { Object.assign(World.me, { x: d.back.x + 90, y: d.back.y + 40 }); })(World.town.doors[' + n + ']);0'); await sleep(1200); if (shots) await a.picture(path.join(shots, 'door' + n + '.png'));
+                assert.strictEqual(await at(n, 40), 'gold'); assert.strictEqual(await at(n, -60), 'fin');
+            }
+        });
+        await test('pointer: the settings give the normal one back, and it stays like that', async function () {
+            await mouse(a, '#mixer'); assert.match(await a.eval('document.querySelector("#mixer-menu .Check").innerText'), /Use normal cursor/); if (shots) await a.picture(path.join(shots, 'settings.png')); await mouse(a, '#normal-cursor'); assert.deepStrictEqual([await pointer(a, 'body'), await pointer(a, '#town'), await pointer(a, '#who'), await pointer(a, '#chat-text')], ['auto', 'auto', 'pointer', 'text']); assert.notStrictEqual(await a.eval('document.activeElement.id'), 'normal-cursor', 'the keys walk again');
+            await a.here(); assert.deepStrictEqual([await pointer(a, 'body'), await a.eval('document.getElementById("normal-cursor").checked')], ['auto', true]); await mouse(a, '#mixer'); await mouse(a, '.Check span'); assert.deepStrictEqual([await pointer(a, 'body'), await a.eval('document.getElementById("normal-cursor").checked')], ['fin', false]); await mouse(a, '#mixer');
+        });
+        await test('pointer: nothing of it on a phone', async function () { assert.deepStrictEqual([await pointer(c, 'body'), await pointer(c, '#who')], ['auto', 'pointer']); await c.click('#mixer'); assert.deepStrictEqual([await c.shows('mixer-menu'), await c.eval('document.querySelector(".Check").getClientRects().length')], [true, 0]); });
+        await test('fin: no errors on both pages', function () { assert.deepStrictEqual([a.errors, c.errors], [[], []]); });
+    } finally { for (const b of [a, c]) if (b) await b.close(); await t.close(); }
+}
+
 /* the chat with the pretend whales that talk */
 async function pictures_(folder) {
     fs.mkdirSync(folder, { recursive: true });
@@ -522,7 +584,7 @@ async function crowd() {
     await new Promise(function (ok) { pictures.listen(0, '127.0.0.1', ok); }); process.env.WORLD_IPFS = 'http://127.0.0.1:' + pictures.address().port + '/';
     const run = async function (name, does) { if (!group || group === name) await does(); };
     if (!album) process.env.WORLD_WORDS = lists();
-    if (album) await pictures_(album); else if (look) await crowd(); else await Promise.all([run('two', two), run('chat', chat), run('keys', keys), run('safe', safe), run('away', away), run('admin', admin), run('crowd', crowd)]);
+    if (album) await pictures_(album); else if (look) await crowd(); else await Promise.all([run('two', two), run('chat', chat), run('keys', keys), run('fin', fin), run('safe', safe), run('away', away), run('admin', admin), run('crowd', crowd)]);
     if (!look && !album) console.log('\n' + passed + ' passed, ' + failed + ' failed');
     process.exit(failed ? 1 : 0);
 })().catch(function (e) { console.log('FAIL  ' + (e && e.stack || e)); process.exit(1); });

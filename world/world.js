@@ -295,7 +295,7 @@
         measure();
     }
     let sharp = 0;                       /* the devicePixelRatio when the window was measured */
-    function measure() { sharp = window.devicePixelRatio; zoom.set(World.view.resize()); viewed(); }
+    function measure() { sharp = window.devicePixelRatio; zoom.set(World.view.resize()); viewed(); if (told) tell(); }
 
     function celebrate(time) {
         const party = Party.at(time), on = !!(party && extra);
@@ -311,13 +311,24 @@
         told = now;
         $('count').hidden = !party || !party.count;
         $('wish').hidden = !party || !party.wish;
-        if (party && party.count) {
-            /* only as big as there is room above the head of your whale, and a new element for every number, so that each one jumps in */
-            const size = World.view.size;
-            $('count').style.setProperty('--room', Math.round(size.top + (me.y - HEAD - World.view.cam.y) * size.css - NAME) + 'px');
-            $('count').replaceChildren(Object.assign(document.createElement('span'), { textContent: now }));
+        if (now) tell();
+    }
+    /* The number or the wish in pixel letters, see letters.js. Only as big as there is room above the head of your whale, and a new
+       element for every number, so that each one jumps in. */
+    function tell() {
+        const count = !$('count').hidden, e = $(count ? 'count' : 'wish'), size = World.view.size, room = Math.round(size.top + (me.y - HEAD - World.view.cam.y) * size.css - NAME);
+        e.style.setProperty('--room', room + 'px');
+        const css = getComputedStyle(e), top = parseFloat(css.top), middle = window.innerWidth / 2;
+        if (count) {
+            const span = document.createElement('span'), high = parseFloat(css.fontSize);
+            window.WorldLetters.write(span, String(told), { w: window.innerWidth, h: high, town: size.css, one: true });
+            e.replaceChildren(span);
+            return;
         }
-        if (party && party.wish) $('wish').textContent = now;
+        /* on a phone on its side it stands between the buttons at the top, with some room, because it is a bit bigger for a moment when it jumps in */
+        const beside = Array.from(document.querySelectorAll('.Bar button')).map(function (b) { return b.getBoundingClientRect(); }).filter(function (r) { return r.width && r.bottom > top; });
+        const w = beside.reduce(function (w, r) { return Math.min(w, 1.88 * (r.left > middle ? r.left - middle : middle - r.right) - 10); }, Math.min(window.innerWidth * 0.94, 960));
+        window.WorldLetters.write(e, told, { w: w, h: Math.max(44, room + NAME - top), town: size.css });
     }
 
     /* ---------- how close you look ---------- */

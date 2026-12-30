@@ -66,6 +66,13 @@ test('ten seconds before midnight the countdown runs from 10 to 1, one number a 
     [0, 1, 5000, HOUR].forEach(function (ms) { assert.strictEqual(Party.at(after(ms)).count, 0); });
 });
 
+test('the pixel letters: 17 high, every row as wide as the others, and there is one for every sign that is needed', function () {
+    const Letters = require('../world/letters.js');
+    Object.keys(Letters.rows).forEach(function (k) { const r = Letters.rows[k]; assert.strictEqual(r.length, 17, k); assert.ok(r.every(function (x) { return x.length === r[0].length && /^[#.]+$/.test(x); }), k); });
+    Array.from('HAPPYNEWYEAR' + Party.YEAR + '!0123456789').forEach(function (c) { assert.ok(Letters.rows[c], 'no ' + c); });
+    assert.deepStrictEqual(Letters.plan('Happy New Year 2027!', { w: 960, h: 200 }, 1).lines, ['HAPPY NEW YEAR 2027!']); assert.strictEqual(Letters.plan('Happy New Year 2027!', { w: 338, h: 120 }, 2).lines.length > 1, true);
+});
+
 test('the wish comes at midnight and stays for a while, not longer', function () {
     assert.strictEqual(Party.at(after(-1)).wish, false);
     assert.strictEqual(Party.at(after(0)).wish, true);

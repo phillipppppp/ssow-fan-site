@@ -184,12 +184,27 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
             /* in front of the lounge, on the street, by the water, on the way to the gate, in the garden, beside the fountain, on the open floor, before the arcade and the pool hall, on the steps */
             for (const at of [[DOOR, FOOT + 72, 0], [STREET.x, STREET.y, 0], [250, 1110, 0], [930, 380, 0], [1640, 440, 0], [1130, 940, 0], [394, 920, 0], [1230, 640, 0], [1686, 1062, 0], [DOOR, FOOT + 8, 10]]) {
                 assert.ok(Map_.free(at[0], at[1]), 'nobody can stand at ' + at);
-                /* its edge: the pale line against the black body right beside it */
+                /* its edge: the glow against the black body, from one to four pixels further */
                 const d = await b.eval('shot(' + JSON.stringify({ look: 'night', snow: false, me: { x: at[0], y: at[1], up: at[2] } }) + ',' + [at[0] - 30, at[1] - at[2] - 84, 60, 80].join() + ')');
                 let jumps = 0;
-                for (let y = 0; y < 80; y++) { let most = 0; for (let x = 1; x < 60; x++) { const i = (y * 60 + x) * 4; most = Math.max(most, Math.abs(d[i] + d[i + 1] + d[i + 2] - d[i - 4] - d[i - 3] - d[i - 2]) / 3); } if (most > 55) jumps++; }
-                assert.ok(jumps > 72, 'at ' + at + ' only ' + jumps + ' of 80 rows show a clear edge');
+                for (let y = 0; y < 80; y++) { let most = 0; for (let x = 4; x < 60; x++) { const i = (y * 60 + x) * 4; for (const k of [4, 8, 12, 16]) most = Math.max(most, Math.abs(d[i] + d[i + 1] + d[i + 2] - d[i - k] - d[i - k + 1] - d[i - k + 2]) / 3); } if (most > 45) jumps++; }
+                assert.ok(jumps > 65, 'at ' + at + ' only ' + jumps + ' of 80 rows show a clear edge');
             }
+        });
+        await test('at night a soft glow lies around a black whale: no line, weaker at a lamp, and no whale ever gets a different colour', black, async function () {
+            /* the same picture with the glow and without it: [the most it adds beside the whale, on all of it, on a whale, the biggest step outside] */
+            const glow = async function (at, other) {
+                return JSON.parse(await b.eval('(function () { const L = WorldDraw.LOOKS.night, was = L.glow, at = ' + JSON.stringify(at) + ', x0 = at.x - 60, y0 = at.y - 105, w = 130, h = 125, all = World.scene.whales.slice(), set = { look: "night", snow: false, me: at };'
+                    + 'if (' + !!other + ') World.scene.whales.push(Object.assign({}, World.me, at, { x: at.x + 26, y: at.y - 6, move: "idle", ms: 0 }));'
+                    + 'const one = shot(set, x0, y0, w, h); L.glow = 0; shot(Object.assign({}, set, { look: "day" }), x0, y0, 1, 1); const two = shot(set, x0, y0, w, h); L.glow = was; shot(Object.assign({}, set, { look: "day" }), x0, y0, 1, 1);'
+                    + 'const c = document.createElement("canvas"); c.width = w; c.height = h; const t = c.getContext("2d"); World.scene.whales.forEach(function (o) { if (o === World.me) o.whale.draw(t, o.view, "idle", 0, 60, 105, 1, 6560); else o.whale.draw(t, o.view, "idle", 0, 86, 99, 1, 6560); });'
+                    + 'const on = t.getImageData(0, 0, w, h).data; World.scene.whales.length = 0; all.forEach(function (o) { World.scene.whales.push(o); });'
+                    + 'let most = 0, sum = 0, body = 0, step = 0; const add = function (i) { return one[i * 4 + 2] - two[i * 4 + 2]; }; for (let i = 0; i < w * h; i++) { const d = add(i); if (on[i * 4 + 3] > 250) { body = Math.max(body, Math.abs(d)); continue; } most = Math.max(most, d); sum += d; [1, w].forEach(function (n) { if (i % w < w - 1 && i + n < w * h && !on[(i + n) * 4 + 3]) step = Math.max(step, Math.abs(d - add(i + n))); }); }'
+                    + 'return JSON.stringify([most, sum, body, step]); })()'));
+            };
+            const free = await glow({ x: Map_.start.x, y: Map_.start.y, up: 0 }), two = await glow({ x: Map_.start.x, y: Map_.start.y, up: 0 }, true), lamp = await glow({ x: 700, y: 1120, up: 0 }), all = JSON.stringify([free, two, lamp]);
+            assert.ok(free[0] > 20 && free[0] < 75, 'faint, but it is there: ' + all); assert.ok(free[3] < 20 && two[3] < 35, 'a hard edge: ' + all);
+            assert.deepStrictEqual([free[2], two[2], lamp[2]], [0, 0, 0], 'a whale has another colour: ' + all); assert.ok(lamp[1] < free[1] * 0.75, 'at a lamp: ' + all);
         });
         await test('a flame, a halo and a laser light up the ground around the whale at night', browser && P.have(2442) && P.have(1348), async function () {
             const at = { look: 'night', snow: false, me: STREET }, where = [STREET.x - 35, STREET.y + 2, 70, 14];

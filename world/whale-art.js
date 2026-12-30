@@ -16,7 +16,8 @@
        whale.high                                   from there to the top of its head or hat, in art pixels
 
    In the dark:
-       whale.rim(ctx, view, 'walk', ms, x, y, 1);   a thin pale line around the body
+       whale.glow(ctx, view, 'walk', ms, x, y, 1);  a soft glow around and behind the body
+       whale.needs                                  how much of it: 1 for a black whale, next to 0 for a white one
        whale.shine(ctx, view, 'walk', ms, x, y, 1); only what gives light: fire, halo, lasers ...
        whale.lights(view, 'walk', ms, x, y);        the light of that on what is around it
 
@@ -231,11 +232,12 @@
        `set` holds its finished frames: { w, h, feet, idle: { ms, right, left }, walk: { ... } };
        `layers` what moves on top of them (whale-whole.js): they give light, unless their `night` says 'seen' (they show in
        the dark, but light nothing) or 'dark' (they are as dark as the whale). A layer that is a `part` was taken off the
-       body, like ears or a propeller: the line around the body at night goes around it too;
+       body, like ears or a propeller: the glow around the body at night goes around it too;
        `ahead`: how many ms its own time is ahead. */
 
     const VIEWS = ['right', 'left', 'up', 'down'];
-    const RIM = 0xffffd6c8;              /* the line around the body: 0xAABBGGRR, as the browser wants it */
+    const MOONLIGHT = 0xffd6c8;          /* the glow around the body: 0xBBGGRR, as the browser wants it */
+    const AIR = 12, SOFT = 2;            /* how far the glow goes at most, and how soft it is: 3 times a blur of SOFT at half the size */
     const PIECE = 24;                    /* something long, like a laser, gives light in pieces of this size */
 
     /* the light of one picture of a layer: [{ x, y: its middle in the picture, r: how far it goes, strength, colour }] */
@@ -299,13 +301,33 @@
         return canvas;
     }
 
-    /* the line around a shape: the empty spots right beside it. on(x, y): is there something */
-    function besides(on, x, y) { return !on(x, y) && (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1)); }
+    /* every spot becomes the mean of itself and its neighbours in its row, up to SOFT away; rows and columns change places */
+    function blur(from, w, h) {
+        const to = new Float32Array(w * h), many = 2 * SOFT + 1;
+        for (let y = 0; y < h; y++) {
+            let sum = 0;
+            for (let x = 0; x < SOFT; x++) sum += from[y * w + x];
+            for (let x = 0; x < w; x++) {
+                if (x + SOFT < w) sum += from[y * w + x + SOFT];
+                if (x > SOFT) sum -= from[y * w + x - SOFT - 1];
+                to[x * h + y] = sum / many;
+            }
+        }
+        return to;
+    }
+
+    /* How much a whale needs the glow, from 0 to 1: a black one all of it, a white one next to nothing. It is the mean
+       brightness of its picture that counts. */
+    function needs(frame) {
+        let many = 0, light = 0;
+        for (let i = 0; i < frame.length; i += 4) if (frame[i + 3] > 127) { many++; light += (0.299 * frame[i] + 0.587 * frame[i + 1] + 0.114 * frame[i + 2]) / 255; }
+        return many ? Math.max(0.05, Math.min(1, (0.75 - light / many) / 0.5)) : 0;
+    }
 
     const LOOSE = ['smoke', 'sparks', 'laser'];                /* what flies away from a whale */
 
     function whaleFrom(set, layers, ahead) {
-        let sheet = null, lines = null, linesAt = null;      /* all its pictures in one, made the first time it is drawn; the lines around them, made the first night */
+        let sheet = null, air = null;      /* all its pictures in one, made the first time it is drawn; the glow around them, made the first night */
         const row = {}, where = [];      /* where[layer][picture]: [x, y, width, height] on the sheet, with its mirror image right beside it */
         const glow = layers.map(function () { return []; });      /* glow[layer][picture]: its light */
         const makeSheet = function () {
@@ -328,47 +350,36 @@
             layers.forEach(function (l, i) { l.pictures.forEach(function (p, k) { pasteBoth(to, wide, p, where[i][k]); }); });
             sheet = sheetOf(all);
         };
-        /* The line around the body, in the same places as the bodies on the sheet. Around a part that moves by itself it changes
-           all the time, so there the line stays open, and that piece of it has its own pictures: one for each picture of the part. */
+        /* The glow around the body, a picture for each one of the body and in the same order: its shape, with everything that
+           belongs to it, gets blurred. That happens at half the size, which takes a quarter of the time and looks the same.
+           It is just as strong inside, because whoever draws it cuts the whale out again. */
         const parts = layers.filter(function (l) { return l.part; });
-        const pieceAt = function (l, view, move, n) { const at = Effects.place(l, set, view, move, n); return [at[0] - 1, at[1] - 1, l.w + 2, l.h + 2]; };
-        const makeLines = function () {
-            const wide = sheet.width, w = set.w, h = set.h, pictures = [];
-            const isOn = function (frame) { return function (x, y) { return x >= 0 && y >= 0 && x < w && y < h && frame[(y * w + x) * 4 + 3] > 127; }; };
-            parts.forEach(function (l) {
-                const seen = {};         /* on most frames a piece is the same: the part goes along with the head */
-                l.lines = {};
-                ['idle', 'walk'].forEach(function (move) {
-                    l.lines[move] = set[move].right.map(function (frame, n) {
-                        const body = isOn(frame), box = pieceAt(l, 'right', move, n);
-                        return l.pictures.map(function (p, k) {
-                            const on = function (x, y) {
-                                const px = x - box[0] - 1, py = y - box[1] - 1;
-                                return body(x, y) || (px >= 0 && py >= 0 && px < l.w && py < l.h && p[(py * l.w + px) * 4 + 3] > 127);
-                            };
-                            const piece = new Uint32Array(box[2] * box[3]);
-                            for (let y = 0; y < box[3]; y++) for (let x = 0; x < box[2]; x++) if (besides(on, box[0] + x, box[1] + y)) piece[y * box[2] + x] = RIM;
-                            const name = k + ' ' + piece.join('');
-                            if (!(name in seen)) seen[name] = pictures.push({ p: piece, size: [box[2], box[3]] }) - 1;
-                            return seen[name];
-                        });
-                    });
-                });
-            });
-            const high = h * Object.keys(row).length, shelf = shelve(pictures.map(function (one) { return one.size; }), wide, high);
-            const all = new ImageData(wide, shelf.bottom), to = new Uint32Array(all.data.buffer);
-            Object.keys(row).forEach(function (name) {
+        const makeGlow = function () {
+            const w = set.w + 2 * AIR, h = set.h + 2 * AIR, w2 = w / 2, h2 = h / 2, names = Object.keys(row);
+            const wide = w * Math.max(...names.map(function (name) { return set[name.slice(0, 4)][name.slice(4)].length; }));
+            const all = new ImageData(wide, h * names.length), to = new Uint32Array(all.data.buffer);
+            names.forEach(function (name) {
                 const move = name.slice(0, 4), view = name.slice(4);
                 set[move][view].forEach(function (frame, n) {
-                    const on = isOn(frame), open = parts.map(function (l) { return pieceAt(l, view, move, n); });
-                    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-                        if (besides(on, x, y) && !open.some(function (b) { return x >= b[0] && y >= b[1] && x < b[0] + b[2] && y < b[1] + b[3]; })) to[(row[name] * h + y) * wide + n * w + x] = RIM;
+                    let shape = new Float32Array(w2 * h2);
+                    const add = function (p, wide, high, left, top, flip) {
+                        for (let y = 0; y < high; y++) for (let x = 0; x < wide; x++) {
+                            const c = AIR + left + (flip ? wide - 1 - x : x), r = AIR + top + y;
+                            if (p[(y * wide + x) * 4 + 3] > 127 && c >= 0 && r >= 0 && c < w && r < h) shape[(r >> 1) * w2 + (c >> 1)] += 0.25;
+                        }
+                    };
+                    add(frame, set.w, set.h, 0, 0);
+                    parts.forEach(function (l) { const p = Effects.now(l, set, view, move, n, 0, true); if (p) add(p.picture, p.w, p.h, p.x, p.y, view === 'left'); });
+                    for (let i = 0; i < 3; i++) shape = blur(blur(shape, w2, h2), h2, w2);      /* each time also turned over, so that both ways are done */
+                    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+                        /* between the four nearest spots of the small one; at the edge of the body it is about a half */
+                        const i = (y - 1 >> 1) * w2 + (x - 1 >> 1), u = x & 1 ? 0.25 : 0.75, v = y & 1 ? 0.25 : 0.75;
+                        const a = Math.round(510 * Math.min(0.5, (shape[i] * (1 - u) + shape[i + 1] * u) * (1 - v) + (shape[i + w2] * (1 - u) + shape[i + w2 + 1] * u) * v));
+                        if (a) to[(row[name] * h + y) * wide + n * w + x] = (a << 24 | MOONLIGHT) >>> 0;
                     }
                 });
             });
-            pictures.forEach(function (one, k) { pasteBoth(to, wide, one.p, shelf.at[k]); });
-            linesAt = shelf.at;
-            lines = sheetOf(all);
+            air = sheetOf(all);
         };
 
         /* which picture of the walk it is, and where its left upper corner goes */
@@ -388,9 +399,10 @@
                 if (p) does(l, i, p);
             });
         };
-        const paint = function (ctx, view, move, at, scale, now, dark) {
+        const dull = layers.some(function (l) { return l.night === 'dark'; });
+        const paint = function (ctx, view, move, at, scale, now, dark, only) {
             eachLayer(view, move, at.n, now, function (l, i, p) {
-                if (dark && l.night === 'dark') return;
+                if (dark && l.night === 'dark' || only && l.night !== 'dark') return;
                 const from = where[i][p.k];
                 ctx.drawImage(sheet, from[0] + (view === 'left' ? p.w : 0), from[1], p.w, p.h,
                     at.left + p.x * scale, at.top + p.y * scale, p.w * scale, p.h * scale);
@@ -407,6 +419,7 @@
 
         return {
             high: set.feet.y - top,
+            needs: needs(set.idle.right[0]),
 
             /* The side to show when the whale walks this way ('up', 'left', ...):
                it keeps its last side when there are no frames for that way. */
@@ -421,19 +434,22 @@
                 paint(ctx, view, move, at, scale, now);
             },
 
-            /* in the dark: the pale line around the body, and what shines on its own */
-            rim: function (ctx, view, move, ms, x, y, scale, now) {
+            /* in the dark: the soft glow around the body, also where the whale itself will be, and what shines on its own */
+            glow: function (ctx, view, move, ms, x, y, scale) {
                 if (!sheet) makeSheet();
-                if (!lines) makeLines();
-                const at = spot(view, move, ms, x, y, scale);
-                body(ctx, lines, view, move, at, scale);
-                if (parts.length) eachLayer(view, move, at.n, now, function (l, i, p) {
-                    if (!l.part) return;
-                    const from = linesAt[l.lines[move][at.n][p.k]];
-                    ctx.drawImage(lines, from[0] + (view === 'left' ? from[2] : 0), from[1], from[2], from[3],
-                        at.left + (p.x - 1) * scale, at.top + (p.y - 1) * scale, from[2] * scale, from[3] * scale);
-                });
+                if (!air) makeGlow();
+                const at = spot(view, move, ms, x, y, scale), w = set.w + 2 * AIR, h = set.h + 2 * AIR;
+                ctx.drawImage(air, at.n * w, row[move + view] * h, w, h, at.left - AIR * scale, at.top - AIR * scale, w * scale, h * scale);
             },
+            /* only what the glow must not touch: the body and what belongs to it. Fire, smoke and lasers are drawn over the glow anyway */
+            shape: function (ctx, view, move, ms, x, y, scale, now) {
+                if (!sheet) makeSheet();
+                const at = spot(view, move, ms, x, y, scale);
+                body(ctx, sheet, view, move, at, scale);
+                if (dull) paint(ctx, view, move, at, scale, now, false, true);
+            },
+            /* is the glow already made? It takes a moment, so in a crowd it is made for one whale in every picture */
+            glows: function () { return !!air; },
             shine: function (ctx, view, move, ms, x, y, scale, now) {
                 if (!sheet) makeSheet();
                 paint(ctx, view, move, spot(view, move, ms, x, y, scale), scale, now, true);

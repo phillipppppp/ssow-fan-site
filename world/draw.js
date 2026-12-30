@@ -170,19 +170,19 @@
     /* ---------- the light of the day ----------
        ambient, far: its colour in the upper left and in the lower right corner; dark: how much lamps count.
        sun: where shadows fall, see above, and how dark they are. haze, mist: a glow over the picture, and how strong.
-       So that dark whales are easy to see at night: soft: how much light every whale has around it, line: how
-       strong the pale line around it is, body: how much of its own colours the dark leaves alone */
+       So that dark whales are easy to see at night: soft: how much light every whale has around it, glow: how
+       strong the soft glow around a black one is, body: how much of its own colours the dark leaves alone */
 
     const SUNS = {
         high: { name: 'high', right: 0.42, back: 0.12, strength: 0.3 }, low: { name: 'low', right: 0.62, back: 0.12, strength: 0.32 },
         rise: { name: 'rise', right: 0.62, back: 0.12, strength: 0.26 }, moon: { name: 'moon', right: 0.42, back: 0.12, strength: 0.24 }
     };
     const LOOKS = {
-        night: { ambient: [84, 94, 164], far: [62, 70, 138], dark: 1, sun: SUNS.moon, glitter: ['#dfe8ff', '#9fb4ea', '#7d93d6'], soft: 0.5, line: 0.6, body: 0.25 },
-        dawn: { ambient: [148, 140, 204], far: [122, 112, 178], dark: 0.8, sun: SUNS.moon, haze: [255, 150, 190], mist: 0.08, glitter: ['#efe2ff', '#c3b2ee', '#9a8ed6'], soft: 0.3, line: 0.4, body: 0.18 },
-        sunrise: { ambient: [255, 220, 222], far: [240, 188, 212], dark: 0.4, sun: SUNS.rise, haze: [255, 150, 190], mist: 0.16, glitter: ['#ffe6ee', '#ffa9c4', '#ff84ab'] },
+        night: { ambient: [84, 94, 164], far: [62, 70, 138], dark: 1, sun: SUNS.moon, glitter: ['#dfe8ff', '#9fb4ea', '#7d93d6'], soft: 0.5, glow: 0.27, body: 0.25 },
+        dawn: { ambient: [148, 140, 204], far: [122, 112, 178], dark: 0.8, sun: SUNS.moon, haze: [255, 150, 190], mist: 0.08, glitter: ['#efe2ff', '#c3b2ee', '#9a8ed6'], soft: 0.3, glow: 0.2, body: 0.18 },
+        sunrise: { ambient: [255, 220, 222], far: [240, 188, 212], dark: 0.4, sun: SUNS.rise, haze: [255, 150, 190], mist: 0.16, glitter: ['#ffe6ee', '#ffa9c4', '#ff84ab'], glow: 0.06 },
         day: { ambient: [255, 255, 255], far: [255, 255, 255], dark: 0, sun: SUNS.high },
-        sunset: { ambient: [255, 212, 166], far: [220, 158, 196], dark: 0.55, sun: SUNS.low, haze: [255, 140, 60], mist: 0.2, glitter: ['#ffe3a6', '#ffb46b', '#ff8d6e'] }
+        sunset: { ambient: [255, 212, 166], far: [220, 158, 196], dark: 0.55, sun: SUNS.low, haze: [255, 140, 60], mist: 0.2, glitter: ['#ffe3a6', '#ffb46b', '#ff8d6e'], glow: 0.08 }
     };
 
     /* the light between two looks: with k 0 it is all the first one, with k 1 all the second one */
@@ -190,7 +190,7 @@
         const a = LOOKS[from], b = LOOKS[to], out = {};
         const number = function (name) { const v = a[name] || 0, w = b[name] || 0; return v + (w - v) * k; };
         const colour = function (v, w) { return v.map(function (c, i) { return Math.round(c + (w[i] - c) * k); }); };
-        ['dark', 'soft', 'line', 'body', 'mist'].forEach(function (name) { out[name] = number(name); });
+        ['dark', 'soft', 'glow', 'body', 'mist'].forEach(function (name) { out[name] = number(name); });
         ['ambient', 'far'].forEach(function (name) { out[name] = colour(a[name], b[name]); });
         out.haze = a.haze && b.haze ? colour(a.haze, b.haze) : a.haze || b.haze;
         return out;
@@ -244,7 +244,7 @@
     function town(canvas, sheets, index, map) {
         const ctx = canvas.getContext('2d', { alpha: false });
         const extra = function (full) { const c = document.createElement('canvas'); return { canvas: c, ctx: c.getContext('2d', { alpha: !full }) }; };    /* full: no see-through parts */
-        const light = extra(true), sky = extra(true), shine = extra(), mask = extra(), pale = extra(), core = extra(), white = extra();
+        const light = extra(true), sky = extra(true), shine = extra(), air = extra(), mask = extra(), pale = extra(), core = extra(), white = extra();
         const pieces = new Map(), bridges = new Map(), shades = new Map(), balls = new Map(), seen = new Map();
         const size = { pixel: 0, w: 1, h: 1, css: 1, left: 0, top: 0 };      /* css: how many CSS pixels an art pixel gets; left, top: where the canvas begins */
         const room = { w: 1, h: 1, dpr: 1, levels: null, low: 0.7 };         /* the window */
@@ -266,7 +266,7 @@
             const whole = Math.max(1, Math.floor(zoom + 1e-6));
             if (whole === size.pixel) return;
             Object.assign(size, Zoom.fit(room.w, room.h, room.dpr, whole));
-            [canvas, shine.canvas, light.canvas, sky.canvas].forEach(function (c) { c.width = size.w; c.height = size.h; });
+            [canvas, shine.canvas, air.canvas, light.canvas, sky.canvas].forEach(function (c) { c.width = size.w; c.height = size.h; });
             skyOf = null;
             canvas.style.width = size.w * whole / room.dpr + 'px';
             canvas.style.height = size.h * whole / room.dpr + 'px';
@@ -829,6 +829,7 @@
                 const whales = list.filter(function (o) { return o.whale; });
                 whales.forEach(function (o) { const w = o.whale; o.lights = w.whale.lights(w.view, w.move, w.ms, Math.round(w.x), feet(w), now); });
                 paintLight(cam, look, whales, scene, fire);
+                if (look.glow) paintGlow(list, cam, look, scene, each, whales);
                 paintShine(list, cam, look, scene, each, whales);
             }
 
@@ -871,6 +872,55 @@
             to.globalAlpha = 1;
         }
 
+        /* how much lamps light up a whale, from 0 to 1 */
+        function lampsAt(w, scene) {
+            return map.lights.reduce(function (most, l) {
+                const p = spotOf(l, scene.now, scene.calm), dx = (w.x - p.x) / l.rx, dy = (feet(w) - 20 - p.y) / l.ry, d = dx * dx + dy * dy;
+                return d < 1 ? Math.max(most, l.strength * (1 - d)) : most;
+            }, 0);
+        }
+
+        /* A soft glow around whales in the dark, like moonlight: the darker the whale, the stronger, and weaker near a lamp.
+           It lies on what is behind them, but never on a whale: they are all cut out again, so that black stays black. */
+        function paintGlow(list, cam, look, scene, each, whales) {
+            const to = air.ctx, lit = [];
+            let made = false, x0 = size.w, y0 = size.h, x1 = 0, y1 = 0;      /* where on the screen there is any glow */
+            to.clearRect(0, 0, size.w, size.h);
+            to.imageSmoothingEnabled = false;
+            list.forEach(function (o) {
+                if (o.smoke) return;
+                if (o.whale) {
+                    if (!o.whale.whale.glows()) { if (made) return; made = true; }
+                    to.save();
+                    to.translate(-cam.x, -cam.y);
+                    to.globalAlpha = look.glow * o.whale.whale.needs * (1 - 0.5 * lampsAt(o.whale, scene));
+                    each(to, o, 'glow');
+                    to.restore();
+                    const r = around(o), l = { x: Math.floor(r.x) - 12, y: r.y - 12, w: r.w + 24, h: r.h + 24 };
+                    lit.push(l);
+                    x0 = Math.min(x0, Math.max(0, l.x - cam.x)); x1 = Math.max(x1, Math.min(size.w, l.x + l.w - cam.x));
+                    y0 = Math.min(y0, Math.max(0, l.y - cam.y)); y1 = Math.max(y1, Math.min(size.h, l.y + l.h - cam.y));
+                    return;
+                }
+                const r = around(o);
+                if (!lit.some(function (l) { return meets(l, r.x, r.y, r.w, r.h); })) return;
+                to.globalCompositeOperation = 'destination-out';
+                to.globalAlpha = o.alpha;
+                each(to, o);
+                to.globalAlpha = 1;
+                to.globalCompositeOperation = 'source-over';
+            });
+            if (x1 <= x0 || y1 <= y0) return;
+            to.save();
+            to.translate(-cam.x, -cam.y);
+            to.globalCompositeOperation = 'destination-out';
+            whales.forEach(function (o) { each(to, o, 'shape'); });
+            to.restore();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.drawImage(air.canvas, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
+            ctx.globalCompositeOperation = 'source-over';
+        }
+
         /* what the dark does not reach: lit windows, lamps, fire, lasers. What stands in front of them still hides
            them: its shape is cut out again, but only where something shines, because most things hide nothing. */
         function paintShine(list, cam, look, scene, each, whales) {
@@ -889,7 +939,7 @@
                     to.save();
                     to.translate(-cam.x, -cam.y);
                     if (cut) { to.globalCompositeOperation = 'destination-out'; each(to, o); to.globalCompositeOperation = 'source-over'; }
-                    if (look.line) { to.globalAlpha = look.line; each(to, o, 'rim'); to.globalAlpha = look.body; each(to, o); to.globalAlpha = 1; }
+                    if (look.body) { to.globalAlpha = look.body; each(to, o); to.globalAlpha = 1; }
                     each(to, o, 'shine');
                     to.restore();
                     lit.push(r);

@@ -269,18 +269,20 @@ function inBrowser() {
             whale[name](canvas.getContext('2d'), view, move, ms, 150, 230, 1, now);
             return canvas.getContext('2d').getImageData(0, 0, 300, 260).data;
         };
-        /* the line around a body: [spots without it, spots with it that should not have it, is it pale] */
-        const around = function (line, body, view) {
-            const left = view === 'left' ? 94 : 95, top = 230 - 104;
-            const on = function (i) { const x = i % 300 - left, y = Math.floor(i / 300) - top; return x >= 0 && y >= 0 && x < 112 && y < 104 && body[(y * 112 + x) * 4 + 3] > 127; };
-            let missing = 0, astray = 0, pale = 0;
-            for (let i = 300; i < 77700; i++) {
-                const beside = !on(i) && (on(i - 1) || on(i + 1) || on(i - 300) || on(i + 300)), has = line[i * 4 + 3] > 0;
-                if (beside && !has && Math.floor(i / 300) < 230 && Math.floor(i / 300) >= top) missing++;
-                if (has && !beside) astray++;
-                if (has && line[i * 4] + line[i * 4 + 1] + line[i * 4 + 2] > 480) pale++;
+        /* the glow around a body: [spots right beside it that have next to nothing, the biggest step between two neighbours outside of it,
+           the strongest spot further away than it may go, the mean right beside it] */
+        const around = function (glow, body, view) {
+            const left = view === 'left' ? 94 : 95, top = 230 - 104, W = 300, on = new Uint8Array(78000);
+            for (let y = 0; y < 104; y++) for (let x = 0; x < 112; x++) if (body[(y * 112 + x) * 4 + 3] > 127) on[(y + top) * W + x + left] = 1;
+            let bare = 0, step = 0, far = 0, sum = 0, many = 0;
+            for (let i = 13 * W; i < 78000 - 13 * W; i++) {
+                if (on[i]) continue;
+                const a = glow[i * 4 + 3];
+                if (on[i - 1] || on[i + 1] || on[i - W] || on[i + W]) { many++; sum += a; if (a < 50) bare++; }
+                [1, W].forEach(function (d) { if (!on[i + d]) step = Math.max(step, Math.abs(a - glow[(i + d) * 4 + 3])); });
+                if (a > 3) { let near = false; for (let y = -12; y <= 12 && !near; y++) for (let x = -12; x <= 12; x++) if (on[i + y * W + x]) { near = true; break; } if (!near) far = Math.max(far, a); }
             }
-            return [missing, astray, pale > 150];
+            return [bare, step, far, Math.round(sum / many)];
         };
         const spots = function (data) { const list = []; for (let i = 0; i < 78000; i++) if (data[i * 4 + 3]) list.push(i); return list; };
         seen.shine = {};
@@ -299,20 +301,22 @@ function inBrowser() {
             for (let clock = 1850; clock < 2850; clock += 50) { now.push(spots(part('shine', whale, 'left', 'walk', 0, clock)).length); light.push(whale.lights('left', 'walk', 0, 150, 230, clock).length); }
             seen.glint['#' + id] = [now, light];
         }
-        seen.rim = [];
+        seen.glow = [];
         for (const m of [[6494, 'right', 'idle', 150], [6494, 'left', 'walk', 550], [1665, 'right', 'walk', 0], [2442, 'left', 'idle', 0]]) {
             const w = await get(m[0]), fx = WhaleEffects.of(w.art, w.traits), set = WhaleWalk.frames(fx.art, fx.traits), body = set[m[2]][m[1]][Math.floor(m[3] / set[m[2]].ms)];
-            seen.rim.push(around(part('rim', WhaleArt.from(w.art, w.traits), m[1], m[2], m[3]), body, m[1]));
+            seen.glow.push(around(part('glow', WhaleArt.from(w.art, w.traits), m[1], m[2], m[3]), body, m[1]));
         }
-        /* a propeller, ears, a wing, bells and the tail of a fish move, and the line goes along */
-        seen.rimMoves = {};
+        /* a propeller, ears, a wing, bells and the tail of a fish have it around them too */
+        seen.glowParts = {};
         for (const id of [658, 784, 42, 612, 649]) {
-            const w = await get(id), whale = WhaleArt.from(w.art, w.traits), list = seen.rimMoves['#' + id] = [];
+            const w = await get(id), whale = WhaleArt.from(w.art, w.traits), list = seen.glowParts['#' + id] = [];
             for (const m of [['right', 'idle', 0, 0], ['right', 'idle', 150, 650], ['left', 'walk', 250, 1350], ['right', 'walk', 450, 1650], ['left', 'idle', 450, 2450], ['left', 'walk', 0, 2700]]) {
                 const body = new Uint8Array(await (await fetch(['/body', id].concat(m).join('/'))).arrayBuffer());
-                list.push(around(part('rim', whale, ...m), body, m[0]).slice(0, 2).join());
+                list.push(around(part('glow', whale, ...m), body, m[0]));
             }
         }
+        seen.needs = {};
+        for (const id of [947, 1665, 7046, 2790]) { const w = await get(id); seen.needs['#' + id] = WhaleArt.from(w.art, w.traits).needs; }
         seen.lights = {};
         for (const id of [2076, 9789, 2442, 1348, 8429, 973, 5969, 4409, 3106]) {
             const w = await get(id), whale = WhaleArt.from(w.art, w.traits);
@@ -537,9 +541,14 @@ function openBrowser(flags) {
         assert.deepStrictEqual(seen.lights['#3106'], [[], []]);
         seen.lights['#4409'].forEach(function (side) { assert.strictEqual(side.length, 1); assert.ok(side[0].colour[0] === 255 && side[0].colour[1] < 130 && side[0].r < 40, JSON.stringify(side)); });
     });
-    await test('the pale line runs all around the body and nowhere else', dark, function () { assert.strictEqual(JSON.stringify(seen.rim), JSON.stringify([[0, 0, true], [0, 0, true], [0, 0, true], [0, 0, true]])); });
-    await test('and it goes along with a propeller, ears, a wing, bells and a fish tail', moving, function () {
-        Object.keys(seen.rimMoves).forEach(function (id) { assert.deepStrictEqual(seen.rimMoves[id], ['0,0', '0,0', '0,0', '0,0', '0,0', '0,0'], id); });
+    await test('the glow is all around the body, soft everywhere, and it ends close by', dark, function () {
+        seen.glow.forEach(function (g) { assert.ok(g[0] <= 15 && g[1] < 60 && g[2] <= 3 && g[3] > 110, JSON.stringify(seen.glow)); });
+    });
+    await test('and also around a propeller, ears, a wing, bells and a fish tail', moving, function () {
+        Object.keys(seen.glowParts).forEach(function (id) { seen.glowParts[id].forEach(function (g) { assert.ok(g[0] <= 12 && g[1] < 60, id + ' ' + JSON.stringify(seen.glowParts[id])); }); });
+    });
+    await test('a black whale needs all of the glow, one in the middle some of it, a white one next to nothing', dark && [947, 7046, 2790].every(P.have), function () {
+        const n = seen.needs; assert.ok(n['#947'] > 0.95 && n['#1665'] > 0.9 && n['#7046'] > 0.2 && n['#7046'] < 0.6 && n['#2790'] < 0.1 && n['#2790'] > 0, JSON.stringify(n));
     });
     await test('fire, halos, lasers and holograms light up what is around them, in their own colour', dark, function () {
         const first = function (id, side) { return seen.lights['#' + id][side || 0]; }, tint = function (id) { return first(id)[0].colour; };

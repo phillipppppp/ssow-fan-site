@@ -125,8 +125,14 @@ test('sunrise is soft pink, sunset is orange, dawn is violet', function () {
     assert(light(pink.ambient) + light(pink.far) > light(orange.ambient) + light(orange.far));
 });
 
-test('as long as it is dark, dark whales keep their pale edge', function () {
-    ['night', 'dawn'].forEach(function (n) { const l = Draw.LOOKS[n]; assert(l.line > 0.3 && l.soft > 0.2 && l.body > 0.1, n); });
+test('as long as it is dark, dark whales have a soft glow around them: it comes at sunset and goes at sunrise', function () {
+    const L = Draw.LOOKS;
+    ['night', 'dawn'].forEach(function (n) { assert(L[n].glow > 0.15 && L[n].glow < 0.4 && L[n].soft > 0.2 && L[n].body > 0.1, n); });
+    assert(L.night.glow > L.dawn.glow && ['sunset', 'sunrise'].every(function (n) { return L[n].glow > 0 && L[n].glow < L.night.glow / 3; }) && !L.day.glow);
+    /* the whole day in steps of a minute: never a jump */
+    const at = function (m) { const l = Sky.light(new Date(2026, 11, 28, 0, m)); return Draw.mix(l.from, l.to, l.k).glow; };
+    for (let m = 0; m < 1440; m++) assert(Math.abs(at(m + 1) - at(m)) < 0.02, 'a jump at minute ' + m);
+    assert(at(12 * 60) === 0 && at(17 * 60 + 40) > 0 && at(18 * 60 + 40) > at(18 * 60) && at(6 * 60 + 40) < at(6 * 60));
 });
 
 test('where the light glitters on the water is known for every look that has a lamp burning', function () {
@@ -136,7 +142,7 @@ test('where the light glitters on the water is known for every look that has a l
 /* ---------- between two looks ---------- */
 
 test('between two looks everything is between them, and at both ends it is exactly one of them', function () {
-    const L = Draw.LOOKS, num = ['dark', 'soft', 'line', 'body', 'mist'];
+    const L = Draw.LOOKS, num = ['dark', 'soft', 'glow', 'body', 'mist'];
     [['night', 'dawn'], ['dawn', 'sunrise'], ['sunrise', 'day'], ['day', 'sunset'], ['sunset', 'night']].forEach(function (p) {
         const a = L[p[0]], b = L[p[1]], same = function (one, other) { num.forEach(function (n) { assert.strictEqual(one[n], other[n] || 0, p + ' ' + n); }); assert.deepStrictEqual([one.ambient, one.far], [other.ambient, other.far]); };
         same(Draw.mix(p[0], p[1], 0), a);

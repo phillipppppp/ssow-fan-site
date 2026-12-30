@@ -103,7 +103,7 @@ function mirrored(t) { const w = t.base.w, turn = function (p) { return new Pic(
 
 /* ---------- signs ---------- */
 function plate(p, x, y, w, h) { p.rect(x - 1, y - 1, w + 2, h + 5, INK).rect(x, y, w, 3, WOOD[6]).rect(x, y, w, 1, WOOD[5]).rect(x, y + 3, w, h, WOOD[4]).rect(x, y + h + 2, w, 1, WOOD[2]).rect(x + 3, y + 6, w - 6, h - 6, INK).rect(x + 4, y + 7, w - 8, h - 8, CREAM[5]).rect(x + 4, y + 7, w - 8, 1, CREAM[3]); }
-function soon(p, x, y, w, name) { plate(p, x, y, w, 34); Own.small(p, name, x + Math.round((w - Own.smallWide(name)) / 2), y + 10, WINE[2]); Own.small(p, 'COMING SOON', x + Math.round((w - Own.smallWide('COMING SOON')) / 2), y + 21, INK); }
+function soon(p, x, y, w, name) { plate(p, x, y, w, 34); Own.small(p, name, x + Math.round((w - Own.smallWide(name)) / 2), y + 10, WINE[2]); Own.small(p, 'COMING SOON', x + Math.round((w - Own.smallWide('COMING SOON')) / 2), y + 21, WOOD[1]); }
 function signGate() {
     const p = new Pic(92, 66);
     [16, 70].forEach(function (x) { p.rect(x - 1, 34, 7, 31, INK).rect(x, 34, 5, 30, WOOD[3]).rect(x, 34, 1, 30, WOOD[5]).rect(x + 4, 34, 1, 30, WOOD[2]); });
@@ -209,7 +209,7 @@ function bridge(long) {
 }
 
 /* ---------- pigeons, a rowing boat ---------- */
-const DOVE = { k: INK, g: 0x8a93a8, G: 0x69718a, l: 0xb4bccd, n: 0x4f8f86, o: 0xe07a5a, w: 0xe6eaf2, d: 0x474c63 };
+const DOVE = { k: 0x474c63, g: 0x8a93a8, G: 0x69718a, l: 0xb4bccd, n: 0x4f8f86, o: 0xe07a5a, w: 0xe6eaf2, d: 0x474c63 };
 function pigeons() {
     const s = function (rows) { return { base: new Pic(rows[0].length, rows.length).stamp(0, 0, rows, DOVE) }; };
     return {

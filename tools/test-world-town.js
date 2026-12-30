@@ -246,7 +246,7 @@ test('you start on free ground, in front of the fountain', function () {
 test('the map knows where the big whale of the fountain has its head', function () {
     const F = one('fountain'), pic = ALL.fountain.base, f = Map_.face, x0 = F.x, y0 = F.y - Art.size.fountain[1], own = [];
     /* its eye: the dark round with a white spark. The one of the calf is further down */
-    each(pic, function (x, y, c) { if (c === 0xffffff && pic.get(x + 1, y + 1) === 0x12303a && pic.get(x + 3, y + 1) === 0x12303a) own.push([x + x0, y + y0]); });
+    each(pic, function (x, y, c) { if (c === 0xffffff && pic.get(x + 1, y + 1) === 0x143844 && pic.get(x + 3, y + 1) === 0x143844) own.push([x + x0, y + y0]); });
     assert(own.length >= 2 && own[0][0] > f.left + 45 && own[0][0] < f.right - 15 && own[0][1] > f.top + 40 && own[0][1] < f.bottom - 30 && own[own.length - 1][1] > f.bottom, JSON.stringify([own, f]));
     /* nothing of it looks out of the box: above it, also with a cap of snow, or in front of its nose, where the basin is */
     const over = [], before = [], GREEN = [0x1c464e, 0x2a6263, 0x3f8078, 0x5f9f8d, 0x8cc0a4];

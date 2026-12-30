@@ -20,7 +20,7 @@ function machine(p, x, y, n) {
     const R = [PINK, CYAN, BRASS, FELT, BLUE, WINE][n % 6], S = [CYAN, PINK, BLUE, BRASS, PINK, CYAN][n % 6], c = Math.min(3, R.length - 2);
     p.rect(x, y, 27, 66, INK).rect(x + 1, y + 1, 25, 64, R[1]).rect(x + 1, y + 1, 3, 64, R[2]).rect(x + 2, y + 2, 23, 9, R[c]).rect(x + 4, y + 4, 19, 5, R[Math.min(R.length - 1, c + 1)]);
     for (let i = 0; i < 5; i++) p.rect(x + 6 + i * 3, y + 5, 2, 3, R[1]);
-    p.rect(x + 3, y + 13, 21, 19, INK).rect(x + 4, y + 14, 19, 17, 0x1b1730);
+    p.rect(x + 3, y + 13, 21, 19, INK).rect(x + 4, y + 14, 19, 17, 0x272145);
     for (let j = 0; j < 4; j++) for (let i = 0; i < 5; i++) { const v = Paint.speck(i + n * 7, j, 55); if (v > 0.35) p.rect(x + 5 + i * 4 - (i > 3 ? 1 : 0), y + 15 + j * 4, 3, 3, v > 0.8 ? GLOW[4] : v > 0.58 ? S[2] : S[1]); }
     p.poly([[x + 2, y + 34], [x + 24, y + 34], [x + 26, y + 42], [x, y + 42]], INK).poly([[x + 3, y + 35], [x + 23, y + 35], [x + 25, y + 41], [x + 1, y + 41]], IRON[3]).rect(x + 7, y + 34, 1, 4, IRON[5]).rect(x + 6, y + 32, 3, 3, 0xdf4234).rect(x + 14, y + 37, 2, 2, GLOW[4]).rect(x + 18, y + 37, 2, 2, CYAN[3]);
     p.rect(x + 7, y + 48, 13, 11, R[0]).rect(x + 9, y + 51, 3, 4, BRASS[3]).rect(x + 15, y + 51, 3, 4, BRASS[3]);
@@ -79,11 +79,11 @@ function arcade() {
     p.each(function (c, x) { return x > R - 8 && Paint.known(c) === false && PLUM.indexOf(c) > 0 ? PLUM[PLUM.indexOf(c) - 1] : c; }, L, top, R - L, Y - top);
     p.rect(L - 4, top, R - L + 8, 5, CREAM[4]).rect(L - 4, top, R - L + 8, 1, CREAM[5]).rect(L - 4, top + 4, R - L + 8, 1, CREAM[2]).rect(L - 4, top + 5, R - L + 8, 1, INK).rect(L, top + 6, R - L, 3, PLUM[1]);
     [[top + 14, PINK], [top + 74, CYAN]].forEach(function (b) { p.rect(L, b[0], R - L, 7, INK).rect(L, b[0] + 1, R - L, 5, CREAM[4]).rect(L, b[0] + 1, R - L, 1, CREAM[5]).rect(L, b[0] + 3, R - L, 2, b[1][2]); shines(L, b[0] + 2, R - L, 4); });
-    /* the tiles of the game: 2, 0, 4, 8 */
-    [[L + 12, '2', 0xadd4db, 0x7faeb8], [L + 60, '0', 0xe28537, 0xb8611f], [R - 101, '4', 0x83c7b3, 0x589f8a], [R - 53, '8', 0xf4b740, 0xc98a20]].forEach(function (t) {
+    /* the tiles of the game: 2, 0, 4, 8, each with the colour of its lines */
+    [[L + 12, '2', 0xadd4db, 0x7faeb8, 0x3f6b78], [L + 60, '0', 0xe28537, 0xb8611f, 0x7a3a12], [R - 101, '4', 0x83c7b3, 0x589f8a, 0x2c6355], [R - 53, '8', 0xf4b740, 0xc98a20, 0x7d5212]].forEach(function (t) {
         const x = t[0], y = top + 26;
-        p.rect(x + 2, y + 3, 42, 42, PLUM[1]).rect(x, y, 42, 42, INK).rect(x + 1, y + 1, 40, 40, t[3]).rect(x + 1, y + 1, 38, 38, t[2]).rect(x + 1, y + 1, 40, 2, 0xfff3d6).rect(x + 1, y + 1, 2, 40, 0xfff3d6);
-        Own.small(p, t[1], x + 14, y + 9, INK, 3); Own.small(p, t[1], x + 13, y + 8, CREAM[5], 3);
+        p.rect(x + 2, y + 3, 42, 42, PLUM[1]).rect(x, y, 42, 42, t[4]).rect(x + 1, y + 1, 40, 40, t[3]).rect(x + 1, y + 1, 38, 38, t[2]).rect(x + 1, y + 1, 40, 2, 0xfff3d6).rect(x + 1, y + 1, 2, 40, 0xfff3d6);
+        Own.small(p, t[1], x + 14, y + 9, t[4], 3); Own.small(p, t[1], x + 13, y + 8, CREAM[5], 3);
         shines(x + 1, y + 1, 40, 40);
     });
 
@@ -131,7 +131,7 @@ function arcade() {
     p.rect(L - 3, F - 12, R - L + 6, 12, INK).rect(L - 2, F - 11, R - L + 4, 3, CREAM[4]).rect(L - 2, F - 8, R - L + 4, 8, PLUM[1]).rect(L - 2, F - 8, R - L + 4, 1, PLUM[2]);
     [[L + 9, 112, 0], [R - 121, 112, 4]].forEach(function (win) {
         const x = win[0], w = win[1], y = S + 9, h = 78;
-        p.rect(x - 5, y - 5, w + 10, h + 10, INK).rect(x - 4, y - 4, w + 8, h + 8, BRASS[3]).rect(x - 4, y - 4, w + 8, 1, BRASS[5]).rect(x - 4, y - 4, 1, h + 8, BRASS[5]).rect(x + w + 3, y - 4, 1, h + 8, BRASS[1]).rect(x - 1, y - 1, w + 2, h + 2, INK).rect(x, y, w, h, 0x241736);
+        p.rect(x - 5, y - 5, w + 10, h + 10, INK).rect(x - 4, y - 4, w + 8, h + 8, BRASS[3]).rect(x - 4, y - 4, w + 8, 1, BRASS[5]).rect(x - 4, y - 4, 1, h + 8, BRASS[5]).rect(x + w + 3, y - 4, 1, h + 8, BRASS[1]).rect(x - 1, y - 1, w + 2, h + 2, INK).rect(x, y, w, h, 0x2c1c42);
         for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const d = (i + j) % 67; if (d > 22 && d < 37 || d === 41) p.set(x + i, y + j, 0x34224a); }
         p.rect(x, y + 66, w, 12, 0x3d2a52);
         for (let i = 0; i < w; i += 12) p.rect(x + i, y + 66 + (i % 24 ? 6 : 0), Math.min(12, w - i), 6, 0x4f3868);

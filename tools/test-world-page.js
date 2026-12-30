@@ -291,12 +291,12 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
             await b.when(15, 45, [2027, 0, 1]);
             assert.deepStrictEqual(JSON.parse(await b.eval('JSON.stringify(World.scene.clock)')), { hour: 15, minute: 45 });
             await b.when(12, 0);
-            /* at three the short hand lies on the right, at nine on the left: by day dark on the pale face, and at night too */
+            /* at three the short hand lies on the right, at nine on the left: by day dark on the pale face, and at night too (dark brown, not black: no near-black in the town) */
             const c = Art.clocks.neighbour, house = Map_.things.find(function (t) { return t.art === 'neighbour'; }), x = house.x + c[0], y = house.y - Art.size.neighbour[1] + c[1];
             for (const look of ['day', 'night']) {
                 const side = async function (hour, dx) { return total(await bright({ look: look, snow: false, clock: { hour: hour, minute: 0 }, me: { x: 420, y: 590 } }, x + dx, y - 1, 3, 2)); };
                 const there = [await side(3, 6), await side(9, -8)], empty = [await side(3, -8), await side(9, 6)];
-                assert.ok(there.every(function (v) { return v < 70; }) && empty.every(function (v) { return v > 180; }), look + ': hands ' + there + ', beside them ' + empty);
+                assert.ok(there.every(function (v) { return v < 80; }) && empty.every(function (v) { return v > 180; }), look + ': hands ' + there + ', beside them ' + empty);
             }
         });
         await test('pigeons fly off when your whale walks up to them', browser, async function () {

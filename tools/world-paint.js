@@ -186,8 +186,13 @@ class Pic {
    Nothing has a black line round it. The drawings use INK for "a line goes here"; ownLines() turns
    every such spot into a darker shade of what the line belongs to: brown on wood, dark green on
    leaves, dark blue on blue. The light comes from the top left, so there a line is one shade lighter.
-   LINES: which shade of a ramp its lines have. Iron is the only one that stays that dark. */
+   LINES: which shade of a ramp its lines have. Iron is the only one that stays that dark.
+   family(): the same for colours that are not in the paint box: [its colours], its line, and its line in the light. */
 const LINES = { brick: 0, dark: 2, wood: 1, cream: 0, wine: 1, slate: 1, brass: 0, leaf: 1, pine: 1, stone: 1, cobble: 0, slab: 0, sea: 1, glass: 0, glow: 0, iron: 1, coral: 0, rose: 0, teal: 1, rope: 0 };
+
+const families = new Map();              /* colour -> { name, dark, lit } */
+function family(name, colours, dark, lit) { const f = { name: name, dark: dark, lit: lit === undefined ? dark : lit }; colours.forEach(function (c) { if (!families.has(c)) families.set(c, f); }); }
+Object.keys(LINES).forEach(function (n) { family(n, RAMPS[n], RAMPS[n][LINES[n]], RAMPS[n][LINES[n] + (n === 'iron' ? 0 : 1)]); });
 
 const DEEP = 0x272c45;                   /* the darkest slate, but still blue */
 step.set(DEEP, [RAMPS.slate, 0]);
@@ -196,16 +201,16 @@ step.set(DEEP, [RAMPS.slate, 0]);
 function nearBlack(c) { return Math.max(c >> 16 & 255, c >> 8 & 255, c & 255) < 60; }
 
 function ownLines(pic) {
-    const out = pic.copy(), name = new Map(), found = [], FAR = 4, w = pic.w;
-    Object.keys(LINES).forEach(function (n) { RAMPS[n].forEach(function (c) { if (!name.has(c)) name.set(c, n); }); });
+    const out = pic.copy(), all = {}, found = [], FAR = 4, w = pic.w;
+    families.forEach(function (f) { all[f.name] = f; });
     const near = function (fn) { for (let b = -FAR; b <= FAR; b++) for (let a = -FAR; a <= FAR; a++) if (a || b) fn(a, b, a * a + b * b); };
     /* what a line belongs to: the colour that is most and closest around it */
     for (let y = 0; y < pic.h; y++) for (let x = 0; x < w; x++) {
         if (pic.get(x, y) !== INK) continue;
         const sum = {};
         near(function (a, b, far) {
-            const n = pic.has(x + a, y + b) && name.get(pic.get(x + a, y + b));
-            if (n) sum[n] = (sum[n] || 0) + 1 / (far * far);
+            const n = pic.has(x + a, y + b) && families.get(pic.get(x + a, y + b));
+            if (n) sum[n.name] = (sum[n.name] || 0) + 1 / (far * far);
         });
         found.push([x, y, Object.keys(sum).sort(function (a, b) { return sum[b] - sum[a]; })[0]]);
     }
@@ -221,14 +226,13 @@ function ownLines(pic) {
         });
     }
     found.forEach(function (f) {
-        const n = own.get(f[1] * w + f[0]) || 'iron', x = f[0], y = f[1];
+        const its = all[own.get(f[1] * w + f[0]) || 'iron'], x = f[0], y = f[1];
         let lean = 0;                                               /* more of the picture to the right and below: a line on the outside, at the left or at the top */
         for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) if (pic.has(x + a, y + b)) lean += Math.sign(a) + Math.sign(b);
-        const lit = lean > 4;
-        out.set(x, y, RAMPS[n][LINES[n] + (lit && n !== 'iron' ? 1 : 0)]);
+        out.set(x, y, lean > 4 ? its.lit : its.dark);
     });
     /* the darkest shade of a ramp is nearly black as well */
-    return out.each(function (c) { const at = c < 0x1000000 && nearBlack(c) && name.get(c); return !at || at === 'iron' ? c : at === 'slate' ? DEEP : RAMPS[at][LINES[at]]; });
+    return out.each(function (c) { const at = c < 0x1000000 && LINES[(families.get(c) || {}).name] !== undefined && nearBlack(c) && families.get(c); return !at ? c : at.name === 'slate' ? DEEP : at.dark; });
 }
 
 /* ---------- leaves ---------- */
@@ -290,10 +294,10 @@ function blossoms(p, x, y, w, h, count, R, seed) {
 /* ---------- snow ----------
    A layer of snow for on top of a picture: on every edge that points up and is
    at least `run` pixels long. `deep` is how high it lies; a few drops hang over the edge.
-   `heaps`: only here and there, and not on what is steep, or it is a white line round a tree. */
+   `cap`: only on top, at least so many pixels wide, and none on what is steep, or it is a white line round a net. `heaps`: in heaps of about so many pixels, most of them at the top, and none on what is steep, or it is a white line round a tree. */
 function snowOn(pic, o) {
     const deep = o.deep || 3, run = o.run || 4, r = chance(o.seed || 1), out = new Pic(pic.w, pic.h), S = RAMPS.snow;
-    const used = new Uint8Array(pic.w * pic.h);
+    const used = new Uint8Array(pic.w * pic.h), highest = Math.floor(Math.max(0, pic.px.findIndex(function (c) { return !isClear(c); })) / pic.w);
     for (let x = 0; x < pic.w; x++) for (let y = 0; y < pic.h; y++) {
         if (used[y * pic.w + x] || !pic.has(x, y) || pic.has(x, y - 1)) continue;
         /* follow the edge to the right, up and down at most two pixels at a time */
@@ -309,13 +313,15 @@ function snowOn(pic, o) {
         if (tops.length < run) continue;
         /* with heaps: how far every spot is from the end of its own heap, -1: no snow there */
         const steepAt = function (k) { return Math.abs((tops[k + 1] === undefined ? tops[k] : tops[k + 1]) - (tops[k - 1] === undefined ? tops[k] : tops[k - 1])); };
-        const inHeap = tops.map(function (t, k) { return !o.heaps || steepAt(k) <= 2 && cloud(x + k, 0, o.heaps, 11) >= 0.5; });
-        const ends = tops.map(function (t, k) { let a = k, b = k; if (!inHeap[k]) return -1; while (inHeap[a - 1]) a--; while (inHeap[b + 1]) b++; return b - a + 1 < run ? -1 : Math.min(k - a, b - k); });
+        const at = function (k) { return tops[Math.max(0, Math.min(tops.length - 1, k))]; };
+        const inHeap = tops.map(function (t, k) { return o.cap ? Math.abs(at(k + 4) - at(k - 4)) <= 5 : !o.heaps || Math.abs(at(k + 4) - at(k - 4)) <= 3 && cloud(x + k, 0, o.heaps, 11) >= 0.12 + 1.5 * (t - highest) / pic.h; }), least = o.heaps || o.cap || run;
+        const ends = tops.map(function (t, k) { let a = k, b = k; if (!inHeap[k]) return -1; while (inHeap[a - 1]) a--; while (inHeap[b + 1]) b++; return b - a + 1 < least ? -1 : Math.min(k - a, b - k); });
         let drip = 0, swell = r() * 6;
         tops.forEach(function (top, k) {
             const near = ends[k], steep = steepAt(k);
             if (near < 0) return;
-            const high = Math.max(1, Math.min(deep, 1 + near) - (steep > 2 ? 2 : steep > 1 ? 1 : 0) + (near > 3 && Math.sin((k + swell) / 5) > 0.75 ? 1 : 0));
+            const round = function () { let sum = 0; for (let i = -4; i <= 4; i++) sum += at(k + i); return Math.max(1, Math.min(deep + 2, Math.round(top - sum / 9 + Math.min(deep, 1.7 * Math.sqrt(near + 0.4))))); };       /* a heap is round, whatever leaves are under it */
+            const high = o.heaps ? round() : Math.max(1, Math.min(deep, 1 + near) - (steep > 2 ? 2 : steep > 1 ? 1 : 0) + (near > 3 && Math.sin((k + swell) / 5) > 0.75 ? 1 : 0));
             if (r() < 0.3) drip = Math.floor(r() * 3);
             const down = Math.min(near, drip);
             for (let j = top - high; j <= top + down; j++) {
@@ -459,4 +465,4 @@ function unpacked(parts, w, h, kind, colours, see) {
     return p;
 }
 
-module.exports = { Pic: Pic, INK: INK, RAMPS: RAMPS, CLEAR: CLEAR, isClear: isClear, faded: faded, known: known, shift: shift, bright: bright, chance: chance, speck: speck, cloud: cloud, foliage: foliage, blossoms: blossoms, snowOn: snowOn, blanket: blanket, rimmed: rimmed, ownLines: ownLines, nearBlack: nearBlack, pack: pack, toPng: toPng, fromPng: fromPng, framesOf: framesOf };
+module.exports = { Pic: Pic, INK: INK, RAMPS: RAMPS, CLEAR: CLEAR, isClear: isClear, faded: faded, known: known, shift: shift, bright: bright, chance: chance, speck: speck, cloud: cloud, foliage: foliage, blossoms: blossoms, snowOn: snowOn, blanket: blanket, rimmed: rimmed, ownLines: ownLines, family: family, nearBlack: nearBlack, pack: pack, toPng: toPng, fromPng: fromPng, framesOf: framesOf };

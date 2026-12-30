@@ -60,7 +60,7 @@ function hall() {
     p.oval(E[0] - 30, E[1] - 24, 72, 66, FELT[2]);
     Own.ball(p, E[0], E[1], 34, 7);
     p.oval(E[0] - 17, E[1] - 19, 32, 32, INK).oval(E[0] - 16, E[1] - 18, 30, 30, CREAM[5]).oval(E[0] - 14, E[1] - 16, 28, 28, CREAM[4]).oval(E[0] - 16, E[1] - 18, 28, 27, CREAM[5]);
-    Own.small(p, '8', E[0] - 8, E[1] - 14, INK, 3);
+    Own.small(p, '8', E[0] - 8, E[1] - 14, Own.BALLS[7][1], 3);
     p.oval(E[0] - 24, E[1] - 25, 8, 6, 0xe9e6f2);
 
     /* ---------- the sign: a rail of the table ---------- */
@@ -92,8 +92,8 @@ function hall() {
     [[L + 24, 92], [R - 24 - 92, 92]].forEach(function (win, side) {
         const x = win[0], w = win[1], top = Y + 26, h = 72;
         p.rect(x - 7, top - 7, w + 14, h + 14, INK).rect(x - 6, top - 6, w + 12, h + 12, WOOD[5]).rect(x - 6, top - 6, w + 12, 2, WOOD[7]).rect(x - 6, top - 6, 2, h + 12, WOOD[6]).rect(x + w + 4, top - 6, 2, h + 12, WOOD[3]).rect(x - 1, top - 1, w + 2, h + 2, INK);
-        p.rect(x, top, w, h, 0x1a2a2c);
-        for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const d = (i + j) % 61, lamp = Math.min(Math.abs(i - 24), Math.abs(i - 68)), cone = j > 27 && lamp < (j - 22) * 0.62; let c = d > 24 && d < 38 ? 0x263d42 : d === 42 ? 0x39565a : 0x1c2f33; if (cone) c = d > 24 && d < 38 ? 0x3f5a4a : 0x34503f; p.set(x + i, top + j, c); lit.set(x + i, top + j, cone ? FELT[lamp < (j - 22) * 0.34 ? 5 : 4] : FELT[j < 26 ? 1 : 2]); }
+        p.rect(x, top, w, h, 0x203a3e);
+        for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const d = (i + j) % 61, lamp = Math.min(Math.abs(i - 24), Math.abs(i - 68)), cone = j > 27 && lamp < (j - 22) * 0.62; let c = d > 24 && d < 38 ? 0x263d42 : d === 42 ? 0x39565a : 0x203a3e; if (cone) c = d > 24 && d < 38 ? 0x3f5a4a : 0x34503f; p.set(x + i, top + j, c); lit.set(x + i, top + j, cone ? FELT[lamp < (j - 22) * 0.34 ? 5 : 4] : FELT[j < 26 ? 1 : 2]); }
         const night = p.copy();
         [24, 68].forEach(function (a) { p.rect(x + a, top, 1, 17, INK).poly([[x + a - 4, top + 17], [x + a + 4, top + 17], [x + a + 11, top + 25], [x + a - 11, top + 25]], INK).poly([[x + a - 3, top + 18], [x + a + 3, top + 18], [x + a + 9, top + 24], [x + a - 9, top + 24]], FELT[3]).line(x + a - 3, top + 18, x + a - 9, top + 24, FELT[5]).rect(x + a - 8, top + 25, 17, 2, GLOW[4]); });
         /* the table: we look on its cloth */

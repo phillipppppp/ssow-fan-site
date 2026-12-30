@@ -7,9 +7,9 @@
 const Paint = require('./world-paint.js'), Parts = require('./world-houses.js').parts;
 const Pic = Paint.Pic, INK = Paint.INK, G = Paint.RAMPS.glass, B = Paint.RAMPS.brass;
 
-const FELT = [0x173a35, 0x24574d, 0x35786a, 0x4f9a84, 0x6dbca5, 0x93d3bd, 0xbfe8d5];             /* the cloth of the pool table on the site */
-const BOTTLE = [0x0e211d, 0x163229, 0x1f463a, 0x2b5b4a, 0x3d755d, 0x5a9477, 0x86b797];
-const PLUM = [0x26143a, 0x3a1f52, 0x53306d, 0x70458a, 0x9163a8, 0xb48bc4, 0xd9bce0];
+const FELT = [0x183e39, 0x24574d, 0x35786a, 0x4f9a84, 0x6dbca5, 0x93d3bd, 0xbfe8d5];             /* the cloth of the pool table on the site */
+const BOTTLE = [0x183c30, 0x1a3e33, 0x1f463a, 0x2b5b4a, 0x3d755d, 0x5a9477, 0x86b797];
+const PLUM = [0x2b1842, 0x3a1f52, 0x53306d, 0x70458a, 0x9163a8, 0xb48bc4, 0xd9bce0];
 const PINK = [0x7d2358, 0xb8377c, 0xe85a9c, 0xff8fbd, 0xffc9dd], CYAN = [0x1d5f78, 0x2f93ab, 0x55cdd6, 0x9deef0, 0xddfcf9];
 const BLUE = [0x142a5c, 0x1e3f86, 0x2a59b0, 0x3d79d2, 0x5f9ce6, 0x91c0f3, 0xc5e1fb, 0xeaf6ff], WHITE = [0x56658c, 0x7f93b8, 0xa9bcd8, 0xcddcec, 0xe6eff7, 0xf8fcff, 0xffffff];
 
@@ -45,7 +45,7 @@ function small(p, text, x, y, c, scale) {
 function smallWide(text, scale) { return text.split('').reduce(function (w, s) { return w + (s === ' ' ? 4 : 6); }, -1) * (scale || 1); }
 
 /* a pool ball; stripe: white with a band of its colour */
-const BALLS = [[0x9a6a08, 0xd99a10, 0xf5c22a, 0xffe27a], [0x152f73, 0x1f4aa6, 0x2f68d0, 0x6f9bea], [0x7d1a1c, 0xb52a26, 0xdf4234, 0xf5836e], [0x3a2160, 0x54328a, 0x7449ac, 0xa47fd0], [0x9a4210, 0xcf6014, 0xf08226, 0xffb168], [0x0f4a2a, 0x17693a, 0x24904f, 0x5dbd80], [0x4a1020, 0x6c1a2c, 0x94293c, 0xc05c68], [0x0c0a12, 0x17141f, 0x262231, 0x4d485c]];
+const BALLS = [[0x9a6a08, 0xd99a10, 0xf5c22a, 0xffe27a], [0x152f73, 0x1f4aa6, 0x2f68d0, 0x6f9bea], [0x7d1a1c, 0xb52a26, 0xdf4234, 0xf5836e], [0x3a2160, 0x54328a, 0x7449ac, 0xa47fd0], [0x9a4210, 0xcf6014, 0xf08226, 0xffb168], [0x0f4a2a, 0x17693a, 0x24904f, 0x5dbd80], [0x4a1020, 0x6c1a2c, 0x94293c, 0xc05c68], [0x211f2c, 0x2a2838, 0x37344a, 0x4d485c]];
 function ball(p, cx, cy, r, n, stripe) {
     const R = BALLS[n], IV = [0xa9998c, 0xd8c8b2, 0xf5ebd6, 0xffffff], q = new Pic(p.w, p.h);
     for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++) {
@@ -57,6 +57,16 @@ function ball(p, cx, cy, r, n, stripe) {
     p.paste(q.outline(), 0, 0);
     p.set(Math.round(cx - r * 0.45), Math.round(cy - r * 0.5), 0xffffff);
 }
+
+/* the lines of all these colours: see ownLines in world-paint.js */
+Paint.family('felt', FELT, FELT[0], FELT[1]);
+Paint.family('bottle', BOTTLE, BOTTLE[0], BOTTLE[2]);
+Paint.family('plum', PLUM, PLUM[1], PLUM[2]);
+Paint.family('pink', PINK, PINK[0]);
+Paint.family('cyan', CYAN, CYAN[0]);
+Paint.family('blue', BLUE, BLUE[0], BLUE[1]);
+Paint.family('white', WHITE, WHITE[0]);
+BALLS.forEach(function (b, n) { Paint.family('ball' + n, b, [0x6e4a06, 0x152f73, 0x6a1518, 0x3a2160, 0x7a320c, 0x0f4a2a, 0x4a1020, 0x211f2c][n]); });
 
 /* glass by day, inside any shape */
 function glassOf(shape) { return shape.each(function (c, x, y) { const d = (x + y) % 37; return d > 11 && d < 19 ? G[2] : d === 22 ? G[3] : G[1]; }); }

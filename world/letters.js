@@ -19,7 +19,7 @@
 
     const HIGH = 17, GAP = 2, SPACE = 8, EDGE = 2, DROP = 2, BETWEEN = 3;      /* pixels: a letter, between two, between words, the dark edge, the shadow below it, between lines */
     const GOOD = 40, MOST = 4;           /* CSS pixels: a letter that is so high is easy to read; a pixel of the wish is never bigger */
-    const INK = '#211823', GOLD = ['#fff0b4', '#ffce61', '#eda83c', '#bf7a24'];      /* upper edge, upper half, lower half, lower edge */
+    const EDGING = '#4c2a18', GOLD = ['#fff0b4', '#ffce61', '#eda83c', '#bf7a24'];      /* upper edge, upper half, lower half, lower edge */
 
     /* rows from top to bottom; *7: seven times. A, E, N and R are those of the houses, see tools/world-houses.js */
     const LETTERS = {
@@ -95,7 +95,7 @@
         canvas.style.height = canvas.height / dpr + 'px';
         const thin = n > 1 ? 0.6 : 1, edge = Math.round(EDGE * n * thin), drop = Math.round(DROP * n * thin), step = (HIGH + BETWEEN + EDGE) * n, on = function (y, x) { return f[y] && f[y][x]; };
         /* first everything dark, then the gold on it */
-        k.fillStyle = INK;
+        k.fillStyle = EDGING;
         f.forEach(function (row, y) { row.forEach(function (v, x) { if (v) k.fillRect((x - edge) * px, (y - edge + (edge >> 1)) * px, (2 * edge + 1) * px, (edge + 1 + drop) * px); if (v) k.fillRect((x - (edge >> 1)) * px, (y - edge) * px, (2 * (edge >> 1) + 1) * px, (2 * edge + 1 + drop) * px); }); });
         f.forEach(function (row, y) {
             const low = (y - EDGE * n) % step >= 8 * n;

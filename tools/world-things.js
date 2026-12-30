@@ -21,15 +21,21 @@ const { wood: WOOD, cream: CREAM, wine: WINE, brass: BRASS, leaf: LEAF, pine: PI
    `solids`: how much room it takes, see "shadows" in world/draw.js; `under`: snow that lies on leaves or on flat tops; `bare`: the thing without what stays free
    of snow, like ropes. */
 const SPARE = 5;
-function snowy(p, solids, seed, deep, more, under, bare, heaps) {
+function snowy(p, solids, seed, deep, more, under, bare, heaps, cap) {
     const higher = function (q) { return new Pic(q.w, q.h + SPARE).paste(q, 0, SPARE); }, all = { base: higher(p), solids: solids }, snow = new Pic(p.w, p.h + SPARE);
     if (under) snow.paste(under, 0, SPARE);
-    all.snow = snow.paste(Paint.snowOn(bare ? higher(bare) : all.base, { deep: deep || 3, seed: seed, heaps: heaps }), 0, 0);
+    all.snow = snow.paste(Paint.snowOn(bare ? higher(bare) : all.base, { deep: deep || 3, seed: seed, heaps: heaps, cap: cap }), 0, 0);
     if (more && more.lit) all.lit = higher(more.lit);
     return all;
 }
 
 /* ---------- the owner's teacup, on a round stone foot ---------- */
+
+/* its lines: blue on the cup, dark red on the whale, brown on the hat and the pipe */
+Paint.family('cup', [0xa7f6ff, 0x30c2f2, 0x2b66b3, 0x2a3a7d, 0x87f3ff, 0x184784], 0x2a3a7d);
+Paint.family('bather', [0xe48592, 0xc5717d, 0x9e414e, 0xa85864, 0xbc5b69, 0xb56f78], 0x7a2f3e);
+Paint.family('hat', [0xe3ce86, 0x97884d, 0xc4ac53, 0x926854], 0x6b5527);
+Paint.family('pipe', [0x793d4e, 0x62323f, 0x572c38, 0x6d3746], 0x572c38);
 
 /* `frames`: the moving picture of the cup. Only the tea moves, so the other pictures hold just that part. */
 function teacup(frames) {
@@ -88,7 +94,7 @@ function bush() {
     foliage(p, [[20, 28, 18, 16], [64, 28, 18, 16], [42, 23, 22, 19], [28, 34, 17, 11], [55, 35, 18, 10]], 61, LEAF, { rough: 0.3, snow: white });
     p.rect(0, 45, 84, 3, Paint.CLEAR);
     p.outline(LEAF[0]).outline();
-    return snowy(p, [['oval', 6, -1, 72, 26, 0, 36]], 23, 4, {}, white);
+    return snowy(p, [['oval', 6, -1, 72, 26, 0, 36]], 23, 4, {}, white, null, 11);
 }
 
 function tree() {
@@ -100,7 +106,7 @@ function tree() {
     foliage(crown, [[70, 42, 44, 36], [30, 66, 28, 26], [112, 66, 26, 25], [52, 34, 30, 26], [92, 38, 30, 27], [42, 88, 30, 20], [98, 90, 30, 19], [70, 72, 36, 30]], 90, LEAF, { rough: 0.3, snow: white });
     p.paste(crown.outline(LEAF[0]), 0, 0);
     p.outline();
-    return snowy(p, [['oval', 52, -2, 36, 12, 0, 66], ['oval', 12, 16, 116, 50, 74, 150]], 24, 4, {}, white, null, 13);
+    return snowy(p, [['oval', 52, -2, 36, 12, 0, 66], ['oval', 12, 16, 116, 50, 74, 150]], 24, 6, {}, white, null, 13);
 }
 
 function pine() {
@@ -118,14 +124,14 @@ function pine() {
                 const t = 3.1 - a * 1.1 - k * 1.1 + (v - 0.5) * 1.7;
                 green.set(x, y, PINE[Math.max(1, Math.min(5, Math.round(t)))]);
                 const lies = Paint.cloud(x, y * 1.6 + n * 31, 9, 44) - Math.abs(k - 0.62) * 1.1 - a * 0.12;
-                white.set(x, y, k > 0.18 && lies > 0.36 ? (lies > 0.5 ? SNOW[5] : lies > 0.42 ? SNOW[4] : SNOW[3]) : Paint.CLEAR);
+                white.set(x, y, n === 0 && k < 0.24 && a < 0.7 ? SNOW[a < 0.2 ? 5 : 4] : k > 0.18 && lies > 0.36 ? (lies > 0.5 ? SNOW[5] : lies > 0.42 ? SNOW[4] : SNOW[3]) : Paint.CLEAR);
             }
         }
         for (let i = 0; i < 9 + n * 2; i++) { const a = (r() * 2 - 1) * 0.85, y = Math.round(low - 4 - r() * 18), half = wide * Math.pow((y - top) / 40, 0.85); green.line(Math.round(50 + a * half), y, Math.round(50 + a * half + (a < 0 ? -3 : 3)), y + 3, PINE[a < 0.1 ? 5 : 3]); }
     }
     p.paste(green.outline(PINE[0]), 0, 0);
     p.outline();
-    return snowy(p, [['oval', 38, -2, 24, 10, 0, 30], ['oval', 8, 12, 84, 34, 30, 60], ['oval', 24, 6, 52, 22, 60, 120], ['oval', 40, 2, 20, 10, 120, 170]], 25, 4, {}, white);
+    return snowy(p, [['oval', 38, -2, 24, 10, 0, 30], ['oval', 8, 12, 84, 34, 30, 60], ['oval', 24, 6, 52, 22, 60, 120], ['oval', 40, 2, 20, 10, 120, 170]], 25, 4, {}, white, null, 9);
 }
 
 /* ---------- the harbour ---------- */
@@ -165,7 +171,7 @@ function lobsterPot() {
     p.rect(3, 28, 42, 4, WOOD[4]).rect(3, 28, 42, 1, WOOD[6]).rect(3, 31, 42, 1, WOOD[2]);
     p.oval(17, 14, 13, 13, INK).oval(18, 15, 11, 11, WOOD[0]);
     p.outline();
-    return snowy(p, [['box', 3, -2, 42, 18, 0, 18], ['box', 9, -4, 30, 14, 18, 26]], 30);
+    return snowy(p, [['box', 3, -2, 42, 18, 0, 18], ['box', 9, -4, 30, 14, 18, 26]], 30, 4, null, null, null, 0, 8);
 }
 
 function net() {
@@ -177,7 +183,7 @@ function net() {
     });
     p.outline();
     [[12, 27], [27, 15], [44, 13], [59, 26], [36, 30]].forEach(function (f, i) { p.oval(f[0] - 5, f[1] - 5, 10, 9, INK).oval(f[0] - 4, f[1] - 4, 8, 7, i % 2 ? CREAM[4] : CORAL[2]).rect(f[0] - 2, f[1] - 3, 3, 2, i % 2 ? CREAM[5] : CORAL[4]); });
-    return snowy(p, [['oval', 3, -2, 66, 22, 0, 10], ['oval', 14, -6, 44, 16, 10, 24]], 32);
+    return snowy(p, [['oval', 3, -2, 66, 22, 0, 10], ['oval', 14, -6, 44, 16, 10, 24]], 32, 4, null, null, null, 0, 8);
 }
 
 function rope() {                                                   /* a coil of rope on the ground */
@@ -197,7 +203,7 @@ function rope() {                                                   /* a coil of
 /* ---------- birds ----------
    Two pictures on the ground (the second one looks round) and two in the air, wings up and wings down. They look to the left. */
 
-const GULL = { k: INK, w: 0xf6f4ee, g: IRON[5], G: IRON[4], o: BRASS[3], e: INK };
+const GULL = { k: IRON[3], w: 0xf6f4ee, g: IRON[5], G: IRON[4], o: BRASS[3], e: IRON[2] };
 function gull(turned) {
     const p = new Pic(24, 20);
     if (!turned) p.stamp(1, 2, [

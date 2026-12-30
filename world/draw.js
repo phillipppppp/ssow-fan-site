@@ -235,7 +235,7 @@
     const KEEP = 150;                    /* so many of them at most: three times the whole map */
     const REST = 3;                      /* every so many pictures there is time to paint one more piece ahead */
     const FINE = 512;                    /* in so many steps one light turns into the next */
-    const INK = '#211823', SHADE = 'rgb(40,24,58)', BLUE = 'rgb(64,88,170)', MOON = [170, 184, 238];      /* SHADE: the colour of shadows, BLUE: on snow */
+    const EMPTY = '#211823', HAND = '#3e2420', SHADE = 'rgb(40,24,58)', BLUE = 'rgb(64,88,170)', MOON = [170, 184, 238];      /* EMPTY: outside the map, HAND: of the clock, SHADE: the colour of shadows, BLUE: on snow */
     const WHALE = [['oval', -21, 4, 42, 11, 0, 62]];      /* the room a whale takes, for its shadow */
     const BESIDE = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];
     const LAMP = ['#ffd98c', '#f0a04f'];                  /* a lamp in the water, near and far; other lights bring their own two colours */
@@ -427,7 +427,7 @@
 
         /* suns: [[sun, how much of it there is], ...]. The second one lies over the first: its pieces may come one by one as long as you hardly see them. */
         function paintGround(cam, suns, next, snow) {
-            ctx.fillStyle = INK;
+            ctx.fillStyle = EMPTY;
             ctx.fillRect(0, 0, size.w, size.h);
             const x0 = Math.max(0, Math.floor(cam.x / PIECE)), y0 = Math.max(0, Math.floor(cam.y / PIECE));
             const x1 = Math.min(Math.ceil(map.w / PIECE), Math.ceil((cam.x + size.w) / PIECE)), y1 = Math.min(Math.ceil(map.h / PIECE), Math.ceil((cam.y + size.h) / PIECE));
@@ -595,7 +595,7 @@
                 dial = extra();
                 dial.canvas.width = dial.canvas.height = 2 * N + 1;
                 const h = hands(clock.hour, clock.minute, c[2], c[3]);
-                dial.ctx.fillStyle = INK;
+                dial.ctx.fillStyle = HAND;
                 h.hour.concat(h.minute).forEach(function (p) { dial.ctx.fillRect(N + p[0], N + p[1], 1, 1); });
                 dial.ctx.fillRect(N - 2, N - 1, 5, 3);
                 dial.ctx.fillRect(N - 1, N - 2, 3, 5);

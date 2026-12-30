@@ -1,17 +1,12 @@
 {
   "collection": "Secret Society of Whales",
   "slug": "secretsocietyofwhales",
-  "capturedAt": "2026-12-29T13:35:16.153Z",
-  "currentFloorEth": 0.008733,
-  "totalVolumeEth": 1568.78,
-  "owners": 4036,
+  "capturedAt": "2026-12-30T12:53:04.787Z",
+  "currentFloorEth": 0.009878,
+  "totalVolumeEth": 1568.96,
+  "owners": 4035,
   "note": "series = lowest completed sale per day (floor proxy); currentFloorEth is the live listing floor",
   "series": [
-    {
-      "date": "2026-09-30",
-      "eth": 0.0037,
-      "sales": 1
-    },
     {
       "date": "2026-10-02",
       "eth": 0.00368,
@@ -191,6 +186,11 @@
       "date": "2026-12-28",
       "eth": 0.0072,
       "sales": 10
+    },
+    {
+      "date": "2026-12-29",
+      "eth": 0.008657,
+      "sales": 5
     }
   ]
 }

@@ -1,7 +1,7 @@
 /* ============================================================
    Whale World — draws the town's own art.
 
-       node tools/world-art.js                  writes world/art/town.png, square.png and town.js,
+       node tools/world-art.js                  writes world/art/town2.png, square2.png and town.js,
                                                 and party.png and party.js for New Year
        node tools/world-art.js --look <folder>  saves every picture on its own instead, to look at
 
@@ -121,7 +121,9 @@ function ground() {
 
 /* ---------- the files ---------- */
 
-const SHEETS = { town: 1024, square: 1280 };      /* the pictures, and how wide they are */
+/* The pictures, and how wide they are. When places on them move, give them new names: a browser may keep an old list or an
+   old picture for ten minutes, and together with a new one the town would be a jumble. The ones before stay a few days. */
+const SHEETS = { town2: 1024, square2: 1280 };
 const SHINES = ['lights', 'fountain', 'jet', 'arcade'];      /* what moves on these shines at night, too */
 const SWAY = { tree: 0.78, pine: 0.9, bush: 0.9 };       /* what moves in the wind, and how much of it, from the top down */
 const AIR = 0x6f80b4;                    /* the thin line round snow that ends in the air */
@@ -156,7 +158,7 @@ function files() {
         png[name] = Paint.toPng(sheet.pic);
     });
     const js = `/* ============================================================
-   Whale World — where each picture is in town.png and square.png.
+   Whale World — where each picture is in town2.png and square2.png.
 
    Made by tools/world-art.js. Don't change it by hand: change the
    drawing and run the tool again.

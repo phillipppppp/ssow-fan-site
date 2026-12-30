@@ -52,6 +52,8 @@ const parts = function (t) {
     (t.moves || []).forEach(function (m, i) { all['move ' + (i + 1)] = m; });
     return all;
 };
+if (!Make.ready()) { console.log('0 passed, 0 failed, all skipped (the decorations are not on this computer)'); process.exit(0); }
+
 /* everything: what stands in the town, the ground, and what it wears for New Year */
 const ALL = Object.assign({}, Make.things(), Make.partyThings()), GROUND = Make.ground();
 Object.keys(GROUND).forEach(function (n) { assert(!ALL[n], n); ALL[n] = { base: GROUND[n] }; });

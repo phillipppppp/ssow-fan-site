@@ -1,5 +1,5 @@
 /* ============================================================
-   Whale World — where each picture is in town.png and square.png.
+   Whale World — where each picture is in town2.png and square2.png.
 
    Made by tools/world-art.js. Don't change it by hand: change the
    drawing and run the tool again.
@@ -24,7 +24,7 @@
     if (typeof module === 'object' && module.exports) module.exports = art;
     else root.TownArt = art;
 })(typeof globalThis !== 'undefined' ? globalThis : this, {
-    sheets: ['town', 'square'],
+    sheets: ['town2', 'square2'],
     waves: 8,
     at: {
         'neighbour': [1, 1, 197, 408, 5, 7, 0],

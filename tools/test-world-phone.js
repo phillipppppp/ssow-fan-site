@@ -55,7 +55,7 @@ async function test(name, run) {
         assert.ok(page.head['content-type'].startsWith('text/html') && page.body.includes('Whale World'));
     });
     await test('everything that the page asks for is there', async function () {
-        const page = fs.readFileSync(path.join(ROOT, 'world', 'index.html'), 'utf8'), wanted = ['art/town.png'];
+        const page = fs.readFileSync(path.join(ROOT, 'world', 'index.html'), 'utf8'), wanted = ['art/town2.png'];
         page.replace(/(?:src|href)="([^"#]+)"/g, function (all, file) { if (!/^https?:/.test(file)) wanted.push(file); return all; });
         assert.ok(wanted.length > 12);
         for (const file of wanted) {

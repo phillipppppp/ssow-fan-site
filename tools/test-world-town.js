@@ -55,7 +55,7 @@ test('the files in world/art are exactly what the tool draws', function () {
 }, Make.ready());
 
 test('world/art holds our own art and nothing else', function () {
-    assert.deepStrictEqual(fs.readdirSync(path.join(WORLD, 'art')).sort(), ['party.js', 'party.png', 'square.png', 'town.js', 'town.png']);
+    assert.deepStrictEqual(fs.readdirSync(path.join(WORLD, 'art')).sort(), ['party.js', 'party.png', 'square.png', 'square2.png', 'town.js', 'town.png', 'town2.png']);
 });
 
 test('only decorations 1 to 8 are used', function () {
@@ -65,14 +65,15 @@ test('only decorations 1 to 8 are used', function () {
 
 test('everything the first visit loads is far below 1 MB', function () {
     let size = 0;
-    /* not the owner's test panel and admin page, and not the pictures that only come at New Year. Counted as they are here: on the way to the visitor the programs are packed to about a third. 73 KB of it is the sound, in place of files of many MB, 17 KB the other whales, 10 KB the chat and 8 KB the emojis and the mouse pointer. */
-    const add = function (dir) { fs.readdirSync(dir, { withFileTypes: true }).forEach(function (f) { if (/^(try\.js|party\.png|admin\.\w+)$/.test(f.name)) return; if (f.isDirectory()) add(path.join(dir, f.name)); else size += fs.statSync(path.join(dir, f.name)).size; }); };
+    /* not the pictures before these (see SHEETS in world-art.js), which nobody loads any more,
+       not the owner's test panel and admin page, and not the pictures that only come at New Year. Counted as they are here: on the way to the visitor the programs are packed to about a third. 73 KB of it is the sound, in place of files of many MB, 17 KB the other whales, 10 KB the chat and 8 KB the emojis and the mouse pointer. */
+    const add = function (dir) { fs.readdirSync(dir, { withFileTypes: true }).forEach(function (f) { if (/^(try\.js|party\.png|town\.png|square\.png|admin\.\w+)$/.test(f.name)) return; if (f.isDirectory()) add(path.join(dir, f.name)); else size += fs.statSync(path.join(dir, f.name)).size; }); };
     add(WORLD);
     assert(size < 860000, Math.round(size / 1024) + ' KB');
 });
 
 test('the picture is not too big for a phone', function () {
-    assert.deepStrictEqual(Art.sheets, ['town', 'square']);
+    assert.deepStrictEqual(Art.sheets, ['town2', 'square2']);
     Art.sheets.forEach(function (name, n) {
         const png = Paint.fromPng(fs.readFileSync(path.join(WORLD, 'art', name + '.png')));
         assert(png.w <= 2048 && png.h <= 2048, name + ': ' + png.w + 'x' + png.h);

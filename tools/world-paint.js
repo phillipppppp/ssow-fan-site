@@ -182,6 +182,55 @@ class Pic {
     }
 }
 
+/* ---------- lines in their own colour ----------
+   Nothing has a black line round it. The drawings use INK for "a line goes here"; ownLines() turns
+   every such spot into a darker shade of what the line belongs to: brown on wood, dark green on
+   leaves, dark blue on blue. The light comes from the top left, so there a line is one shade lighter.
+   LINES: which shade of a ramp its lines have. Iron is the only one that stays that dark. */
+const LINES = { brick: 0, dark: 2, wood: 1, cream: 0, wine: 1, slate: 1, brass: 0, leaf: 1, pine: 1, stone: 1, cobble: 0, slab: 0, sea: 1, glass: 0, glow: 0, iron: 1, coral: 0, rose: 0, teal: 1, rope: 0 };
+
+const DEEP = 0x272c45;                   /* the darkest slate, but still blue */
+step.set(DEEP, [RAMPS.slate, 0]);
+
+/* so dark that it looks black, whatever colour it is */
+function nearBlack(c) { return Math.max(c >> 16 & 255, c >> 8 & 255, c & 255) < 60; }
+
+function ownLines(pic) {
+    const out = pic.copy(), name = new Map(), found = [], FAR = 4, w = pic.w;
+    Object.keys(LINES).forEach(function (n) { RAMPS[n].forEach(function (c) { if (!name.has(c)) name.set(c, n); }); });
+    const near = function (fn) { for (let b = -FAR; b <= FAR; b++) for (let a = -FAR; a <= FAR; a++) if (a || b) fn(a, b, a * a + b * b); };
+    /* what a line belongs to: the colour that is most and closest around it */
+    for (let y = 0; y < pic.h; y++) for (let x = 0; x < w; x++) {
+        if (pic.get(x, y) !== INK) continue;
+        const sum = {};
+        near(function (a, b, far) {
+            const n = pic.has(x + a, y + b) && name.get(pic.get(x + a, y + b));
+            if (n) sum[n] = (sum[n] || 0) + 1 / (far * far);
+        });
+        found.push([x, y, Object.keys(sum).sort(function (a, b) { return sum[b] - sum[a]; })[0]]);
+    }
+    /* a line does not change colour for a single spot, and inside a broad one it is what its edge is */
+    const own = new Map(found.map(function (f) { return [f[1] * w + f[0], f[2]]; }));
+    for (let turn = 0; turn < 3; turn++) {
+        const last = new Map(own);
+        found.forEach(function (f) {
+            const sum = {}, mine = last.get(f[1] * w + f[0]);
+            for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const n = f[0] + a >= 0 && f[0] + a < w && last.get((f[1] + b) * w + f[0] + a); if (n) sum[n] = (sum[n] || 0) + 1; }
+            const most = Object.keys(sum).sort(function (a, b) { return sum[b] - sum[a]; })[0];
+            if (most && (!mine || sum[most] > 2 * sum[mine])) own.set(f[1] * w + f[0], most);
+        });
+    }
+    found.forEach(function (f) {
+        const n = own.get(f[1] * w + f[0]) || 'iron', x = f[0], y = f[1];
+        let lean = 0;                                               /* more of the picture to the right and below: a line on the outside, at the left or at the top */
+        for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) if (pic.has(x + a, y + b)) lean += Math.sign(a) + Math.sign(b);
+        const lit = lean > 4;
+        out.set(x, y, RAMPS[n][LINES[n] + (lit && n !== 'iron' ? 1 : 0)]);
+    });
+    /* the darkest shade of a ramp is nearly black as well */
+    return out.each(function (c) { const at = c < 0x1000000 && nearBlack(c) && name.get(c); return !at || at === 'iron' ? c : at === 'slate' ? DEEP : RAMPS[at][LINES[at]]; });
+}
+
 /* ---------- leaves ---------- */
 
 /* a number from 0 to 1 that belongs to a spot */
@@ -240,7 +289,8 @@ function blossoms(p, x, y, w, h, count, R, seed) {
 
 /* ---------- snow ----------
    A layer of snow for on top of a picture: on every edge that points up and is
-   at least `run` pixels long. `deep` is how high it lies; a few drops hang over the edge. */
+   at least `run` pixels long. `deep` is how high it lies; a few drops hang over the edge.
+   `heaps`: only here and there, and not on what is steep, or it is a white line round a tree. */
 function snowOn(pic, o) {
     const deep = o.deep || 3, run = o.run || 4, r = chance(o.seed || 1), out = new Pic(pic.w, pic.h), S = RAMPS.snow;
     const used = new Uint8Array(pic.w * pic.h);
@@ -257,9 +307,14 @@ function snowOn(pic, o) {
             j = found;
         }
         if (tops.length < run) continue;
+        /* with heaps: how far every spot is from the end of its own heap, -1: no snow there */
+        const steepAt = function (k) { return Math.abs((tops[k + 1] === undefined ? tops[k] : tops[k + 1]) - (tops[k - 1] === undefined ? tops[k] : tops[k - 1])); };
+        const inHeap = tops.map(function (t, k) { return !o.heaps || steepAt(k) <= 2 && cloud(x + k, 0, o.heaps, 11) >= 0.5; });
+        const ends = tops.map(function (t, k) { let a = k, b = k; if (!inHeap[k]) return -1; while (inHeap[a - 1]) a--; while (inHeap[b + 1]) b++; return b - a + 1 < run ? -1 : Math.min(k - a, b - k); });
         let drip = 0, swell = r() * 6;
         tops.forEach(function (top, k) {
-            const near = Math.min(k, tops.length - 1 - k), steep = Math.abs((tops[k + 1] === undefined ? top : tops[k + 1]) - (tops[k - 1] === undefined ? top : tops[k - 1]));
+            const near = ends[k], steep = steepAt(k);
+            if (near < 0) return;
             const high = Math.max(1, Math.min(deep, 1 + near) - (steep > 2 ? 2 : steep > 1 ? 1 : 0) + (near > 3 && Math.sin((k + swell) / 5) > 0.75 ? 1 : 0));
             if (r() < 0.3) drip = Math.floor(r() * 3);
             const down = Math.min(near, drip);
@@ -404,4 +459,4 @@ function unpacked(parts, w, h, kind, colours, see) {
     return p;
 }
 
-module.exports = { Pic: Pic, INK: INK, RAMPS: RAMPS, CLEAR: CLEAR, isClear: isClear, faded: faded, known: known, shift: shift, bright: bright, chance: chance, speck: speck, cloud: cloud, foliage: foliage, blossoms: blossoms, snowOn: snowOn, blanket: blanket, rimmed: rimmed, pack: pack, toPng: toPng, fromPng: fromPng, framesOf: framesOf };
+module.exports = { Pic: Pic, INK: INK, RAMPS: RAMPS, CLEAR: CLEAR, isClear: isClear, faded: faded, known: known, shift: shift, bright: bright, chance: chance, speck: speck, cloud: cloud, foliage: foliage, blossoms: blossoms, snowOn: snowOn, blanket: blanket, rimmed: rimmed, ownLines: ownLines, nearBlack: nearBlack, pack: pack, toPng: toPng, fromPng: fromPng, framesOf: framesOf };

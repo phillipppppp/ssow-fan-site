@@ -29,6 +29,21 @@ function rows(pic, names) {
     }
     return out;
 }
+test('a line in its own colour: brown on wood, dark green on leaves, lighter where the light comes from', function () {
+    const W = Paint.RAMPS.wood, L = Paint.RAMPS.leaf, p = new Paint.Pic(20, 8).rect(2, 2, 6, 4, W[4]).rect(12, 2, 6, 4, L[4]).outline(), before = p.copy(), own = Paint.ownLines(p);
+    [[W, 0], [L, 10]].forEach(function (t) {                         /* the middle of each side: left, top, right, below */
+        assert.deepStrictEqual([own.get(1 + t[1], 3), own.get(4 + t[1], 1), own.get(8 + t[1], 4), own.get(5 + t[1], 6)], [t[0][2], t[0][2], t[0][1], t[0][1]]);
+    });
+    assert.deepStrictEqual([...p.px], [...before.px], 'the picture itself stays');
+});
+
+test('own lines only change the lines, and leave what is clear or see-through alone', function () {
+    const p = new Paint.Pic(12, 6).rect(1, 1, 8, 4, Paint.RAMPS.brick[3]).outline(), soft = Paint.faded(0x4d7e46, 90);
+    p.set(11, 5, soft);
+    const own = Paint.ownLines(p);
+    p.px.forEach(function (c, i) { if (c === Paint.INK) assert(Paint.known(own.px[i]) && !Paint.nearBlack(own.px[i])); else assert.strictEqual(own.px[i], c); });
+});
+
 const RED = 0xff0000, BLUE = 0x0000ff, INK = 0x101010, WHITE = 0xffffff;
 const NAMES = { [RED]: 'r', [BLUE]: 'b', [INK]: '#', [WHITE]: 'w' };
 

@@ -21,10 +21,10 @@ const { wood: WOOD, cream: CREAM, wine: WINE, brass: BRASS, leaf: LEAF, pine: PI
    `solids`: how much room it takes, see "shadows" in world/draw.js; `under`: snow that lies on leaves or on flat tops; `bare`: the thing without what stays free
    of snow, like ropes. */
 const SPARE = 5;
-function snowy(p, solids, seed, deep, more, under, bare) {
+function snowy(p, solids, seed, deep, more, under, bare, heaps) {
     const higher = function (q) { return new Pic(q.w, q.h + SPARE).paste(q, 0, SPARE); }, all = { base: higher(p), solids: solids }, snow = new Pic(p.w, p.h + SPARE);
     if (under) snow.paste(under, 0, SPARE);
-    all.snow = snow.paste(Paint.snowOn(bare ? higher(bare) : all.base, { deep: deep || 3, seed: seed }), 0, 0);
+    all.snow = snow.paste(Paint.snowOn(bare ? higher(bare) : all.base, { deep: deep || 3, seed: seed, heaps: heaps }), 0, 0);
     if (more && more.lit) all.lit = higher(more.lit);
     return all;
 }
@@ -100,7 +100,7 @@ function tree() {
     foliage(crown, [[70, 42, 44, 36], [30, 66, 28, 26], [112, 66, 26, 25], [52, 34, 30, 26], [92, 38, 30, 27], [42, 88, 30, 20], [98, 90, 30, 19], [70, 72, 36, 30]], 90, LEAF, { rough: 0.3, snow: white });
     p.paste(crown.outline(LEAF[0]), 0, 0);
     p.outline();
-    return snowy(p, [['oval', 52, -2, 36, 12, 0, 66], ['oval', 12, 16, 116, 50, 74, 150]], 24, 4, {}, white);
+    return snowy(p, [['oval', 52, -2, 36, 12, 0, 66], ['oval', 12, 16, 116, 50, 74, 150]], 24, 4, {}, white, null, 13);
 }
 
 function pine() {

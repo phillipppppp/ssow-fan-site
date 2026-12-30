@@ -80,15 +80,17 @@ function square() {
 function squareFloors() { return { plaza: Square.plaza(), floor: Square.floor(), pathDown: Square.pathDown(), pathAcross: Square.pathAcross(), carpet: Square.carpet() }; }
 
 /* every thing that stands in the town: { name: { base, lit, snow, solids, moves, ms, swap } } */
+const OWN_LINES = ['lounge', 'steps', 'tree', 'lamp'];       /* these have lines in their own colour, the others follow */
 function things() {
-    const own = owned();
-    return Object.assign({
+    const own = owned(), all = Object.assign({
         lounge: Lounge.lounge({ logo: own.logo[0].pic }), steps: Lounge.steps(), neighbour: Neighbour.neighbour(), teacup: Things.teacup(own.cup), lights: Things.lights(own.lights, 4),
         lamp: Street.lamp(), bench: Street.bench(), crates: Street.crates(), box: Street.box(), barrel: Street.barrel(), barrels: Street.barrels(), board: Street.board(),
         topiary: Street.topiary(), potA: Street.pots.coral(), potB: Street.pots.blue(), potC: Street.pots.rose(), wall: Street.wall(192), post: Street.post(), gate: Street.gate(),
         bush: Things.bush(), tree: Things.tree(), pine: Things.pine(), bollard: Things.bollard(), lifebuoy: Things.lifebuoy(), lobsterPot: Things.lobsterPot(),
         net: Things.net(), rope: Things.rope(), boat: Boat.boat()
     }, birds(), square());
+    OWN_LINES.forEach(function (name) { ['base', 'lit', 'snow'].forEach(function (part) { if (all[name][part]) all[name][part] = Paint.ownLines(all[name][part]); }); });
+    return all;
 }
 
 const WAVES = 8;

@@ -17,7 +17,7 @@ const Pic = Paint.Pic, INK = Paint.INK, CLEAR = Paint.CLEAR, faded = Paint.faded
 const { stone: STONE, brass: BRASS, sea: SEA } = Paint.RAMPS;
 
 /* bronze that has gone green, from dark to light */
-const BRONZE = [0x12303a, 0x1c464e, 0x2a6263, 0x3f8078, 0x5f9f8d, 0x8cc0a4, 0xbfdebd, 0xe8f3d6];
+const BRONZE = [0x143844, 0x1c464e, 0x2a6263, 0x3f8078, 0x5f9f8d, 0x8cc0a4, 0xbfdebd, 0xe8f3d6];
 const FOAM = [0x9fd0d6, 0xc9e8e6, 0xeefaf6, 0xffffff];
 
 /* a smooth curve through points of any length: many points in between */
@@ -48,6 +48,8 @@ function light(n) { return n[0] * SUN[0] + n[1] * SUN[1] + n[2] * SUN[2]; }
 
 /* a whale of bronze: s its size (1: about 214 x 160), flip: it looks to the right. ox, oy: the upper left corner */
 const BELLY = [0x3d2320, 0x5e3a24, 0x86562a, 0xb27e39, 0xd9a951, 0xf3d078, 0xffeeb4];
+Paint.family('bronze', BRONZE, BRONZE[1], BRONZE[2]);
+Paint.family('belly', BELLY, BELLY[1]);
 function whale(p, ox, oy, s, flip, seed, PATINA, GOLD) {
     PATINA = PATINA || BRONZE; GOLD = GOLD || BELLY;
     const W = p.w, H = p.h, wide = 214 * s, X = function (x) { return flip ? ox + wide - x * s : ox + x * s; }, Y = function (y) { return oy + y * s; };

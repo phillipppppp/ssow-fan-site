@@ -271,7 +271,7 @@ function lounge(own) {
         'kTTTtTTTTwrywtTTTTTTtTTTTTTTkaok..............',
         'kTTTTTTTTwyywTTTTTTTTTTTTTTTkak...............',
         '.kkkkkkkkkkkkkkkkkkkkkkkkkkkkk................'
-    ], { k: INK, t: WOOD[4], T: WOOD[3], w: BRASS[4], y: BRASS[3], r: WINE[3], a: STONE[4], o: CORAL[2], s: TEAL[4] });
+    ], { k: WOOD[1], t: WOOD[4], T: WOOD[3], w: BRASS[4], y: BRASS[3], r: WINE[3], a: STONE[4], o: CORAL[2], s: TEAL[4] });
 
     /* ---------- downstairs: a wooden front ---------- */
     const Y = G.shop, D = G.door, DX = D.x, floor = F - D.up, DY = floor - D.h;

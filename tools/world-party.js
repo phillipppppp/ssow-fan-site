@@ -24,10 +24,12 @@ const TURNS = 3, SLOW = 700;             /* pictures, and ms for each one */
    The colours of the owner's string of lights on the lounge: each from its shade to where it shines most. */
 const BULBS = [[0xa83440, 0xdd4b4b, 0xff8a7c, 0xffd9cc], [0x2e8461, 0x51ba8f, 0x8ce8bc, 0xdcffec], [0x4657b8, 0x7386f6, 0xaebcff, 0xe9edff], [0xc99a22, 0xf5d94c, 0xfff48f, 0xfffce0]];
 
+const CABLE = Paint.RAMPS.leaf[1];       /* the string is dark green */
+
 /* a bulb that hangs on x, y: 4 wide and 5 high with its cap */
 function bulb(p, x, y, n, on) {
     const B = BULBS[(n % BULBS.length + BULBS.length) % BULBS.length], k = on ? 1 : 0;
-    p.stamp(x - 1, y, ['.kk.', '.lm.', 'lmmd', 'lmmd', '.md.'], { k: INK, l: B[2 + k], m: B[1 + k], d: B[k] });
+    p.stamp(x - 1, y, ['.kk.', '.lm.', 'lmmd', 'lmmd', '.md.'], { k: CABLE, l: B[2 + k], m: B[1 + k], d: B[k] });
 }
 
 /* the three pictures of something with bulbs: fn(picture, is(n): does bulb n shine brighter in it?) */
@@ -46,7 +48,7 @@ function string(p, points, gap, first, on, o) {
         for (let k = 0; k < n; k++) spots.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n, Math.hypot(b[0] - a[0], b[1] - a[1]) / n]);
     }
     const fits = function (s) { return !o.fits || o.fits(Math.round(s[0]), Math.round(s[1])); };
-    if (o.cable !== null) spots.forEach(function (s) { if (fits(s)) p.set(Math.round(s[0]), Math.round(s[1]), o.cable === undefined ? INK : o.cable); });
+    if (o.cable !== null) spots.forEach(function (s) { if (fits(s)) p.set(Math.round(s[0]), Math.round(s[1]), o.cable === undefined ? CABLE : o.cable); });
     let left = o.start === undefined ? gap / 2 : o.start, n = first;
     spots.forEach(function (s) { left -= s[2]; if (left > 0) return; left += gap; if (fits(s)) bulb(p, Math.round(s[0]), Math.round(s[1]) + (o.cable === null ? 0 : 1), n, on(n)); n++; });
     return n;
@@ -62,7 +64,7 @@ function around(tree, arcs, gap, extra) {
     const w = tree.w, h = tree.h, inside = function (x, y) { return [[-2, 1], [3, 1], [-2, 5], [3, 5], [0, -1], [0, 6]].every(function (d) { return tree.has(x + d[0], y + d[1]); }); };
     return twinkling(w, h, function (p, on) {
         let n = 0;
-        arcs.forEach(function (a, i) { n = string(p, sag(1, a[0], w - 2, a[1], a[2]), gap, n + 2 * i, on, { fits: inside, cable: PINE[0] }); });
+        arcs.forEach(function (a, i) { n = string(p, sag(1, a[0], w - 2, a[1], a[2]), gap, n + 2 * i, on, { fits: inside, cable: PINE[1] }); });
         if (extra) extra(p, on);
     });
 }
@@ -122,7 +124,7 @@ const BOW = 71;
 function swags() {
     return twinkling(2 * BOW, 24, function (p, on) {
         let n = 0;
-        [0, 1].forEach(function (i) { n = string(p, sag(i * BOW, 2, (i + 1) * BOW, 2, 13), 9.6, n, on, { start: 4 }); p.rect(i * BOW, 0, 2, 4, INK).set(i * BOW, 1, BRASS[3]); });
+        [0, 1].forEach(function (i) { n = string(p, sag(i * BOW, 2, (i + 1) * BOW, 2, 13), 9.6, n, on, { start: 4 }); p.rect(i * BOW, 0, 2, 4, BRASS[0]).set(i * BOW, 1, BRASS[3]); });
     });
 }
 

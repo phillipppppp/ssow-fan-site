@@ -73,6 +73,40 @@ test('the pixel letters: 17 high, every row as wide as the others, and there is 
     assert.deepStrictEqual(Letters.plan('Happy New Year 2027!', { w: 960, h: 200 }, 1).lines, ['HAPPY NEW YEAR 2027!']); assert.strictEqual(Letters.plan('Happy New Year 2027!', { w: 338, h: 120 }, 2).lines.length > 1, true);
 });
 
+/* what is written: 0 the town, 1 the dark edge, 2 gold; n: so many pixels for one of a letter */
+const SAID = ['10', '9', '8', '7', '6', '5', '4', '3', '2', '1', 'HAPPY NEW YEAR ' + Party.YEAR + '!', 'HAPPY NEW YEAR', 'HAPPY', 'NEW YEAR', Party.YEAR + '!'];
+function openings(m) {                                              /* where the town shows through and gold or edge is all around it */
+    const h = m.length, w = m[0].length, seen = new Uint8Array(w * h), out = [];
+    const fill = function (y, x) { const todo = [[y, x]], c = []; while (todo.length) { const p = todo.pop(), a = p[0], b = p[1]; if (a < 0 || b < 0 || a >= h || b >= w || seen[a * w + b] || m[a][b]) continue; seen[a * w + b] = 1; c.push(p); todo.push([a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]); } return c; };
+    for (let x = 0; x < w; x++) { fill(0, x); fill(h - 1, x); }
+    for (let y = 0; y < h; y++) { fill(y, 0); fill(y, w - 1); }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = fill(y, x); if (c.length) out.push(c); }
+    return out;
+}
+test('the pixel letters have a thin edge: one letter pixel, and one more of shadow below', function () {
+    const Letters = require('../world/letters.js');
+    SAID.forEach(function (text) { [1, 2, 4].forEach(function (n) {
+        const m = Letters.cells([text], n), gold = function (y, x) { return !!m[y] && m[y][x] === 2; };
+        m.forEach(function (row, y) { row.forEach(function (v, x) {
+            if (v !== 1) return;
+            let near = false; for (let a = -2 * n; a <= n && !near; a++) for (let b = -n; b <= n && !near; b++) near = gold(y + a, x + b);
+            assert.ok(near, text + ' x' + n + ': too much edge at ' + x + ', ' + y);
+        }); });
+        m.forEach(function (row, y) { row.forEach(function (v, x) { if (v === 2) [[0, 1], [0, -1], [1, 0], [-1, 0]].forEach(function (d) { assert.ok(m[y + d[0]][x + d[1]], text + ' x' + n + ': gold without an edge at ' + x + ', ' + y); }); }); });
+    }); });
+});
+test('the town shows cleanly through the numbers and the wish: open where they are open, and no small squares left over', function () {
+    const Letters = require('../world/letters.js'), want = { 10: 1, 9: 1, 8: 2, 7: 0, 6: 1, 5: 0, 4: 1, 3: 0, 2: 0, 1: 0 };
+    SAID.forEach(function (text) { [1, 2, 4].forEach(function (n) {
+        const all = openings(Letters.cells([text], n));
+        all.forEach(function (c) {
+            const xs = c.map(function (p) { return p[1]; }), ys = c.map(function (p) { return p[0]; }), wide = Math.max.apply(null, xs) - Math.min.apply(null, xs) + 1, high = Math.max.apply(null, ys) - Math.min.apply(null, ys) + 1;
+            assert.ok(c.length >= 5 * n * n && wide >= 2 * n && high >= 2 * n, text + ' x' + n + ': a leftover of ' + c.length / n / n + ' at ' + xs[0] / n + ', ' + ys[0] / n);
+        });
+        if (want[text] !== undefined) assert.strictEqual(all.length, want[text], text + ' x' + n);
+    }); });
+});
+
 test('the wish comes at midnight and stays for a while, not longer', function () {
     assert.strictEqual(Party.at(after(-1)).wish, false);
     assert.strictEqual(Party.at(after(0)).wish, true);

@@ -1,8 +1,8 @@
 # Whale World: the plan
 
-A cosy 2D pixel harbour town at `/world/`, where SSoW holders walk around as their own Pixel Whale.
+A cosy 2D pixel town at `/world/`, where SSoW holders walk around as their own Pixel Whale.
 
-**Status (2026-12-27): the square goes live first, alone, and only for holders of an original whale (OG). Everything for that is built: the town square (approved), [Part 1](#part-1-the-square-gets-ready-for-its-launch) (real doors, the sky by the player's own time, New Year, zoom) and [Part 2](#part-2-the-gate-only-for-og-whale-holders) (the gate, [usernames](#usernames), the admin page, and [a real check whose whale it is](#whose-whale-is-it-a-code-in-the-opensea-bio), with a switch for the owner). People come in by logging in with Discord, with the verified holder role of the SSoW server; the sign-in with a wallet is gone. Since 26 December it is live as a quiet release: not in the menu, not announced. The official launch is on 30 December. Whales that [see each other](#part-3-seeing-each-other) are being built, and are not live. The harbour is paused.**
+**Status (2026-12-27): the square goes live first, alone, and only for holders of an original whale (OG). Everything for that is built: the town square (approved), [Part 1](#part-1-the-square-gets-ready-for-its-launch) (real doors, the sky by the player's own time, New Year, zoom) and [Part 2](#part-2-the-gate-only-for-og-whale-holders) (the gate, [usernames](#usernames), the admin page, and [a real check whose whale it is](#whose-whale-is-it-a-code-in-the-opensea-bio), with a switch for the owner). People come in by logging in with Discord, with the verified holder role of the SSoW server; the sign-in with a wallet is gone. Since 26 December it is live as a quiet release: not in the menu, not announced. The official launch is on 30 December. Whales that [see each other](#part-3-seeing-each-other) are being built, and are not live.**
 
 - **Branch:** `whale-world`, started from the live version of `main` (e4ec76a), in its own folder `Vibe-Athon-world`.
 - **Quietly live** since 2026-12-26, about 23:00 Philippine time (merge 3f3ca54). The branch is on GitHub as a backup, only when the owner asks for it: last on 2026-12-26, with Part 1 and the gate. Vercel makes a preview site of every pushed branch, so `vercel.json` switches that off for this one. It goes live only after "publish it".
@@ -19,9 +19,9 @@ A cosy 2D pixel harbour town at `/world/`, where SSoW holders walk around as the
 4. **Whale drawing stays separate,** so sir Champ's sprite sheets can replace it later.
 5. **Never commit** sir Champ's files, the reference GIF or a bulk copy of the collection. The repo is public.
 6. **Phases 2 to 4:** plan only.
-7. **A much bigger world (2026-12-25), only as a plan for now:** at least 4 times as big as first planned, in areas that each feel different: town square, apartment street, harbour with boats, beach, a park or forest, a lighthouse on a cliff, and a hidden cave. Things to find: secret paths, a hidden chest that moves every day, small islands reached by bridge or boat, signs, and little surprises. No big empty spaces: something to look at or to do every few seconds of walking. A small map in the corner, and fast travel between areas you have already visited. Only the areas near the player are loaded, so it stays smooth on a phone.
+7. **A much bigger world (2026-12-25), only as a plan for now:** at least 4 times as big as first planned, in areas that each feel different: a town square first, then more. Things to find: secret paths, a hidden chest that moves every day, small islands reached by bridge or boat, signs, and little surprises. No big empty spaces: something to look at or to do every few seconds of walking. A small map in the corner, and fast travel between areas you have already visited. Only the areas near the player are loaded, so it stays smooth on a phone.
 8. **Two steps before that (2026-12-25):** first the Cigar Lounge in 3/4 top-down view, then more traits that move.
-9. **The square goes live first, only for OG whale holders (2026-12-25).** The harbour waits. Part 1: the doors open the real games, the sky follows the player's own time, New Year on the square, and zoom. Part 2: a gate that only lets OG holders in, first as a plan. Nothing is published before the owner says "publish it".
+9. **The square goes live first, only for OG whale holders (2026-12-25).** Other areas wait. Part 1: the doors open the real games, the sky follows the player's own time, New Year on the square, and zoom. Part 2: a gate that only lets OG holders in, first as a plan. Nothing is published before the owner says "publish it".
 10. **Discord login instead of a wallet (2026-12-26).** The sign-in with a wallet is removed completely, and logging in with Discord is the only way in, for people with the verified holder role. The rules are at the top of Part 2.
 
 ## Two steps before the map
@@ -57,7 +57,7 @@ What the second half brought:
 
 1. **The looks:** sunset, night and snow for the house and everything in the street. Snow lies on both sides of the roof, on ledges, the sign, awnings, the bench, crates and pots; the way to the door is swept. Lamps and windows throw their light on the ground.
 2. **In the game:** the house is a wall only where it stands (116 rows), so a whale can walk behind the roof. When something big covers your whale, all of it turns half see-through, with its windows, lights and birds. On the two steps a whale really stands higher.
-3. **The rest of the corner** in the same view: the neighbour's house, the walls, the gate, the barrels, the boxes and the fishing boat. The flat versions are gone.
+3. **The rest of the corner** in the same view: the neighbour's house, the walls, the gate, the barrels, the boxes and the boat. The flat versions are gone.
 
 Not asked for, but the owner likes it: the boat drawn again in the new view, and two more lamps (in the lane and in the garden). Also, on a wide, low screen the camera looks a bit further up, so the roof is in view.
 
@@ -91,10 +91,10 @@ Good to know: the first eight are in `world/whale-effects.js`, the shines in `wo
 What the owner wants (2026-12-25):
 
 - **The same view and style** as the Cigar Lounge.
-- **Buildings:** Pool Hall and Whale Arcade, each with its own colours and character, so they are easy to tell apart. Whallion's Dive Shop waits for the harbour.
+- **Buildings:** Pool Hall and Whale Arcade, each with its own colours and character, so they are easy to tell apart.
 - **A centrepiece everyone remembers,** like a big whale fountain, with benches and lamps around it.
 - **Small life:** birds that fly away, moving trees, chimney smoke, ripples on the water.
-- **Open space** for events later, and clear paths to the harbour and to the apartment street, with a "coming soon" sign where they end.
+- **Open space** for events later, and clear paths to the areas that come later, with a "coming soon" sign where they end.
 - **All four looks work:** day, sunset, night and snow.
 - **Doors** show "Enter ..." for now. (They open since Part 1.)
 
@@ -107,7 +107,7 @@ What the owner added with the OK for the picture:
 
 How it is built (1920 x 1480 art pixels, since the zoom of Part 1):
 
-- **One line from north to south:** the closed gate to the apartment street, the fountain, the bridge to the harbour with a barrier. Both ends have a "coming soon" sign. The lounge and the arcade stand in the north, the Pool Hall in the east, the open floor in the west.
+- **One line from north to south:** the closed gate to the apartment street, the fountain, the bridge in the south with a barrier. Both ends have a "coming soon" sign. The lounge and the arcade stand in the north, the Pool Hall in the east, the open floor in the west.
 - **In front and behind:** everything is drawn from the back to the front by the row where it stands. The fountain and the flower beds are round, so they are cut into columns of 8 pixels, each with its own row. The bridge is a part of the ground, never in front of a whale.
 - **Birds** (`birds()` in `game.js`): eleven pigeons and a seagull fly off when a whale comes closer than 62 pixels, and come back when nobody is near. The gull on the roof of the lounge stays.
 - **Wind:** trees and bushes bend by at most 2 pixels, the trunk stands still. With "less motion" on they stand still.
@@ -180,7 +180,7 @@ Pictures a second with 40 whales in snow, the computer slowed down 4 times (the 
 
 - **To listen:** `tools/listen-to-whale-world.cmd` opens one page with everything, also on a phone at home.
 - **New Year:** a soft crowd from the evening on, a tick for each of the last ten seconds, midnight with bell, ships' horns and cheering, and fireworks: every whistle, boom and crackle belongs to a rocket on the screen. Then "Auld Lang Syne" (72 seconds, the old melody is public domain).
-- **Music:** one harbour tune for the day and a softer one for the night, on the same chords, so they can blend at any moment. One round takes over four minutes, and the instruments change from round to round.
+- **Music:** one calm tune for the day and a softer one for the night, on the same chords, so they can blend at any moment. One round takes over four minutes, and the instruments change from round to round.
 - **Small sounds:** steps on stone and in snow, fountain, water, birds, doors. Louder when close.
 - **Rules:** a slider for music, one for sounds, and one mute button, remembered. It is only there in town: the entrance is quiet and has no sound buttons. It fades in after the first tap, stops when the tab is hidden, and a limiter keeps the fireworks from being suddenly loud.
 - **Files:** `sound-make.js` (the sounds), `music.js` (the notes), `sound.js` (when and how loud), `sound-panel.js` (the sound button and the settings, with the list of all keys on a computer). About 24 KB to load.
@@ -840,36 +840,14 @@ One file, `world/whale-art.js`, turns a whale number into a finished set of fram
 
 7168 x 4608 art pixels, 5.25 times the old plan (3072 x 2048). That is seven to eight laptop screens wide and ten high, and about 70 seconds of walking from left to right. Whales are shown at their real pixel size, about 85 pixels tall. Everything else is drawn to match, in the same 3/4 top-down view as the new Cigar Lounge (step 1 above).
 
-```
- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ HILLS ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
- ^^^^^^^^^^^^^ waterfall . . . ( 6 HIDDEN CAVE ) . . . . . . . . ^^^^^^^ .
-               |                                        6 LIGHTHOUSE     .
- 5 WOODS       |     . . . back gardens                   CLIFF          .
-   tree house  |   .                                      telescope      .
-   mushrooms . | .     3 APARTMENT STREET ---------\      sheep          .
-   campfire    |                 |                  \---------------- cove
-     |         |                 |                 /                     .
- 5 PARK        |          1 TOWN SQUARE ----------/                     .
-   duck pond --|----------- Cigar Lounge, Whale Arcade,                 .
-   hedge maze  |            Pool Hall, fountain ------\                 .
-   old mill  . |                 |                     \               .
- ~~~~~~~~~\   .|. .        2 HARBOUR --------------- 4 BEACH . . . . .
- ~~~~~~~~~~\___|_____ .      Dive Shop, piers          palms, crabs
- ~~~~~~~~~~~~~~~~~~~~~~~~~~~~|~~~~~~~~~|~~~~~~~~~~~~~~~~~| bridge |~~~~~~~
- ~~ 7 SLEEPING WHALE - - - - -~~~~~~~~~ - WRECK ~~~~~~~~ PALM ISLAND ~~~~~
- ~~     ISLAND ~~~~~~~~~~~~~~~~~~~~~~~~  ISLAND ~~~~~~~~~~~~~~~~~~~~~~~~~~
+The sketch of the whole map is only on the owner's computer. An area gets its place here when it is open.
 
- 1 to 7: the order of building     . . .  secret way     - - -  by boat
-```
-
-The same sketch in colour, with all 139 places on it: `originals/world-look/next.html` on the owner's computer, made from `map-sketch.js` in that folder.
+The sketch in colour, with all 139 places on it: `originals/world-look/next.html` on the owner's computer, made from `map-sketch.js` in that folder.
 
 | Order | Area | How it feels | To do and to find |
 |---|---|---|---|
 | 1 | **Town square** | Busy and cosy, red bricks and cobblestones | Doors: Cigar Lounge (Poker), Whale Arcade (the Minigames page), Pool Hall (Whale Pool). Whale fountain, teacup statue, a big clock with the real time, flower stall, an open floor for events, wishing well, notice board with a hint for today's chest |
-| 2 | **Harbour**, with Wreck Island | Salt, ropes and gulls | Door: Dive Shop (Whallion). Two long piers, fishing boats that rock, a crane, a fish market, a fishing rod. A rowing boat to the island with the old wreck. A way behind the crates to the old mill |
 | 3 | **Apartment street** | Quiet, with lit windows at night | Six houses with front gardens and mailboxes, a cat on a wall, a playground, back gardens with washing lines. A gap in the hedge leads to the woods |
-| 4 | **Beach**, with Palm Island | Bright and sunny | Palms, towels, sandcastles, a beach ball you can kick, ice cream, crabs that run away, a campfire. A wooden bridge to the island. A way between the rocks to the cove |
 | 5 | **Park and woods** | Green and calm, then darker and more secret | Duck pond, hedge maze, bandstand, kite, picnic, old mill. Tree house, mushroom ring, hollow logs, campfire, waterfall |
 | 6 | **Lighthouse cliff and hidden cave** | Wind and a wide view, then dark with glowing crystals | Lighthouse with a turning lamp, telescope, sheep, windmill, stairs down to the cove. The cave has a lake, a mine cart and a treasure chest. One way in is behind the waterfall, the other one is in the cove |
 | 7 | **Sleeping Whale Island** and the last surprises | Magic | The island is a sleeping giant whale: it breathes, and sometimes it spouts or opens an eye |
@@ -887,7 +865,7 @@ The same sketch in colour, with all 139 places on it: `originals/world-look/next
 - **Five secret ways:** behind the waterfall, a gap in the hedge, the smugglers' tunnel, behind the crates, between the rocks. They are short cuts too.
 - **Three islands:** one over a bridge, two by boat.
 - **Signs** at every crossing, some of them funny.
-- **Little surprises:** ducks that follow you, a gull that steals a fish, fireflies in the woods at night, a rainbow at the waterfall, a message in a bottle, a snowman in December, a ghost ship far away on some nights.
+- **Little surprises:** ducks that follow you, fireflies in the woods at night, a rainbow at the waterfall, a message in a bottle, a snowman in December, a ghost ship far away on some nights.
 
 ### Small map and fast travel
 
@@ -913,7 +891,7 @@ The same sketch in colour, with all 139 places on it: `originals/world-look/next
 
 ### The look test: one corner of the square
 
-Built in session 2, on 2026-12-25, and approved the same day: the style, the looks and the night edge on dark whales stay. Step 1 drew the same corner again in the new view, and a little bigger: 1216 x 1046 art pixels, with the Cigar Lounge, a neighbour's house, a lane and a yard behind the lounge, a gate to the rest of the town, a garden, the square with a statue, and the quay with a fishing boat.
+Built in session 2, on 2026-12-25, and approved the same day: the style, the looks and the night edge on dark whales stay. Step 1 drew the same corner again in the new view, and a little bigger: 1216 x 1046 art pixels, with the Cigar Lounge, a neighbour's house, a lane and a yard behind the lounge, a gate to the rest of the town, a garden, the square with a statue, and the quay with a boat.
 
 - **Four looks:** day, sunset and night with three buttons, and a snow button that goes with each of them. Later the clock decides, as described below.
 - **Same pixels as the whales.** Everything is drawn at the whales' size, with the same dark outline, and made bigger by a whole number only. So no pixel is ever blurred or bigger than another. On every screen at least 360 x 330 art pixels of the town fit.
@@ -933,7 +911,7 @@ The numbers are the same as on the test page. Used so far: **1** as the statue o
 
 | | Decoration | Where in the town |
 |---|---|---|
-| Own original file found, fits the town | 1 Whale Teacup, 2 "Whable" table, 3 Whale couch, 4 whale-tail chair, 5 and 6 Christmas lights (short and long), 7 peeking whale, 8 whale logo | Square, promenade, beach, winter lights |
+| Own original file found, fits the town | 1 Whale Teacup, 2 "Whable" table, 3 Whale couch, 4 whale-tail chair, 5 and 6 Christmas lights (short and long), 7 peeking whale, 8 whale logo | Square, promenade, winter lights |
 | Own original file found, suggest leaving out: each looks like a member's own whale | 9 Champ toy, 10 Doc toy, 11 Kyoya toy, 12 Kyren toy, 13 Meta toy, 14 Statue Mouseeared Mime, 15 Statue King Coop | - |
 | Own original file found, suggest leaving out for now | 16 Valentines Whale (better in February), 17 DZNTS picture and 18 Whale Stacked (another project's character or logo) | - |
 | Only a copy that came back from Pixels on this computer, so not used | Whale Gate, Whaling Frenzy arcade, Photobooth, Whale Motto, Hologram, Stoned Statue, standee booth and the other listed pieces. The Whale Cup file is only half finished | The town gets newly drawn ones instead, unless the owner has the original files |
@@ -1026,10 +1004,8 @@ The tests are `tools/test-world-whales.js`, `tools/test-world-effects.js`, `tool
 | **Part 1 (built)** | Real doors, the sky by the player's own time, New Year, zoom | Walk around, and turn the clock with "Test" |
 | **Part 2 (built)** | The gate for OG holders: log in with Discord, check of the holder role, usernames, an admin page, a check of the whales with a code in the OpenSea bio | Try it with the pretend Discord, then with the real one |
 | **First release** | Two reviews, the site menu, the link, a rehearsal | **"Publish it", by 30 December** |
-| Map 2 (paused) | **Harbour** with Wreck Island, and the base for a big world: loading what is near, small map, big map, bells | Walk around it |
 | Map 3 | **Apartment street** | Walk around it |
 | Map 4 | The daily chest in these three areas, sounds | Try it all |
-| Map 5 | **Beach** with Palm Island | Walk around it |
 | Map 6 | **Park and woods** | Walk around it |
 | Map 7 | **Lighthouse cliff and hidden cave** | Walk around it |
 | Map 8 | **Sleeping Whale Island**, the last surprises, full tests | Test it all |
@@ -1115,12 +1091,12 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 8. **Backup:** the branch goes to GitHub, without merging or publishing.
 9. **Traits that move:** they play while standing and walking, on their own timing, never in sync, in the whale's own colours and without blur. No fast full flashing, and calmer when the device asks for less motion. Clean loops for the Discord bot. The two laser GIFs only show the movement; their art is not copied.
 10. **The eight moving traits** are approved. The other traits are saved for later, not built before the owner picks some.
-11. **Session 2:** one corner of the square with the Cigar Lounge, by day, at sunset, at night and in snow, with buttons to switch. Cosy pixel harbour town, same pixel size as the whales, dark outlines, warm colours, our own art, decorations 1 to 8 only where they fit. The door fits a whale with a tall hat, dark whales stay easy to see at night, it runs smoothly on a phone. At the door only the text "Enter Cigar Lounge". Then stop until the owner's OK.
+11. **Session 2:** one corner of the square with the Cigar Lounge, by day, at sunset, at night and in snow, with buttons to switch. Cosy pixel town, same pixel size as the whales, dark outlines, warm colours, our own art, decorations 1 to 8 only where they fit. The door fits a whale with a tall hat, dark whales stay easy to see at night, it runs smoothly on a phone. At the door only the text "Enter Cigar Lounge". Then stop until the owner's OK.
 12. **Session 2 is approved:** the style, the looks and the night edge on dark whales all stay. Pushed as a backup, not merged, not published.
 13. **The world gets much bigger** (point 7 of "What was asked"). First the plan with a sketch, the order of the areas and the number of sessions. Nothing of it is built yet.
 14. **Step 1, then step 2,** each with its own OK. The picture from Pixels is only for the camera angle and the depth.
 15. **The picture of the lounge** in the new view is approved. Next the looks for sunset, night and snow, then into the game, then stop and show.
-16. **The map plan is approved:** town square, harbour, then apartment street. Live after those three, then one new area at a time.
+16. **The map plan is approved:** the town square, then two more areas. Live after those three, then one new area at a time.
 17. **Step 2:** batch A (shines) after the lounge is in the game.
 18. **The new lounge in the game** is approved, with the extra lamps and the new boat. Pushed as a backup, not merged, not published.
 19. **New order:** after batch A the rest of the town square, to have a bigger place to walk around in. Batches B and C come later. (Changed by 20.)
@@ -1131,7 +1107,7 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 24. **Phone:** the owner tries it first. Only if the game doesn't load there, a firewall rule for the home network may be added.
 25. **The picture of the square is approved,** with four changes: the big clock with the player's real time, calmer cobblestones, the arcade door opens the Minigames page later, and the floor with the whale tail stays empty. Commits on `whale-world` are allowed while working. No push or publishing until the owner has seen it.
 26. **The town square is approved.** Pushed as a backup, not merged, not published.
-27. **New direction: the square goes live first,** alone, only for OG whale holders. The harbour does not start yet. This replaces the "live after three areas" of number 16.
+27. **New direction: the square goes live first,** alone, only for OG whale holders. No other area starts yet. This replaces the "live after three areas" of number 16.
 28. **The doors open the real games:** Cigar Lounge = poker, Pool Hall = Whale Pool, Whale Arcade = the Minigames page. Who comes back stands at the same door.
 29. **The sky follows the player's real local time:** 5 to 6 dawn, 6:00 sunrise in a new soft pink look, 7 to 17 day, 18:00 sunset, 19 to 5 night, with slow fades. Buttons for the looks only for the owner's testing.
 30. **New Year** from 31 December 18:00 to 1 January 23:59 local time: party lights, a big "2027" on the whale tail floor, a countdown of 10 seconds, then fireworks. The owner can test it early.

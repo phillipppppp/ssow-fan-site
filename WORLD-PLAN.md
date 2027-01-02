@@ -2,29 +2,28 @@
 
 A cosy 2D pixel town at `/world/`, where SSoW holders walk around as their own Pixel Whale.
 
-**Status (2026-12-27): the square goes live first, alone, and only for holders of an original whale (OG). Everything for that is built: the town square (approved), [Part 1](#part-1-the-square-gets-ready-for-its-launch) (real doors, the sky by the player's own time, New Year, zoom) and [Part 2](#part-2-the-gate-only-for-og-whale-holders) (the gate, [usernames](#usernames), the admin page, and [a real check whose whale it is](#whose-whale-is-it-a-code-in-the-opensea-bio), with a switch for the owner). People come in by logging in with Discord, with the verified holder role of the SSoW server; the sign-in with a wallet is gone. Since 26 December it is live as a quiet release: not in the menu, not announced. The official launch is on 30 December. Whales that [see each other](#part-3-seeing-each-other) are being built, and are not live.**
+**Status (2026-12-27): the square is live, only for holders of an original whale (OG). Everything for that is built: the town square (approved), [Part 1](#part-1-the-square-gets-ready-for-its-launch) (real doors, the sky by the player's own time, New Year, zoom) and [Part 2](#part-2-the-gate-only-for-og-whale-holders) (the gate, [usernames](#usernames), the admin page, and [a real check whose whale it is](#whose-whale-is-it-a-code-in-the-opensea-bio), with a switch for the owner). People come in by logging in with Discord, with the verified holder role of the SSoW server; the sign-in with a wallet is gone. Since 26 December it is live as a quiet release: not in the menu, not announced. The official launch is on 30 December. Whales that [see each other](#part-3-seeing-each-other) are being built, and are not live.**
 
 - **Branch:** `whale-world`, started from the live version of `main` (e4ec76a), in its own folder `Vibe-Athon-world`.
 - **Quietly live** since 2026-12-26, about 23:00 Philippine time (merge 3f3ca54). The branch is on GitHub as a backup, only when the owner asks for it: last on 2026-12-26, with Part 1 and the gate. Vercel makes a preview site of every pushed branch, so `vercel.json` switches that off for this one. It goes live only after "publish it".
 - **Off limits:** the live database, the game pages, and the owner's other folders. A Whale 2048 contest runs until about 1 January 2027. The gate may bring new tables of its own, but only after the OK, and only when it is released.
 - **Next step:** a few testers with the verified holder role, then the official launch on 30 December, on the owner's word: the link in the menu, the card on the Minigames page, the announcement. Until then no new features, only fixes for mistakes that are reported. The one exception: [seeing each other](#part-3-seeing-each-other), which is switched OFF at the launch.
-- **To walk around:** `world/index.html`. "Test" at the top right turns the clock of the game, also to New Year. With the gate: `tools/play-whale-world.cmd`, and with the real Discord: `tools/play-with-real-discord.cmd`. Pictures: `originals/world-look/index.html`, and of the entrance: `originals/world-look/gate.html`. The sketch of the big map: `originals/world-look/next.html`. The shines: `originals/whale-test/shines-check.html`. The 14 traits: `originals/whale-test/moves-check.html`. All on the owner's computer.
+- **To walk around:** `world/index.html`. "Test" at the top right turns the clock of the game, also to New Year. With the gate: `tools/play-whale-world.cmd`, and with the real Discord: `tools/play-with-real-discord.cmd`. Pictures: `originals/world-look/index.html`, and of the entrance: `originals/world-look/gate.html`. The shines: `originals/whale-test/shines-check.html`. The 14 traits: `originals/whale-test/moves-check.html`. All on the owner's computer.
 - **On a phone, same Wi-Fi:** double-click `tools/play-on-phone.cmd` and type the address it shows. It only gives out the files of the game, only to devices at home, and stops when the window closes.
 
 ## What was asked
 
-1. **Phase 1, solo only:** walk with the keyboard or a phone joystick, with a camera that follows. One polished map, first a small one, since 2026-12-25 a big one (point 7). Buildings that open Whallion, Poker, Whale 2048 and Whale Pool. Day and night by real time, and snow in December (this winter until 31 January). Pick your whale by number, no wallet. Smooth on phones. Works with the site's menu and dark mode.
+1. **Phase 1, solo only:** walk with the keyboard or a phone joystick, with a camera that follows. One polished map. Buildings that open Whallion, Poker, Whale 2048 and Whale Pool. Day and night by real time, and snow in December (this winter until 31 January). Pick your whale by number, no wallet. Smooth on phones. Works with the site's menu and dark mode.
 2. **Whales:** use the official Pixel Whale pictures (IPFS, by number). They breathe like in the Whale Fetcher bot and walk like the owner's reference GIF of whale #5172. The bot itself is never changed. Right is the walk, left is the walk flipped, up and down use the side view for now.
 3. **First, a test:** 12 very different whales walking, and a count of how many of the 10,000 might look wrong.
-4. **Whale drawing stays separate,** so sir Champ's sprite sheets can replace it later.
-5. **Never commit** sir Champ's files, the reference GIF or a bulk copy of the collection. The repo is public.
-6. **Phases 2 to 4:** plan only.
-7. **A much bigger world (2026-12-25), only as a plan for now:** at least 4 times as big as first planned, in areas that each feel different: a town square first, then more. Things to find: secret paths, a hidden chest that moves every day, small islands reached by bridge or boat, signs, and little surprises. No big empty spaces: something to look at or to do every few seconds of walking. A small map in the corner, and fast travel between areas you have already visited. Only the areas near the player are loaded, so it stays smooth on a phone.
-8. **Two steps before that (2026-12-25):** first the Cigar Lounge in 3/4 top-down view, then more traits that move.
-9. **The square goes live first, only for OG whale holders (2026-12-25).** Other areas wait. Part 1: the doors open the real games, the sky follows the player's own time, New Year on the square, and zoom. Part 2: a gate that only lets OG holders in, first as a plan. Nothing is published before the owner says "publish it".
-10. **Discord login instead of a wallet (2026-12-26).** The sign-in with a wallet is removed completely, and logging in with Discord is the only way in, for people with the verified holder role. The rules are at the top of Part 2.
+4. **Whale drawing stays separate,** so other drawings can replace it later.
+5. **Never commit** files that somebody else drew, the reference GIF or a bulk copy of the collection. The repo is public.
+6. **Phase 2:** plan only.
+7. **Two steps before the town square (2026-12-25):** first the Cigar Lounge in 3/4 top-down view, then more traits that move.
+8. **The square goes live, only for OG whale holders (2026-12-25).** Part 1: the doors open the real games, the sky follows the player's own time, New Year on the square, and zoom. Part 2: a gate that only lets OG holders in, first as a plan. Nothing is published before the owner says "publish it".
+9. **Discord login instead of a wallet (2026-12-26).** The sign-in with a wallet is removed completely, and logging in with Discord is the only way in, for people with the verified holder role. The rules are at the top of Part 2.
 
-## Two steps before the map
+## Two steps before the town square
 
 The owner's order: finish one step, show it, and wait for the OK before the next. Commit each approved step to `whale-world`. No merge, no publishing.
 
@@ -94,7 +93,7 @@ What the owner wants (2026-12-25):
 - **Buildings:** Pool Hall and Whale Arcade, each with its own colours and character, so they are easy to tell apart.
 - **A centrepiece everyone remembers,** like a big whale fountain, with benches and lamps around it.
 - **Small life:** birds that fly away, moving trees, chimney smoke, ripples on the water.
-- **Open space** for events later, and clear paths to the areas that come later, with a "coming soon" sign where they end.
+- **Open space** for events, and clear paths.
 - **All four looks work:** day, sunset, night and snow.
 - **Doors** show "Enter ..." for now. (They open since Part 1.)
 
@@ -107,12 +106,11 @@ What the owner added with the OK for the picture:
 
 How it is built (1920 x 1480 art pixels, since the zoom of Part 1):
 
-- **One line from north to south:** the closed gate to the apartment street, the fountain, the bridge in the south with a barrier. Both ends have a "coming soon" sign. The lounge and the arcade stand in the north, the Pool Hall in the east, the open floor in the west.
+- **One line from north to south:** the closed gate, the fountain, the bridge in the south with a barrier. The lounge and the arcade stand in the north, the Pool Hall in the east, the open floor in the west.
 - **In front and behind:** everything is drawn from the back to the front by the row where it stands. The fountain and the flower beds are round, so they are cut into columns of 8 pixels, each with its own row. The bridge is a part of the ground, never in front of a whale.
 - **Birds** (`birds()` in `game.js`): eleven pigeons and a seagull fly off when a whale comes closer than 62 pixels, and come back when nobody is near. The gull on the roof of the lounge stays.
 - **Wind:** trees and bushes bend by at most 2 pixels, the trunk stands still. With "less motion" on they stand still.
 - **Snow:** somebody shovelled the ways to all three doors, round the fountain and the open floor. Snow and its edges are worked out when a piece of the ground is first seen, from `swept` in `map.js`.
-- **Not in this step:** the small map, the big map and the bells. They only make sense with a second area, so they move to Map 2. The wishing well and the hint for the daily chest come with the chest (Map 4).
 
 ## Part 1: the square gets ready for its launch
 
@@ -262,9 +260,9 @@ The owner's rules (2026-12-25; "wallet" became "Discord account" on 2026-12-26):
 - When names would lie on each other they make room, and your own is always right above your whale.
 - One change every 7 days, for free. The page says when the next one is possible: "You can change this in 3 days". For the first hour after the very first name, typos can be fixed.
 - The name belongs to the Discord account: the same on the phone, on the computer and with every whale. Who loses the role keeps the name for when they are back.
-- 2 to 16 characters. Every name only once, and capital letters don't make it different ("deez" = "Deez").
+- 2 to 16 characters. Every name only once, and capital letters don't make it different ("tide" = "Tide").
 - The same English and Filipino word filter as Whallion.
-- Names that pretend to be staff or the team are blocked (admin, mod, official, SSoW, Champ, Doc), also lookalikes such as "Ch4mp". It is only a short list, and the owner can edit it. Everyone else can pick any free name.
+- Names that pretend to be staff or the team are blocked (admin, mod, official, SSoW, the names of the team), also lookalikes such as "4dmin". It is only a short list, and the owner can edit it. Everyone else can pick any free name.
 - When a name can't be used, the page says why in a friendly way and suggests 3 free ones that are close.
 - After a change nobody else can take the old name for 30 days.
 - The 7 days are checked on our server, not on the player's device.
@@ -317,7 +315,7 @@ A wallet that is private at OpenSea can't be checked: then the card says where t
 
 **With the switch OFF** a number is only a claim: it decides how you look, and nothing else. The profile and the admin page say "not verified". Two players may have the same number, otherwise somebody could block the real owner by typing it in first.
 
-`proof.ts` on the server is the one place that knows how a wallet is proven. **One day the SSoW indexer may know which wallets belong to a Discord account.** Sir Champ may add that; we don't wait for it. Then `proof.ts` gets one more question, and nobody needs a code any more. The Echo bot in our server can't be asked for the numbers, it has no way in for other programs. That idea is off the table.
+`proof.ts` on the server is the one place that knows how a wallet is proven. **One day the SSoW indexer may know which wallets belong to a Discord account.** We don't wait for it. Then `proof.ts` gets one more question, and nobody needs a code any more. The Echo bot in our server can't be asked for the numbers, it has no way in for other programs. That idea is off the table.
 
 ### The backup for the indexer
 
@@ -330,7 +328,7 @@ Built on 2026-12-29 because the indexer stood still for more than a day. It take
 - **Not covered:** a whale that was bought *and* staked while the indexer is behind. It comes with the indexer.
 - **Servers:** public and free, no key. The first three of `SERVERS` answered ten big questions at once, the others are spares. They see the address of the wallet, nothing else; the privacy note says so.
 - **OpenSea was not taken:** it names the staking contract as the owner of staked whales, leaves out hidden ones, and all games share its key.
-- **Tried with the real ones on 2026-12-29:** the owner's wallet has 18 whales, the indexer knew 15. Thirty holders at the same moment all got their whales, the slowest after 2.3 seconds.
+- **Tried with the real ones on 2026-12-29:** it found whales that the indexer didn't know yet. Thirty holders at the same moment all got their whales, the slowest after 2.3 seconds.
 - **Whales on Optimism:** 115 are in the official bridge, so on Ethereum the bridge has them. Neither the indexer nor the backup counts them, so their owners can't come in with them, and never could. They read "There is no OG whale in this wallet right now. Is it in another one?".
 
 ### When something goes wrong
@@ -356,7 +354,7 @@ Built on 2026-12-29 because the indexer stood still for more than a day. It take
 1. **Know whose whale it is while the switch is OFF.** Then anybody with the role can walk as any whale. That is why it says "not verified", and why nothing depends on the number. With the switch ON it knows, with two limits. Who gets talked into putting a stranger's code into their bio lends that stranger their whales, only as a look in this town: nothing can be moved or sold with it. The card warns "Never use a code from somebody else", and the real owner gets the wallet back by checking it again. And a wallet that can't log in at OpenSea, or that is private there, can't be checked.
 2. **Be better than the role.** Who gets the role in Discord gets in here, and who sells the whale keeps the access until Discord takes the role away. To keep one person out, take the role away there.
 3. **Stop lending.** A holder can log in on a friend's device. But one account is only in one place at a time.
-4. **Hide the files.** The files of a website are public, and so is our repo. Somebody who can program could open an empty town on their own computer. They would be alone there. Everything that matters later (seeing each other, chat, events, prizes) will come from the server, only with a valid ticket.
+4. **Hide the files.** The files of a website are public, and so is our repo. Somebody who can program could open an empty town on their own computer. They would be alone there. Everything that matters (seeing each other, chat) comes from the server, only with a valid ticket.
 5. **Stop every imitation of a name.** Many look-alikes are caught, not all of them. For the rest there is the admin page, and only the team has the gold badge.
 
 ### Approaches considered
@@ -478,7 +476,7 @@ Ready since 26 December, tested by `tools/test-world-release.js`:
 - **The picture for links** on Discord and X: `images/world-link.jpg`, our own square at sunset with four whales the owner picked. `node tools/world-link.js` makes it again.
 - **The privacy note:** `world/privacy.html`, linked at the entrance. Its address also goes into the app at Discord ("Privacy Policy URL"). A test fails when a table gets a new column, so that nobody forgets the note.
 - **The build:** `world/` ships, the test panel doesn't. The page works at `/world`, at `/world/` and on GitHub Pages.
-- **Reserved names:** Owner, Founder and Dev are new; Team, Support, Champ and the others were there before.
+- **Reserved names:** Owner, Founder and Dev are new; Team, Support and the others were there before.
 
 Waits for the announcement, not for the quiet release: the site's menu above the town, a plain list of links to the games for keyboards and screen readers, and the card on the Minigames page.
 
@@ -617,7 +615,7 @@ In the night of 28 December, only on the owner's computer, with a copy of the co
 - **Second attack, by a fresh agent, on the repaired version:** "yes". Nothing critical and nothing serious. Repaired after it: more tricks for links, addresses and words; links with blanks in usernames; a page that finds the town full asks again after 5 minutes instead of 1, because every knock counts for the free plan; the room says only once on every line what somebody missed; the admin page says how long a change really takes with a changed page (up to 7 minutes, without the role up to 17). It also broke 158 rules one at a time to see whether our tests notice: the important ones that had no test have one now.
 - **Left as it is, on purpose:** no filter catches everything, and requests for a seed phrase are only covered by the line at the top. Usernames go through their own word filter, not through the private lists of the chat. After a restart of the room a mute can be forgotten until the next pass, 7 minutes at most. Steps that nobody can walk are counted for each line, not for each player: nobody else sees such a step, and a player with a bad line shouldn't be shut out by mistake. Every knock counts for Cloudflare's free plan; when it is used up, everybody walks alone until 08:00 in the Philippines.
 - **Could not be tried here:** the real limits of Cloudflare, real phones, Safari and Firefox, 20 real people at once. That is what the test with the testers is for.
-- **For the owner on the admin page:** reserve deeznutsron, Champ, Sir Champ, SSoW and Whale World with "also inside longer names", and System and Notice as whole names.
+- **For the owner on the admin page:** reserve the names of the team, SSoW and Whale World with "also inside longer names", and System and Notice as whole names.
 
 ## Part 4: chat
 
@@ -828,70 +826,25 @@ When the nose of Groucho glasses hides the third eye completely (#78 and #4984),
 - The free IPFS servers refused requests after about 34 quick ones. That is fine for one player, but Phase 2 needs our own cache.
 - Numbers run from 0 to 9999. Until the gate of Part 2 is there, anyone can type any number. The name tag shows only the number.
 
-### Swapping in sir Champ's sheets later
+### Swapping in other drawings later
 
-One file, `world/whale-art.js`, turns a whale number into a finished set of frames: idle and walk for right, left, up and down, plus where the feet are. The game only ever asks for "whale 1234, walking left, frame 3". Champ's version answers the same question from his layers, stacked by trait, and nothing else changes.
+One file, `world/whale-art.js`, turns a whale number into a finished set of frames: idle and walk for right, left, up and down, plus where the feet are. The game only ever asks for "whale 1234, walking left, frame 3". Other drawings can answer the same question, and nothing else changes.
 
-**Agreed with the owner (2026-12-24):** his sheets sit in private storage, and our server sends only the finished whale that was asked for, never the separate layers. The reason: anything a website shows, visitors can download, and keeping his files out of the repo does not change that. The owner will ask him. Until he agrees, his files belong in a folder outside both the repo and OneDrive, because OneDrive uploads what is in it.
+**Agreed with the owner (2026-12-24):** drawings that somebody else made never go into the repo or onto the page as they are. They sit in private storage, and our server sends only the finished whale that was asked for, never the separate layers. The reason: anything a website shows, visitors can download.
 
 ## The map
 
-**Approved on 2026-12-25: much bigger than the first plan, with more to discover. Nothing of it is built yet, except the corner of the look test.**
+The town square, see [Map 1](#map-1-the-town-square). Whales are shown at their real pixel size, about 85 pixels tall. Everything else is drawn to match, in the same 3/4 top-down view as the Cigar Lounge (step 1 above).
 
-7168 x 4608 art pixels, 5.25 times the old plan (3072 x 2048). That is seven to eight laptop screens wide and ten high, and about 70 seconds of walking from left to right. Whales are shown at their real pixel size, about 85 pixels tall. Everything else is drawn to match, in the same 3/4 top-down view as the new Cigar Lounge (step 1 above).
-
-The sketch of the whole map is only on the owner's computer. An area gets its place here when it is open.
-
-The sketch in colour, with all 139 places on it: `originals/world-look/next.html` on the owner's computer, made from `map-sketch.js` in that folder.
-
-| Order | Area | How it feels | To do and to find |
-|---|---|---|---|
-| 1 | **Town square** | Busy and cosy, red bricks and cobblestones | Doors: Cigar Lounge (Poker), Whale Arcade (the Minigames page), Pool Hall (Whale Pool). Whale fountain, teacup statue, a big clock with the real time, flower stall, an open floor for events, wishing well, notice board with a hint for today's chest |
-| 3 | **Apartment street** | Quiet, with lit windows at night | Six houses with front gardens and mailboxes, a cat on a wall, a playground, back gardens with washing lines. A gap in the hedge leads to the woods |
-| 5 | **Park and woods** | Green and calm, then darker and more secret | Duck pond, hedge maze, bandstand, kite, picnic, old mill. Tree house, mushroom ring, hollow logs, campfire, waterfall |
-| 6 | **Lighthouse cliff and hidden cave** | Wind and a wide view, then dark with glowing crystals | Lighthouse with a turning lamp, telescope, sheep, windmill, stairs down to the cove. The cave has a lake, a mine cart and a treasure chest. One way in is behind the waterfall, the other one is in the cove |
-| 7 | **Sleeping Whale Island** and the last surprises | Magic | The island is a sleeping giant whale: it breathes, and sometimes it spouts or opens an eye |
-
-### Never empty
-
-- **The rule:** on every path the next thing to look at is at most 4 seconds of walking away, and something to do at most 8 seconds. The sketch keeps to it: 139 places, 50 of them to do or to find. Measured in a straight line along every path, also the secret ones: at most 4.0 and 7.1 seconds.
-- **Checked by program.** `tools/test-world-town.js` will walk every area and fail when a spot is too empty. An area is finished only when it passes.
-- **To do:** one simple system for all of it. A small sign shows what you can do, and Enter or a tap does it: read a sign, ring a bell, throw a coin, look through the telescope, sit down, light a fire, kick the ball.
-
-### Finding things
-
-- **The daily chest:** one chest for everybody, on a different spot every day. About 60 hiding places, at least 6 per area. The date picks the spot (UTC), so no server and no database are needed, and a spot only comes back after all others had their turn. The notice board on the square gives a hint. Inside is a shell for your collection (30 kinds).
-- **No real prizes in it yet:** your shells are saved in your own browser, so they are easy to fake. Prizes need the server of phase 2.
-- **Five secret ways:** behind the waterfall, a gap in the hedge, the smugglers' tunnel, behind the crates, between the rocks. They are short cuts too.
-- **Three islands:** one over a bridge, two by boat.
-- **Signs** at every crossing, some of them funny.
-- **Little surprises:** ducks that follow you, fireflies in the woods at night, a rainbow at the waterfall, a message in a bottle, a snowman in December, a ghost ship far away on some nights.
-
-### Small map and fast travel
-
-- **Small map in the corner:** where you are, and the areas around you. Tap it (or press M) for the big map. Areas you have not visited yet are under clouds.
-- **Bells:** every area has a ship's bell. Ring it once, and the area is on your big map for good. Tap a visited area to travel there.
-- **On a phone** the small map sits in the upper left corner, away from the joystick.
-- **A suggestion, not decided:** run by holding Shift, or by pushing the joystick all the way.
-
-### Only what is near
-
-- Each area has its own map file and its own sheet of pictures. What all areas share (stones, lamps, trees, water) loads first.
-- The town loads the area you are in, and the next one as soon as you are about one and a half screens away from it. Areas far behind you are dropped again.
-- **Targets:** under 1 MB for the first load, under 250 KB for each further area, at most three areas in memory, 60 pictures a second on a mid-range phone.
-- Paths into a new area start with something narrow, like a gate, a bridge or trees. If a slow phone is still loading, you see mist there instead of a hole.
-
-### Buildings and other things that stay as planned
-
-- **Game buildings:** walk into a door and a small card asks, for example, "Cigar Lounge: play poker?" with **Go in** and **Stay**. Go in opens the normal game page. When you come back, you stand outside that same door. The game pages are not changed.
-- **Apartments:** good-looking from outside, with lit windows at night. The doors say "Opening later" (Phase 3).
-- **Little life:** waves, smoke, gulls, a turning lighthouse lamp, footprints in sand and snow.
+- **Doors:** Cigar Lounge (Poker), Whale Arcade (the Minigames page), Pool Hall (Whale Pool). They open the normal game page. When you come back, you stand outside that same door.
+- **To look at:** the whale fountain, the teacup statue, a big clock with the real time, a flower stall, a notice board, and an open floor for events.
+- **Little life:** waves, smoke, birds, footprints in the snow.
 - **Props:** only decorations the owner drew, and only from the owner's own files. Nothing that came from Pixels or Reforge. The owner confirmed numbers 1 to 8 of the list below.
 - **The rest** (ground, houses, trees, water) is original pixel art made for this map.
 
 ### The look test: one corner of the square
 
-Built in session 2, on 2026-12-25, and approved the same day: the style, the looks and the night edge on dark whales stay. Step 1 drew the same corner again in the new view, and a little bigger: 1216 x 1046 art pixels, with the Cigar Lounge, a neighbour's house, a lane and a yard behind the lounge, a gate to the rest of the town, a garden, the square with a statue, and the quay with a boat.
+Built in session 2, on 2026-12-25, and approved the same day: the style, the looks and the night edge on dark whales stay. Step 1 drew the same corner again in the new view, and a little bigger: 1216 x 1046 art pixels, with the Cigar Lounge, a neighbour's house, a lane and a yard behind the lounge, a gate, a garden, the square with a statue, and the quay with a boat.
 
 - **Four looks:** day, sunset and night with three buttons, and a snow button that goes with each of them. Later the clock decides, as described below.
 - **Same pixels as the whales.** Everything is drawn at the whales' size, with the same dark outline, and made bigger by a whole number only. So no pixel is ever blurred or bigger than another. On every screen at least 360 x 330 art pixels of the town fit.
@@ -911,9 +864,9 @@ The numbers are the same as on the test page. Used so far: **1** as the statue o
 
 | | Decoration | Where in the town |
 |---|---|---|
-| Own original file found, fits the town | 1 Whale Teacup, 2 "Whable" table, 3 Whale couch, 4 whale-tail chair, 5 and 6 Christmas lights (short and long), 7 peeking whale, 8 whale logo | Square, promenade, winter lights |
-| Own original file found, suggest leaving out: each looks like a member's own whale | 9 Champ toy, 10 Doc toy, 11 Kyoya toy, 12 Kyren toy, 13 Meta toy, 14 Statue Mouseeared Mime, 15 Statue King Coop | - |
-| Own original file found, suggest leaving out for now | 16 Valentines Whale (better in February), 17 DZNTS picture and 18 Whale Stacked (another project's character or logo) | - |
+| Own original file found, fits the town | 1 Whale Teacup, 2 "Whable" table, 3 Whale couch, 4 whale-tail chair, 5 and 6 Christmas lights (short and long), 7 peeking whale, 8 whale logo | Square, winter lights |
+| Own original file found, suggest leaving out: each looks like a member's own whale | 9 to 15 | - |
+| Own original file found, suggest leaving out for now | 16 (better in another season), 17 and 18 (another project's character or logo) | - |
 | Only a copy that came back from Pixels on this computer, so not used | Whale Gate, Whaling Frenzy arcade, Photobooth, Whale Motto, Hologram, Stoned Statue, standee booth and the other listed pieces. The Whale Cup file is only half finished | The town gets newly drawn ones instead, unless the owner has the original files |
 
 ### Day, night and snow
@@ -931,7 +884,7 @@ The normal site menu sits on top and the town fills the rest of the screen. Dark
 
 | Approach | For | Against |
 |---|---|---|
-| **A. Our own small canvas engine (chosen)** | Tiny download, same style as the other games on the site, full control of pixel sharpness | We write the camera, the walls and the loading of areas ourselves |
+| **A. Our own small canvas engine (chosen)** | Tiny download, same style as the other games on the site, full control of pixel sharpness | We write the camera and the walls ourselves |
 | B. Phaser, a ready-made game engine | Camera, map loading and collisions included | A large download, and a new library to maintain |
 | C. three.js, as in Whale Royale | Already used there | Made for 3D; pixel art gains nothing and phones work harder |
 
@@ -965,12 +918,12 @@ The normal site menu sits on top and the town fills the rest of the screen. Dark
 | `draw.js` | Drawing: camera, draw order, light, snow |
 | `input.js` | Keyboard and joystick |
 | `game.js` | Walking, walls, footprints, birds. Later: saving your place |
-| `art/town.png`, `art/square.png`, `art/town.js` | Two sheets with all our own art (what every area can use, and what only stands on the square), and where each picture is on them. Made by `tools/world-art.js`, never by hand |
+| `art/town.png`, `art/square.png`, `art/town.js` | Two sheets with all our own art, and where each picture is on them. Made by `tools/world-art.js`, never by hand |
 | `art/party.png`, `art/party.js` | The same for New Year, only loaded when it is time |
 
 The art is drawn by `tools/world-paint.js` (the paint box), `tools/world-houses.js` (parts of houses: windows, walls, the letters of a sign), `tools/world-lounge.js` (the lounge and its steps), `tools/world-neighbour.js`, `tools/world-boat.js`, `tools/world-street.js` (what stands in the street), `tools/world-things.js` (trees, plants, gulls, what lies on the quay) and `tools/world-ground.js`. For the square: `tools/world-fountain.js`, `tools/world-arcade.js`, `tools/world-poolhall.js`, `tools/world-square.js` (floors, benches, signs, the stall, the bridge, pigeons) and `tools/world-signs.js` (letters and bulbs). For New Year: `tools/world-party.js`. After a change, `node tools/world-art.js` makes the sheets again.
 
-The tests are `tools/test-world-whales.js`, `tools/test-world-effects.js`, `tools/test-world-shines.js`, `tools/test-world-moves.js` and `tools/test-world-art.js` for the whales, `tools/test-world-paint.js` and `tools/test-world-town.js` for the art, the map, the walking and the camera, `tools/test-world-sky.js`, `tools/test-world-zoom.js` and `tools/test-world-party.js` for Part 1, and `tools/test-world-page.js` for the page itself, in an invisible browser with keys and a finger on the joystick. `tools/test-world-phone.js` checks that the phone server gives out nothing but the game. For the gate: `tools/test-world-gate.ts` for the server with a real database in memory, `tools/test-world-entrance.js` and `tools/test-world-admin.js` for the two pages in an invisible browser, all with the pretend Discord (`tools/world-discord.ts`) and the pretend OpenSea and indexer (`tools/world-opensea.ts`). The official pictures they need are fetched by `tools/world-pictures.js` and stay in `originals/whale-test/`, which git ignores. The local pages are in that folder too and never leave this computer: `effects-check.html` (the first eight traits that move), `shines-check.html`, `moves-check.html` (the fourteen), `final-check.html` (the finished walk) and `walk-test.html` (steer any whale). So are the checks of all 10,000 walks and of all whales with moving or shining traits, in `check-all/`; `same.js` there compares every whale with an older version of the code. The pictures of the look test, and the tools that take them and measure the speed, are in `originals/world-look/`. `make-look.js` makes them again from the game. There too: `next.html` with the first picture of the new lounge and the big map, and `map-sketch.js`, which draws the big map and, with `node map-sketch.js`, checks it for empty spots.
+The tests are `tools/test-world-whales.js`, `tools/test-world-effects.js`, `tools/test-world-shines.js`, `tools/test-world-moves.js` and `tools/test-world-art.js` for the whales, `tools/test-world-paint.js` and `tools/test-world-town.js` for the art, the map, the walking and the camera, `tools/test-world-sky.js`, `tools/test-world-zoom.js` and `tools/test-world-party.js` for Part 1, and `tools/test-world-page.js` for the page itself, in an invisible browser with keys and a finger on the joystick. `tools/test-world-phone.js` checks that the phone server gives out nothing but the game. For the gate: `tools/test-world-gate.ts` for the server with a real database in memory, `tools/test-world-entrance.js` and `tools/test-world-admin.js` for the two pages in an invisible browser, all with the pretend Discord (`tools/world-discord.ts`) and the pretend OpenSea and indexer (`tools/world-opensea.ts`). The official pictures they need are fetched by `tools/world-pictures.js` and stay in `originals/whale-test/`, which git ignores. The local pages are in that folder too and never leave this computer: `effects-check.html` (the first eight traits that move), `shines-check.html`, `moves-check.html` (the fourteen), `final-check.html` (the finished walk) and `walk-test.html` (steer any whale). So are the checks of all 10,000 walks and of all whales with moving or shining traits, in `check-all/`; `same.js` there compares every whale with an older version of the code. The pictures of the look test, and the tools that take them and measure the speed, are in `originals/world-look/`. `make-look.js` makes them again from the game.
 
 - **Outside this folder:** one line in `tools/build.js` so `world/` ships with the site. Links from the Minigames page and home page are added only at release.
 - **Subfolder links:** the page must work at `/world`, `/world/` and on GitHub Pages, where the site sits in a subfolder. All three get tested.
@@ -1004,15 +957,8 @@ The tests are `tools/test-world-whales.js`, `tools/test-world-effects.js`, `tool
 | **Part 1 (built)** | Real doors, the sky by the player's own time, New Year, zoom | Walk around, and turn the clock with "Test" |
 | **Part 2 (built)** | The gate for OG holders: log in with Discord, check of the holder role, usernames, an admin page, a check of the whales with a code in the OpenSea bio | Try it with the pretend Discord, then with the real one |
 | **First release** | Two reviews, the site menu, the link, a rehearsal | **"Publish it", by 30 December** |
-| Map 3 | **Apartment street** | Walk around it |
-| Map 4 | The daily chest in these three areas, sounds | Try it all |
-| Map 6 | **Park and woods** | Walk around it |
-| Map 7 | **Lighthouse cliff and hidden cave** | Walk around it |
-| Map 8 | **Sleeping Whale Island**, the last surprises, full tests | Test it all |
 
-**The map takes 8 sessions, maybe 10.** The small map of the first plan would have taken 3, maybe 4. The two extra ones are for your changes to the look, and for an area that needs more time than planned.
-
-**Decided by the owner on 2026-12-25: the square goes live first, alone, for OG holders only.** (Before that the plan was to go live after Map 4.) After that, one new area opens at a time, so there is something new to explore every time. Ways to areas that are not ready end at a closed gate with a sign.
+**Decided by the owner on 2026-12-25: the square goes live for OG holders only.**
 
 Your phone can open the test version over your home Wi-Fi, so nothing has to be published to test it.
 
@@ -1033,7 +979,7 @@ Decided by the owner: Whale World is a main game, so it gets a page of its own a
 
 ### To do later, from the testers
 
-- **The way back to the town (Doc, 27 December 2026):** built on the owner's word, see `way-back.js`. A button at the top of Minigames, poker, Whale Pool, Whale Road, Orca Race, Whale Race and Whallion, only for those who came through a door. **Whale 2048 comes after its contest (the owner’s decision, 27 December 2026):** the same one line in its page, not before the contest is over, about 1 January 2027, and only after asking the owner. Until then its page and everything it loads stay untouched.
+- **The way back to the town (a tester, 27 December 2026):** built on the owner's word, see `way-back.js`. A button at the top of Minigames, poker, Whale Pool, Whale Road, Orca Race, Whale Race and Whallion, only for those who came through a door. **Whale 2048 comes after its contest (the owner’s decision, 27 December 2026):** the same one line in its page, not before the contest is over, about 1 January 2027, and only after asking the owner. Until then its page and everything it loads stay untouched.
 
 ### Phase 2: together
 
@@ -1045,9 +991,8 @@ See who is online, chat bubbles, emotes.
 - **The owner's own small server can do it.** Checked 2026-12-24, reading only: almost idle, with enough free memory. Other programs run there too, so the world gets a memory limit and cannot push them out.
 - **What that server still needs:** a web address with a security certificate (browsers require this from an https site), one open port, automatic restart, and an alert if it stops.
 - **Size:** start with 40 whales per copy of the town. When one is full, a second opens. A full town for one hour sends roughly 0.5 GB, so check the server's data allowance before big events.
-- **A big world with few people feels empty.** So everybody starts on the town square, and the small map shows where the others are.
 - **Many new whales at once:** preparing 40 takes 0.1 s, or 0.2 s when slowed down 4 times. A background worker can do it, so the town does not stutter when it fills up.
-- **Whale pictures:** our own cache, because the free IPFS servers block busy visitors. The same service can later send the finished whales made from sir Champ's sheets.
+- **Whale pictures:** our own cache, because the free IPFS servers block busy visitors.
 - **Chat safety, all of it before chat opens:** word filter on the server, a limit on message speed, no links, mute, block, report with the last few messages attached, and a page where moderators can remove someone. Somebody has to read the reports, so choose the moderators first.
 - **Estimate:** 6 sessions, maybe 7.
 
@@ -1062,28 +1007,13 @@ See who is online, chat bubbles, emotes.
 
 The seventh is for what the test with real people brings up.
 
-### Phase 3: holders
-
-Your own apartment to decorate, and events. The entry for holders only was planned here too, but it comes first now: Part 2.
-
-- Apartments need a database for the furniture. The Whale Cove decorations are a ready first set.
-- Events start simple: an announced time, a decorated square, a notice board.
-
-### Phase 4: wallet card
-
-An Apple or Google Wallet card with your whale on it that opens the world.
-
-- **Apple** needs a paid developer account (99 US dollars a year when last checked) and a signing certificate kept on the server. The link sits on the back of the card.
-- **Google** needs an issuer account that Google approves.
-- It makes the most sense after Phase 3, when the card can stand for a proven holder.
-
 ## Decisions (owner)
 
 From 2026-12-24, and from number 12 on 2026-12-25.
 
 1. **Snow:** yes, until 31 January this winter.
-2. **Whale Cove decorations:** only the ones the owner made. Nothing that came from Pixels or Reforge. The list above comes first, for confirmation.
-3. **Sir Champ:** agreed, the server only sends finished whales. The owner will ask him.
+2. **Decorations:** only the ones the owner made. Nothing that came from Pixels or Reforge. The list above comes first, for confirmation.
+3. **Drawings that somebody else made:** agreed, the server only sends finished whales.
 4. **The walk:** like the reference GIF. The GIF is only a reference, never published and never in the repo. Walking left is the same walk flipped, up and down use the side view.
 5. **Decorations 1 to 8** are okay.
 6. **Session 1:** also fix the halo and hoop background and the flipped "24". The 12 whales must include a halo, a hoop, a cape, a trident, a dress and a very big hat. Stop after the test and show it.
@@ -1093,10 +1023,10 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 10. **The eight moving traits** are approved. The other traits are saved for later, not built before the owner picks some.
 11. **Session 2:** one corner of the square with the Cigar Lounge, by day, at sunset, at night and in snow, with buttons to switch. Cosy pixel town, same pixel size as the whales, dark outlines, warm colours, our own art, decorations 1 to 8 only where they fit. The door fits a whale with a tall hat, dark whales stay easy to see at night, it runs smoothly on a phone. At the door only the text "Enter Cigar Lounge". Then stop until the owner's OK.
 12. **Session 2 is approved:** the style, the looks and the night edge on dark whales all stay. Pushed as a backup, not merged, not published.
-13. **The world gets much bigger** (point 7 of "What was asked"). First the plan with a sketch, the order of the areas and the number of sessions. Nothing of it is built yet.
+13. **The map:** first the plan, with its own OK. Nothing of it is built before that.
 14. **Step 1, then step 2,** each with its own OK. The picture from Pixels is only for the camera angle and the depth.
 15. **The picture of the lounge** in the new view is approved. Next the looks for sunset, night and snow, then into the game, then stop and show.
-16. **The map plan is approved:** the town square, then two more areas. Live after those three, then one new area at a time.
+16. **The plan for the town square is approved.**
 17. **Step 2:** batch A (shines) after the lounge is in the game.
 18. **The new lounge in the game** is approved, with the extra lamps and the new boat. Pushed as a backup, not merged, not published.
 19. **New order:** after batch A the rest of the town square, to have a bigger place to walk around in. Batches B and C come later. (Changed by 20.)
@@ -1107,7 +1037,7 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 24. **Phone:** the owner tries it first. Only if the game doesn't load there, a firewall rule for the home network may be added.
 25. **The picture of the square is approved,** with four changes: the big clock with the player's real time, calmer cobblestones, the arcade door opens the Minigames page later, and the floor with the whale tail stays empty. Commits on `whale-world` are allowed while working. No push or publishing until the owner has seen it.
 26. **The town square is approved.** Pushed as a backup, not merged, not published.
-27. **New direction: the square goes live first,** alone, only for OG whale holders. No other area starts yet. This replaces the "live after three areas" of number 16.
+27. **The square goes live,** only for OG whale holders.
 28. **The doors open the real games:** Cigar Lounge = poker, Pool Hall = Whale Pool, Whale Arcade = the Minigames page. Who comes back stands at the same door.
 29. **The sky follows the player's real local time:** 5 to 6 dawn, 6:00 sunrise in a new soft pink look, 7 to 17 day, 18:00 sunset, 19 to 5 night, with slow fades. Buttons for the looks only for the owner's testing.
 30. **New Year** from 31 December 18:00 to 1 January 23:59 local time: party lights, a big "2027" on the whale tail floor, a countdown of 10 seconds, then fireworks. The owner can test it early.
@@ -1119,7 +1049,7 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 
 35. **Discord is the only way in** (2026-12-26). The sign-in with a wallet is removed completely, not just switched off: all its code, buttons, texts and test wallets, and what only it needed on the server and in the planned tables. The old version in the git history is enough. What stays: usernames, profile, admin page, entrance and preview, and the part of the server that looks up whales in the indexer, for later. The verified holder role is for OG holders only. The entrance says "No wallet connection needed".
 36. **The rules of the login:** only the basic profile and the roles in the SSoW server, never e-mail, messages or friends. One Discord account is one player. The role is checked again regularly. The admin page also finds a player by Discord name. Without the role people see how to get verified. The whale number is typed in and marked as not verified, and two players may use the same one at the launch. Secrets only in Supabase. A review, fixes, then a second fresh review.
-37. **After the launch, before online players:** our own check of the whales with a code in the OpenSea bio. (Changed the same day: it comes before the launch if possible, see 39.) The Echo bot can't help with that. Sir Champ may add Discord users to the SSoW indexer one day, nobody waits for it; the code keeps one clean place for it.
+37. **After the launch, before online players:** our own check of the whales with a code in the OpenSea bio. (Changed the same day: it comes before the launch if possible, see 39.) The Echo bot can't help with that. The SSoW indexer may know the Discord users one day, nobody waits for it; the code keeps one clean place for it.
 
 38. **Discord is set up** (2026-12-26): the app with its three addresses, the five secrets, and the channel #whale-wallet-verification. The login without the Client Secret is only for tests on the owner's computer; the live site must use the full login, with the secret on our server only. After the tests the localhost address goes out of the app, and Claude reminds the owner.
 
@@ -1135,7 +1065,7 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 
 44. **Seeing each other before New Year, at Cloudflare** (2026-12-27): the free plan instead of the owner's own server, see [Part 3](#part-3-seeing-each-other). The launch is on 30 December with it OFF. "Everybody" only after the security review on 31 December. Nobody is asked whether others may see them: checked players are visible from the start, and can hide.
 
-**Decided by Claude while building, the owner can change all of it:** at the entrance it is quiet, the sound begins in town; names that look alike count as the same (D33z = Deez, De_ez = Deez); a name needs at least one letter; five typo fixes in the first hour; Admin, Administrator, Mod, Moderator, Official and Staff are also blocked as a word in longer names; a hidden name shows as "Whale"; a name that was reset is blocked until the owner allows it again; whose name is reset is out of the square until there is a new one; the badge belongs to the Discord account; a given name starts the 7 days; in a very big crowd at most five names stand above each other, and the others wait until there is room. For the login: it lasts 7 days on a device, ten devices at the most; the role is looked up at the door (when the last answer is older than two minutes) and every ten minutes in town; when Discord is down, its last answer counts for an hour; who loses the role keeps the name; who never picked a name is forgotten after 30 days. For the check of the whales: ten wallets at the most; the newest proof of a wallet wins; a wallet is looked into again when the last look is older than an hour; when the indexer is down, its last list counts for two days; of more than 600 whales in one wallet the first 600 show; the switch only goes ON when OpenSea and the indexer answer; after "Check" the page looks at once and after 10, 30 and 60 seconds. The owner said yes to the newest proof and to the test before the switch.
+**Decided by Claude while building, the owner can change all of it:** at the entrance it is quiet, the sound begins in town; names that look alike count as the same (T1de = Tide, Ti_de = Tide); a name needs at least one letter; five typo fixes in the first hour; Admin, Administrator, Mod, Moderator, Official and Staff are also blocked as a word in longer names; a hidden name shows as "Whale"; a name that was reset is blocked until the owner allows it again; whose name is reset is out of the square until there is a new one; the badge belongs to the Discord account; a given name starts the 7 days; in a very big crowd at most five names stand above each other, and the others wait until there is room. For the login: it lasts 7 days on a device, ten devices at the most; the role is looked up at the door (when the last answer is older than two minutes) and every ten minutes in town; when Discord is down, its last answer counts for an hour; who loses the role keeps the name; who never picked a name is forgotten after 30 days. For the check of the whales: ten wallets at the most; the newest proof of a wallet wins; a wallet is looked into again when the last look is older than an hour; when the indexer is down, its last list counts for two days; of more than 600 whales in one wallet the first 600 show; the switch only goes ON when OpenSea and the indexer answer; after "Check" the page looks at once and after 10, 30 and 60 seconds. The owner said yes to the newest proof and to the test before the switch.
 
 ## Log
 
@@ -1145,7 +1075,7 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 - **2026-12-24, traits that move:** the eight traits from the owner's list, 189 tests for them, and a check of all 1,160 whales. The dotted line beside the green beams is gone. Approved, then pushed as a backup. Not merged, not published, the database and the bot not touched.
 - **2026-12-24, GIFs for Discord:** nine GIFs, one for each moving trait and one with all eight whales, in the owner's folder `whale-gifs` on the Desktop. They are not in the repo. `originals/whale-test/make-gifs.js` makes them.
 - **2026-12-25, session 2, the look test:** the corner with the Cigar Lounge in every look, walking with keys and joystick, walls, doors, night light, snow and footprints. 140 tests for it (22 paint box, 46 town, 41 whales, 31 page), and all older tests and the checks of all 10,000 whales ran again. The evening and night light was made cheaper for devices without a graphics chip: it was 40 to 47 pictures a second. Approved the same day, then pushed as a backup. Not merged, not published, the database and the bot not touched.
-- **2026-12-25, the bigger map and step 1:** the new plan for the map with a sketch and a check for empty spots, the two steps written down, and the first picture of the lounge in the new view. Both approved the same day, then committed and pushed as a backup. Not merged, not published, the database and the bot not touched.
+- **2026-12-25, the plan for step 1:** the two steps written down, and the first picture of the lounge in the new view. Approved the same day, then committed and pushed as a backup. Not merged, not published, the database and the bot not touched.
 - **2026-12-25, step 1, the second half:** the lounge and the whole corner in the new view, by day, at sunset, at night and in snow, in the game. The map is a little bigger, with a lane and a yard behind the lounge. 26 new tests; all older ones ran again. Approved the same day, then committed and pushed as a backup. Not merged, not published, the database and the bot not touched.
 - **2026-12-25, step 2, batch A:** the 12 shines, 50 new tests (38 for the shines, 6 for drawing them, 6 for the phone server); all older ones ran again. A small server to play on a phone over the same Wi-Fi. Not tried on a real phone yet. Approved the same day, then committed and pushed as a backup. Not merged, not published, the database and the bot not touched.
 - **2026-12-25, step 2, batches B and C:** 14 more traits that move, with 97 tests of their own; all older ones ran again, and the checks of all 2,302 whales with one of them and of all 946 shiny whales. Headphones and Sleepy eyes stay still, as the owner asked. Two more GIFs in the folder `whale-gifs` on the Desktop: `12-shines.gif` and `14-more-traits.gif`. Approved the same day. Then ears, wings, blinks and tears were made half as often, with 7 more tests, and the second GIF made again (7.2 seconds). All 2,302 whales compared with the approved version: apart from that rest nothing changed. Committed and pushed as a backup. Not merged, not published, the database and the bot not touched.
@@ -1172,7 +1102,7 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 - **2026-12-27, chat, session 2 (at home, not live):** keys for the chat on a computer (Enter, C, Escape); mute and report for players; reports, mute, ban and the switch on the admin page; `20261228000000_whale_world_chat.sql`; the orders and the word lists in `worker.js`; the privacy note. Signing out no longer leaves places of pictures behind that were still on their way. On the admin page, something that ends after you went on to another part no longer paints over it. To go live, in this order: the new file for the database, the two word secrets and the room at Cloudflare, the login server, the site. Everything begins with the chat off.
 - **2026-12-27, 15:48 to about 16:05, the chat went live with its switch OFF** (merge 50766a9), after the owner's yes. In this order: rehearsal, fingerprint and a private backup of the town's tables, the third migration, the two word secrets and the room, the function `whale-world` (version 5), the merge. Checked: the 626 database objects of the other games are the same, all 214 files are live as rehearsed on both sites, all game pages open without errors, and Whale 2048 plays with its contest running. Several `supabase db query` at the same moment lock each other out: one after the other. From here until the launch only bug fixes.
 - **2026-12-27, the way back (tested by the owner; LIVE since that evening, 20:16 Manila, merge 49a92bc):** `way-back.js`, one line in the page of seven games, and a mark in the tab that `world.js` sets at a door and takes away in town. In the middle of poker or pool it asks “Leave the game?”. Whale 2048 is left out on purpose: its page and everything it loads stay the same. Its “Minigames” link leads to the button.
-- **2026-12-27, messages while you are away (at home; approved for 28 December after 12:00, once the owner writes “yes, go live”):** JAYPEE wrote while the owner was away from the laptop, and it never came. Why: a quiet line gets closed, and a page nobody looks at didn’t open a new one; a line lost without a word wasn’t noticed at all; and nobody handed over what was said meanwhile. Now the page asks the room every 20 seconds whether it is there (`ping`), also in the background, opens a new line by itself, right away when you come back or the laptop wakes up, and asks what it missed (`missed`). The room gives the last 10 minutes, 30 messages at most, only to those who were in town in the last 30 minutes, nothing from before they came, nothing from muted players. The chat says “You missed these messages:” or “You were away, you may have missed some messages.”, and “No connection. Trying again…” while there is none. One more sentence in the privacy note. Tested with a silently lost line, a hidden tab, a locked phone and a sleeping laptop. **Going live: first the room at Cloudflare, then the site**, because an old room closes the line of a new page.
+- **2026-12-27, messages while you are away (at home; approved for 28 December after 12:00, once the owner writes “yes, go live”):** a tester wrote while the owner was away from the laptop, and it never came. Why: a quiet line gets closed, and a page nobody looks at didn’t open a new one; a line lost without a word wasn’t noticed at all; and nobody handed over what was said meanwhile. Now the page asks the room every 20 seconds whether it is there (`ping`), also in the background, opens a new line by itself, right away when you come back or the laptop wakes up, and asks what it missed (`missed`). The room gives the last 10 minutes, 30 messages at most, only to those who were in town in the last 30 minutes, nothing from before they came, nothing from muted players. The chat says “You missed these messages:” or “You were away, you may have missed some messages.”, and “No connection. Trying again…” while there is none. One more sentence in the privacy note. Tested with a silently lost line, a hidden tab, a locked phone and a sleeping laptop. **Going live: first the room at Cloudflare, then the site**, because an old room closes the line of a new page.
 - **2026-12-27, late evening, the last small keys before the launch (at home):** P for the profile, M for the sound, and the list of all keys in the settings (that button was called “Music and sounds”). After Escape, Enter now goes to the chat or the door and doesn’t open the profile or the settings again. Seen while testing, and repaired: a number typed just before signing out could leave the place of that whale’s picture in the browser. They go live together with the messages while you are away. **From here until the launch only bug fixes.**
 - **2026-12-28, night, the security review (at home, nothing live):** two attacks, the second by a fresh agent, and the repairs of both with their tests, see [the security review](#the-security-review-of-seeing-each-other-and-the-chat). Passed. To go live after 09:00, once the owner writes “go”, together with the messages while you are away, the new privacy sentence, the keys and the sign-out repair, in this order: the room at Cloudflare, the login server (no new file for the database), the site. Both switches stay on “Only testers”.
 - **2026-12-28, 09:08 to about 09:20, LIVE** (merge 231b09a), after the owner's “go”: the messages while you are away, the new privacy sentence, the keys, the sign-out repair and everything from the security review. In this order: the room at Cloudflare, the function `whale-world` (version 6), the site. Checked: no other function changed, all 215 files are live as rehearsed on both sites, all game pages open without errors, Whale 2048 plays with its contest running, and both switches are on “Only testers”. No existing name looks like a link. Reserving a name never touches players who have it already: they log in and keep it (new test). Next: the 20-minute test with the testers.
@@ -1180,5 +1110,5 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 - **2026-12-28, 14:35 to 14:45, THE LAUNCH** (merge 5044712), after the owner's “launch it”: the page `whale-world.html` and the function `whale-world` (version 7), in which “Everybody” can be switched on. The room at Cloudflare and the database didn't change. All 222 files on both sites are as rehearsed, all pages open without errors, Whale 2048 plays. Both switches still stood on “testers” then: the owner presses them on the admin page. The owner makes the post.
 - **2026-12-29, night: the indexer stood still** (owners since 27 December 15:11 UTC, staked whales since 26 December 23:19 UTC), so new players passed the check of the code and then had no whales. On the owner's word its lists now count for up to three days. To do when it runs again: ask the owner whether one hour should come back for good.
 - **2026-12-29, later that night: the backup for the indexer (at home, NOT live),** see [above](#the-backup-for-the-indexer). The three days and the line "New trades can take longer to show right now." are gone again, because new trades now show at once. Changed: the function `whale-world`, `world/gate.js`, `world/privacy.html`. To go live after 09:00, once the owner writes “go”: first the function, then the site.
-- **2026-12-29, 02:13 to 02:19, the backup for the indexer is LIVE** (merge ee6b774, function version 9), on the owner's word. The live server then fetched three lists from Ethereum, the owner's with 18 whales; the five players in town stayed in. To go back: the function and the site of 1194def.
+- **2026-12-29, 02:13 to 02:19, the backup for the indexer is LIVE** (merge ee6b774, function version 9), on the owner's word. The live server then fetched three lists from Ethereum, all complete; the five players in town stayed in. To go back: the function and the site of 1194def.
 - **2026-12-29, afternoon: emojis and our own mouse pointer (at home, NOT live yet),** asked for by the owner. Computers only. A button beside Send opens a box with 21 emojis; they are plain text and the room checks them like everything else. The pointer is a whale flipper (design C of three), drawn in `cursor.js`; gold on buttons, links and the three doors; “Use normal cursor” in the settings. Only pages of Whale World change: no database, no function, no room.

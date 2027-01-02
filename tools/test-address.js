@@ -298,7 +298,25 @@ async function pages() {
         });
         await test('pages: the same titles at the new address, and the address is never written as a name', async function () {
             for (const p of list.slice(0, 15)) { await b.to(OLD + '/' + p); const was = await b.eval('document.title'); await b.to(NEW + '/' + p); assert.strictEqual(await b.eval('document.title'), was); }
-            for (const f of fs.readdirSync(OUT).filter(function (x) { return /\.(html|js|css)$/.test(x); })) for (const m of fs.readFileSync(path.join(OUT, f), 'utf8').matchAll(/whaleverse.{0,4}/gi)) assert.ok(/^whaleverse\.xyz/.test(m[0]) || f === 'history.html', f + ': ' + m[0]);
+            /* only the text under a shared link to the home page says the name */
+            const said = function (f) { const h = fs.readFileSync(path.join(OUT, f), 'utf8'); return f === 'index.html' ? h.replace(/<meta property="og:(title|image:alt)" content="[^"]*">/g, '') : h; };
+            for (const f of fs.readdirSync(OUT).filter(function (x) { return /\.(html|js|css)$/.test(x); })) for (const m of said(f).matchAll(/whaleverse.{0,4}/gi)) assert.ok(/^whaleverse\.xyz/.test(m[0]) || f === 'history.html', f + ': ' + m[0]);
+        });
+        await test('share: a link to the home page shows its name, a sentence and a picture of 1200 x 630', async function () {
+            for (const site of [NEW + '/', OLD + '/', PAGES + '/ssow-fan-site/']) {
+                await b.to(site);
+                const tag = function (n) { return b.eval('(document.querySelector(\'meta[property="' + n + '"], meta[name="' + n + '"]\') || {}).content'); };
+                assert.strictEqual(await tag('og:title'), 'Whaleverse');
+                assert.ok((await tag('og:description')).length > 30);
+                assert.strictEqual(await tag('description'), await tag('og:description'));
+                assert.strictEqual(await tag('twitter:card'), 'summary_large_image');
+                assert.ok(await tag('og:image:alt'));
+                assert.strictEqual(await tag('og:image'), NEW + '/images/home-link.jpg');
+                assert.strictEqual(await tag('og:url'), undefined, 'the page has more than one address: the link that was shared counts');
+                assert.strictEqual(await b.eval('document.querySelectorAll("link[rel=canonical]").length'), 0);
+            }
+            assert.deepStrictEqual(await b.eval('new Promise(function (ok) { const i = new Image(); i.onload = i.onerror = function () { ok([i.naturalWidth, i.naturalHeight]); }; i.src = "' + NEW + '/images/home-link.jpg"; })'), [1200, 630]);
+            assert.ok(fs.statSync(path.join(OUT, 'images/home-link.jpg')).size < 300000, 'too big');
         });
         await test('share: the link of Whallion is the address where you are, and the old one where it always was', async function () {
             const js = fs.readFileSync(path.join(ROOT, 'whallion.js'), 'utf8'), line = /const URL = ([^;]+);/.exec(js)[1], at = function (h) { return Function('location', 'return ' + line)({ hostname: h, origin: 'https://' + h }); };

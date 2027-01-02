@@ -73,8 +73,10 @@ type Any = any;
 type Visit = { id: string; player: string; token: string; as: string; checked_at: number };
 export type Fail = Error & { status: number; why: string; extra?: Record<string, unknown> };
 
-/* The two addresses of the site, and where Discord sends the players back to. The same two are in the settings of the app at Discord. */
+/* The addresses of the site, and where Discord sends the players back to. Exactly the same ones are in the settings of the app at Discord,
+   and, without the path, in HOMES of cloudflare/whale-town/wrangler.jsonc. */
 const HOMES: Record<string, string> = {
+    'https://whaleverse.xyz': 'https://whaleverse.xyz/world/',
     'https://ssow-fan-site.vercel.app': 'https://ssow-fan-site.vercel.app/world/',
     'https://phillipppppp.github.io': 'https://phillipppppp.github.io/ssow-fan-site/world/'
 };

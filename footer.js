@@ -81,6 +81,9 @@
         footer.innerHTML = build();
     }
 
+    /* only at the new address: on the games, a line for who has played at the old one (move.js) */
+    if (window.location.origin === 'https://whaleverse.xyz') document.head.appendChild(document.createElement('script')).src = 'move.js';
+
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', mount);
     } else {

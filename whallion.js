@@ -12,7 +12,8 @@
     'use strict';
     const TIERS = window.WhallionMatch.TIERS;
     const MISS = '\u{1FAE7}';
-    const URL = 'https://ssow-fan-site.vercel.app/whallion.html';
+    /* the address in what you share: the one you are at, but the same as ever at the addresses that end like these */
+    const URL = (/(^|\.)(vercel\.app|github\.io|localhost)$|^[\d.]*$/.test(location.hostname) ? 'https://ssow-fan-site.vercel.app' : location.origin) + '/whallion.html';
     const PAUSE = 1500;                 // how long an outcome stays up
     const REGION = 'ap-northeast-1';    // the function runs here, next to the database (Tokyo)
     const PACKS = { mixed: 'Mixed', general: 'General', ocean: 'Ocean & Sea Life', crypto: 'Crypto & Web3', ssow: 'SSoW' };

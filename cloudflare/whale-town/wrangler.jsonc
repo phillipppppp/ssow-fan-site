@@ -8,7 +8,7 @@
     "compatibility_flags": ["no_web_socket_compression"],
     "workers_dev": true,
     "preview_urls": false,
-    "vars": { "HOMES": "https://ssow-fan-site.vercel.app https://phillipppppp.github.io" },
+    "vars": { "HOMES": "https://whaleverse.xyz https://ssow-fan-site.vercel.app https://phillipppppp.github.io" },
     "durable_objects": { "bindings": [{ "name": "SQUARE", "class_name": "Square" }] },
     "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Square"] }]
 }

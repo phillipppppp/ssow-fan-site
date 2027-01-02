@@ -874,6 +874,20 @@ await test('gate: Discord brings you back to the address where you began', async
     same((await logIn(a, { origin: PAGES })).status, 200);
 });
 
+await test('addresses: the login and the room let in exactly the same ones, each leads back to its own town, and nothing that only looks like one', async () => {
+    const source = Deno.readTextFileSync(new URL('../supabase/functions/whale-world/handler.ts', import.meta.url)), list = /const HOMES[^{]*\{([^}]*)\}/.exec(source)![1];
+    const homes = [...list.matchAll(/'([^']+)': '([^']+)'/g)].map((m) => [m[1], m[2]]), room = /"HOMES": "([^"]*)"/.exec(Deno.readTextFileSync(new URL('../cloudflare/whale-town/wrangler.jsonc', import.meta.url)))![1].split(' ');
+    same(homes, [['https://whaleverse.xyz', 'https://whaleverse.xyz/world/'], [SITE, URI], [PAGES, 'https://phillipppppp.github.io/ssow-fan-site/world/']]);
+    same(room, homes.map((h) => h[0]), 'the room has the same list');
+    for (const [origin, back] of homes) {
+        await fresh();
+        const l = await call('login', {}, { origin });
+        same([l.status, new URL(l.address).searchParams.get('redirect_uri')], [200, back]);
+        same((await logIn(a, { origin })).status, 200, origin);
+    }
+    for (const origin of ['http://whaleverse.xyz', 'https://www.whaleverse.xyz', 'https://x.whaleverse.xyz', 'https://whaleverse.xyz.evil.test', 'https://whaleverse.xyz:8443', 'https://WHALEVERSE.xyz', 'https://whaleverse.xyz/', 'https://evil-whaleverse.xyz', 'https://whaleverse.xyzz', 'whaleverse.xyz', '*', '__proto__', 'constructor']) same((await call('login', {}, { origin })).status, 403, origin);
+});
+
 await test('gate: a login works once, not for long, and only where it began', async () => {
     await fresh();
     const go = async (change: (x: { code: string; proof: string }) => Any, o: Where = {}, later = 0) => {

@@ -31,6 +31,10 @@
 // gets the first one, every other device the second. --chat: they also
 // talk, and so can you. That needs the lists of words (world-words.js).
 //
+// --live: for tests of the real addresses (test-address.js, whose browser
+// believes it is there). The gate and the room then let in exactly the
+// addresses that they let in online, and the login leads to discord.com.
+//
 // POST /dev { does, ... } is what that page and the test panel (try.js)
 // can do:
 //   people                    → the test accounts
@@ -109,6 +113,8 @@ asBefore();
 const { client, pg } = await makeLocalDb();
 const HOME = real ? /^http:\/\/localhost:8080$/ : /^http:\/\/(localhost|127(\.\d+){3}|10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2})(:\d+)?$/;
 const home = (origin: string) => (HOME.test(origin) ? origin + '/world/' : null);
+/* --live: no list of our own for the gate, so its real one counts; for the room the one it gets at Cloudflare */
+const live = Deno.args.includes('--live') && !real, HOMES: string[] = live ? /"HOMES": "([^"]*)"/.exec(Deno.readTextFileSync(new URL('../cloudflare/whale-town/wrangler.jsonc', import.meta.url)))![1].split(' ') : [];
 const password = Deno.env.get('WORLD_ADMIN_PASSWORD') ?? 'local-' + crypto.randomUUID().slice(0, 13), serverKey = crypto.randomUUID() + crypto.randomUUID();
 const secrets = real ? Deno.env.toObject() : { OPENSEA_API_KEY: KEY, WORLD_INDEXER_USER: LOGIN.user, WORLD_INDEXER_PASSWORD: LOGIN.password } as Record<string, string>;
 const checks = !!(real && secrets.OPENSEA_API_KEY && secrets.WORLD_INDEXER_USER && secrets.WORLD_INDEXER_PASSWORD);
@@ -124,11 +130,11 @@ const proof = createProof({
     ethereum: createEthereum(real ? {} : { ask: eth.ask, servers: eth.servers, pause: 50, now })
 });
 const discord = createDiscord(real ? { settings: () => real, ask: withoutSecret(real.client), now } : { settings: () => APP, ask: pretend.ask, now });
-const crowded = Deno.args.includes('--crowd') && !real, room = homeRoom({ now, home, crowd: crowded });
+const crowded = Deno.args.includes('--crowd') && !real, room = homeRoom({ now, home: live ? (origin: string) => (HOMES.includes(origin) ? origin : null) : home, crowd: crowded });
 const handle = createHandler(client, {
-    now, home, proof, room: room.deps, password: () => password, serverKey: () => serverKey,
+    now, ...(live ? {} : { home }), proof, room: live ? { ...room.deps, url: () => 'https://whale-town.ssow-town.workers.dev' } : room.deps, password: () => password, serverKey: () => serverKey,
     /* the pretend login begins on our own page instead of Discord's */
-    discord: real ? discord : { ...discord, address: (x) => new URL(x.uri).origin + '/discord' + new URL(discord.address(x)).search }
+    discord: real || live ? discord : { ...discord, address: (x) => new URL(x.uri).origin + '/discord' + new URL(discord.address(x)).search }
 });
 
 /* ---------- with --crowd: a visit that is ready to walk ---------- */
@@ -137,7 +143,7 @@ const handle = createHandler(client, {
 async function ready(n: number) {
     const [person, wallet, whale, name] = [[PEOPLE[0], WALLETS[0][0], 5714, 'You'], [PEOPLE[1], WALLETS[1][0], 8541, 'Your phone']][n] as [typeof PEOPLE[0], string, number, string];
     const ask = async (action: string, more = {}) => {
-        const r = await handle(new Request('http://127.0.0.1/', { method: 'POST', headers: { Origin: 'http://127.0.0.1:8080', 'X-Forwarded-For': '10.0.0.' + (n + 1) }, body: JSON.stringify({ action, ...more }) })), b = await r.json();
+        const r = await handle(new Request('http://127.0.0.1/', { method: 'POST', headers: { Origin: live ? HOMES[0] : 'http://127.0.0.1:8080', 'X-Forwarded-For': '10.0.0.' + (n + 1) }, body: JSON.stringify({ action, ...more }) })), b = await r.json();
         if (!r.ok && b.why !== 'name_first') throw new Error(action + ': ' + (b.why ?? r.status));
         return b;
     };

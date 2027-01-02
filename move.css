@@ -1,0 +1,10 @@
+/* The page that brings your things from the old address: one sheet of paper. Colours and fonts come from theme.css. */
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body { padding: 24px 16px 48px; font-family: var(--font-body); font-size: 1.1rem; font-weight: 600; line-height: 1.55; color: var(--text); background: var(--paper-2); }
+.Move { display: grid; gap: 14px; max-width: 36rem; margin: 0 auto; padding: 24px clamp(18px, 5vw, 40px) 32px; background: var(--paper); border: 3px solid var(--ink); border-radius: var(--radius); box-shadow: 5px 5px 0 var(--shadow-ink); }
+h1 { font-family: var(--font-display); font-weight: 400; font-size: clamp(1.9rem, 7vw, 2.6rem); line-height: 1.15; }
+.Move-btn { min-height: 52px; padding: 10px 20px; font: inherit; font-weight: 800; color: var(--c-ink); background: var(--c-gold); border: 3px solid var(--ink); border-radius: var(--radius); cursor: pointer; }
+a { display: inline-block; min-height: 44px; padding: 9px 0; color: inherit; font-weight: 800; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }

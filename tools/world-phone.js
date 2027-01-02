@@ -220,7 +220,7 @@ function kept() {
 function gate(o) {
     return new Promise(function (ok) {
         const real = o && o.real ? ['--real=' + [o.real.client, o.real.server, o.real.role]] : [];
-        const here = deno(), what = ['run', '-A', 'tools/dev-world.ts', '--with-parent', '--port=0'].concat(real, o && o.crowd ? '--crowd' : [], o && o.chat ? '--chat' : []), how = { cwd: ROOT, windowsHide: true, stdio: ['pipe', 'pipe', o && o.quiet ? 'ignore' : 'inherit'], env: Object.assign({}, process.env, o && o.secrets) };
+        const here = deno(), what = ['run', '-A', 'tools/dev-world.ts', '--with-parent', '--port=0'].concat(real, o && o.crowd ? '--crowd' : [], o && o.chat ? '--chat' : [], o && o.live ? '--live' : []), how = { cwd: ROOT, windowsHide: true, stdio: ['pipe', 'pipe', o && o.quiet ? 'ignore' : 'inherit'], env: Object.assign({}, process.env, o && o.secrets) };
         const child = here ? spawn(here, what, how) : spawn('npx --yes deno@2 ' + what.join(' '), Object.assign({ shell: true }, how));
         let heard = '';
         const stop = function () { return new Promise(function (gone) { child.on('exit', gone); child.stdin.end(); }); };

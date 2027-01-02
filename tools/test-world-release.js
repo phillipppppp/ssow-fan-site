@@ -65,7 +65,7 @@ const tag = function (html, name) { const m = new RegExp('<meta (?:property|name
         const html = text('world/index.html'), picture = tag(html, 'og:image');
         assert.strictEqual(tag(html, 'og:title'), 'Whale World');
         assert.ok(tag(html, 'og:description').length > 30);
-        assert.strictEqual(tag(html, 'og:url'), LIVE + 'world/');
+        assert.strictEqual(tag(html, 'og:url'), null, 'the page has more than one address: the link that was shared counts');
         assert.strictEqual(tag(html, 'twitter:card'), 'summary_large_image');
         assert.ok(picture.startsWith(LIVE), picture);
         const file = path.join(ROOT, picture.slice(LIVE.length));
@@ -76,7 +76,9 @@ const tag = function (html, name) { const m = new RegExp('<meta (?:property|name
     });
     await test('links: only its own page leads to the town, and the button for those who come from there; no other page leads to that page', function () {
         const others = fs.readdirSync(ROOT).filter(function (f) { return /\.(html|js)$/.test(f); });
-        assert.deepStrictEqual(others.filter(function (f) { return /["'(\/]world\//.test(text(f)); }), ['way-back.js', 'whale-world.html']);
+        /* move.html takes one file from there, for dark or light and against frames. It doesn't lead there. */
+        const said = function (f) { return f === 'move.html' ? text(f).replace('<script src="world/first.js"></script>', '') : text(f); };
+        assert.deepStrictEqual(others.filter(function (f) { return /["'(\/]world\//.test(said(f)); }), ['way-back.js', 'whale-world.html']);
         assert.deepStrictEqual(others.filter(function (f) { return f !== 'whale-world.html' && /whale-world\.html/.test(text(f)); }), []);
     });
     await test('privacy: whoever adds something to the tables has to look at the note again', function () {

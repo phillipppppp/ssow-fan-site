@@ -146,6 +146,21 @@ await test('poker and pool, database: a stored game shows whales as pictures, an
     same(await q('select * from pk_tables order by code'), state, 'what only the server reads');
 });
 
+await test('poker and pool, database: an odd stored game stays as it is and stops nothing', async () => {
+    const { pg, client, q } = await inUse();
+    const odd: Any[] = [{ players: null, entrants: null }, { players: 'x' }, { players: 5 }, { players: {} }, { players: [null, 'x', 7] }, {}, { players: null, entrants: [{ name: 'A', avatar: { kind: 'og', id: 7313 }, whale: 7313 }, { name: 'B' }, { name: 'C', avatar: 'og' }] }];
+    const after = [...odd.slice(0, -1), { players: null, entrants: [{ name: 'A', avatar: { kind: 'og' } }, { name: 'B' }, { name: 'C', avatar: 'og' }] }];
+    for (let i = 0; i < odd.length; i++) {
+        await client.rpc('pk_create', { p_code: 'ODD' + i, p_state: {}, p_public: odd[i] });
+        await q('insert into pl_tables (code, version, state) values ($1, 1, $2)', ['ODD' + i, '{}']);
+        await q('insert into pl_public (id, code, version, data) values ($1, $2, 1, $3)', ['ODD' + i + ':main', 'ODD' + i, JSON.stringify(odd[i])]);
+    }
+    for (let twice = 0; twice < 2; twice++) {
+        await pg.exec(await migration(BOARD));
+        for (const place of ['pk_public', 'pl_public']) same((await q('select data from ' + place + ' order by code')).map((r) => r.data), after, place);
+    }
+});
+
 /* ---------- Whale Road: the server ---------- */
 
 const Sim = createRequire(import.meta.url)('../game-sim.js');
@@ -244,9 +259,35 @@ await test('road: from a first name to the score list', async () => {
     same([(await S.call({ action: 'claim', username: 'ab', guestKey: key })).status, (await S.call({ action: 'claim', username: 'Good_Name', guestKey: 'short' })).status, (await S.call({ action: 'me', token: 'x' })).status, (await S.call({ action: 'what' })).status], [400, 400, 401, 400]);
 });
 
+await test('road: a run that is sent in faster than anybody can play it stays off the list', async () => {
+    const S = await roadServer(await inUse()), token = (await S.call({ action: 'claim', username: 'TooFast', guestKey: hex(906) })).token;
+    const t = await S.call({ action: 'start', token, loadout: {} }), run = walk(t.seed), r = await S.call({ action: 'finish', token, runId: t.runId, inputs: run.inputs });
+    same([r.status, r.flagged, r.best], [200, true, null]);
+    same(await S.q('select suspect, score from wr_runs where id = $1', [t.runId]), [{ suspect: true, score: run.score }], 'the server knows it');
+    yes(!(await S.call({ action: 'board' })).rows.some((x: Any) => x.username === 'TooFast'), 'not in the list');
+    same((await S.q(`select count(*)::int as n from wr_leaderboard where username = 'TooFast'`))[0].n, 0);
+});
+
+await test('road: a run belongs to the one who started it', async () => {
+    const S = await roadServer(await inUse()), one = (await S.call({ action: 'claim', username: 'Starter', guestKey: hex(907) })).token, other = (await S.call({ action: 'claim', username: 'Taker', guestKey: hex(908) })).token;
+    const t = await S.call({ action: 'start', token: one, loadout: {} }), run = walk(t.seed), send = (token: string) => S.call({ action: 'finish', token, runId: t.runId, inputs: run.inputs });
+    await S.q(`update wr_runs set started_at = now() - interval '5 minutes' where id = $1`, [t.runId]);
+    same(await send(other), { status: 404, error: 'that run ticket isn’t valid' });
+    const id = (await S.q(`select id from wr_players where username = 'Taker'`))[0].id;
+    yes(/not yours/.test((await S.client.rpc('wr_finish', { p_run: t.runId, p_player: id, p_score: 999, p_coins: 9, p_ticks: 9, p_suspect: false, p_tells: {} })).error?.message), 'the database says no too');
+    same((await S.q(`select coins from wr_players where username = 'Taker'`)), [{ coins: 25 }]);
+    same((await send(one)).best, run.score, 'and the one who started it finishes it');
+});
+
+await test('road: when something breaks inside, a player hears nothing of it', async () => {
+    const quiet = console.error, call = caller(road({ from() { throw new Error('the words of the database'); } }));
+    console.error = () => {};
+    try { same(await call({ action: 'board' }), { status: 500, error: 'something went wrong' }); } finally { console.error = quiet; }
+});
+
 await test('road: a whale sent along with a run is not kept', async () => {
     const S = await roadServer(), token = (await S.call({ action: 'claim', username: 'OldPage', guestKey: hex(903) })).token;
-    const run = await S.play(token, { whaleId: 7313 });
+    const run = await S.play(token, { whaleId: 7313, whale: 7313, whale_id: 7313 });
     same(Object.keys(run.ticket).sort(), ['loadout', 'runId', 'seed', 'status', 'version']);
     same(await S.q('select whale_id from wr_runs'), [{ whale_id: null }]);
 });

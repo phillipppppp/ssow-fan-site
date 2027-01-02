@@ -11,7 +11,8 @@
 -- * Poker and pool: a game that is stored already shows its players'
 --   whales the way new games do, as a picture.
 --
--- Order: the functions first (whale-road, poker, pool), then this.
+-- Order: the functions first (whale-road, poker, pool, whale-2048),
+-- then this, in one piece: it goes through whole or not at all.
 -- ============================================================
 
 -- Record a replayed run, as before, without the two columns.
@@ -85,7 +86,7 @@ begin
                         when who #>> '{avatar,kind}' = 'og' then jsonb_set(who - 'whale', '{avatar}', '{"kind": "og"}')
                         else who - 'whale' end order by n)
                     from jsonb_array_elements(t.data -> %2$L) with ordinality as e(who, n)))
-                where jsonb_typeof(t.data -> %2$L) = 'array' and jsonb_array_length(t.data -> %2$L) > 0
+                where case when jsonb_typeof(t.data -> %2$L) = 'array' then jsonb_array_length(t.data -> %2$L) > 0 else false end
             $f$, place, list);
         end loop;
     end loop;

@@ -1,8 +1,8 @@
 # Whale World: the plan
 
-A cosy 2D pixel harbour town at `/world/`, where SSoW holders walk around as their own Pixel Whale.
+A cosy 2D pixel town at `/world/`, where SSoW holders walk around as their own Pixel Whale.
 
-**Status (2026-12-27): the square goes live first, alone, and only for holders of an original whale (OG). Everything for that is built: the town square (approved), [Part 1](#part-1-the-square-gets-ready-for-its-launch) (real doors, the sky by the player's own time, New Year, zoom) and [Part 2](#part-2-the-gate-only-for-og-whale-holders) (the gate, [usernames](#usernames), the admin page, and [a real check whose whale it is](#whose-whale-is-it-a-code-in-the-opensea-bio), with a switch for the owner). People come in by logging in with Discord, with the verified holder role of the SSoW server; the sign-in with a wallet is gone. Since 26 December it is live as a quiet release: not in the menu, not announced. The official launch is on 30 December. Whales that [see each other](#part-3-seeing-each-other) are being built, and are not live. The harbour is paused.**
+**Status (2026-12-27): the square goes live first, alone, and only for holders of an original whale (OG). Everything for that is built: the town square (approved), [Part 1](#part-1-the-square-gets-ready-for-its-launch) (real doors, the sky by the player's own time, New Year, zoom) and [Part 2](#part-2-the-gate-only-for-og-whale-holders) (the gate, [usernames](#usernames), the admin page, and [a real check whose whale it is](#whose-whale-is-it-a-code-in-the-opensea-bio), with a switch for the owner). People come in by logging in with Discord, with the verified holder role of the SSoW server; the sign-in with a wallet is gone. Since 26 December it is live as a quiet release: not in the menu, not announced. The official launch is on 30 December. Whales that [see each other](#part-3-seeing-each-other) are being built, and are not live.**
 
 - **Branch:** `whale-world`, started from the live version of `main` (e4ec76a), in its own folder `Vibe-Athon-world`.
 - **Quietly live** since 2026-12-26, about 23:00 Philippine time (merge 3f3ca54). The branch is on GitHub as a backup, only when the owner asks for it: last on 2026-12-26, with Part 1 and the gate. Vercel makes a preview site of every pushed branch, so `vercel.json` switches that off for this one. It goes live only after "publish it".
@@ -19,9 +19,9 @@ A cosy 2D pixel harbour town at `/world/`, where SSoW holders walk around as the
 4. **Whale drawing stays separate,** so sir Champ's sprite sheets can replace it later.
 5. **Never commit** sir Champ's files, the reference GIF or a bulk copy of the collection. The repo is public.
 6. **Phases 2 to 4:** plan only.
-7. **A much bigger world (2026-12-25), only as a plan for now:** at least 4 times as big as first planned, in areas that each feel different: town square, apartment street, harbour with boats, beach, a park or forest, a lighthouse on a cliff, and a hidden cave. Things to find: secret paths, a hidden chest that moves every day, small islands reached by bridge or boat, signs, and little surprises. No big empty spaces: something to look at or to do every few seconds of walking. A small map in the corner, and fast travel between areas you have already visited. Only the areas near the player are loaded, so it stays smooth on a phone.
+7. **A much bigger world (2026-12-25), only as a plan for now:** at least 4 times as big as first planned, in areas that each feel different: a town square first, then more. Things to find: secret paths, a hidden chest that moves every day, small islands reached by bridge or boat, signs, and little surprises. No big empty spaces: something to look at or to do every few seconds of walking. A small map in the corner, and fast travel between areas you have already visited. Only the areas near the player are loaded, so it stays smooth on a phone.
 8. **Two steps before that (2026-12-25):** first the Cigar Lounge in 3/4 top-down view, then more traits that move.
-9. **The square goes live first, only for OG whale holders (2026-12-25).** The harbour waits. Part 1: the doors open the real games, the sky follows the player's own time, New Year on the square, and zoom. Part 2: a gate that only lets OG holders in, first as a plan. Nothing is published before the owner says "publish it".
+9. **The square goes live first, only for OG whale holders (2026-12-25).** Other areas wait. Part 1: the doors open the real games, the sky follows the player's own time, New Year on the square, and zoom. Part 2: a gate that only lets OG holders in, first as a plan. Nothing is published before the owner says "publish it".
 10. **Discord login instead of a wallet (2026-12-26).** The sign-in with a wallet is removed completely, and logging in with Discord is the only way in, for people with the verified holder role. The rules are at the top of Part 2.
 
 ## Two steps before the map
@@ -57,7 +57,7 @@ What the second half brought:
 
 1. **The looks:** sunset, night and snow for the house and everything in the street. Snow lies on both sides of the roof, on ledges, the sign, awnings, the bench, crates and pots; the way to the door is swept. Lamps and windows throw their light on the ground.
 2. **In the game:** the house is a wall only where it stands (116 rows), so a whale can walk behind the roof. When something big covers your whale, all of it turns half see-through, with its windows, lights and birds. On the two steps a whale really stands higher.
-3. **The rest of the corner** in the same view: the neighbour's house, the walls, the gate, the barrels, the boxes and the fishing boat. The flat versions are gone.
+3. **The rest of the corner** in the same view: the neighbour's house, the walls, the gate, the barrels, the boxes and the boat. The flat versions are gone.
 
 Not asked for, but the owner likes it: the boat drawn again in the new view, and two more lamps (in the lane and in the garden). Also, on a wide, low screen the camera looks a bit further up, so the roof is in view.
 
@@ -91,10 +91,10 @@ Good to know: the first eight are in `world/whale-effects.js`, the shines in `wo
 What the owner wants (2026-12-25):
 
 - **The same view and style** as the Cigar Lounge.
-- **Buildings:** Pool Hall and Whale Arcade, each with its own colours and character, so they are easy to tell apart. Whallion's Dive Shop waits for the harbour.
+- **Buildings:** Pool Hall and Whale Arcade, each with its own colours and character, so they are easy to tell apart.
 - **A centrepiece everyone remembers,** like a big whale fountain, with benches and lamps around it.
 - **Small life:** birds that fly away, moving trees, chimney smoke, ripples on the water.
-- **Open space** for events later, and clear paths to the harbour and to the apartment street, with a "coming soon" sign where they end.
+- **Open space** for events later, and clear paths to the areas that come later, with a "coming soon" sign where they end.
 - **All four looks work:** day, sunset, night and snow.
 - **Doors** show "Enter ..." for now. (They open since Part 1.)
 
@@ -107,7 +107,7 @@ What the owner added with the OK for the picture:
 
 How it is built (1920 x 1480 art pixels, since the zoom of Part 1):
 
-- **One line from north to south:** the closed gate to the apartment street, the fountain, the bridge to the harbour with a barrier. Both ends have a "coming soon" sign. The lounge and the arcade stand in the north, the Pool Hall in the east, the open floor in the west.
+- **One line from north to south:** the closed gate to the apartment street, the fountain, the bridge in the south with a barrier. Both ends have a "coming soon" sign. The lounge and the arcade stand in the north, the Pool Hall in the east, the open floor in the west.
 - **In front and behind:** everything is drawn from the back to the front by the row where it stands. The fountain and the flower beds are round, so they are cut into columns of 8 pixels, each with its own row. The bridge is a part of the ground, never in front of a whale.
 - **Birds** (`birds()` in `game.js`): eleven pigeons and a seagull fly off when a whale comes closer than 62 pixels, and come back when nobody is near. The gull on the roof of the lounge stays.
 - **Wind:** trees and bushes bend by at most 2 pixels, the trunk stands still. With "less motion" on they stand still.
@@ -180,7 +180,7 @@ Pictures a second with 40 whales in snow, the computer slowed down 4 times (the 
 
 - **To listen:** `tools/listen-to-whale-world.cmd` opens one page with everything, also on a phone at home.
 - **New Year:** a soft crowd from the evening on, a tick for each of the last ten seconds, midnight with bell, ships' horns and cheering, and fireworks: every whistle, boom and crackle belongs to a rocket on the screen. Then "Auld Lang Syne" (72 seconds, the old melody is public domain).
-- **Music:** one harbour tune for the day and a softer one for the night, on the same chords, so they can blend at any moment. One round takes over four minutes, and the instruments change from round to round.
+- **Music:** one calm tune for the day and a softer one for the night, on the same chords, so they can blend at any moment. One round takes over four minutes, and the instruments change from round to round.
 - **Small sounds:** steps on stone and in snow, fountain, water, birds, doors. Louder when close.
 - **Rules:** a slider for music, one for sounds, and one mute button, remembered. It is only there in town: the entrance is quiet and has no sound buttons. It fades in after the first tap, stops when the tab is hidden, and a limiter keeps the fireworks from being suddenly loud.
 - **Files:** `sound-make.js` (the sounds), `music.js` (the notes), `sound.js` (when and how loud), `sound-panel.js` (the sound button and the settings, with the list of all keys on a computer). About 24 KB to load.
@@ -653,202 +653,6 @@ Wished for by all testers on 27 December, planned and approved the same day. **L
 2. **27 December, at home: done, a day early.** Not live, waits for the owner's try. The plan was: mute and report for players (the room remembers messages for some minutes, so that nobody can invent a report); table `ww_reports` in a new migration, gone after 30 days; `quiet` in the pass (the room knows it already); reports, mute, ban and the switch on the admin page, with its own lock until the review; the order for the switch and the secret with the words in `worker.js`; privacy note; all tests. The owner tries it at home, says yes, live with Off, then "Only testers". Not ready by 20:00: it waits until after the launch.
 3. **28 December: done.** [The security review](#the-security-review-of-seeing-each-other-and-the-chat) covered the chat too.
 
-## Part 5: the Harbour and fishing
-
-**Plan only, written on 2026-12-29. Building starts on 2 January 2027.** Part 1, around 16 January: the Harbour opens. Part 2, around 30 January: fishing. The dates are goals: nothing opens before its tests pass and the owner says yes.
-
-### What the owner asked for
-
-- **Part 1:** two piers, rocking boats, a crane, a fish market, Whallion's Dive Shop, sea sounds, a small map. The style, the pixel size and the light of the square. Meeting and chat work there too. Only what is near gets loaded, and phones stay smooth.
-- **Part 2:** relaxing fishing: tap to throw, wait for the bite, tap again. Too late: the fish swims away. Timing never changes the rarity. The server decides the catch. A fish book, a daily chest, Pearls in the account that buy only looks. No trading, no drip points, no betting. Everyone in town sees a legendary catch.
-- **Ready to grow:** many copies with a maximum on the admin page, holders of other communities later (prepared, not built), and room for decorations of the community. For now 1 room of 20 and the free plans.
-
-### Part 1: how the Harbour works
-
-- **Where:** south of the fountain, over the bridge that has the barrier today. About as big as the square (1920 x 1200 art pixels, half of it water). Square and Harbour are one world without a loading screen: you just walk over the bridge.
-- **What is there:** the Dive Shop with a real door to Whallion, the fish market, the crane with crates and nets, two long piers, five or six boats that rock, gulls, lamps, a bell. The rule of [Never empty](#never-empty) counts, and `tools/test-world-town.js` checks it.
-- **Not in Part 1:** the rowing boat, Wreck Island and the way behind the crates. They get a sign, "Coming soon".
-- **Light:** day, sunset, night, sunrise and snow as on the square, with the same code. New is only light on moving water. Dark whales keep their night edge.
-- **Loading:** the Harbour has its own map file and its own sheet of pictures, under 250 KB together. It loads when you are about one and a half screens away. When it isn't there yet you see mist on the bridge, never a hole. If it can't be loaded, the barrier stays and the square works as before.
-- **Phones:** the targets of [Smooth on phones](#smooth-on-phones-the-targets) stay. The boats and the water move in a few ready pictures, not drawn anew. On a slow phone the water stands still first, never the whales.
-- **Sea sounds:** waves, gulls, ropes, wood and a far horn, made in code like the rest, louder near the water. The music goes on.
-- **Small map:** in the corner, with you, the areas and the doors. Click it or press N for the big one (M is the sound). No names of others on it. On a phone it can be folded away.
-
-**One copy of the town = square and Harbour together, one room of 20.** The other way, a room for each area, was looked at and isn't good now: two rooms that are awake all day don't fit into the free plan (one takes 85% of it), walking over the bridge would break the line, and few players would be spread even thinner. If the town gets really full, an area can still get rooms of its own later.
-
-### Part 2: how fishing works
-
-1. Stand at a free place on a pier or the quay. The sign says "Fish". Tap, or press Enter: your whale throws, everybody near sees the rod and the float.
-2. After 5 to 20 seconds the float goes under, with a sound. You have 2 seconds; the server adds some slack for slow lines.
-3. Tap in time and you get a card with the fish and its size. Too late or too early: "It swam away", and you just throw again.
-
-- **The room at Cloudflare decides,** with real random numbers, and only after a tap in time. So nobody can read before what is on the hook, and a missed fish counts for nothing, good or bad. The page only shows.
-- **The odds are public,** on a page of the fish book: common 65%, uncommon 24%, rare 9%, epic 1.8%, legendary 0.2%.
-- **Guaranteed rare:** after 29 catches in a row without a rare or better one, the 30th is at least rare. This happens to about 3 in 100. It lifts "rare or better" from 11.0% to about 11.3%.
-- **Time and snow:** at its time a special fish takes half of the share of its rarity, the others share the rest. The odds of the rarities never change. The town follows the player's own clock, so somebody could turn the clock to get night fish. So the server uses its own clock with the player's time zone, and the zone can change only once in 7 days.
-- **Saving:** the room writes a catch down first, then shows it, and sends all new catches once a minute to our server at Supabase, epic and legendary ones at once. Every catch has a number, so it never counts twice. When Supabase is away for a while, the room keeps them.
-- **When the 20 places are full,** those who walk alone can still fish: they get a quiet line, only for fishing, for up to 40 more players. Without any line there is no fishing, and the sign says why.
-- **A legendary catch:** everybody in town sees a line like "Coco caught the Golden Bangus!" with a little firework. For a hidden player it says "Somebody".
-
-### The fish: 25, with odds and Pearls
-
-"Odds" is the chance for each catch at a normal time by day. "First" is paid once, for a new page in the book.
-
-| Fish | What it is | Rarity | When | Odds by day | Pearls | First |
-|---|---|---|---|---|---|---|
-| Galunggong | Round scad | Common | Always | 7.2% | 1 | 5 |
-| Tamban | Sardine | Common | Always | 7.2% | 1 | 5 |
-| Dilis | Anchovy | Common | Always | 7.2% | 1 | 5 |
-| Bangus | Milkfish | Common | Always | 7.2% | 1 | 5 |
-| Hasa-hasa | Short mackerel | Common | Always | 7.2% | 1 | 5 |
-| Dalagang Bukid | Yellowtail fusilier | Common | Always | 7.2% | 1 | 5 |
-| Sapsap | Ponyfish | Common | Always | 7.2% | 1 | 5 |
-| Lost Tsinelas | A slipper. Somebody misses it | Common, SSoW | Always | 7.2% | 1 | 5 |
-| Teacup Shrimp | Lives in a cup, like the statue | Common, SSoW | Always | 7.2% | 1 | 5 |
-| Lapu-lapu | Grouper | Uncommon | Always | 4.8% | 3 | 10 |
-| Maya-maya | Red snapper | Uncommon | Always | 4.8% | 3 | 10 |
-| Talakitok | Trevally | Uncommon | Always | 4.8% | 3 | 10 |
-| Pusit | Squid | Uncommon | Night | 12% at night | 3 | 10 |
-| Gas Fee Puffer | Gets bigger at the worst moment | Uncommon, SSoW | Always | 4.8% | 3 | 10 |
-| Paper Hands Crab | Lets go of everything | Uncommon, SSoW | Always | 4.8% | 3 | 10 |
-| Yellowfin Tuna | The big one from General Santos | Rare | Always | 3% | 10 | 25 |
-| Dorado | Mahi-mahi | Rare | Always | 3% | 10 | 25 |
-| Cigar Barracuda | Smokes, also under water | Rare, SSoW | Always | 3% | 10 | 25 |
-| Laser Eel | Don't look into its eyes | Rare, SSoW | Night | 4.5% at night | 10 | 25 |
-| Halo-halo Fish | Ice, beans and a cherry | Rare, SSoW | Snow | 4.5% in snow | 10 | 25 |
-| Malasugi | Swordfish | Epic | Always | 0.9% | 50 | 100 |
-| Top Hat Octopus | Eight arms, one hat | Epic, SSoW | Always | 0.9% | 50 | 100 |
-| Morning Sunfish | Mola, comes up with the sun | Epic | 5:00 to 7:00 | 0.9% then | 50 | 100 |
-| Golden Bangus | Nobody has counted its bones | Legendary, SSoW | Always | 0.2% | 250 | 500 |
-| Moon Oarfish | As long as the pier | Legendary | Night | 0.1% at night | 250 | 500 |
-
-- **Protected animals are not in it:** no whale shark (butanding), no dolphin, no turtle, no humphead wrasse, and of course no whale. They may swim by as a surprise.
-- **On average** a catch pays 3.7 Pearls. A legendary comes once in 500 catches. With 20 players and 40 catches each, that is one or two a day for the whole town.
-- **A full book** gives a golden rod that can't be bought. All first catches together pay 1,530 Pearls.
-- **The snow fish needs a decision.** The snow ends on 31 January 2027, one day after fishing opens, and comes back in December. The suggestion: one snowy weekend a month at the Harbour and the square, announced on the notice board.
-
-### Pearls in the account
-
-- **The daily limit:** 150 Pearls a day from fish, about 40 catches or 15 to 20 minutes. After that you still catch and fill your book. A legendary pays on top, once a day. First catches and the chest don't count for the limit. The day changes at 08:00 in the Philippines, as in Whallion.
-- **The daily chest:** 50 Pearls, once a day per account. It is on another spot every day, on the square or at the Harbour, with a hint on the notice board. Our server picks the spot, and the room checks that your whale really stands there. (The shells of the older plan can come later.)
-- **What they buy:** only looks. To begin with six rods, from 0 to 5,000 Pearls, that everybody sees when you fish. A rod never changes odds, time or Pearls. Prices like the cues in Whale Pool: 300, 600, 900, 2,000 and 5,000.
-- **Never:** no trading, no gifts, no drip points, no betting, no buying Pearls with money or coins. The server has no way to move Pearls from one player to another, so nobody can get one by a trick.
-- **Bookkeeping:** every plus and minus is a line at the server with its reason, and the balance can never go below 0.
-
-**Old Pearls from the browser.** They lie in the browser, where everybody can type in any number. So a true balance can't be proven, and the plan makes cheating small instead of impossible:
-
-- One time per account, with a button: "Bring my old Pearls".
-- What Whallion has paid is written at our server already, so that part can be proven. Each Whallion player can be used only once. Everything else, like Whale Pool, counts up to 500 Pearls. Together never more than 2,000, and never more than the browser shows.
-- So the most a cheater can win is 500 Pearls, less than one good rod.
-- The browser's balance goes down by the same number. Your cues stay yours.
-- Whale Pool and Whallion go on with the Pearls in the browser, because the other games are not touched. So there are two balances for a while, and the town says "Pearls in your account". Joining them is a job of its own, later, with its own yes.
-
-### Against bots and tricks
-
-- Only checked holders fish, one line per account, at a real fishing place, and the room knows where every whale stands.
-- The server alone knows when the fish bites, what it is, and how many Pearls there are today. Two browsers, two copies or an old page can't get more: the daily limit is counted at Supabase, in one place.
-- At most 300 catches a day. Then "The fish are asleep, come back tomorrow".
-- After 60 throws on the same spot you have to take a few steps.
-- The admin page shows who fishes strangely (always the same reaction, all day long), and you can stop somebody's fishing. Nothing is punished by itself.
-- A patient bot can still earn 150 Pearls a day. That is all right: they buy only looks and can't be given away.
-
-### Ready to grow
-
-- **Copies:** the admin page gets "Most copies of the town". It starts at 1. A new player goes into the first copy with a free place; when all are full, they walk alone (and can fish on a quiet line). Chat stays inside a copy. With 1 it works exactly like today. Tested at home with 3 copies and 60 pretend whales. Above 1 the page warns that the free plan isn't enough.
-- **Holders of other communities:** only prepared. New tables get a column `community` with "ssow" in it, and the check "is this a holder?" stays in one place. Not built: other collections, their pictures, their login.
-- **Decorations by the community:** a list with picture, place, size and the maker's name. A small sign beside it shows "Made by ...". Rules: the picture is drawn by the maker, who says in writing that we may show it; our pixel size; only after the owner's yes; at most 60 KB for each area; easy to take away.
-- **Weekly contest, only an idea:** the biggest fish of the week (the size is luck, too). It needs an OK from Champ and Doc first, also about prizes. Sizes are saved from the first day, so it could start without a change. Nothing else of it gets built.
-
-### The sessions
-
-One session is one evening of work with the owner's look at the end. **H** is the Harbour, **F** is fishing.
-
-| When | Session | What gets done | Helpers? |
-|---|---|---|---|
-| 2 to 3 January | H1 | One picture of the whole Harbour, by day and at night. **The owner says yes or what to change** | No, this sets the style |
-| 4 to 5 January | H2 | Loading what is near, the way over the bridge, mist, walking on piers, and the switch for the Harbour: closed, testers, everybody | No |
-| 6 to 7 January | H3 | Water, piers, boats, crane | **Yes** |
-| 8 to 9 January | H4 | Dive Shop with its door, fish market, small things, gulls, all lights and snow | **Yes** |
-| 10 to 11 January | H5 | Sea sounds, small map, bell, "never empty" | Only the small pictures |
-| 12 to 13 January | H6 | Meeting and chat in both areas, copies with a maximum, 20 and 60 pretend whales, slow phones | No |
-| 14 to 15 January | H7 | A fresh reviewer for the changed room, rehearsal, "testers only", iPhone and Android | One reviewer |
-| **about 16 January** | | **Open for everybody, after the owner's yes** | |
-| 17 to 18 January | F1 | Tables, the rules of fishing as one file, odds tested with a million pretend catches | No |
-| 19 to 20 January | F2 | Throwing, biting and saving in the room, limits, quiet lines | No |
-| 21 to 22 January | F3 | How it looks and sounds: rod, float, card, the line for a legendary catch | No |
-| 23 to 24 January | F4 | 25 fish pictures and the fish book | **Yes, the best place for it** |
-| 25 to 26 January | F5 | Pearls in the account, rods, chest, old Pearls, admin page, privacy note | Only the rods |
-| 27 to 28 January | F6 | Security review: a fresh agent tries to cheat, then the repairs | One reviewer |
-| 29 January | F7 | Rehearsal, the owner and the testers fish for an evening | No |
-| **about 30 January** | | **Fishing opens, after the owner's yes** | |
-
-**When time or the weekly limit runs short,** this goes first, in this order: the big map (the small one stays), the bell, gulls that steal, snow on the boats' details, four of the six rods. This never goes: the tests, the review, the smooth phones, the owner's look at H1.
-
-### Helper agents and the judge
-
-- **Good for helpers:** pictures that can be judged alone: boats, crane, market stalls, crates, nets, rods, fish. They change nothing else, and a bad one is simply thrown away.
-- **Not for helpers:** the room, Pearls, odds, login, loading, anything that goes live. A mistake there is expensive and hard to see.
-- **How:** a cheaper model gets a short order: size, colours, two pictures of the square, one finished example. It writes only its own drawing file.
-- **The judge** is first a program: same pixel size, only colours from the square's list, dark outline, no half pixels, all lights there, not too big in KB. Then the main model looks at the new thing beside the Cigar Lounge and a whale, by day and at night, with five questions: same view, same light, same detail, same outline, does it look like ours? One no is a no.
-- **Two tries,** then the main model draws it. At most two helpers at a time.
-- **First a trial in H3 with the crane alone.** Only if it really uses less of the weekly limit, and the owner can't tell the difference, do helpers get the rest. No promise before that.
-
-### What it needs from the free plans
-
-Prices looked up on 29 December 2026 ([Cloudflare](https://developers.cloudflare.com/durable-objects/platform/pricing/), [Supabase](https://supabase.com/pricing)). The use is worked out, not measured: a player walks 30% of the time, which is about 280 requests an hour at Cloudflare and 18 questions an hour at Supabase.
-
-| Free limit | One room of 20 needs | Verdict |
-|---|---|---|
-| Cloudflare, room awake: 13,000 GB-s a day | 11,060 when it is awake for 24 hours | Fits, 85%. A second room all day doesn't |
-| Cloudflare, requests: 100,000 a day | 20 players all day: about 134,000 | Enough for about 350 player-hours a day, a full room for 18 hours. Fishing itself is cheap, because you stand still |
-| Cloudflare, lines written: 100,000 a day | At most 18,000 (60 players with 300 catches) | Fits |
-| Supabase, function calls: 500,000 a month | 20 players all day, every day: about 300,000 | Fits, but the poker, pool and Whallion share it. Usual days need far less |
-| Supabase, database: 500 MB | About 5 MB for 1,000 players | Fits |
-| Supabase, data sent: 5 GB a month | Under 1 GB | Fits. A big poker tournament needs up to 0.8 GB |
-
-When Cloudflare's limit is reached, everybody walks alone and fishing stops until 08:00 in the Philippines. There is no card, so there is no bill.
-
-**What it would cost a month** with more copies, in US dollars. "Evenings" is that many players at once for 4 hours a day, "all day" is around the clock, which is the worst case.
-
-| Players at once | Rooms | Evenings: Cloudflare + Supabase | All day: Cloudflare + Supabase |
-|---|---|---|---|
-| 100 | 5 | 5 + 0 = **about 5** | 24 + 25 = **about 49** |
-| 500 | 25 | 20 + 25 = **about 45** | 119 + 36 = **about 155** |
-| 1,000 | 50 | 40 + 26 = **about 65** | 238 + 51 = **about 289** |
-
-- Rooms of 40 would nearly halve Cloudflare's part. To be tried when it matters.
-- Not in it: the traffic of the site itself and the whale pictures from public servers. Both have to be measured before 500 players.
-- Paying is always the owner's own decision. Nothing switches to a paid plan by itself.
-
-### What could go wrong
-
-| What | What we do |
-|---|---|
-| The Harbour looks different from the square | One picture first (H1), then the judge. Nothing gets built on a picture without a yes |
-| Phones get slow or run out of memory | Measured in every session, at most two areas in memory, the water stands still first |
-| The free limit runs out on opening day | The admin page shows the use of today. Then walking alone until 08:00. If needed, places are sent less often |
-| The room breaks because of the new parts | Fishing is its own file with its own switch. A mistake in it never stops walking and chat |
-| Catches get lost or counted twice | Written down first, numbered, tried again. Tests cut the line at every step |
-| Somebody finds a way to get Pearls | Limits at one place, a review by a fresh agent, only looks to buy, every line can be taken back |
-| Somebody turns the clock for night fish | Time zone only once in 7 days |
-| The odds feel unfair | They are public, the 30th catch helps, and the admin page counts what was really caught |
-| It gets boring | A new fish now and then, the book, the chest. The contest, if Champ and Doc like it |
-| It looks like gambling | You can't pay to fish, can't win anything of value, can't trade |
-| Other games get hurt | Only `ww_` tables and `world/` files change, as before. The rehearsal checks it |
-| It isn't ready in time | It opens later. The square stays as it is |
-
-### What the owner needs to do
-
-Before 2 January, five decisions. Without an answer the suggestion counts, except for number 5:
-
-1. **Snow fish:** one snowy weekend a month? (suggested: yes)
-2. **Old Pearls:** at most 500 without proof and 2,000 in all? (suggested: yes)
-3. **Pearls a day:** 150 from fish and 50 from the chest? (suggested: yes)
-4. **The fish:** other names, other jokes, a favourite fish of the community?
-5. **Champ and Doc:** are they fine with a weekly contest, and with their names or Whallion's shop in the Harbour?
-
-Later: look at the picture in H1 the same day if possible, find two or three testers with an iPhone and an Android for 14 January and 29 January, collect decorations with a written OK of the maker, press the switches, and say yes before each of the two openings.
-
 ## The whales
 
 ### How the whales walk
@@ -1036,36 +840,14 @@ One file, `world/whale-art.js`, turns a whale number into a finished set of fram
 
 7168 x 4608 art pixels, 5.25 times the old plan (3072 x 2048). That is seven to eight laptop screens wide and ten high, and about 70 seconds of walking from left to right. Whales are shown at their real pixel size, about 85 pixels tall. Everything else is drawn to match, in the same 3/4 top-down view as the new Cigar Lounge (step 1 above).
 
-```
- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ HILLS ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
- ^^^^^^^^^^^^^ waterfall . . . ( 6 HIDDEN CAVE ) . . . . . . . . ^^^^^^^ .
-               |                                        6 LIGHTHOUSE     .
- 5 WOODS       |     . . . back gardens                   CLIFF          .
-   tree house  |   .                                      telescope      .
-   mushrooms . | .     3 APARTMENT STREET ---------\      sheep          .
-   campfire    |                 |                  \---------------- cove
-     |         |                 |                 /                     .
- 5 PARK        |          1 TOWN SQUARE ----------/                     .
-   duck pond --|----------- Cigar Lounge, Whale Arcade,                 .
-   hedge maze  |            Pool Hall, fountain ------\                 .
-   old mill  . |                 |                     \               .
- ~~~~~~~~~\   .|. .        2 HARBOUR --------------- 4 BEACH . . . . .
- ~~~~~~~~~~\___|_____ .      Dive Shop, piers          palms, crabs
- ~~~~~~~~~~~~~~~~~~~~~~~~~~~~|~~~~~~~~~|~~~~~~~~~~~~~~~~~| bridge |~~~~~~~
- ~~ 7 SLEEPING WHALE - - - - -~~~~~~~~~ - WRECK ~~~~~~~~ PALM ISLAND ~~~~~
- ~~     ISLAND ~~~~~~~~~~~~~~~~~~~~~~~~  ISLAND ~~~~~~~~~~~~~~~~~~~~~~~~~~
+The sketch of the whole map is only on the owner's computer. An area gets its place here when it is open.
 
- 1 to 7: the order of building     . . .  secret way     - - -  by boat
-```
-
-The same sketch in colour, with all 139 places on it: `originals/world-look/next.html` on the owner's computer, made from `map-sketch.js` in that folder.
+The sketch in colour, with all 139 places on it: `originals/world-look/next.html` on the owner's computer, made from `map-sketch.js` in that folder.
 
 | Order | Area | How it feels | To do and to find |
 |---|---|---|---|
 | 1 | **Town square** | Busy and cosy, red bricks and cobblestones | Doors: Cigar Lounge (Poker), Whale Arcade (the Minigames page), Pool Hall (Whale Pool). Whale fountain, teacup statue, a big clock with the real time, flower stall, an open floor for events, wishing well, notice board with a hint for today's chest |
-| 2 | **Harbour**, with Wreck Island | Salt, ropes and gulls | Door: Dive Shop (Whallion). Two long piers, fishing boats that rock, a crane, a fish market, a fishing rod. A rowing boat to the island with the old wreck. A way behind the crates to the old mill |
 | 3 | **Apartment street** | Quiet, with lit windows at night | Six houses with front gardens and mailboxes, a cat on a wall, a playground, back gardens with washing lines. A gap in the hedge leads to the woods |
-| 4 | **Beach**, with Palm Island | Bright and sunny | Palms, towels, sandcastles, a beach ball you can kick, ice cream, crabs that run away, a campfire. A wooden bridge to the island. A way between the rocks to the cove |
 | 5 | **Park and woods** | Green and calm, then darker and more secret | Duck pond, hedge maze, bandstand, kite, picnic, old mill. Tree house, mushroom ring, hollow logs, campfire, waterfall |
 | 6 | **Lighthouse cliff and hidden cave** | Wind and a wide view, then dark with glowing crystals | Lighthouse with a turning lamp, telescope, sheep, windmill, stairs down to the cove. The cave has a lake, a mine cart and a treasure chest. One way in is behind the waterfall, the other one is in the cove |
 | 7 | **Sleeping Whale Island** and the last surprises | Magic | The island is a sleeping giant whale: it breathes, and sometimes it spouts or opens an eye |
@@ -1083,7 +865,7 @@ The same sketch in colour, with all 139 places on it: `originals/world-look/next
 - **Five secret ways:** behind the waterfall, a gap in the hedge, the smugglers' tunnel, behind the crates, between the rocks. They are short cuts too.
 - **Three islands:** one over a bridge, two by boat.
 - **Signs** at every crossing, some of them funny.
-- **Little surprises:** ducks that follow you, a gull that steals a fish, fireflies in the woods at night, a rainbow at the waterfall, a message in a bottle, a snowman in December, a ghost ship far away on some nights.
+- **Little surprises:** ducks that follow you, fireflies in the woods at night, a rainbow at the waterfall, a message in a bottle, a snowman in December, a ghost ship far away on some nights.
 
 ### Small map and fast travel
 
@@ -1109,7 +891,7 @@ The same sketch in colour, with all 139 places on it: `originals/world-look/next
 
 ### The look test: one corner of the square
 
-Built in session 2, on 2026-12-25, and approved the same day: the style, the looks and the night edge on dark whales stay. Step 1 drew the same corner again in the new view, and a little bigger: 1216 x 1046 art pixels, with the Cigar Lounge, a neighbour's house, a lane and a yard behind the lounge, a gate to the rest of the town, a garden, the square with a statue, and the quay with a fishing boat.
+Built in session 2, on 2026-12-25, and approved the same day: the style, the looks and the night edge on dark whales stay. Step 1 drew the same corner again in the new view, and a little bigger: 1216 x 1046 art pixels, with the Cigar Lounge, a neighbour's house, a lane and a yard behind the lounge, a gate to the rest of the town, a garden, the square with a statue, and the quay with a boat.
 
 - **Four looks:** day, sunset and night with three buttons, and a snow button that goes with each of them. Later the clock decides, as described below.
 - **Same pixels as the whales.** Everything is drawn at the whales' size, with the same dark outline, and made bigger by a whole number only. So no pixel is ever blurred or bigger than another. On every screen at least 360 x 330 art pixels of the town fit.
@@ -1129,7 +911,7 @@ The numbers are the same as on the test page. Used so far: **1** as the statue o
 
 | | Decoration | Where in the town |
 |---|---|---|
-| Own original file found, fits the town | 1 Whale Teacup, 2 "Whable" table, 3 Whale couch, 4 whale-tail chair, 5 and 6 Christmas lights (short and long), 7 peeking whale, 8 whale logo | Square, promenade, beach, winter lights |
+| Own original file found, fits the town | 1 Whale Teacup, 2 "Whable" table, 3 Whale couch, 4 whale-tail chair, 5 and 6 Christmas lights (short and long), 7 peeking whale, 8 whale logo | Square, promenade, winter lights |
 | Own original file found, suggest leaving out: each looks like a member's own whale | 9 Champ toy, 10 Doc toy, 11 Kyoya toy, 12 Kyren toy, 13 Meta toy, 14 Statue Mouseeared Mime, 15 Statue King Coop | - |
 | Own original file found, suggest leaving out for now | 16 Valentines Whale (better in February), 17 DZNTS picture and 18 Whale Stacked (another project's character or logo) | - |
 | Only a copy that came back from Pixels on this computer, so not used | Whale Gate, Whaling Frenzy arcade, Photobooth, Whale Motto, Hologram, Stoned Statue, standee booth and the other listed pieces. The Whale Cup file is only half finished | The town gets newly drawn ones instead, unless the owner has the original files |
@@ -1222,10 +1004,8 @@ The tests are `tools/test-world-whales.js`, `tools/test-world-effects.js`, `tool
 | **Part 1 (built)** | Real doors, the sky by the player's own time, New Year, zoom | Walk around, and turn the clock with "Test" |
 | **Part 2 (built)** | The gate for OG holders: log in with Discord, check of the holder role, usernames, an admin page, a check of the whales with a code in the OpenSea bio | Try it with the pretend Discord, then with the real one |
 | **First release** | Two reviews, the site menu, the link, a rehearsal | **"Publish it", by 30 December** |
-| Map 2 (from 2 January 2027) | **Harbour**, and fishing two weeks later: see [Part 5](#part-5-the-harbour-and-fishing). Wreck Island comes later | See the sessions there |
 | Map 3 | **Apartment street** | Walk around it |
 | Map 4 | The daily chest in these three areas, sounds | Try it all |
-| Map 5 | **Beach** with Palm Island | Walk around it |
 | Map 6 | **Park and woods** | Walk around it |
 | Map 7 | **Lighthouse cliff and hidden cave** | Walk around it |
 | Map 8 | **Sleeping Whale Island**, the last surprises, full tests | Test it all |
@@ -1311,12 +1091,12 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 8. **Backup:** the branch goes to GitHub, without merging or publishing.
 9. **Traits that move:** they play while standing and walking, on their own timing, never in sync, in the whale's own colours and without blur. No fast full flashing, and calmer when the device asks for less motion. Clean loops for the Discord bot. The two laser GIFs only show the movement; their art is not copied.
 10. **The eight moving traits** are approved. The other traits are saved for later, not built before the owner picks some.
-11. **Session 2:** one corner of the square with the Cigar Lounge, by day, at sunset, at night and in snow, with buttons to switch. Cosy pixel harbour town, same pixel size as the whales, dark outlines, warm colours, our own art, decorations 1 to 8 only where they fit. The door fits a whale with a tall hat, dark whales stay easy to see at night, it runs smoothly on a phone. At the door only the text "Enter Cigar Lounge". Then stop until the owner's OK.
+11. **Session 2:** one corner of the square with the Cigar Lounge, by day, at sunset, at night and in snow, with buttons to switch. Cosy pixel town, same pixel size as the whales, dark outlines, warm colours, our own art, decorations 1 to 8 only where they fit. The door fits a whale with a tall hat, dark whales stay easy to see at night, it runs smoothly on a phone. At the door only the text "Enter Cigar Lounge". Then stop until the owner's OK.
 12. **Session 2 is approved:** the style, the looks and the night edge on dark whales all stay. Pushed as a backup, not merged, not published.
 13. **The world gets much bigger** (point 7 of "What was asked"). First the plan with a sketch, the order of the areas and the number of sessions. Nothing of it is built yet.
 14. **Step 1, then step 2,** each with its own OK. The picture from Pixels is only for the camera angle and the depth.
 15. **The picture of the lounge** in the new view is approved. Next the looks for sunset, night and snow, then into the game, then stop and show.
-16. **The map plan is approved:** town square, harbour, then apartment street. Live after those three, then one new area at a time.
+16. **The map plan is approved:** the town square, then two more areas. Live after those three, then one new area at a time.
 17. **Step 2:** batch A (shines) after the lounge is in the game.
 18. **The new lounge in the game** is approved, with the extra lamps and the new boat. Pushed as a backup, not merged, not published.
 19. **New order:** after batch A the rest of the town square, to have a bigger place to walk around in. Batches B and C come later. (Changed by 20.)
@@ -1327,7 +1107,7 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 24. **Phone:** the owner tries it first. Only if the game doesn't load there, a firewall rule for the home network may be added.
 25. **The picture of the square is approved,** with four changes: the big clock with the player's real time, calmer cobblestones, the arcade door opens the Minigames page later, and the floor with the whale tail stays empty. Commits on `whale-world` are allowed while working. No push or publishing until the owner has seen it.
 26. **The town square is approved.** Pushed as a backup, not merged, not published.
-27. **New direction: the square goes live first,** alone, only for OG whale holders. The harbour does not start yet. This replaces the "live after three areas" of number 16.
+27. **New direction: the square goes live first,** alone, only for OG whale holders. No other area starts yet. This replaces the "live after three areas" of number 16.
 28. **The doors open the real games:** Cigar Lounge = poker, Pool Hall = Whale Pool, Whale Arcade = the Minigames page. Who comes back stands at the same door.
 29. **The sky follows the player's real local time:** 5 to 6 dawn, 6:00 sunrise in a new soft pink look, 7 to 17 day, 18:00 sunset, 19 to 5 night, with slow fades. Buttons for the looks only for the owner's testing.
 30. **New Year** from 31 December 18:00 to 1 January 23:59 local time: party lights, a big "2027" on the whale tail floor, a countdown of 10 seconds, then fireworks. The owner can test it early.
@@ -1356,8 +1136,6 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 44. **Seeing each other before New Year, at Cloudflare** (2026-12-27): the free plan instead of the owner's own server, see [Part 3](#part-3-seeing-each-other). The launch is on 30 December with it OFF. "Everybody" only after the security review on 31 December. Nobody is asked whether others may see them: checked players are visible from the start, and can hide.
 
 **Decided by Claude while building, the owner can change all of it:** at the entrance it is quiet, the sound begins in town; names that look alike count as the same (D33z = Deez, De_ez = Deez); a name needs at least one letter; five typo fixes in the first hour; Admin, Administrator, Mod, Moderator, Official and Staff are also blocked as a word in longer names; a hidden name shows as "Whale"; a name that was reset is blocked until the owner allows it again; whose name is reset is out of the square until there is a new one; the badge belongs to the Discord account; a given name starts the 7 days; in a very big crowd at most five names stand above each other, and the others wait until there is room. For the login: it lasts 7 days on a device, ten devices at the most; the role is looked up at the door (when the last answer is older than two minutes) and every ten minutes in town; when Discord is down, its last answer counts for an hour; who loses the role keeps the name; who never picked a name is forgotten after 30 days. For the check of the whales: ten wallets at the most; the newest proof of a wallet wins; a wallet is looked into again when the last look is older than an hour; when the indexer is down, its last list counts for two days; of more than 600 whales in one wallet the first 600 show; the switch only goes ON when OpenSea and the indexer answer; after "Check" the page looks at once and after 10, 30 and 60 seconds. The owner said yes to the newest proof and to the test before the switch.
-
-45. **The Harbour and fishing** (2026-12-29): plan only, see [Part 5](#part-5-the-harbour-and-fishing). Building starts on 2 January 2027; the Harbour opens around 16 January, fishing around 30 January, each only after a yes. One room of 20 and the free plans stay. Pearls buy only looks. The weekly contest is only an idea until Champ and Doc agree.
 
 ## Log
 
@@ -1404,7 +1182,6 @@ From 2026-12-24, and from number 12 on 2026-12-25.
 - **2026-12-29, later that night: the backup for the indexer (at home, NOT live),** see [above](#the-backup-for-the-indexer). The three days and the line "New trades can take longer to show right now." are gone again, because new trades now show at once. Changed: the function `whale-world`, `world/gate.js`, `world/privacy.html`. To go live after 09:00, once the owner writes “go”: first the function, then the site.
 - **2026-12-29, 02:13 to 02:19, the backup for the indexer is LIVE** (merge ee6b774, function version 9), on the owner's word. The live server then fetched three lists from Ethereum, the owner's with 18 whales; the five players in town stayed in. To go back: the function and the site of 1194def.
 - **2026-12-29, afternoon: emojis and our own mouse pointer (LIVE since 14:20, merge 278314c),** asked for by the owner. Computers only. A button beside Send opens a box with 21 emojis; they are plain text and the room checks them like everything else. The pointer is a whale flipper (design C of three), drawn in `cursor.js`; gold on buttons, links and the three doors; “Use normal cursor” in the settings. Only pages of Whale World change: no database, no function, no room.
-- **2026-12-29, afternoon: the plan for the Harbour and fishing** ([Part 5](#part-5-the-harbour-and-fishing)), on the owner’s word. Nothing built.
 - **2026-12-31: "Happy New Year 2027!" and the countdown in pixel letters** (`world/letters.js`), asked for by the owner. Drawn like the letters on the houses; one line on a computer, three on a phone. Timing, fireworks and music are unchanged. The size limit in `test-world-town.js` went from 850,000 to 860,000 bytes for it. LIVE since 01:28 on 31 December (a44f371 on main, only the game files and their tests). To go back: revert a44f371.
 - **2026-12-31: a soft glow instead of the white line around whales at night** (LIVE since 31 Dec 2026, 11:13, commit 4c602ff), asked for by the owner after a vote in the community. `glow` and `needs` in `whale-art.js`, `paintGlow` in `draw.js`: the darker the whale, the stronger; weaker near a lamp; it comes at sunset and goes at sunrise; never on a whale itself. Speed with 21 whales on a slowed phone is the same as with the line, also during the fireworks.
 - **2026-12-31: lines in their own colour, first part** (LIVE since 31 Dec 2026, 11:13, commit 4c602ff), asked for by the owner: nothing we draw for the town has black or near-black lines any more, and no white line round it. `ownLines` in `tools/world-paint.js` turns every line into a darker shade of what it belongs to; `OWN_LINES` in `tools/world-art.js` says which pictures have it: so far the lounge with its steps, the tree and the lamp. The snow on the tree lies in heaps now, it was a white line round the leaves. `tools/test-world-lines.js` fails when a new picture has near-black in it, with a short list of what may stay dark. The rest of the town follows on the owner's word.

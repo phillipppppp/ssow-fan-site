@@ -140,6 +140,22 @@ main { max-width: 1240px; }
 
 .Picker-status.is-ok { color: var(--accent); }
 
+.Picker-note {
+    font-size: 0.76rem;
+    font-weight: 600;
+    line-height: 1.45;
+    color: var(--text-3);
+}
+
+/* to somebody whose old name is waiting for them */
+.Picker-note--mine {
+    padding: 0.55rem 0.7rem;
+    color: var(--text);
+    background: var(--bg-lightblue);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: var(--radius-sm);
+}
+
 /* Your OG whales, as buttons. Paged 24 at a time; a big wallet
    scrolls inside the list instead of stretching the column. */
 .Holdings {
@@ -546,7 +562,7 @@ kbd {
 
 .Leader {
     display: grid;
-    grid-template-columns: 3.2rem minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) 4.5rem;
+    grid-template-columns: 3.2rem minmax(0, 1fr) 4.5rem;
     gap: 1rem;
     align-items: center;
     padding: 0.6rem 1rem;
@@ -561,7 +577,6 @@ kbd {
 .Leader span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .Leader-rank { font-family: var(--font-display); font-size: 1.15rem; color: var(--text-3); }
 .Leader-name { font-weight: 900; color: var(--text); }
-.Leader-wallet { font-family: var(--font-code); font-size: 0.76rem; font-weight: 400; }
 .Leader-score { text-align: right; font-family: var(--font-display); font-size: 1.35rem; color: var(--text); }
 
 /* the podium */
@@ -585,14 +600,7 @@ kbd {
 
 @media (max-width: 700px) {
     .Leader { grid-template-columns: 2.6rem 1fr 4rem; }
-    .Leader-whale, .Leader-wallet { display: none; }
 }
-
-/* A wallet's name is permanent: once set, the Save button goes away
-   (.Btn sets display, which would otherwise beat the hidden attribute)
-   and the locked name takes the whole row. */
-.Picker-row .Btn[hidden] { display: none; }
-.Picker-row:has(.Btn[hidden]) { grid-template-columns: 1fr; }
 
 .Sound-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: 0.75rem; }
 .Sound-row .Btn { padding-inline: 0.5rem; font-size: 0.7rem; }

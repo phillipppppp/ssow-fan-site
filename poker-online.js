@@ -1058,7 +1058,7 @@
             if (!seat) return null;
             const ei = Number(String(seat.id).slice(1));
             const e = p.entrants[ei];
-            return e ? { name: e.name, avatar: e.avatar, image: e.image, whale: e.whale, sittingOut: e.sittingOut, pkey: 'e' + ei } : null;
+            return e ? { name: e.name, avatar: e.avatar, image: e.image, sittingOut: e.sittingOut, pkey: 'e' + ei } : null;
         });
         return {
             code: p.code, version: p.version, now: p.now, status: p.status,

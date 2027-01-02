@@ -9,7 +9,8 @@
 // play the whole online flow without touching the live project.
 //
 // It answers only the slice of the supabase-js API the handler
-// uses; data lives in memory and is gone when this stops.
+// uses; data lives in memory and is gone when this stops. PORT=0
+// takes any free port. SQL=... runs first, to start with players.
 // ============================================================
 
 import { PGlite } from 'npm:@electric-sql/pglite@0.3.16';
@@ -19,13 +20,20 @@ import { createHandler } from '../supabase/functions/whale-road/handler.ts';
 // deno-lint-ignore no-explicit-any
 type Row = Record<string, any>;
 
-export async function makeLocalDb() {
+const MIGRATIONS = new URL('../supabase/migrations/', import.meta.url);
+
+/* one of the database files, to run later: see before */
+export const migration = (name: string) => Deno.readTextFile(new URL(name, MIGRATIONS));
+
+/* before: stop ahead of this database file, for a test of what it does to a database in use.
+   live: with Supabase's list of tables that send live updates */
+export async function makeLocalDb(o: { before?: string; live?: boolean } = {}) {
     const pg = new PGlite({ extensions: { citext } });
     for (const role of ['anon', 'authenticated', 'service_role']) await pg.exec(`create role ${role} nologin`);
-    const dir = new URL('../supabase/migrations/', import.meta.url);
+    if (o.live) await pg.exec('create publication supabase_realtime');
     const files = [];
-    for await (const f of Deno.readDir(dir)) if (f.name.endsWith('.sql')) files.push(f.name);
-    for (const name of files.sort()) await pg.exec(await Deno.readTextFile(new URL(name, dir)));
+    for await (const f of Deno.readDir(MIGRATIONS)) if (f.name.endsWith('.sql')) files.push(f.name);
+    for (const name of files.sort()) if (!o.before || name < o.before) await pg.exec(await migration(name));
 
     const fail = (e: Row) => ({ data: null, error: { message: e.message, code: e.code } });
 
@@ -113,15 +121,8 @@ export async function makeLocalDb() {
 }
 
 if (import.meta.main) {
-    const { client } = await makeLocalDb();
-    // DEV_OWNER=0xabc... makes that wallet own every whale, so the wallet
-    // flow can be tested with a throwaway key. Never set on Supabase.
-    const devOwner = Deno.env.get('DEV_OWNER')?.toLowerCase();
-    const handle = createHandler(client, devOwner ? {
-        ownerOf: () => Promise.resolve(devOwner),
-        balanceOf: (wallet: string) => Promise.resolve(wallet === devOwner ? 2 : 0)
-    } : {});
-    if (devOwner) console.log('DEV_OWNER: ' + devOwner + ' owns every whale here');
+    const { pg, client } = await makeLocalDb();
+    await pg.exec(Deno.env.get('SQL') ?? '');
     const port = Number(Deno.env.get('PORT') ?? 8787);
-    Deno.serve({ port, onListen: () => console.log(`Whale Road dev backend on http://localhost:${port}`) }, handle);
+    Deno.serve({ port, onListen: (a) => console.log(`Whale Road dev backend on http://localhost:${a.port}`) }, createHandler(client));
 }

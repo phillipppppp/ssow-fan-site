@@ -144,6 +144,12 @@ export function createHandler(db: Any, deps: {
         return typeof url === 'string' && IMAGE_HOSTS.test(url) ? url : null;
     }
 
+    /* a player's whale, for the others: the page needs its picture, not its number */
+    function shown(a: Any) {
+        const v = asJson(a);
+        return v && v.kind === 'og' ? { kind: 'og' } : v;
+    }
+
     /* the picture for an OG whale; shares the Cigar Lounge's cache */
     async function avatarImage(a: Any): Promise<string | null> {
         if (a.kind === 'alt') return 'images/pfp/whale-' + a.v + '.svg';
@@ -331,7 +337,7 @@ export function createHandler(db: Any, deps: {
         }
         const rows = (data ?? []).map((r: Any) => ({
             name: r.name,
-            avatar: typeof r.avatar === 'string' ? JSON.parse(r.avatar) : r.avatar,
+            avatar: shown(r.avatar),
             image: r.image,
             score: r.score,
             top: r.top,
@@ -345,7 +351,9 @@ export function createHandler(db: Any, deps: {
         const kh = b.key ? await keyHash(b.key) : null;
         const { data, error } = await db.rpc('w2_contest_view', { p_key_hash: kh, p_size: CONTEST_SIZE, p_now: iso(now()) });
         if (error) throw new Fail(500, 'could not load the contest');
-        return asJson(scalar(data, 'w2_contest_view'));
+        const view = asJson(scalar(data, 'w2_contest_view'));
+        if (view && Array.isArray(view.rows)) view.rows = view.rows.map((r: Any) => ({ ...r, avatar: shown(r.avatar) }));
+        return view;
     }
 
     const ACTIONS: Record<string, (b: Any) => Promise<unknown>> = { start, save, claim, board, contest };

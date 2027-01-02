@@ -2,7 +2,7 @@
 // whale-road handler — the server half of Whale Road.
 //
 // One endpoint, POST { action, ... }:
-//   claim   pick a username: a guest key, or a wallet with OG whales
+//   claim   pick a username, kept by a secret key in the browser
 //   me      who am I, coins, power-ups
 //   buy     spend coins on a power-up
 //   start   issue a run ticket: a fresh seed, power-ups spent
@@ -25,26 +25,13 @@ const Sim = (globalThis as any).WhaleSim;
 // deno-lint-ignore no-explicit-any
 const Rules = (globalThis as any).WhaleRules;
 
-const OG_CONTRACT = '0x88091012eedf8dba59d08e27ed7b22008f5d6fe5';
-const ETH_RPCS = [
-    'https://ethereum-rpc.publicnode.com',
-    'https://rpc.mevblocker.io',
-    'https://eth.drpc.org'
-];
-
 // deno-lint-ignore no-explicit-any
-export function createHandler(
-    db: any,
-    deps: { ownerOf?: (id: number) => Promise<string>; balanceOf?: (wallet: string) => Promise<number> } = {}
-) {
-    // Tests may swap the Ethereum lookups; production never passes any.
-    const lookupOwner = deps.ownerOf ?? ownerOf;
-    const lookupBalance = deps.balanceOf ?? balanceOf;
-
+export function createHandler(db: any) {
     const SESSION_DAYS = 30;
     const HOURLY_RUN_CAP = 120;
     const TICKET_MAX_AGE_MS = 3 * 60 * 60 * 1000;
     const MAX_INPUTS = 25000;
+    const PAUSED = 'signing in with a wallet is paused — your name, $CIGAR and scores are safe. Reload the page to play under another name for now';
 
     const CORS = {
         'Access-Control-Allow-Origin': '*',
@@ -77,14 +64,13 @@ export function createHandler(
         return Array.from(a, (b) => b.toString(16).padStart(2, '0')).join('');
     }
 
-    const PUBLIC_FIELDS = 'id, username, wallet, coins, shield, dash, magnet';
+    const FIELDS = 'id, username, coins, shield, dash, magnet';
 
+    // what you get to know about yourself
     // deno-lint-ignore no-explicit-any
-    function publicPlayer(p: any) {
+    function yourself(p: any) {
         return {
             username: p.username,
-            kind: p.wallet ? 'wallet' : 'guest',
-            wallet: p.wallet,
             coins: p.coins,
             items: { shield: p.shield, dash: p.dash, magnet: p.magnet }
         };
@@ -106,7 +92,7 @@ export function createHandler(
         if (typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token)) throw new Fail(401, 'sign in first');
         const { data } = await db
             .from('wr_sessions')
-            .select('expires_at, wr_players(' + PUBLIC_FIELDS + ')')
+            .select('expires_at, wr_players(' + FIELDS + ', wallet)')
             .eq('token_hash', await sha256(token))
             .maybeSingle();
         // deno-lint-ignore no-explicit-any
@@ -114,69 +100,19 @@ export function createHandler(
         if (!row || new Date(row.expires_at).getTime() < Date.now() || !row.wr_players) {
             throw new Fail(401, 'your session expired — claim your name again');
         }
+        if (row.wr_players.wallet) throw new Fail(401, PAUSED);
         return row.wr_players;
-    }
-
-    // ---------- the OG contract: whose whale is it, does this wallet hold any ----------
-
-    async function ethCall(data: string) {
-        for (const url of ETH_RPCS) {
-            try {
-                const res = await fetch(url, {
-                    method: 'POST',
-                    headers: { 'content-type': 'application/json' },
-                    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to: OG_CONTRACT, data }, 'latest'] }),
-                    signal: AbortSignal.timeout(6000)
-                });
-                const json = await res.json();
-                if (typeof json.result === 'string' && json.result.length >= 66) return json.result as string;
-            } catch {
-                // next endpoint
-            }
-        }
-        throw new Fail(503, 'couldn\u2019t reach Ethereum to check your wallet \u2014 try again');
-    }
-
-    async function ownerOf(tokenId: number) {
-        const hex = await ethCall('0x6352211e' + tokenId.toString(16).padStart(64, '0'));
-        return ('0x' + hex.slice(-40)).toLowerCase();
-    }
-
-    async function balanceOf(wallet: string) {
-        const hex = await ethCall('0x70a08231' + wallet.slice(2).padStart(64, '0'));
-        return parseInt(hex, 16) || 0;
     }
 
     // ---------- actions ----------
 
-    // Names. No signatures, by design (the owner's call): a wallet is
-    // identified by its address alone. So a wallet's name is set once and
-    // then locked — pasting someone else's address can sign you in as
-    // them, but can never rename them. Registering a wallet needs at least
-    // one OG whale in it. Guests own their name with a secret key kept in
-    // their browser, which nobody else has, so guests may rename.
+    // Names. Yours is kept by a secret key in your browser, which nobody
+    // else has, so you may also rename. Signing in with a wallet is
+    // paused. Players from then keep everything they have (name, coins,
+    // power-ups, scores), and nobody else can take their name.
     // deno-lint-ignore no-explicit-any
     async function claim(body: any) {
-        if (body.kind === 'wallet') {
-            const wallet = String(body.wallet ?? '').toLowerCase();
-            if (!/^0x[0-9a-f]{40}$/.test(wallet)) throw new Fail(400, 'bad wallet address');
-
-            const { data: existing } = await db.from('wr_players').select(PUBLIC_FIELDS).eq('wallet', wallet).maybeSingle();
-            if (existing) return { token: await newSession(existing.id), player: publicPlayer(existing) };
-
-            const username = String(body.username ?? '');
-            if (!username) throw new Fail(404, 'pick a name for this wallet');
-            const why = Rules.checkName(username);
-            if (why) throw new Fail(400, why);
-            if ((await lookupBalance(wallet)) < 1) throw new Fail(403, 'this wallet holds no OG whales \u2014 play as a guest');
-
-            const { data, error } = await db.from('wr_players').insert({ username, wallet }).select(PUBLIC_FIELDS).single();
-            if (error) {
-                if (error.code === '23505' && /wallet/.test(error.message)) throw new Fail(409, 'this wallet was just registered \u2014 try again');
-                throw new Fail(409, error.code === '23505' ? 'that name is taken' : 'could not create your player');
-            }
-            return { token: await newSession(data.id), player: publicPlayer(data) };
-        }
+        if (body.kind === 'wallet') throw new Fail(403, PAUSED);
 
         const username = String(body.username ?? '');
         const why = Rules.checkName(username);
@@ -184,21 +120,21 @@ export function createHandler(
         const key = String(body.guestKey ?? '');
         if (!/^[0-9a-f]{64}$/.test(key)) throw new Fail(400, 'bad guest key');
         const hash = await sha256(key);
-        const { data: existing } = await db.from('wr_players').select(PUBLIC_FIELDS).eq('guest_key_hash', hash).maybeSingle();
+        const { data: existing } = await db.from('wr_players').select(FIELDS).eq('guest_key_hash', hash).maybeSingle();
 
         let player = existing;
         if (existing && existing.username.toLowerCase() !== username.toLowerCase()) {
-            const { data, error } = await db.from('wr_players').update({ username }).eq('id', existing.id).select(PUBLIC_FIELDS).single();
+            const { data, error } = await db.from('wr_players').update({ username }).eq('id', existing.id).select(FIELDS).single();
             if (error) throw new Fail(409, error.code === '23505' ? 'that name is taken' : 'could not rename');
             player = data;
             await db.from('wr_leaderboard').update({ username }).eq('player_id', existing.id);
         } else if (!existing) {
-            const { data, error } = await db.from('wr_players').insert({ username, guest_key_hash: hash }).select(PUBLIC_FIELDS).single();
+            const { data, error } = await db.from('wr_players').insert({ username, guest_key_hash: hash }).select(FIELDS).single();
             if (error) throw new Fail(409, error.code === '23505' ? 'that name is taken' : 'could not create your player');
             player = data;
         }
 
-        return { token: await newSession(player.id), player: publicPlayer(player) };
+        return { token: await newSession(player.id), player: yourself(player) };
     }
 
     // deno-lint-ignore no-explicit-any
@@ -221,26 +157,16 @@ export function createHandler(
         const lo = body.loadout ?? {};
         const loadout = { shield: lo.shield === true, dash: lo.dash === true, magnet: lo.magnet === true };
 
-        // A Pixel Whale on the board must belong to the signed-in wallet.
-        let whale: number | null = null;
-        if (body.whaleId !== null && body.whaleId !== undefined) {
-            const id = Number(body.whaleId);
-            if (!player.wallet) throw new Fail(403, 'guests play the guest whale');
-            if (!Number.isInteger(id) || id < 1 || id > 9999) throw new Fail(400, 'bad whale');
-            if ((await lookupOwner(id)) !== player.wallet) throw new Fail(403, 'that whale isn’t in your wallet');
-            whale = id;
-        }
-
         const seed = crypto.getRandomValues(new Uint32Array(1))[0];
         const { data, error } = await db.rpc('wr_start', {
             p_player: player.id, p_seed: seed, p_version: Sim.VERSION,
             p_shield: loadout.shield, p_dash: loadout.dash, p_magnet: loadout.magnet,
-            p_whale: whale, p_hourly_cap: HOURLY_RUN_CAP
+            p_whale: null, p_hourly_cap: HOURLY_RUN_CAP
         });
         if (error) throw new Fail(429, /too many/.test(error.message) ? 'too many runs this hour — take a breather' : /power-ups/.test(error.message) ? 'you don’t have those power-ups' : 'could not start a run');
         // deno-lint-ignore no-explicit-any
         const row = (data as any[])[0];
-        return { runId: row.run_id, seed, version: Sim.VERSION, loadout, whaleId: whale };
+        return { runId: row.run_id, seed, version: Sim.VERSION, loadout };
     }
 
     // deno-lint-ignore no-explicit-any
@@ -298,11 +224,12 @@ export function createHandler(
         };
     }
 
-    // Top 20, best first; ties go to whoever got there first.
+    // Top 20, best first; ties go to whoever got there first. A name and a
+    // score: that is all anybody gets to know about another player.
     async function board() {
         const { data, error } = await db
             .from('wr_leaderboard')
-            .select('username, wallet, whale_id, score, updated_at')
+            .select('username, score')
             .order('score', { ascending: false })
             .order('updated_at', { ascending: true })
             .limit(20);
@@ -318,7 +245,7 @@ export function createHandler(
             const body = await req.json();
             switch (body?.action) {
                 case 'claim': return reply(200, await claim(body));
-                case 'me': return reply(200, { player: publicPlayer(await playerFromToken(body.token)) });
+                case 'me': return reply(200, { player: yourself(await playerFromToken(body.token)) });
                 case 'buy': return reply(200, await buy(body));
                 case 'start': return reply(200, await start(body));
                 case 'finish': return reply(200, await finish(body));

@@ -355,6 +355,9 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
 
     /* ---------- the public projection ---------- */
 
+    /* a player's whale, for the others: the page needs its picture, not its number */
+    function shown(a: Any) { return a && a.kind === 'og' ? { kind: 'og' } : a; }
+
     function publicView(st: Any) {
         if (isT(st)) return tPublic(st);
         let table = null;
@@ -373,9 +376,8 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
             host: st.host,
             players: st.players.map((p: Any) => p && Object.assign({
                 name: p.name,
-                avatar: p.avatar,
+                avatar: shown(p.avatar),
                 image: p.image || null,
-                whale: p.avatar && p.avatar.kind === 'og' ? p.avatar.id : 0,   // for pages from before avatars
                 sittingOut: !!p.sittingOut
             }, adv ? { rebuys: p.rebuys || 0, addon: !!p.addon, bust: bustInfo(p.bust), bank: p.bank || 0, late: !!p.late } : {})),
             startedAt: st.startedAt || 0,
@@ -948,9 +950,8 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
             host: st.host,
             entrants: st.entrants.map((e: Any) => e && Object.assign({
                 name: e.name,
-                avatar: e.avatar,
+                avatar: shown(e.avatar),
                 image: e.image || null,
-                whale: e.avatar && e.avatar.kind === 'og' ? e.avatar.id : 0,
                 sittingOut: !!e.sittingOut,
                 table: e.table,
                 seat: e.moving ? -1 : e.seat,
@@ -1027,9 +1028,8 @@ export function createHandler(db: Any, deps: { now?: () => number; opensea?: (pa
             host: st.host,
             entrants: st.entrants.map((e: Any) => e && Object.assign({
                 name: e.name,
-                avatar: e.avatar,
+                avatar: shown(e.avatar),
                 image: e.image || null,
-                whale: e.avatar && e.avatar.kind === 'og' ? e.avatar.id : 0,
                 sittingOut: !!e.sittingOut,
                 table: e.table,
                 seat: e.moving ? -1 : e.seat,

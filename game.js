@@ -1,5 +1,5 @@
 /* ============================================================
-   Whale Road — the page: drawing, keys, wallet, name, shop, board.
+   Whale Road — the page: drawing, keys, whale, name, shop, board.
 
    The rules live in game-sim.js (WhaleSim), not here. This file
    only shows what the simulation says, feeds it key presses, and
@@ -16,8 +16,11 @@
 
    Who you play: paste a wallet and every OG whale it holds unlocks
    its Pixel Whale twin (same number, same traits, on Polygon).
-   No wallet: the built-in guest whale. Either way you pick a name
-   before playing; a wallet's name is permanent once set.
+   No wallet: the built-in guest whale. That is only how you look: it
+   happens in this browser and is never sent to our server.
+
+   Who you are: you pick a name before playing. A secret key in this
+   browser keeps it yours. Signing in with a wallet is paused.
 
    Keyboard only. Phones get a notice instead (see game.html).
    ============================================================ */
@@ -88,6 +91,7 @@
         playerName: $('playerName'),
         claimName: $('claimName'),
         nameStatus: $('nameStatus'),
+        walletNote: $('walletNote'),
         shop: $('shop'),
         shopNote: $('shopNote'),
         leaders: $('leaders'),
@@ -181,7 +185,6 @@
         return 'rgb(' + r + ',' + g + ',' + b + ')';
     }
 
-    function shortAddress(a) { return a ? a.slice(0, 6) + '…' + a.slice(-4) : ''; }
 
 
     /* ---------------------------------------------------------
@@ -326,7 +329,7 @@
     }
 
     /* ---------------------------------------------------------
-       Which whale you play: your wallet decides
+       Which whale you play: a wallet finds it
 
        Paste a wallet; every OG whale it holds on Ethereum unlocks
        the Pixel Whale with the same number on Polygon — same
@@ -335,6 +338,8 @@
 
        Like the ID card, this reads the pasted address and asks for
        no signature, so it is a convenience, not proof of ownership.
+       It picks your picture and nothing else: your name, coins and
+       scores don't depend on it.
        --------------------------------------------------------- */
 
     const Chain = window.WhaleChain;
@@ -343,7 +348,6 @@
     const PAGE_SIZE = 24;
 
     let sprite = GUEST;
-    let whaleId = null;       /* the whale being played; null = the guest */
     let loadToken = 0;
     let holdings = null;      /* { address, balance, ids: [...] } */
     let checkToken = 0;       /* bumped to abandon a lookup still running */
@@ -388,13 +392,11 @@
     function playAsGuest() {
         loadToken++;                 /* drop any art still on its way */
         sprite = GUEST;
-        whaleId = null;
         els.name.textContent = 'Guest whale';
         els.traits.textContent = GUEST_TEXT;
         setStatus(els.whaleStatus, '');
         markActive(null);
         drawPreview();
-        onWhaleChange();
     }
 
     /* Only ever called with an id the wallet holds. */
@@ -410,13 +412,11 @@
             const s = makeSprite(img);
             if (!s) throw new Error('could not cut out the art');
             sprite = s;
-            whaleId = id;
             writeStore('ssow-road-whale', id);
             els.name.textContent = 'Pixel Whale #' + id;
             els.traits.textContent = describe(whale.traits) || ' ';
             drawPreview();
             setStatus(els.whaleStatus, '');
-            onWhaleChange();
         } catch (err) {
             if (token !== loadToken) return;
             setStatus(els.whaleStatus, 'couldn’t load #' + id + ' — ' + err.message, 'error');
@@ -535,8 +535,7 @@
     }
 
     /* Big wallets: rather than paging through 100+ whales, type the one you
-       want. It's checked on Ethereum (ownerOf) before it's offered, and the
-       server checks again when the run starts. Champ's idea. */
+       want. It's checked on Ethereum (ownerOf) before it's offered. */
     async function pickWhale() {
         const h = holdings;
         if (!h) return;
@@ -587,11 +586,12 @@
     const API = params.get('backend') === 'local' ? 'http://localhost:8787' : (CONFIG.functionUrl || '');
     const online = !!API;
 
-    /* One session per identity: the guest, and each wallet. */
-    let sessions = readStore('ssow-road-sessions', {});
+    /* Your sign-in is sessions.guest. Older ones, each kept under a wallet's
+       address, don't work any more: their names are only read for a note. */
+    const sessions = readStore('ssow-road-sessions', null) || {};
     let account = null;            /* { coins, items: { shield, dash, magnet } } */
     let myBest = null;            /* best score of whoever is playing now */
-    let shownIdentity = null;
+    let shownName = null;
     const bring = { shield: false, dash: false, magnet: false };
 
     const ITEMS = [
@@ -624,25 +624,19 @@
         return data;
     }
 
-    /* A Pixel Whale only counts for the wallet that holds it. */
-    function identity() {
-        if (whaleId !== null && holdings) return { kind: 'wallet', key: holdings.address, wallet: holdings.address };
-        return { kind: 'guest', key: 'guest', wallet: null };
-    }
+    function currentSession() { return sessions.guest || null; }
 
-    function currentSession() { return sessions[identity().key] || null; }
-
-    function saveSession(key, value) {
-        sessions[key] = value;
+    function saveSession(value) {
+        sessions.guest = value;
         writeStore('ssow-road-sessions', sessions);
     }
 
-    function dropSession(key) {
-        delete sessions[key];
+    function dropSession() {
+        delete sessions.guest;
         writeStore('ssow-road-sessions', sessions);
     }
 
-    /* The secret that owns a guest name. Lose it (clear the browser)
+    /* The secret that owns your name. Lose it (clear the browser)
        and the name can't be claimed back. */
     function guestKey() {
         let key = readStore('ssow-road-guest-key', null);
@@ -655,39 +649,24 @@
         return key;
     }
 
-    /* Wallets: no signing. Load a wallet that holds OG whales, give it a
-       name once, and that name is the wallet's for good — so pasting
-       someone else's address can't rename them. Paste it again later and
-       you're straight back in. Guests can rename: their name is tied to a
-       secret key in this browser that nobody else has. */
-    const walletChecked = {};     /* wallet -> 'checking' | 'needs-name' */
-
-    async function signInWallet(wallet) {
-        if (walletChecked[wallet]) return;
-        walletChecked[wallet] = 'checking';
-        setStatus(els.nameStatus, 'looking up this wallet\u2026');
-        try {
-            const res = await api('claim', { kind: 'wallet', wallet: wallet });
-            saveSession(wallet, { token: res.token, username: res.player.username });
-            account = { coins: res.player.coins, items: res.player.items };
-            delete walletChecked[wallet];
-        } catch (err) {
-            walletChecked[wallet] = err.status === 404 ? 'needs-name' : null;
-            if (err.status !== 404) {
-                delete walletChecked[wallet];
-                if (identity().key === wallet) setStatus(els.nameStatus, err.message, 'error');
-                return;
-            }
-        }
-        if (identity().key === wallet) refreshIdentity();
+    /* Names from when a wallet could sign in. They are still theirs on the
+       server, with every coin and score, so say so to whoever had one here. */
+    function showWalletNote() {
+        if (!els.walletNote) return;
+        const names = Object.keys(sessions).filter(function (key) {
+            return /^0x[0-9a-f]{40}$/.test(key) && sessions[key] && typeof sessions[key].username === 'string';
+        }).map(function (key) { return '\u201c' + sessions[key].username + '\u201d'; });
+        els.walletNote.hidden = !names.length;
+        els.walletNote.textContent = !names.length ? ''
+            : names.join(' and ') + (names.length > 1 ? ' are safe, with their' : ' is safe, with its') +
+                ' $CIGAR and scores. Signing in with a wallet is paused, so play under another name for now.';
     }
 
     function refreshIdentity() {
-        const id = identity();
         const sess = currentSession();
         /* a best score belongs to one player: forget it when the player changes */
-        const who = id.key + ':' + (sess ? sess.username : '');
-        if (who !== shownIdentity) { shownIdentity = who; myBest = null; updateRecords(); }
+        const who = sess ? sess.username : '';
+        if (who !== shownName) { shownName = who; myBest = null; updateRecords(); }
         if (!online) {
             els.playerName.disabled = true;
             els.claimName.disabled = true;
@@ -696,23 +675,13 @@
             return;
         }
 
-        const locked = id.kind === 'wallet' && !!sess;    /* a wallet's name never changes */
-        els.playerName.disabled = locked;
-        els.claimName.hidden = locked;
         els.claimName.textContent = sess ? 'Rename' : 'Save';
         if (sess) els.playerName.value = sess.username;
         else if (document.activeElement !== els.playerName) els.playerName.value = '';
 
-        if (id.kind === 'wallet' && !sess) {
-            if (!walletChecked[id.wallet]) { signInWallet(id.wallet); return; }
-            if (walletChecked[id.wallet] === 'checking') return;
-        }
-
         setStatus(
             els.nameStatus,
-            sess ? 'playing as ' + sess.username + (id.kind === 'wallet' ? ' \u00b7 ' + shortAddress(id.wallet) : ' \u00b7 guest')
-                : id.kind === 'wallet' ? 'name this wallet \u2014 it\u2019s permanent, so choose well'
-                    : 'pick a name to get on the board',
+            sess ? 'playing as ' + sess.username : 'pick a name to get on the board',
             sess ? 'ok' : null
         );
         refreshAccount();
@@ -720,15 +689,13 @@
     }
 
     async function refreshAccount() {
-        const id = identity();
         const sess = currentSession();
         if (!online || !sess) { account = null; renderShop(); updateRecords(); return; }
         try {
             const res = await api('me', { token: sess.token });
-            if (identity().key !== id.key) return;
             account = { coins: res.player.coins, items: res.player.items };
         } catch (err) {
-            if (err.status === 401) { dropSession(id.key); refreshIdentity(); return; }
+            if (err.status === 401) { dropSession(); refreshIdentity(); return; }
         }
         renderShop();
         updateRecords();
@@ -738,20 +705,17 @@
         const name = els.playerName.value.trim();
         const why = Rules.checkName(name);
         if (why) { setStatus(els.nameStatus, why, 'error'); return; }
-        const id = identity();
         els.claimName.disabled = true;
         try {
-            const body = id.kind === 'wallet'
-                ? { kind: 'wallet', wallet: id.wallet, username: name }
-                : { kind: 'guest', username: name, guestKey: guestKey() };
-            const res = await api('claim', body);
-            saveSession(id.key, { token: res.token, username: res.player.username });
-            delete walletChecked[id.key];
+            const res = await api('claim', { kind: 'guest', username: name, guestKey: guestKey() });
+            saveSession({ token: res.token, username: res.player.username });
             account = { coins: res.player.coins, items: res.player.items };
             renderShop();          /* the claim already told us your coins: unlock now */
             refreshIdentity();
         } catch (err) {
-            setStatus(els.nameStatus, err.message, 'error');
+            /* "taken" may well be their own, from when a wallet could sign in */
+            const mine = err.status === 409 && readStore('ssow-road-wallet', null);
+            setStatus(els.nameStatus, err.message + (mine ? '. If it is yours from your wallet, it is safe: pick another one for now' : ''), 'error');
         } finally {
             els.claimName.disabled = false;
         }
@@ -837,8 +801,6 @@
             const cells = [
                 ['Leader-rank', '#' + (i + 1)],
                 ['Leader-name', r.username],
-                ['Leader-whale', r.whale_id !== null && r.whale_id !== undefined ? 'Pixel #' + r.whale_id : 'guest whale'],
-                ['Leader-wallet', r.wallet ? shortAddress(r.wallet) : '—'],
                 ['Leader-score', String(r.score)]
             ];
             cells.forEach(function (c) {
@@ -1487,7 +1449,7 @@
        --------------------------------------------------------- */
 
     let state = 'ready';     /* ready starting playing paused dying submitting over */
-    let ticket = null;       /* { runId, seed, loadout, whaleId } — null in practice */
+    let ticket = null;       /* { runId, seed, loadout } — null in practice */
     let practice = false;
     let offerPractice = false;
     let inputs = [];
@@ -1558,7 +1520,7 @@
             showOverlay('Whale Road', 'Ready…', 'Getting your run ticket…', null);
             try {
                 const lo = chosenLoadout();
-                const t = await api('start', { token: sess.token, loadout: lo, whaleId: whaleId });
+                const t = await api('start', { token: sess.token, loadout: lo });
                 ticket = t;
                 practice = false;
                 if (account) ITEMS.forEach(function (i) { if (t.loadout[i.id]) account.items[i.id]--; });
@@ -1571,7 +1533,7 @@
                 }
             } catch (err) {
                 state = 'ready';
-                if (err.status === 401) { dropSession(identity().key); refreshIdentity(); }
+                if (err.status === 401) { dropSession(); refreshIdentity(); }
                 if (err.status === 0) {
                     offerPractice = true;
                     showOverlay('Can’t reach the server', 'Practice?', 'The leaderboard is unreachable right now. Press <kbd>Space</kbd> for a practice run — it won’t be recorded.', 'Practice');
@@ -2002,11 +1964,6 @@
         if (e.key === 'Enter') { e.preventDefault(); pickWhale(); }
     });
 
-    /* Called by the wallet section whenever the whale you'd play changes. */
-    function onWhaleChange() {
-        refreshIdentity();
-    }
-
     /* ---------------------------------------------------------
        Boot
        --------------------------------------------------------- */
@@ -2023,6 +1980,7 @@
 
     playAsGuest();
     renderShop();
+    showWalletNote();
     refreshIdentity();
     updateRecords();
     showOverlay(

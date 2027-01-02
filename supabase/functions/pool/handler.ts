@@ -338,8 +338,11 @@ export function createHandler(db: Any, deps: { now?: () => number; random32?: ()
        Public views, in parts
        ====================================================== */
 
+    /* a player's whale, for the others: the page needs its picture, not its number */
+    function shown(a: Any) { return a && a.kind === 'og' ? { kind: 'og' } : a; }
+
     function pubPerson(p: Any) {
-        return p && { name: p.name, avatar: p.avatar, image: p.image || null, cue: p.cue };
+        return p && { name: p.name, avatar: shown(p.avatar), image: p.image || null, cue: p.cue };
     }
 
     function pubMatch(m: Any) {

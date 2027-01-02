@@ -80,9 +80,9 @@
 
     <div class="Arcade" id="arcade">
 
-        <!-- ============ LEFT: your wallet, your whale ============ -->
+        <!-- ============ LEFT: your whale, your name ============ -->
         <section class="Picker" aria-label="Choose your whale">
-            <p class="Picker-label"><span class="Step">1</span> Your wallet</p>
+            <p class="Picker-label"><span class="Step">1</span> Your whale <span class="Hint">if you hold one</span></p>
 
             <div class="Picker-row">
                 <label class="Visually-hidden" for="walletAddress">Wallet address</label>
@@ -102,6 +102,7 @@
                        placeholder="Not listed? Whale #" inputmode="numeric">
                 <button type="button" id="whalePickGo" class="Btn">Use</button>
             </div>
+            <p class="Picker-note">This only finds your whale&rsquo;s picture, it doesn&rsquo;t sign you in. Signing in with a wallet is paused: names, $CIGAR and scores made that way are safe.</p>
 
             <p class="Picker-label"><span class="Step">2</span> Playing as</p>
 
@@ -122,6 +123,7 @@
                 <button type="button" id="claimName" class="Btn">Save</button>
             </div>
             <p class="Picker-status" id="nameStatus" role="status"></p>
+            <p class="Picker-note Picker-note--mine" id="walletNote" hidden></p>
 
             <dl class="Records">
                 <div><dt>Your best</dt><dd id="bestScore">&mdash;</dd></div>

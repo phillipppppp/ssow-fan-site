@@ -1,7 +1,7 @@
 /* ============================================================
    Whale World — the chat box.
 
-       const chat = WorldChat.start({ bar, town, keep, send, busy, report, hush });
+       const chat = WorldChat.start({ town, keep, send, busy, report, hush });
        chat.may('write')     what the room says about you: 'write', 'read', 'muted' or 'off'
        chat.said({ number, name, badge, text, mine })      somebody said something; false: you have muted them
        chat.no('link')       your message was stopped, and why
@@ -36,8 +36,9 @@
    Escape close it. When the emojis are open, Escape closes only those.
    While you type, all other keys only write.
 
-   On a computer the box sits in the lower left corner. On a phone it is
-   a sheet that opens with the button at the top, right above the keys.
+   On a computer the box sits in the lower left corner, and closed there
+   is a small button. On a phone the button is above the joystick, and the
+   box is a sheet right above the keys.
    ============================================================ */
 
 (function () {
@@ -68,7 +69,7 @@
 
     function start(o) {
         const small = window.matchMedia('(max-width: 520px), (pointer: coarse)'), box = document.getElementById('chat');
-        const button = make('button', { id: 'talk', className: 'Talk', type: 'button', hidden: true }, [picture(['M3 4h14v9.5H9L5 17v-3.5H3z', 'M6.5 7.5h7', 'M6.5 10.2h4.5'])]);
+        const button = make('button', { id: 'talk', className: 'Round Talk', type: 'button', title: 'Open the chat', hidden: true }, [picture(['M3 4h14v9.5H9L5 17v-3.5H3z', 'M6.5 7.5h7', 'M6.5 10.2h4.5'])]);
         const close = make('button', { id: 'chat-close', className: 'Chat-close', type: 'button' }, [picture(['M5 5l10 10', 'M15 5L5 15'])]);
         const list = make('div', { id: 'chat-list', className: 'Chat-list', tabIndex: 0 }), note = make('p', { id: 'chat-note', className: 'Chat-note', hidden: true }), lost = make('p', { id: 'chat-lost', className: 'Chat-note', textContent: GONE, hidden: true });
         const field = make('input', { id: 'chat-text', type: 'text', maxLength: MOST, placeholder: 'Say something', autocomplete: 'off', enterKeyHint: 'send' }), go = make('button', { id: 'chat-send', className: 'Chat-send', type: 'submit', textContent: 'Send' });
@@ -82,7 +83,7 @@
         let held = null, atDoor = false;               /* the key that opened the box, until you let it go */
 
         close.setAttribute('aria-label', 'Close the chat');
-        button.setAttribute('aria-controls', 'chat');
+        button.setAttribute('aria-label', button.title);
         list.setAttribute('role', 'log');
         list.setAttribute('aria-label', 'Messages');
         note.setAttribute('role', 'status');
@@ -94,15 +95,12 @@
         field.setAttribute('aria-label', 'Your message');
         field.setAttribute('autocapitalize', 'sentences');
         box.append(make('div', { className: 'Chat-top' }, [make('p', { className: 'Chat-safe', textContent: SAFE }), close]), list, mutedBy, lost, note, form, only);
-        o.bar.insertBefore(button, o.bar.querySelector('.Sound'));
+        box.before(button);
 
         function show() {
             const on = voice !== 'off';
-            button.hidden = !on;
+            button.hidden = !on || is;                               /* open, the box has its own to close it */
             box.hidden = !on || !is;
-            button.setAttribute('aria-expanded', !box.hidden);
-            button.title = is ? 'Close the chat' : 'Open the chat';
-            button.setAttribute('aria-label', button.title);
             form.hidden = voice !== 'write';
             only.hidden = !ONLY[voice];
             only.textContent = ONLY[voice] || '';
@@ -188,7 +186,7 @@
         }
         mutedBy.addEventListener('click', function () { mutedList(!showsMutes); });
 
-        button.addEventListener('click', function (e) { if (is) { open(false); return; } open(true); if (e.detail) type(); });
+        button.addEventListener('click', type);
         close.addEventListener('click', function () { open(false); });
         /* on a phone a tap on the town brings the joystick back; on a computer the keys walk again */
         o.town.addEventListener('pointerdown', function () { if (is && small.matches) open(false); else field.blur(); });
@@ -295,6 +293,7 @@
             missed: missed,
             open: open, type: type,
             typing: typing,
+            mutes: function (name) { return muted(name); },
             on: function () { return voice !== 'off'; },
             door: function (yes) { atDoor = yes; hint(); },
             top: function () { return !box.hidden && small.matches ? box.getBoundingClientRect().top : window.innerHeight; }

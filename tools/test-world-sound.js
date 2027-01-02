@@ -304,11 +304,13 @@ function play(o, long, d, band) {
                 await b.click('#who');
             });
             await test('page: the sounds are made beside the game, by a worker', async function () { await until('World.sound.inside().made.size >= ' + Make.NAMES.length, 'all sounds'); assert.strictEqual(await b.eval('World.sound.inside().worker'), true); assert.strictEqual(await b.eval('World.sound.inside().made.has("crowd")'), false, 'New Year is only made when it is needed'); });
-            await test('page: one button turns everything off and on again', async function () {
-                await b.click('#mute'); await until('World.sound.inside().ctx.state === "suspended"', 'silence');
-                assert.strictEqual(await b.eval('document.getElementById("mute").getAttribute("aria-label")'), 'Turn the sound on');
+            await test('page: mute is the first thing in the settings, and turns everything off and on again', async function () {
+                await b.click('#mixer'); assert.strictEqual(await b.eval('(function (e) { return e.querySelector("input").id + " " + e.innerText.trim(); })(document.getElementById("mixer-menu").firstElementChild)'), 'mute Mute all sound');
+                await b.click('#mute'); await until('World.sound.inside().ctx.state === "suspended"', 'silence'); assert.strictEqual(await b.eval('document.getElementById("mute").checked'), true);
+                const bar = function () { return b.eval('getComputedStyle(document.getElementById("volume-music")).getPropertyValue("--gold").trim()'); }, grey = await bar();
                 await b.click('#town'); await B.sleep(300); assert.strictEqual(await state(), 'suspended', 'a tap on the town must not turn it on again');
-                await b.click('#mute'); await until('World.sound.inside().ctx.state === "running"', 'the sound');
+                await b.press('KeyM', 30); await until('World.sound.inside().ctx.state === "running"', 'the sound'); assert.strictEqual(await b.eval('document.getElementById("mute").checked'), false, 'the M key and the settings say the same');
+                assert.notStrictEqual(await bar(), grey, 'the bars are grey only while it is muted');
             });
             await test('page: music and sounds have a volume each', async function () {
                 await b.click('#mixer');
@@ -325,10 +327,10 @@ function play(o, long, d, band) {
                 await hide(false); await until('World.sound.inside().ctx.state === "running"', 'the sound');
             });
             await test('page: the choice is remembered, also that it is off', async function () {
-                await b.click('#mute'); await visit();
+                await b.click('#mixer'); await b.click('#mute'); await visit(); assert.strictEqual(await b.eval('document.getElementById("mute").checked'), true);
                 assert.deepStrictEqual(await b.eval('World.sound.volumes()'), { music: 0, sounds: 1, mute: true });
                 await b.click('#who'); await B.sleep(300); assert.strictEqual(await state(), 'none', 'who turned it off hears nothing next time');
-                await b.click('#who'); await b.click('#mute'); await until('World.sound.inside().ctx && World.sound.inside().ctx.state === "running"', 'the sound');
+                await b.click('#who'); await b.click('#mixer'); await b.click('#mute'); await b.click('#mixer'); await until('World.sound.inside().ctx && World.sound.inside().ctx.state === "running"', 'the sound');
             });
             await test('page: at a door you hear the handle, and the door when you go in', async function () {
                 const spot = Map_.doors[0].back;

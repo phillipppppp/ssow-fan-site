@@ -5,7 +5,7 @@ import assert from 'node:assert';
 import http from 'node:http';
 import net from 'node:net';
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,7 +49,9 @@ await new Promise((r) => pictures.once('listening', r));
 const port = await free(), keep = mkdtempSync(path.join(tmpdir(), 'whale-town-')), base = 'http://127.0.0.1:' + port;
 const args = ['-y', WRANGLER, 'dev', '--port', port, '--ip', '127.0.0.1', '--persist-to', keep, '--show-interactive-dev-session=false', '--inspector-port', await free(),
     '--var', '"SECRET:' + SECRET + '"', '--var', '"HOMES:https://ssow-fan-site.vercel.app ' + HOME + '"', '--var', '"IPFS:http://127.0.0.1:' + pictures.address().port + '/"',
-    '--var', '"WORDS_FILIPINO:poop"'], BOTH = ['--var', '"WORDS_ENGLISH:darn"'];
+    '--var', '"WORDS_FILIPINO:poop"'], BOTH = ['--var', '"WORDS_ENGLISH:darn"', '--env-file', '"' + path.join(keep, 'limits.env') + '"'];
+/* the limits of the snowballs: made-up ones, in a file, because of all the quotes in them */
+writeFileSync(path.join(keep, 'limits.env'), "SNOW_LIMITS='" + readFileSync(path.join(ROOT, 'tools/test-snow-limits.json'), 'utf8').trim() + "'\n");
 let log = '', run;
 const begin = (more = BOTH) => { run = spawn('npx', args.concat(more), { cwd: path.join(ROOT, 'cloudflare/whale-town'), shell: true, env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' }, stdio: ['ignore', 'pipe', 'pipe'] }); run.stdout.on('data', (d) => { log += d; }); run.stderr.on('data', (d) => { log += d; }); };
 const end = () => { try { if (process.platform === 'win32') execFileSync('taskkill', ['/pid', String(run.pid), '/t', '/f'], { stdio: 'ignore' }); else run.kill(); } catch { /* it is over */ } };
@@ -124,6 +126,13 @@ try {
         assert.strictEqual(await order({ who: 'a', quiet: Date.now() + MIN }), 200); await until(() => a.got.some((x) => x.chat === 'muted'), 'muted'); assert.strictEqual(await order({ who: 'a', quiet: 'long' }), 403); assert.strictEqual(await order({ who: 'a', quiet: 0 }), 200); await until(() => a.got.at(-1).chat === 'write', 'not any more');
         assert.strictEqual(await order({ chat: 'off' }), 200); await until(() => b.got.some((x) => x.chat === 'off'), 'off'); assert.deepStrictEqual([a.code, b.code], [null, null]); const n = a.all('at').length; b.say([S.x * 10 + 50, S.y * 10, 0, 1]); await until(() => a.all('at').length > n, 'a step'); a.close(); b.close();
     });
+    await test('the snowballs: off until our login server turns them on; then a pick-up, a throw that the other one sees, and off again while whales go on walking', async () => {
+        const order = (what) => turn(undefined, what), snow = (p) => p.got.map((m) => m.snow).filter(Boolean).at(-1); let W = { x: 480, y: 640 }; while (!(Town.snowy(W.x, W.y) && Town.free(W.x, W.y))) W.x += 4;
+        const stand = async (who) => { const p = await line(await pass(who, { snow: false }), { at: null }); p.say([W.x * 10, W.y * 10, 0, 0]); return p; }, a = await stand('sa'), b = await stand('sb'); await until(() => b.all('in')[0], 'a'); a.say({ scoop: 1 }); await until(() => snow(a), 'the no'); assert.strictEqual(snow(a)[0], 0);
+        assert.strictEqual(await turn(undefined, { snow: 'everybody' }, SECRET + 'x'), 403); assert.strictEqual(await order({ snow: 'much' }), 403); assert.deepStrictEqual([await order({ still: 'testers' }), await order({ still: 'everybody' })], [410, 410]); assert.strictEqual(await order({ snow: 'everybody' }), 200); assert.deepStrictEqual([await order({ still: 'everybody' }), await order({ still: 'testers' }), await order({ still: 'much' }), await turn(undefined, { still: 'everybody' }, SECRET + 'x')], [200, 200, 403, 403]); await until(() => snow(a)[0] === 1, 'the switch'); assert.strictEqual(a.all('pace').length, 4);
+        if (new Date().getUTCMonth() % 11 === 0) { a.say({ scoop: 1 }); await until(() => snow(a)[1] === 5, '5 balls'); a.say({ throw: [W.x * 10 + 900, W.y * 10] }); await until(() => b.all('throw')[0], 'the ball'); assert.strictEqual((await until(() => snow(a)[1] === 4 && snow(a), 'one less'))[1], 4); }
+        assert.strictEqual(await order({ snow: 'off' }), 200); await until(() => snow(b)[0] === 0, 'off'); assert.deepStrictEqual([a.code, b.code], [null, null]); a.close(); b.close();
+    });
     await test('a pass that runs out ends the line', async () => {
         const a = await line(await pass('a', { until: Date.now() + 1500 })); assert.strictEqual(await until(() => a.code, 'the end', 14000), 4004);
     });
@@ -132,14 +141,14 @@ try {
         assert.strictEqual(await why(await line(await pass('x'))), 4003); assert.strictEqual(await turn('off'), 200); for (const p of list) assert.strictEqual(await why(p), 4010);
         assert.strictEqual((await line(await pass('w1'))).code, 'refused');
     });
-    await test('a restart: both switches stay as they were, an old order for the chat counts for nothing, and the chat needs both lists of words', async () => {
+    await test('a restart: all switches stay as they were, an old order for the chat counts for nothing, the chat needs both lists of words, and the snowballs their limits', async () => {
         const writes = async (who) => { const p = await line(await pass(who, { tester: true })); await sleep(300); p.say({ say: 'hello' }); await until(() => p.all('said')[0] || p.got.some((m) => m.no) || p.code, 'an answer'); const r = p.all('said')[0] ? 'heard' : p.got.find((m) => m.no)?.no || p.code; p.close(); return r; };
         const again = async (more) => { end(); await until(async () => (await reply('/')) === null, 'the end of it', 10000); await sleep(1000); begin(more); await until(async () => (await reply('/')) !== null, 'the server', 60000); };
         const send = async (body) => (await reply('/switch', { method: 'POST', body })).status; made.at = Math.max(Date.now(), made.at + 1);
         assert.strictEqual(await turn('testers'), 200); made.at++; const on = await seal(SECRET, 'switch', { chat: 'testers', at: made.at }); assert.strictEqual(await send(on), 200); assert.strictEqual(await writes('r1'), 'heard');
         assert.strictEqual(await turn(undefined, { chat: 'off' }), 200); assert.strictEqual(await send(on), 403, 'the old order once more'); assert.strictEqual(await writes('r2'), 'off');
-        assert.strictEqual(await turn(undefined, { chat: 'testers' }), 200); await again(); assert.strictEqual(await writes('r3'), 'heard', 'after the restart');
-        await again([]); assert.strictEqual(await turn(undefined, { chat: 'testers' }), 409, 'one list is missing'); assert.strictEqual(await writes('r4'), 'off');
+        assert.strictEqual(await turn(undefined, { chat: 'testers' }), 200); assert.strictEqual(await turn(undefined, { snow: 'testers' }), 200); await again(); assert.strictEqual(await writes('r3'), 'heard', 'after the restart'); { const p = await line(await pass('r5', { tester: true })); await until(() => p.got.some((m) => m.snow && m.snow[0] === 1), 'the snowballs after the restart'); p.close(); }
+        await again([]); assert.strictEqual(await turn(undefined, { chat: 'testers' }), 409, 'one list is missing'); assert.strictEqual(await writes('r4'), 'off'); assert.strictEqual(await turn(undefined, { snow: 'testers' }), 409, 'no limits'); assert.strictEqual(await turn(undefined, { snow: 'off' }), 200, 'off always works');
     });
     await test('its log names no player, no pass, no whale and nothing that was said', async () => { assert.ok(!/gm from|Nw1|1234|4321|only for tests/.test(log.replace(/env\.SECRET[^\n]*/g, '').replace(/SECRET[^\n]*/g, '')), log.slice(0, 1500)); });
 } catch (e) { failed++; console.log('FAIL  ' + (e.stack || e) + '\n' + log.slice(-2500)); } finally { stop(); }

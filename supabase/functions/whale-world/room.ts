@@ -1,6 +1,6 @@
 // The way to the room at Cloudflare where whales see each other
 // (cloudflare/whale-town). We make the passes for it and turn it on and
-// off, the same for its chat; how the whales walk and what they say never
+// off, the same for its chat and the snowballs; how the whales walk and what they say never
 // comes by here. Only a message that somebody reports does.
 //
 // When something is missing or broken there is no pass, and the player
@@ -39,6 +39,10 @@ export function createRoom(o: { secret: () => string | undefined; url: () => str
         turn: async (mode: Mode) => await order({ mode }) === 200,
         /* the chat. words: it can't, because it has no lists of bad words */
         async talk(mode: Mode): Promise<'ok' | 'words' | 'away'> { const said = await order({ chat: mode }); return said === 200 ? 'ok' : said === 409 ? 'words' : 'away'; },
+        /* the snowballs. limits: it can't, because nobody told it the limits */
+        async snow(mode: Mode): Promise<'ok' | 'limits' | 'away'> { const said = await order({ snow: mode }); return said === 200 ? 'ok' : said === 409 ? 'limits' : 'away'; },
+        /* Are they really on? false: no, they broke in the room. Also true when nobody answers. */
+        still: async (mode: Mode) => await order({ still: mode }) !== 410,
         /* this player may only read until then, from now on. The next passes say it too */
         quiet: async (who: string, until: number) => await order({ who, quiet: until }) === 200
     };

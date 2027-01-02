@@ -4,7 +4,8 @@
 //
 //   admin_login     { password } → a pass that lasts 2 hours
 //   admin_town      is the gate open, do only checked whales count, how
-//                   many are in town
+//                   many are in town. broke: the snowballs were on,
+//                   and turned themselves off
 //   admin_close     { closed }
 //   admin_check     { on }: only whales in checked wallets count from
 //                   now on. Not while something it needs doesn't work:
@@ -15,6 +16,8 @@
 //   admin_tester    { id, tester }
 //   admin_chat      { mode }: the chat, a switch of its own. late: as above,
 //                   then it is over within 7 minutes
+//   admin_snow      { mode }: the snowballs, a switch of their own. late:
+//                   as above
 //   admin_quiet     { id, time }: hour, day, week or ever: this player may
 //                   only read in the chat until then; null: may write
 //                   again. late: it counts within 5 minutes
@@ -120,7 +123,12 @@ export function createAdmin(o: {
     const players = (args: Any) => run('ww_admin_players', { p_whale: null, p_id: null, p_text: null, p_read: null, p_look: null, p_offset: 0, p_now: iso(now()), ...args });
 
     const ACTIONS: Record<string, (b: Any) => Promise<unknown>> = {
-        admin_town: async () => ({ now: now(), ...await run('ww_admin_town', { p_now: iso(now()) }) }),
+        admin_town: async () => {
+            const t = await run('ww_admin_town', { p_now: iso(now()) });
+            /* the room turns the snowballs off by itself when something goes wrong in them */
+            const broke = isMode(t.snow) && t.snow !== 'off' && o.room.ready() && !await o.room.still(t.snow);
+            return { now: now(), ...t, ...broke ? { snow: 'off' } : {}, broke };
+        },
         admin_close: async (b) => { await run('ww_mark', { p_what: 'closed', p_at: b.closed === true ? iso(now()) : null }); return { ok: true }; },
         admin_check: async (b) => {
             const wrong = b.on === true ? await o.problems() : [];
@@ -145,6 +153,18 @@ export function createAdmin(o: {
             if (!o.room.ready()) throw new No(409, 'not_ready', 'This isn’t set up yet. Nothing has changed.');
             const said = await o.room.talk(b.mode);
             if (said === 'words') throw new No(409, 'not_ready', 'The lists of bad words aren’t at Cloudflare yet. Nothing has changed.');
+            if (said !== 'ok') throw new No(409, 'not_ready', 'Cloudflare doesn’t answer right now. Nothing has changed, please try again in a minute.');
+            await set();
+            return { ok: true, late: false };
+        },
+        /* The same for the snowballs. An older room, that doesn't know them yet, says no. */
+        admin_snow: async (b) => {
+            if (!isMode(b.mode)) throw bad('Off, testers or everybody?');
+            const set = () => run('ww_snow_set', { p_mode: b.mode, p_now: iso(now()) });
+            if (b.mode === 'off') { await set(); return { ok: true, late: o.room.ready() && await o.room.snow('off') !== 'ok' }; }
+            if (!o.room.ready()) throw new No(409, 'not_ready', 'This isn’t set up yet. Nothing has changed.');
+            const said = await o.room.snow(b.mode);
+            if (said === 'limits') throw new No(409, 'not_ready', 'The limits for the snowballs aren’t at Cloudflare yet. Nothing has changed.');
             if (said !== 'ok') throw new No(409, 'not_ready', 'Cloudflare doesn’t answer right now. Nothing has changed, please try again in a minute.');
             await set();
             return { ok: true, late: false };

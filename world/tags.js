@@ -72,6 +72,7 @@
                 if (!w.tag) return;
                 let t = all.get(w);
                 if (!t) { t = tag(); all.set(w, t); box.append(t.element); }
+                t.of = w;
                 t.set(w.tag);
                 speak(t, w, now);
                 t.element.classList.toggle('is-mine', w === me);
@@ -100,6 +101,7 @@
                 t.y = y;
                 t.element.classList.toggle('is-away', !to);
                 t.element.style.transform = 'translate(' + Math.round(t.x + t.aside) + 'px,' + Math.round(y - t.lift) + 'px) translate(-50%,-100%)';
+                t.of.roof = y - t.lift - t.high;       /* here the name ends, or the bubble over it: for the word of a hit, see snow.js */
             });
             bubbles(seen, past);
         }
@@ -139,6 +141,7 @@
                 if (low - b.high < EDGE) low = first;
                 placed.push({ x: x, wide: b.wide, top: low - b.high, low: low });
                 [b.rise, b.speed] = b.rise === undefined ? [first - low, 0] : glide(b.rise, b.speed, first - low, past);
+                t.of.roof = first - b.rise - b.high;
                 b.element.style.zIndex = 40 - Math.min(i, 30);
                 b.element.style.setProperty('--tail', Math.round(Math.max(16 - b.wide / 2, Math.min(b.wide / 2 - 16, name - x))) + 'px');
                 b.element.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(first - b.rise) + 'px) translate(-50%,-100%)';

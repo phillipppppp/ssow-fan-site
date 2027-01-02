@@ -1,0 +1,55 @@
+/* ============================================================
+   Whale World — the button to pick up snow, and the short lines that
+   help with it (snow.js). Loaded after items.css.
+   ============================================================ */
+
+/* on phones, lower right: its place is kept free in world.css */
+.Scoop {
+    position: fixed;
+    right: calc(14px + env(safe-area-inset-right));
+    bottom: calc(var(--foot) + var(--low) + env(safe-area-inset-bottom));
+    display: none;
+    place-items: center;
+    width: 72px;
+    height: 72px;
+    padding: 0;
+    background: var(--paper);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: 50%;
+    box-shadow: 2px 2px 0 var(--shadow-ink);
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+.has-touch.is-inside .Scoop:not([hidden]) { display: grid; }
+.has-touch:has(#chat:not([hidden])) .Scoop { visibility: hidden; }
+.Scoop canvas { width: 48px; height: 48px; image-rendering: pixelated; pointer-events: none; }
+.Scoop.is-off canvas { opacity: 0.4; }
+.Scoop:active { background: var(--paper-2); box-shadow: none; transform: translate(1px, 1px); }
+
+.Slot canvas { transition: opacity 0.15s; }
+.Slot.is-resting canvas { opacity: 0.45; }
+
+.Snow-note {
+    z-index: 4;                                       /* over an open profile, on a phone held sideways */
+    position: fixed;
+    left: 50%;
+    bottom: calc(84px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: min(30rem, calc(100vw - 24px));
+    margin: 0;
+    padding: 6px 14px;
+    font-weight: 800;
+    text-align: center;
+    color: var(--text);
+    background: var(--paper);
+    border: var(--line-thin) solid var(--ink);
+    border-radius: 18px;
+    box-shadow: 2px 2px 0 var(--shadow-ink);
+    pointer-events: none;
+}
+body:not(.is-inside) .Snow-note, .Snow-note[hidden] { display: none; }
+.has-touch .Snow-note { bottom: calc(var(--foot) + var(--low) + var(--stick) + 76px + env(safe-area-inset-bottom)); }
+@media (max-height: 420px) { .has-touch .Snow-note { top: 62px; bottom: auto; } }

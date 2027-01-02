@@ -347,18 +347,18 @@
             el('p', '', plural(r.here, 'whale is', 'whales are') + ' walking around right now. ' + plural(r.players, 'player has', 'players have') + ' logged in, ' + Number(r.names).toLocaleString('en-US') + ' of them ' + (r.names === 1 ? 'has' : 'have') + ' a name.'),
             el('p', 'Wa-meta', 'To keep one player out, take the holder role away in Discord. The town notices that within 17 minutes.')];
         reportTab(r);
-        $('town').replaceChildren(together(r, part), chat(r, part),
+        $('town').replaceChildren(together(r, part), chat(r, part), snowballs(r, part),
             r.closed ? part('The town square is closed', about, 'Open the town square', 'Open the town square for everybody again?', 'Yes, open it', 'admin_close', { closed: false })
                 : part('The town square is open', about, 'Close the town square', 'Close the town square? Nobody can come in, and whoever is inside is back at the entrance within 5 minutes. Somebody with a changed page can still walk among the others for up to 7 minutes: to stop that at once, turn seeing each other off first.', 'Yes, close it', 'admin_close', { closed: true }),
             r.check ? part('Only whales in checked wallets count', [el('p', '', 'Players show that a wallet is theirs with a code in their OpenSea bio, and pick one of the OG whales in it.')], 'Let players type their number again', 'Whoever has the holder role can type any whale number then, and nobody checks it. The checked wallets stay saved.', 'Yes, let them type', 'admin_check', { on: false })
                 : part('Players type the number of their whale', [el('p', '', 'Nobody checks it, so their profile says “not verified”.')], 'Count only checked whales', 'Whoever has no checked wallet yet is back at the entrance within 5 minutes, and gets a code for the OpenSea bio there. First we try whether OpenSea and the SSoW indexer answer.', 'Yes, only checked whales', 'admin_check', { on: true }));
     }
 
-    /* the buttons of a switch with three places, without the one where it is. late: what to say when Cloudflare didn't hear it */
-    function choices(box, is, action, late) {
+    /* the buttons of a switch with three places, without the one where it is. late: what to say when Cloudflare didn't hear it. always: this one is there all the same */
+    function choices(box, is, action, late, always) {
         const acts = box.querySelector('.Wa-actions'), status = box.querySelector('.Wa-status');
         return function (mode, label, question, yes) {
-            if (is === mode) return;
+            if (is === mode && mode !== always) return;
             acts.append(asking(box, label, question, yes, status, async function () {
                 const did = await ask(action, { mode: mode });
                 await load(town);
@@ -376,6 +376,18 @@
         to('off', 'Turn the chat off', 'Nobody can chat any more, at once?', 'Yes, chat off');
         to('testers', 'Chat for testers', 'Testers can chat, at once. Nobody else sees it.', 'Yes, testers can chat');
         to('everybody', 'Chat for everybody', 'Everybody who sees other whales can chat too.', 'Yes, everybody can chat');
+        return box;
+    }
+
+    /* So have the snowballs. */
+    function snowballs(r, part) {
+        const NOW = { off: 'The snowballs are off', testers: 'Only testers can throw snowballs', everybody: 'Everybody in town can throw snowballs' }, is = r.snow || 'off';
+        const box = part(NOW[is], [el('p', '', r.broke ? 'Something went wrong in the snowballs, so they turned themselves off. Walking and the chat go on. They stay off until you turn them on again.' : is === 'off' ? 'Nobody can pick up snow or throw it.' : 'While there is snow in the town, players pick it up and throw it at each other. It only makes a puff and a word. Everybody can turn off being hit in their profile, and then can’t throw either.'),
+            r.together === 'off' ? el('p', 'Wa-meta', 'It only works while whales see each other, and that is off right now.') : el('p', 'Wa-meta', 'Turning it off doesn’t stop whales from seeing each other, or the chat.')]);
+        const to = choices(box, is, 'admin_snow', 'It is off, but Cloudflare didn’t answer. Whoever throws right now still can for up to 7 minutes.', 'off');
+        to('off', 'Turn the snowballs off', 'Nobody can throw any more, at once?', 'Yes, snowballs off');
+        to('testers', 'Snowballs for testers', 'Testers can throw at each other, at once. Nobody else sees it.', 'Yes, testers can throw');
+        to('everybody', 'Snowballs for everybody', 'Everybody who sees other whales can throw at them, and be hit.', 'Yes, everybody can throw');
         return box;
     }
 

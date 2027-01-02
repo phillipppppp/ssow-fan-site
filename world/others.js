@@ -24,9 +24,13 @@
    were here just now; gap: so many ms you heard nothing, null for the
    first line of this page. pass(): please get a new pass, ours is too old.
 
+   snow: { may(yes, balls, holds, wait, open, pace), threw(whale, x, y),
+   struck(whale, word, x, y, by) }, see snow.js.
+   others.hits(yes): snowballs can hit you. others.scoop(yes) begins to pick up snow or lets go, others.toss(x, y) throws; false when there is no line.
+
    A quiet line can be lost without a word: a router forgets it, a laptop
-   sleeps, a phone is locked. So we ask the room now and then whether it
-   is there (PING), and without an answer we open a new line.
+   sleeps, a phone is locked. So we ask now and then (PING), and without
+   an answer we open a new one.
 
    The room is ours, at Cloudflare (cloudflare/whale-town, there you find
    what is said on the line). It only tells names and looks, no numbers
@@ -72,6 +76,7 @@
     function start(o) {
         const now = o.now || function () { return performance.now(); }, random = o.random || Math.random;
         const chat = o.chat || { may: function () {}, said: function () {}, no: function () {}, sealed: function () {}, lost: function () {}, missed: function () {} };
+        const snow = o.snow || { may: function () {}, threw: function () {}, struck: function () {} };
         const time = o.time || Date.now;                         /* a clock that also goes on while the computer sleeps */
         const pass = o.pass || function () {};
         const open = o.open || function (url, words) { return new WebSocket(url, words); };
@@ -84,6 +89,7 @@
         let hold = 0;                    /* until then the others stay after a broken line */
         let said = '', saidAt = 0, doubts = [];
         let heard = null;                /* when the room last said anything, by that clock; null: never on this visit */
+        let plays = false;               /* the room: are there snowballs for you? */
         let gone = 0, tells = false;     /* without a line since when, or 0; do you know it? */
 
         /* ---------- the line ---------- */
@@ -106,7 +112,7 @@
             line.ws.send(JSON.stringify({ pass: way.pass }));
         }
         function connect() {
-            const mine = line = { ws: null, at: now(), open: 0, url: way.url, pass: way.pass, told: false, first: true, asked: 0, may: PONG, heard: time() };
+            const mine = line = { ws: null, at: now(), open: 0, url: way.url, pass: way.pass, told: false, first: true, asked: 0, may: PONG, heard: time(), snows: 0 };
             if (!gone) gone = now();
             try { mine.ws = open(way.url, ['whale-town', way.pass]); } catch (e) { broken(0); return; }
             mine.ws.onopen = function () { if (line !== mine) return; mine.open = now(); mine.heard = time(); said = ''; saidAt = 0; doubts = []; if (way) renew(); if (line === mine) { say(); mine.ws.send('{"missed":1}'); } };
@@ -163,12 +169,14 @@
             const me = o.me(), t = now();
             if (!me || !line || !line.open || !now_ && t - saidAt < SAY || line.ws.bufferedAmount > 2000) return;
             if (doubts.length && t - doubts[doubts.length - 1] < DOUBT) return;
-            const text = JSON.stringify([Math.round(me.x * 10), Math.round(me.y * 10), Math.max(0, WAYS.indexOf(me.way)), me.move === 'walk' && !still ? 1 : 0]);
+            const text = words(still);
             if (text === said) return;
             line.ws.send(text);
             said = text;
             saidAt = t;
         }
+
+        function words(still) { const me = o.me(); return me ? JSON.stringify([Math.round(me.x * 10), Math.round(me.y * 10), Math.max(0, WAYS.indexOf(me.way)), me.move === 'walk' && !still ? 1 : 0]) : ''; }
 
         function talk(text) {
             if (!line || !line.open) return false;
@@ -179,6 +187,25 @@
         function report(number) {
             if (!line || !line.open) return false;
             line.ws.send(JSON.stringify({ report: number }));
+            return true;
+        }
+
+        /* Snow: first where you stand, because the room looks whether there is any. The room counts these in its
+           answers: one from before the last says nothing new. */
+        function white(what, where) {
+            if (!line || !line.open) return false;
+            if (where) say(true);
+            line.snows++;
+            line.ws.send(JSON.stringify(what));
+            return true;
+        }
+        function scoop(yes) { return white({ scoop: yes ? 1 : 0 }, true); }
+        function hits(yes) { return white({ hits: yes ? 1 : 0 }); }
+        /* The room turns your whale by itself, so while you stand there is nothing more to say: that saves every second message */
+        function toss(x, y) {
+            const map = o.map(), on = function (v, most) { return Math.round(Math.max(0, Math.min(most, v)) * 10); }, now_ = words(), same = function (t) { return t.replace(/\d,(\d)]$/, '$1'); };
+            if (!white({ 'throw': [on(x, map.w), on(y, map.h)] })) return false;
+            if (said && same(said) === same(now_)) said = now_;
             return true;
         }
 
@@ -202,11 +229,18 @@
             list(m.look).forEach(function (l) { if (all.has(l[0]) && typeof l[1] === 'string') look(all.get(l[0]), l[1], l[2]); });
             if (VOICES.includes(m.chat)) chat.may(m.chat);
             /* the news before the answer may have come first: what counts is how long it was quiet before this line */
-            if (line.gap === undefined) line.gap = gap;
+            if (line.gap === undefined) { line.gap = gap; if (plays && !m.snow) snow.may(plays = false, 0); }
             if (m.missed !== undefined) chat.missed({ list: Array.isArray(m.missed) ? list(m.missed).map(old).filter(Boolean) : null, gap: line.gap });
             list(m.said).forEach(spoken);
             if (typeof m.no === 'string') chat.no(m.no);
             list(m.report).forEach(function (r) { chat.sealed(r[0], typeof r[1] === 'string' ? r[1] : null); });
+            if (Array.isArray(m.pace) && m.pace.length === 4 && m.pace.every(function (n) { return Number.isInteger(n) && n > 0 && n < 60000; })) line.pace = m.pace;
+            if (Array.isArray(m.snow) && m.snow.every(Number.isInteger) && (m.snow[2] === line.snows || !m.snow[0])) snow.may(plays = m.snow[0] === 1, Math.max(0, Math.min(99, m.snow[1])), m.snow[3] === 1, Math.max(0, Math.min(60, m.snow[4] || 0)), m.snow[5] !== 0, line.pace);
+            list(m['throw']).forEach(function (b) { const one = all.get(b[0]), at = spot([b[1], b[2], 0, 0]); if (one && one.shows && at) snow.threw(one.w, at.x, at.y); });
+            list(m.hit).forEach(function (h) {
+                const who = function (id) { const one = all.get(id); return id === 0 ? o.me() : one && one.shows ? one.w : null; }, w = who(h[0]), at = spot([h[2], h[3], 0, 0]);
+                if (w && at && Number.isInteger(h[1])) snow.struck(w, h[1], at.x, at.y, who(h[4]));
+            });
             (Array.isArray(m.out) ? m.out : []).forEach(drop);
             if (m.back) {
                 const t = now();
@@ -326,10 +360,11 @@
         }
 
         return {
-            town: town, step: step, talk: talk, report: report,
+            town: town, step: step, talk: talk, report: report, scoop: scoop, toss: toss, hits: hits,
+            line: function () { return !!(line && line.open); },
             open: function () { return !!way; },                 /* is there a way into the room? */
             rest: function () { say(true, true); }, pulse: pulse, wake: wake,
-            leave: function () { way = null; waits = asks = tells = false; tries = 0; next = 0; gone = 0; heard = null; cut(); clear(); }
+            leave: function () { way = null; waits = asks = tells = plays = false; tries = 0; next = 0; gone = 0; heard = null; cut(); clear(); }
         };
     }
 

@@ -1,0 +1,88 @@
+/* ============================================================
+   Whale World — the bar with your items (items.js), at the bottom in
+   the middle: six slots and the bag button.
+
+   has-items: the bar is there. Then the parts beside it make room.
+
+   The corner in the upper left, below the button with your name, stays
+   free: 150 x 60 pixels. tools/test-world-items.js looks after it.
+   ============================================================ */
+
+.Items {
+    --slot: 54px;
+    position: fixed;
+    left: 50%;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    display: flex;
+    gap: 6px;
+    -webkit-user-select: none;
+    user-select: none;
+}
+.has-touch .Items { --slot: min(46px, calc((100vw - 18px) / 7)); }      /* a finger needs 44 */
+body:not(.is-inside) .Items { display: none; }
+
+.Slots { display: flex; border-radius: var(--radius-sm); box-shadow: 3px 3px 0 var(--shadow-ink); }
+
+.Slot, .Bag {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: var(--slot);
+    height: var(--slot);
+    padding: 0;
+    background: var(--paper);
+    border: var(--line-thin) solid var(--ink);
+    touch-action: manipulation;
+}
+.Slot + .Slot { margin-left: calc(-1 * var(--line-thin)); }
+.Slot:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.Slot:last-child { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.Bag { border-radius: var(--radius-sm); box-shadow: 3px 3px 0 var(--shadow-ink); }
+:is(.Slot, .Bag):hover, .Bag:active { background: var(--paper-2); }
+
+/* the one in your hand */
+.Slot[aria-pressed=true] { z-index: 1; background: var(--paper-2); box-shadow: inset 0 0 0 3px var(--gold); }
+
+/* where there are keys, the picture leaves the upper left corner to them */
+.Items canvas { width: 32px; height: 32px; margin: 9px 0 0 9px; image-rendering: pixelated; }
+.has-touch .Items canvas { margin: 0; }
+
+/* the key, and how many there are */
+.Items kbd { position: absolute; top: 3px; left: 6px; font: inherit; font-size: 0.78rem; font-weight: 900; line-height: 1.1; color: var(--text-2); }
+.Items b {
+    position: absolute;
+    right: 4px;
+    bottom: 1px;
+    font-size: 0.95rem;
+    font-weight: 900;
+    line-height: 1.1;
+    color: var(--text);
+    text-shadow: 1px 0 var(--paper), -1px 0 var(--paper), 0 1px var(--paper), 0 -1px var(--paper), 1px 1px var(--paper), -1px -1px var(--paper), 1px -1px var(--paper), -1px 1px var(--paper);
+}
+.has-touch .Items kbd { display: none; }
+
+/* ---------- what is beside it makes room ---------- */
+
+.has-items .Hint { bottom: calc(84px + env(safe-area-inset-bottom)); }
+
+/* the chat above the bar, where both don't fit next to each other. On a phone it is a sheet over everything here. */
+@media (max-width: 1100px) and (min-width: 521px) and (pointer: fine) {
+    .has-items .Chat { bottom: calc(86px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 860px) and (pointer: fine) {
+    .has-items .Hint { left: auto; right: 16px; bottom: 142px; transform: none; }
+}
+@media (max-width: 639px) {
+    .has-items { --low: 68px; }
+    .has-items.has-touch { --low: 52px; }
+}
+
+/* the line that others can see you: beside the free corner, or below it */
+@media (max-width: 1060px) {
+    .has-items .Seen { left: calc(172px + env(safe-area-inset-left)); right: calc(14px + env(safe-area-inset-right)); width: auto; max-width: 44rem; transform: none; }
+}
+@media (max-width: 639px) {
+    .has-items .Seen { left: 10px; right: 10px; top: calc(134px + env(safe-area-inset-top)); }
+}

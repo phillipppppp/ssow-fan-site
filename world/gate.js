@@ -709,7 +709,7 @@
                 own.wallets.length ? item('My wallets', walletsCard) : null,
                 line('Logged in with Discord as @' + own.as + '.')
             ];
-            menu.replaceChildren.apply(menu, parts.concat(item(ticket ? 'Sign out' : 'To the entrance', signOut), ticket ? item('Sign out on all my devices', function () { signOut(true); }) : null).filter(Boolean));
+            menu.replaceChildren.apply(menu, parts.concat(o.more ? o.more() : null, item(ticket ? 'Sign out' : 'To the entrance', signOut), ticket ? item('Sign out on all my devices', function () { signOut(true); }) : null).filter(Boolean));
             if (focus) { const same = Array.from(menu.querySelectorAll('button')).find(function (b) { return b.textContent === focus; }); if (same) same.focus(); }
         }
         /* the profile stays open and shows how it is now */

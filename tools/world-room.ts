@@ -16,11 +16,12 @@
 
 import { createRequire } from 'node:module';
 import { createRoom } from '../cloudflare/whale-town/room.js';
+import { limitsOf, winterOf } from '../cloudflare/whale-town/snow.js';
 import { createRules } from '../cloudflare/whale-town/chat-rules.js';
 import { lookOf } from '../cloudflare/whale-town/look.js';
 import { seal, unseal } from '../supabase/functions/whale-world/pass.js';
 
-const require = createRequire(import.meta.url), Town = require('../world/map.js'), Game = require('../world/game.js'), Words = require('./world-words.js');
+const require = createRequire(import.meta.url), Town = require('../world/map.js'), Game = require('../world/game.js'), Sky = require('../world/sky.js'), Words = require('./world-words.js'), Limits = require('./world-snow.js');
 const KEPT = (Deno.env.get('LOCALAPPDATA') ?? Deno.env.get('TMPDIR') ?? '/tmp') + '/whale-world/looks';
 const OTHER = Deno.env.get('WORLD_IPFS');
 const TICK = 200, MINUTE = 60000, PAUSE = 400;
@@ -52,7 +53,8 @@ const inTurn = (number: number) => { const mine = busy.then(() => look(number));
 export function homeRoom(o: { now: () => number; home: (origin: string) => string | null; crowd: boolean }) {
     const rules = createRules(Words.read());
     const secret = crypto.randomUUID() + crypto.randomUUID();
-    const room = createRoom({ now: Date.now, map: Town, speed: Game.SPEED, look: inTurn, seats: o.crowd ? CROWD.length + 10 : 0, rules,
+    let bad = false;                     /* the snowballs break, to try what happens then */
+    const room = createRoom({ now: Date.now, map: Town, speed: Game.SPEED, look: inTurn, seats: o.crowd ? CROWD.length + 10 : 0, rules, winter: (t: number) => { if (bad) throw new Error('broken on purpose'); return winterOf(Sky)(t); }, limits: limitsOf(Limits.read()),
         seal: (what: Record<string, number>) => { const late = o.now() - Date.now(); return seal(secret, 'report', { ...what, said: what.said + late, at: what.at + late }); } });
     if (o.crowd) room.turn('everybody');
     const timer = setInterval(() => room.tick(), TICK);
@@ -91,13 +93,46 @@ export function homeRoom(o: { now: () => number; home: (origin: string) => strin
         /* where people meet: by the fountain, where everybody arrives, on the round floor and at the doors */
         const spots = [Town.start, Town.start, { x: 480, y: 660 }, { x: 960, y: 700 }, ...Town.doors.map((d: { back: { x: number; y: number } }) => d.back)];
         const place = () => { const s = any(spots); for (let n = 0; n < 40; n++) { const p = { x: s.x + (Math.random() - 0.5) * 300, y: s.y + (Math.random() - 0.5) * 130 }; if (Town.free(p.x, p.y)) return p; } return s; };
+        /* where the real players are: the first pretend whale hears it like everybody */
+        const names = new Set(CROWD.map((c) => c[0])), players = new Map<string, { x: number; y: number }>();
+        const watch = (t: string) => {
+            const m = JSON.parse(t);
+            for (const p of m.in ?? []) if (!names.has(p[1])) players.set(p[0], { x: p[3] / 10, y: p[4] / 10 });
+            for (const p of m.at ?? []) if (players.has(p[0])) players.set(p[0], { x: p[1] / 10, y: p[2] / 10 });
+            for (const id of m.out ?? []) players.delete(id);
+        };
         const all = CROWD.map(([name, whale], i) => {
             const p = place(), w = Game.whale(Math.round(p.x), Math.round(p.y));
             const pass = () => ({ who: who?.[i] ?? 'crowd ' + i, name, badge: i === 3, whale, unseen: false, tester: false, at: Date.now(), until: Date.now() + 7 * MINUTE });
-            const seat = room.come({ send(t: string) { if (!i) heard(t); }, close() {} }, pass());
-            return { w, seat, pass, to: p, rest: 1000 + Math.random() * 6000, stuck: 0, said: '' };
+            const seat = room.come({ send(t: string) { if (!i) { heard(t); watch(t); } }, close() {} }, pass());
+            return { w, seat, pass, to: p, rest: 1000 + Math.random() * 6000, stuck: 0, said: '', plays: false };
         });
         crowd = all;
+        /* every few seconds one of them comes near a player and throws at them, from near by or from far away */
+        Deno.unrefTimer(setInterval(() => {
+            const you = any([...players.values()]);
+            if (!you) return;
+            const far = (a: { w: { x: number; y: number } }) => Math.hypot(a.w.x - you.x, a.w.y - you.y), free = all.filter((a) => !a.plays), here = free.filter((a) => far(a) < 210 && far(a) > 40 && Town.snowy(a.w.x, a.w.y) && a.w.move !== 'walk');
+            if (here.length) { play(any(here), you); return; }
+            const next = free.sort((a, b) => far(a) - far(b))[0];
+            for (let n = 0; next && n < 60; n++) { const p = { x: you.x + (Math.random() - 0.5) * 400, y: you.y + (Math.random() - 0.5) * 120 }, d = Math.hypot(p.x - you.x, p.y - you.y); if (d > 60 && d < 205 && Town.free(p.x, p.y) && Town.snowy(p.x, p.y)) { next.to = p; next.rest = 0; break; } }
+        }, 8000));
+        /* now and then one of them picks up snow and throws it at somebody near, or just away */
+        // deno-lint-ignore no-explicit-any
+        const play = (a: any, me?: { x: number; y: number }) => {
+            const later = (ms: number, does: () => void) => Deno.unrefTimer(setTimeout(does, ms));
+            a.plays = true;
+            a.rest = 7000;
+            later(400, () => room.hear(a.seat, '{"scoop":1}'));
+            later(700, () => room.hear(a.seat, '{"scoop":0}'));
+            for (let i = 0; i < 4; i++) later(1300 + i * 1300, () => {
+                /* at the player where they are by now, and not every ball is a good one */
+                const you = me && [...players.values()].find((p) => Math.hypot(p.x - a.w.x, p.y - a.w.y) < 215);
+                const near = you ? [{ w: { x: you.x + (Math.random() - 0.5) * 50, y: you.y - 30 + (Math.random() - 0.5) * 30 } }] : all.filter((b) => b !== a && Math.hypot(b.w.x - a.w.x, b.w.y - a.w.y) < 200), to = near.length ? any(near).w : { x: a.w.x + (Math.random() - 0.5) * 300, y: a.w.y + (Math.random() - 0.5) * 120 };
+                room.hear(a.seat, JSON.stringify({ throw: [to.x, to.y].map((v, k) => Math.round(Math.max(0, Math.min(k ? Town.h : Town.w, v)) * 10)) }));
+            });
+            later(6500, () => { a.plays = false; });
+        };
         const WAYS = ['right', 'left', 'down', 'up'];
         let last = Date.now(), n = 0;
         Deno.unrefTimer(setInterval(() => {
@@ -110,6 +145,7 @@ export function homeRoom(o: { now: () => number; home: (origin: string) => strin
                 else if (far < 6 || a.stuck > 700) { a.rest = 1500 + Math.random() * 9000; a.stuck = 0; a.to = place(); Game.step(a.w, { x: 0, y: 0 }, past, Town); }
                 /* like with the arrow keys: along the longer way first, then the rest */
                 else { const long = Math.abs(dx) > 6 && (Math.abs(dy) <= 6 || a.w.way === 'right' || a.w.way === 'left' || Math.abs(dx) > Math.abs(dy) * 2); Game.step(a.w, long ? { x: Math.sign(dx), y: Math.abs(dy) > 40 ? Math.sign(dy) : 0 } : { x: 0, y: Math.sign(dy) }, past, Town); a.stuck = Math.hypot(a.w.x - x, a.w.y - y) < past * 0.02 ? a.stuck + past : 0; }
+                if (a.rest > 5000 && !a.plays && Math.random() < 0.012 && Town.snowy(a.w.x, a.w.y)) play(a);
                 if (n % 4) continue;
                 const text = JSON.stringify([Math.round(a.w.x * 10), Math.round(a.w.y * 10), WAYS.indexOf(a.w.way), a.w.move === 'walk' ? 1 : 0]);
                 if (text !== a.said) room.hear(a.seat, a.said = text);
@@ -121,7 +157,7 @@ export function homeRoom(o: { now: () => number; home: (origin: string) => strin
     // deno-lint-ignore no-explicit-any
     function obey(order: any): number {
         const at = order.at - (o.now() - Date.now());
-        if (order.who) room.quiet(order.who, order.quiet - (o.now() - Date.now()), at); else if (order.chat) return room.talk(order.chat, at) ? 200 : 409; else room.turn(order.mode);
+        if (order.who) room.quiet(order.who, order.quiet - (o.now() - Date.now()), at); else if (order.chat) return room.talk(order.chat, at) ? 200 : 409; else if (order.still) return room.snows() === 'off' ? 410 : 200; else if (order.snow) { bad = false; return room.snow(order.snow, at) ? 200 : 409; } else room.turn(order.mode);
         return 200;
     }
 
@@ -136,7 +172,7 @@ export function homeRoom(o: { now: () => number; home: (origin: string) => strin
     }
 
     return {
-        walk, fill, chatter, talk: (mode: string) => room.talk(mode),
+        walk, fill, chatter, talk: (mode: string) => room.talk(mode), snow: (mode: string): boolean => room.snow(mode), broken: () => { bad = true; },
         deps: {
             secret: () => secret, url: () => 'http://localhost:8080',      /* the page goes to where it came from itself: see world.js */
             ask: async (_: string, init: RequestInit) => { const order = await unseal(secret, 'switch', init.body); return new Response(null, { status: order ? obey(order) : 403 }); }

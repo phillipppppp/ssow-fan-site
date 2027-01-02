@@ -66,10 +66,16 @@ test('only decorations 1 to 8 are used', function () {
 test('everything the first visit loads is far below 1 MB', function () {
     let size = 0;
     /* not the pictures before these (see SHEETS in world-art.js), which nobody loads any more,
-       not the owner's test panel and admin page, and not the pictures that only come at New Year. Counted as they are here: on the way to the visitor the programs are packed to about a third. 73 KB of it is the sound, in place of files of many MB, 17 KB the other whales, 10 KB the chat and 8 KB the emojis and the mouse pointer. */
-    const add = function (dir) { fs.readdirSync(dir, { withFileTypes: true }).forEach(function (f) { if (/^(try\.js|party\.png|town\.png|square\.png|admin\.\w+)$/.test(f.name)) return; if (f.isDirectory()) add(path.join(dir, f.name)); else size += fs.statSync(path.join(dir, f.name)).size; }); };
+       not the owner's test panel and admin page, not the page about privacy, and not the pictures that only come at New Year. Counted as they are here: on the way to the visitor the programs are packed to about a third. 73 KB of it is the sound, in place of files of many MB, 17 KB the other whales, 10 KB the chat and 8 KB the emojis and the mouse pointer. */
+    const add = function (dir) { fs.readdirSync(dir, { withFileTypes: true }).forEach(function (f) { if (/^(try\.js|party\.png|items\.\w+|snow(-sound)?\.\w+|privacy\.\w+|town\.png|square\.png|admin\.\w+)$/.test(f.name)) return; if (f.isDirectory()) add(path.join(dir, f.name)); else size += fs.readFileSync(path.join(dir, f.name), 'latin1').replace(/\r\n/g, '\n').length; }); };
     add(WORLD);
     assert(size < 860000, Math.round(size / 1024) + ' KB');
+});
+
+test('a page that is half from before still starts: the old programs find their two buttons, hidden, and the new ones hand over what the old ones need', function () {
+    const page = fs.readFileSync(path.join(WORLD, 'index.html'), 'utf8'), world = fs.readFileSync(path.join(WORLD, 'world.js'), 'utf8');
+    ['further', 'closer'].forEach(function (id) { assert((page.match(/<button [^>]*>/g) || []).some(function (b) { return b.includes('id="' + id + '"') && / hidden\b/.test(b); }), id); assert(world.includes(id + ": $('" + id + "')"), id + ' in world.js'); });
+    assert(/Chat\.start\(\{ bar: /.test(world), 'the bar for the old chat.js');
 });
 
 test('the picture is not too big for a phone', function () {

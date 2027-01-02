@@ -3,7 +3,9 @@
 //   node tools/test-world-others.mjs [part of a name]
 import assert from 'node:assert';
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 import { createRoom, CODES } from '../cloudflare/whale-town/room.js';
+import { limitsOf } from '../cloudflare/whale-town/snow.js';
 import { createRules } from '../cloudflare/whale-town/chat-rules.js';
 const require = createRequire(import.meta.url), Town = require('../world/map.js'), Game = require('../world/game.js'), Others = require('../world/others.js');
 
@@ -22,7 +24,7 @@ const ear = () => { const e = { lost: [], missed: [], may: [], texts: [] }; e.ch
 /* a town with one page in it, a clock of its own, and a pretend network. o: made: what makes a whale of a look */
 function world(o = {}) {
     const w = { t: 1000000, lines: [], delay: 40, down: false, asks: 0, seen: 0, made: [], scene: [], refuse: false };
-    w.room = createRoom({ now: () => w.t, map: Town, speed: Game.SPEED, look: async (n) => o.look ? o.look(n) : LOOK, wake() {}, rules: createRules(['darn']) });
+    w.room = createRoom({ now: () => w.t, map: Town, speed: Game.SPEED, look: async (n) => o.look ? o.look(n) : LOOK, wake() {}, rules: createRules(['darn']), winter: o.winter, limits: limitsOf(readFileSync(new URL('./test-snow-limits.json', import.meta.url), 'utf8')) });
     w.room.turn('everybody');
     w.post = []; let latest = 0;                                   /* what is on its way: [when, does], and it never overtakes */
     const post = (does) => { latest = Math.max(latest, w.t + w.delay); w.post.push([latest, does]); };
@@ -47,7 +49,7 @@ function world(o = {}) {
     };
     w.me = Game.whale(S.x, S.y);
     w.others = Others.start({
-        now: () => w.t, time: () => w.t, pass: () => { w.asks++; o.pass && o.pass(w); }, chat: o.chat, open: w.open, random: () => 0.5, map: () => Town, me: () => w.me,
+        now: () => w.t, time: () => w.t, pass: () => { w.asks++; o.pass && o.pass(w); }, chat: o.chat, snow: o.snow, open: w.open, random: () => 0.5, map: () => Town, me: () => w.me,
         add: (x) => { w.scene.push(x); }, remove: (x) => { w.scene.splice(w.scene.indexOf(x), 1); },
         make: async (art, traits) => { w.made.push(art); if (o.make) return o.make(art, traits); return { look: art, turn: (way, view) => (way === 'left' || way === 'right' ? way : view), high: 80 }; }, guest: () => ({ guest: true, turn: (a, b) => b, high: 80 }),
         shown: () => { w.seen++; }
@@ -221,6 +223,35 @@ await test('Cloudflare is gone: a fresh pass is not asked for again and again', 
 await test('chat: it hears that there is no line, and that it is back, but not of a blink', async () => {
     const e = ear(), w = world({ chat: e.chat }); w.others.town(w.town()); await w.run(1000); w.lines[0].cut(); await w.run(2500); assert.deepStrictEqual(e.lost, []); w.refuse = true; w.lines.at(-1).cut(); await w.run(6000); assert.deepStrictEqual(e.lost, [true]);
     w.refuse = false; await w.run(40000); assert.deepStrictEqual(e.lost, [true, false]);
+});
+/* ---------- snowballs ---------- */
+const WHITE = { x: 480, y: 640 }; for (; !(Town.snowy(WHITE.x, WHITE.y) && Town.free(WHITE.x, WHITE.y)); WHITE.x += 4);
+await test('snow: the room says how many balls there are, an old answer changes nothing, and a throw of somebody else comes with their whale', async () => {
+    const may = [], pace = [], threw = [], w = world({ snow: { may: (...a) => { may.push(a.slice(0, 3)); pace.push(a[5]); }, threw: (one, x, y) => threw.push([one.tag.name, x, y]), struck() {} }, winter: () => true });
+    Object.assign(w.me, WHITE); assert.strictEqual(w.others.scoop(true), false, 'no line yet'); assert.strictEqual(w.others.toss(1, 1), false);
+    w.room.snow('everybody'); const f = w.friend('f'); f.say(WHITE.x + 40, WHITE.y); w.others.town(w.town()); await w.run(1500); assert.deepStrictEqual(may, [[true, 0, false]]); assert.strictEqual(pace[0].length, 4); assert.ok(pace[0][0] > 1 && pace[0][1] < pace[0][2], 'how quickly you may throw: ' + pace[0]);
+    assert.strictEqual(w.others.scoop(true), true); await w.run(700); assert.deepStrictEqual(may.at(-1), [true, 5, true]); w.others.scoop(false); const n = may.length; w.others.toss(WHITE.x + 30, WHITE.y); await w.run(600);
+    assert.strictEqual(may.length, n + 1, 'one answer for both'); assert.deepStrictEqual(may.at(-1), [true, 9, false]); assert.deepStrictEqual(f.all('throw').map((b) => b.slice(1)), [[(WHITE.x + 30) * 10, WHITE.y * 10]]);
+    w.room.hear(f.seat, '{"scoop":1}'); w.room.hear(f.seat, JSON.stringify({ throw: [WHITE.x * 10, WHITE.y * 10] })); await w.run(500); assert.deepStrictEqual(threw, [['Nf', WHITE.x, WHITE.y]]);
+    w.room.snow('off'); await w.run(500); assert.deepStrictEqual(may.at(-1), [false, 0, false]);
+});
+await test('snow: a room that does not know it says nothing, and the page asks nothing', async () => {
+    const may = [], w = world({ snow: { may: (...a) => may.push(a), threw() {} } }); w.others.town(w.town()); await w.run(3000); assert.deepStrictEqual(may, []); assert.ok(!w.lines[0].said.some((s) => /scoop|throw/.test(s[1])));
+});
+
+await test('snow: after a broken line the first word of the room counts: without snowballs in it you may not any more', async () => {
+    const may = [], w = world({ snow: { may: (...a) => may.push(a.slice(0, 2)), threw() {}, struck() {} }, winter: () => true }); Object.assign(w.me, WHITE); w.room.snow('everybody'); w.others.town(w.town()); await w.run(1500); assert.deepStrictEqual(may, [[true, 0]]);
+    w.lines.at(-1).cut(); w.room.snow('off'); await w.run(12000); assert.strictEqual(w.lines.length, 2); assert.deepStrictEqual(may.at(-1), [false, 0]);
+});
+await test('snow: standing, a throw is one message and not two, also when the whale turns, and the others see it turn', async () => {
+    const w = world({ snow: { may() {}, threw() {}, struck() {} }, winter: () => true }); Object.assign(w.me, WHITE); w.room.snow('everybody'); const f = w.friend('f'); f.say(WHITE.x + 40, WHITE.y); w.others.town(w.town()); await w.run(1500); w.others.scoop(true); await w.run(3000); w.others.scoop(false); await w.run(600);
+    const n = w.lines[0].said.length; for (let i = 0; i < 10; i++) { w.me.way = i % 2 ? 'right' : 'left'; w.others.toss(w.me.x + (i % 2 ? 60 : -60), w.me.y); await w.run(1000); } assert.strictEqual(w.lines[0].said.length - n, 10); assert.strictEqual(f.all('throw').length, 10); assert.strictEqual(f.all('at').at(-1)[3], 0); assert.strictEqual(f.all('at').at(-2)[3], 1);
+    w.me.way = 'up'; await w.run(400); assert.strictEqual(w.lines[0].said.length - n, 11, 'a real turn is still said');
+});
+await test('hits: who is hit comes with the whale, yourself too, and with who threw it', async () => {
+    const hits = [], w = world({ snow: { may() {}, threw() {}, struck: (one, word, x, y, by) => hits.push([one.tag ? one.tag.name : 'me', word >= 0 && word < 5, x, y, by && by.tag ? by.tag.name : by && 'me']) }, winter: () => true }); Object.assign(w.me, WHITE); w.room.snow('everybody'); const f = w.friend('f'); f.say(WHITE.x + 60, WHITE.y); w.others.town(w.town()); await w.run(1500);
+    w.others.scoop(true); await w.run(300); w.others.scoop(false); w.others.toss(WHITE.x + 60, WHITE.y - 30); await w.run(900); w.room.hear(f.seat, '{"scoop":1}'); w.room.hear(f.seat, JSON.stringify({ throw: [WHITE.x * 10, (WHITE.y - 30) * 10] })); await w.run(900);
+    assert.deepStrictEqual(hits, [['Nf', true, WHITE.x + 60, WHITE.y - 30, 'me'], ['me', true, WHITE.x, WHITE.y - 30, 'Nf']]); w.others.hits(false); await w.run(500); assert.ok(w.lines[0].said.some((s) => s[1] === '{"hits":0}'));
 });
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

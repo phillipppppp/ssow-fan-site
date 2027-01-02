@@ -2,7 +2,7 @@
    Whale World — tests for whales that see each other, in the real page.
 
        node tools/test-world-together.js [part of a name]
-       node tools/test-world-together.js :two     only that group: two, chat, keys, safe, away, admin, crowd
+       node tools/test-world-together.js :two     only that group: two, chat, keys, safe, snow, away, admin, crowd
        node tools/test-world-together.js --chat folder     only takes pictures of the chat, with 20 pretend whales that talk
        node tools/test-world-together.js --look folder     only takes pictures of the town with 20 pretend whales
 
@@ -99,6 +99,49 @@ async function town(crowd, chat, far) {
         close: async function () { if (relay) relay.close(); server.close(); server.closeAllConnections(); await gate.stop(); }
     };
 }
+/* ---------- snowballs, through the real room ---------- */
+
+async function snow() {
+    const t = await town();
+    let a = null, c = null;
+    try {
+        for (const n of [0, 1]) await t.dev({ does: 'ready', n: n });
+        for (const id of IDS) await t.admin('admin_tester', { id: id, tester: true });
+        await t.admin('admin_together', { mode: 'testers' });
+        a = await page(t, 0); c = await page(t, 1, { w: 390, h: 760, dpr: 2, phone: true }); await a.here(); await c.here(); await a.sees(1); await c.sees(1);
+        const state = async function (b) { return JSON.parse(await b.eval('JSON.stringify(World.snowballs.state())')); };
+        for (const b of [a, c]) await b.eval('World.snow = true; 0');
+        await test('snow: off at first; the owner turns it on for testers', async function () {
+            await a.wait('World.snowballs', 'the snowballs'); await sleep(500); assert.notStrictEqual((await state(a)).room, true); assert.strictEqual((await t.admin('admin_town')).snow, 'off');
+            const r = await t.admin('admin_snow', { mode: 'testers' }); assert.strictEqual(r.ok, true, JSON.stringify(r)); for (const b of [a, c]) await b.wait('World.snowballs.state().room === true', 'the switch');
+        });
+        await test('snow: on the white ground E picks up, and the room agrees about how many', async function () {
+            await a.wait('World.snowballs && World.snowballs.state().room === true', 'the word of the room'); await a.eval('document.getElementById("seen-ok").click();0');
+            await a.down('ArrowLeft'); await a.wait('WorldMap.snowy(World.me.x + 12, World.me.y)', 'the white ground', 15000); await a.up('ArrowLeft'); await sleep(600);
+            await a.down('KeyE'); await sleep(1400); await a.up('KeyE'); const mine = (await state(a)).balls; await sleep(900); const s = await state(a); assert.ok(mine >= 10 && s.balls === mine, 'mine ' + mine + ', the room says ' + s.balls);
+        });
+        await test('snow: the other one sees the ball fly from my whale, and nobody else’s number changes', async function () {
+            await c.eval('window.most = 0; window.watch = setInterval(function () { most = Math.max(most, World.snowballs.state().flying); }, 10); 0'); const n = (await state(a)).balls;
+            const p = JSON.parse(await a.eval('(function () { const s = World.view.size, c = World.view.cam; return JSON.stringify([s.left + (World.me.x - 70 - c.x) * s.css, s.top + (World.me.y - 20 - c.y) * s.css]); })()'));
+            for (const type of ['mousePressed', 'mouseReleased']) await a.send('Input.dispatchMouseEvent', { type: type, x: p[0], y: p[1], button: 'left', clickCount: 1 });
+            await c.wait('most > 0', 'the ball', 3000); await sleep(700); assert.strictEqual((await state(a)).balls, n - 1); assert.strictEqual((await state(c)).balls, 0); assert.strictEqual((await a.others()).length, 1);
+        });
+        await test('snow: a page that makes up balls gets nowhere', async function () {
+            const n = (await state(c)).balls; await c.eval('window.most = 0; 0'); await a.eval('window.most = 0; window.watch = setInterval(function () { most = Math.max(most, World.snowballs.state().flying); }, 10); 0');
+            await c.eval('for (let i = 0; i < 5; i++) World.others.toss(World.me.x + 40, World.me.y); 0'); await sleep(900); assert.strictEqual(await a.eval('most'), 0); assert.strictEqual((await state(c)).balls, n);
+        });
+        await test('snow: when they break in the room they are off for everybody, walking goes on, and the admin page knows; then they can be turned on again', async function () {
+            assert.deepStrictEqual(await t.admin('admin_town').then(function (r) { return [r.snow, r.broke]; }), ['testers', false]); await t.dev({ does: 'broken' }); await a.eval('World.others.scoop(true); 0'); for (const b of [a, c]) await b.wait('World.snowballs.state().room === false', 'they are off');
+            assert.deepStrictEqual(await t.admin('admin_town').then(function (r) { return [r.snow, r.broke, r.together]; }), ['off', true, 'testers']); await a.sees(1); await c.sees(1); assert.strictEqual(await a.eval('World.others.line()'), true);
+            assert.strictEqual((await t.admin('admin_snow', { mode: 'testers' })).ok, true); for (const b of [a, c]) await b.wait('World.snowballs.state().room === true', 'on again'); assert.strictEqual((await t.admin('admin_town')).broke, false);
+        });
+        await test('snow: turned off, it is over at once, and whales still see each other', async function () {
+            await t.admin('admin_snow', { mode: 'off' }); for (const b of [a, c]) await b.wait('World.snowballs.state().room === false && World.snowballs.state().balls === 0', 'off'); await a.sees(1); await c.sees(1);
+        });
+        await test('snow: no errors', function () { assert.deepStrictEqual([a.errors, c.errors], [[], []]); });
+    } finally { if (a) await a.close(); if (c) await c.close(); await t.close(); }
+}
+
 /* ---------- away for a while: a tab nobody looks at, a laptop that sleeps, a locked phone, a line that is lost without a word ---------- */
 
 const AWAY = 'You were away, you may have missed some messages.', MISSED = 'You missed these messages:';
@@ -353,6 +396,11 @@ async function safe() {
             await press(o, 'Reports (1)', 'main'); await press(o, 'Done, delete it', '#reports'); await shows('Nothing has been reported'); assert.strictEqual(await o.eval('document.getElementById("tabReports").textContent'), 'Reports'); assert.strictEqual((await t.admin('admin_reports')).total, 0);
         });
         await test('report: code in a message is only text on the admin page too', async function () { const evil = '<img src=x onerror="window.bad=1">'; await sleep(3100); await says(c, evil); await got(a, evil); await a.eval('World.chat.open(true);0'); await name(a, evil); await press(a, 'Report message'); await press(a, 'Yes, report it'); await a.wait('/Thank you/.test(document.querySelector("#chat .Chat-acts").textContent)', 'thank you'); await press(o, 'Players', 'main'); await press(o, 'Reports', 'main'); await shows(evil); assert.strictEqual(await o.eval('document.querySelectorAll("#reported img").length + (window.bad || 0)'), 0); });
+        await test('owner: the snowballs have their own switch: testers, everybody, off, and it asks first', async function () {
+            await press(o, 'Town', 'main'); await shows('The snowballs are off'); await press(o, 'Snowballs for testers', '#town'); await shows('Testers can throw at each other, at once.'); await press(o, 'Yes, testers can throw', '#town'); await shows('Only testers can throw snowballs'); await a.wait('World.snowballs.state().room === true', 'the word of the room', 4000);
+            await press(o, 'Snowballs for everybody', '#town'); await press(o, 'Yes, everybody can throw', '#town'); await shows('Everybody in town can throw snowballs');
+            await t.dev({ does: 'broken' }); await a.eval('World.others.scoop(true); 0'); await a.wait('World.snowballs.state().room === false', 'broken', 4000); await press(o, 'Players', 'main').catch(function () {}); await press(o, 'Town', 'main'); await shows('they turned themselves off'); await press(o, 'Turn the snowballs off', '#town'); await press(o, 'Yes, snowballs off', '#town'); await shows('Nobody can pick up snow or throw it.'); assert.strictEqual(await o.eval('[...document.querySelectorAll("#town button")].filter(function (b) { return b.textContent === "Turn the snowballs off"; }).length'), 1, 'the off button is always there'); await press(o, 'Snowballs for everybody', '#town'); await press(o, 'Yes, everybody can throw', '#town'); await shows('Everybody in town can throw snowballs'); await press(o, 'Turn the snowballs off', '#town'); await press(o, 'Yes, snowballs off', '#town'); await shows('The snowballs are off'); await a.wait('World.snowballs.state().room === false', 'off', 4000);
+        });
         await test('owner: the chat goes off at once, and whales still see each other', async function () { await press(o, 'Town', 'main'); await press(o, 'Turn the chat off', '#town'); await press(o, 'Yes, chat off', '#town'); await shows('The chat is off'); await a.wait('!document.getElementById("chat").getClientRects().length && !document.getElementById("talk").getClientRects().length', 'gone', 2000); await a.sees(1); assert.match(await page_(), /Only testers see each other/); });
         await test('safe: no errors on the three pages', function () { assert.deepStrictEqual([a.errors, c.errors, o.errors.filter(function (x) { return !/409/.test(x); })], [[], [], []]); });
     } finally { for (const b of [a, c, o]) if (b) await b.close(); await t.close(); }
@@ -368,13 +416,13 @@ async function keys() {
         await a.send('Input.dispatchKeyEvent', Object.assign({ type: 'keyUp' }, what)); await a.settle();
     };
     const is = async function (open, inside, text, what) { assert.deepStrictEqual([await a.shows('chat'), await a.eval('document.activeElement.id === "chat-text"'), await a.eval('document.getElementById("chat-text").value')], [open, inside, text || ''], what); };
-    const sound = function () { return a.eval('document.getElementById("mute").title'); };
+    const sound = function () { return a.eval('document.getElementById("mute").checked ? "off" : "on"'); };
     const list = function () { return a.eval('Array.from(document.querySelectorAll("#mixer-menu .Keys > div")).filter(function (r) { return r.getClientRects().length; }).map(function (r) { return r.innerText.replace(/\\s+/g, " ").trim(); }).join(", ")'); };
     const hint = function () { return a.eval('document.getElementById("chat-text").placeholder'); };
     try {
         await t.dev({ does: 'ready', n: 0 }); await t.admin('admin_tester', { id: IDS[0], tester: true }); await t.admin('admin_together', { mode: 'testers' });
         a = await page(t, 0); await a.here(); await a.wait('document.getElementById("seen").getClientRects().length', 'the line'); await a.eval('document.getElementById("seen-ok").click();0');
-        await test('keys: while the chat is off, Enter and C do nothing', async function () { await hit('KeyC', 'c'); await hit('Enter', '\r'); await is(false, false); await a.click('#mixer'); assert.strictEqual(await list(), 'Walk Arrow keys or WASD, Your profile P, Sound on or off M, Zoom Z', 'and the list doesn’t name them'); await a.click('#mixer'); });
+        await test('keys: while the chat is off, Enter and C do nothing', async function () { await hit('KeyC', 'c'); await hit('Enter', '\r'); await is(false, false); await a.click('#mixer'); assert.strictEqual(await list(), 'Walk Arrow keys or WASD, Your profile P, Sound on or off M, Zoom Z, Items 1–6, Backpack B', 'and the list doesn’t name them'); await a.click('#mixer'); });
         await t.dev({ does: 'talk', mode: 'testers' }); await a.wait('document.getElementById("chat").getClientRects().length', 'the box');
         await test('keys: the empty field says “Press Enter to chat”, and something else once you are in it', async function () { assert.strictEqual(await hint(), 'Press Enter to chat'); await hit('Enter', '\r'); await is(true, true); assert.strictEqual(await hint(), 'Say something'); });
         await test('keys: Enter without a word closes it, also after blanks, and Enter opens it again', async function () { await hit('Enter', '\r'); await is(false, false); await hit('Enter', '\r'); await is(true, true); await a.type('  '); await hit('Enter', '\r'); await is(false, false); });
@@ -393,7 +441,7 @@ async function keys() {
             near(await a.me(), at, 0.1, 'it stood still'); assert.strictEqual(await a.eval('World.zoom.level()'), zoom); await is(true, true, 'wwwwaaaassssddddzzzzmmmmpppp'); assert.strictEqual(await sound(), was); assert.strictEqual(await a.shows('menu'), false); await a.eval('document.getElementById("chat-text").value = "";0');
             await hit('Enter', '\r'); await a.press('KeyA', 300); assert.ok((await a.me()).x < at.x - 10, 'it walks'); await hit('KeyC', 'c'); await a.press('Escape'); const x = (await a.me()).x; await a.press('ArrowRight', 300); assert.ok((await a.me()).x > x + 10); await hit('KeyZ', 'z'); assert.notStrictEqual(await a.eval('World.zoom.level()'), zoom);
         });
-        await test('keys: on a button Enter presses the button', async function () { await a.eval('document.getElementById("mute").focus();0'); const was = await a.eval('document.getElementById("mute").title'); await hit('Enter', '\r'); assert.notStrictEqual(await a.eval('document.getElementById("mute").title'), was); await is(false, false); await a.eval('document.activeElement.blur();0'); });
+        await test('keys: on a button Enter presses the button', async function () { await a.eval('document.getElementById("mixer").focus();0'); await hit('Enter', '\r'); assert.strictEqual(await a.shows('mixer-menu'), true); await is(false, false); await hit('Enter', '\r'); await a.eval('document.activeElement.blur();0'); });
         await test('keys: with the profile or the sound menu open, C and Enter don’t open the chat, and Escape closes only the menu', async function () {
             for (const id of ['who', 'mixer']) {
                 await hit('KeyC', 'c'); await a.eval('document.getElementById("chat-text").blur(); document.getElementById("' + id + '").click(); document.activeElement.blur();0'); await a.eval('document.getElementById("chat-close").click();0');
@@ -408,11 +456,11 @@ async function keys() {
             await hit('KeyP', 'p', 5); assert.ok(await a.shows('menu'), 'held down it opens once'); const x = (await a.me()).x; await a.press('ArrowLeft', 300); assert.ok((await a.me()).x < x - 10, 'you can still walk'); await hit('KeyP', 'p');
         });
         await test('keys: M turns the sound off and on, also with a menu open', async function () {
-            const was = await sound(), other = was === 'Turn the sound off' ? 'Turn the sound on' : 'Turn the sound off'; await hit('KeyM', 'm', 5); assert.strictEqual(await sound(), other); await hit('KeyM', 'M'); assert.strictEqual(await sound(), was);
+            const was = await sound(), other = was === 'on' ? 'off' : 'on'; await hit('KeyM', 'm', 5); assert.strictEqual(await sound(), other); await hit('KeyM', 'M'); assert.strictEqual(await sound(), was);
             await a.click('#mixer'); await a.eval('document.getElementById("volume-music").focus();0'); await hit('KeyM', 'm'); assert.strictEqual(await sound(), other); await hit('KeyM', 'm'); assert.strictEqual(await sound(), was); await a.click('#mixer');
         });
         await test('keys: the settings have the list of all keys, and after Escape Enter chats', async function () {
-            await a.click('#mixer'); assert.strictEqual(await a.eval('document.getElementById("mixer").title'), 'Settings'); assert.strictEqual(await list(), 'Walk Arrow keys or WASD, Chat Enter or C, Your profile P, Sound on or off M, Zoom Z');
+            await a.click('#mixer'); assert.strictEqual(await a.eval('document.getElementById("mixer").title'), 'Settings'); assert.strictEqual(await list(), 'Walk Arrow keys or WASD, Chat Enter or C, Your profile P, Sound on or off M, Zoom Z, Items 1–6, Backpack B');
             await a.press('Escape'); assert.strictEqual(await a.shows('mixer-menu'), false); await hit('Enter', '\r'); assert.strictEqual(await a.shows('mixer-menu'), false); await is(true, true); await a.press('Escape');
         });
         await test('keys: in the windows for your name and your whale, C is a letter and Enter does what it did', async function () {
@@ -484,10 +532,10 @@ async function fin() {
             }
         });
         await test('pointer: the settings give the normal one back, and it stays like that', async function () {
-            await mouse(a, '#mixer'); assert.match(await a.eval('document.querySelector("#mixer-menu .Check").innerText'), /Use normal cursor/); if (shots) await a.picture(path.join(shots, 'settings.png')); await mouse(a, '#normal-cursor'); assert.deepStrictEqual([await pointer(a, 'body'), await pointer(a, '#town'), await pointer(a, '#who'), await pointer(a, '#chat-text')], ['auto', 'auto', 'pointer', 'text']); assert.notStrictEqual(await a.eval('document.activeElement.id'), 'normal-cursor', 'the keys walk again');
-            await a.here(); assert.deepStrictEqual([await pointer(a, 'body'), await a.eval('document.getElementById("normal-cursor").checked')], ['auto', true]); await mouse(a, '#mixer'); await mouse(a, '.Check span'); assert.deepStrictEqual([await pointer(a, 'body'), await a.eval('document.getElementById("normal-cursor").checked')], ['fin', false]); await mouse(a, '#mixer');
+            await mouse(a, '#mixer'); assert.match(await a.eval('document.getElementById("normal-cursor").parentElement.innerText'), /Use normal cursor/); if (shots) await a.picture(path.join(shots, 'settings.png')); await mouse(a, '#normal-cursor'); assert.deepStrictEqual([await pointer(a, 'body'), await pointer(a, '#town'), await pointer(a, '#who'), await pointer(a, '#chat-text')], ['auto', 'auto', 'pointer', 'text']); assert.notStrictEqual(await a.eval('document.activeElement.id'), 'normal-cursor', 'the keys walk again');
+            await a.here(); assert.deepStrictEqual([await pointer(a, 'body'), await a.eval('document.getElementById("normal-cursor").checked')], ['auto', true]); await mouse(a, '#mixer'); await mouse(a, '#normal-cursor + span'); assert.deepStrictEqual([await pointer(a, 'body'), await a.eval('document.getElementById("normal-cursor").checked')], ['fin', false]); await mouse(a, '#mixer');
         });
-        await test('pointer: nothing of it on a phone', async function () { assert.deepStrictEqual([await pointer(c, 'body'), await pointer(c, '#who')], ['auto', 'pointer']); await c.click('#mixer'); assert.deepStrictEqual([await c.shows('mixer-menu'), await c.eval('document.querySelector(".Check").getClientRects().length')], [true, 0]); });
+        await test('pointer: nothing of it on a phone', async function () { assert.deepStrictEqual([await pointer(c, 'body'), await pointer(c, '#who')], ['auto', 'pointer']); await c.click('#mixer'); assert.deepStrictEqual([await c.shows('mixer-menu'), await c.eval('document.getElementById("normal-cursor").getClientRects().length')], [true, 0]); });
         await test('fin: no errors on both pages', function () { assert.deepStrictEqual([a.errors, c.errors], [[], []]); });
     } finally { for (const b of [a, c]) if (b) await b.close(); await t.close(); }
 }
@@ -584,7 +632,8 @@ async function crowd() {
     await new Promise(function (ok) { pictures.listen(0, '127.0.0.1', ok); }); process.env.WORLD_IPFS = 'http://127.0.0.1:' + pictures.address().port + '/';
     const run = async function (name, does) { if (!group || group === name) await does(); };
     if (!album) process.env.WORLD_WORDS = lists();
-    if (album) await pictures_(album); else if (look) await crowd(); else await Promise.all([run('two', two), run('chat', chat), run('keys', keys), run('fin', fin), run('safe', safe), run('away', away), run('admin', admin), run('crowd', crowd)]);
+    if (!look && !album) process.env.WORLD_SNOW = path.join(__dirname, 'test-snow-limits.json');
+    if (album) await pictures_(album); else if (look) await crowd(); else await Promise.all([run('two', two), run('chat', chat), run('keys', keys), run('fin', fin), run('safe', safe), run('snow', snow), run('away', away), run('admin', admin), run('crowd', crowd)]);
     if (!look && !album) console.log('\n' + passed + ' passed, ' + failed + ' failed');
     process.exit(failed ? 1 : 0);
 })().catch(function (e) { console.log('FAIL  ' + (e && e.stack || e)); process.exit(1); });

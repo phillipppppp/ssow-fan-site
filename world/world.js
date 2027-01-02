@@ -86,17 +86,31 @@
             me.view = me.whale.turn(me.way, me.view);
         }
         others.step(Math.min(past, 1000));
+        scene.now = now;
+        if (snow) snow.step();
         scene.whales.forEach(function (w) { prints.walk(w, now, scene.snow && Town.snowy(w.x, w.y)); });
         scene.zoom = zoom.step(past, scene.calm);
         look(past);
         flock.step(scene.whales, Math.min(past, 1000));
-        scene.now = now;
         World.view.paint(scene);
         if (sound) listen();
         atDoor(past);
         atMouse();
+        behind(past);
         names.step(scene.whales, World.view, shown && scene.me ? $('door').getBoundingClientRect() : null, scene.me, Math.min(past, 100));
         if (me.move === 'walk') $('hint').hidden = true;
+    }
+
+    /* Your whale shines through the buttons of the chat and the zoom. */
+    let pause = 0;
+    function behind(past) {
+        if ((pause -= past) > 0 || !scene.me) return;
+        pause = 120;
+        const s = World.view.size, c = World.view.cam, x = s.left + (me.x - c.x) * s.css, y = s.top + (me.y - me.up - c.y) * s.css, half = 23 * s.css;
+        ['talk', 'zoom'].forEach(function (id) {
+            const b = $(id), r = b && b.getBoundingClientRect();
+            if (b) b.classList.toggle('is-over', r.left < x + half && r.right > x - half && r.top < y && r.bottom > y - me.whale.high * s.css);
+        });
     }
 
     /* ---------- the others ----------
@@ -111,12 +125,14 @@
         me: function () { return scene.me; }, map: function () { return World.town; },
         add: function (w) { scene.whales.push(w); }, remove: function (w) { const i = scene.whales.indexOf(w); if (i >= 0) scene.whales.splice(i, 1); },
         make: Art.fromRoom, guest: Art.guest,
+        snow: { may: function () { white = Array.from(arguments); if (snow) snow.may.apply(null, white); }, threw: function (w, x, y) { if (snow) snow.threw(w, x, y); }, struck: function (w, word, x, y, by) { if (snow) snow.struck(w, word, x, y, by); } },
         chat: { may: chat.may, no: chat.no, sealed: sealed, lost: chat.lost, missed: chat.missed, said: function (w, m) { if (chat.said(m) && w) w.says = { text: m.text, until: performance.now() + SAYS }; } },
         /* not from a tab nobody looks at: it gets a new pass when you come back */
         pass: function () { if (document.hidden || Math.abs(Date.now() - fetched) < 15000) return; fetched = Date.now(); World.gate.beat(); },
         shown: function () { if (!hides && !keep.get('seen')) $('seen').hidden = false; }
     });
     World.others = others;
+    let snow = null, white = null;       /* snow.js, once it is there; and what the room said about it before that */
     let fetched = 0;                     /* when we last asked for a new pass because of the line */
     setInterval(others.pulse, 5000);     /* a hidden page paints no pictures, but its line has to live on */
     /* A report: the room gives us the message sealed, and we take it to the login server. So nobody can make one up, and the page isn't believed. */
@@ -200,6 +216,8 @@
         World.round = 0;
         others.leave();
         chat.leave();
+        white = null;
+        if (snow) snow.leave();
         me.says = null;
         $('seen').hidden = true;
         scene.me = glide = null;
@@ -261,6 +279,7 @@
     });
     /* The games show a button that leads back here, only to those who come through a door: way-back.js. This tab remembers it until you are back. */
     function wayBack(yes) { try { if (yes) sessionStorage.setItem('ssow-world:way-back', '1'); else sessionStorage.removeItem('ssow-world:way-back'); } catch (e) { /* then there is no button */ } }
+    wayBack(false);                      /* right now, not only once everything has loaded; and when the browser brings back this page as it was */
     window.addEventListener('pageshow', function () { wayBack(false); });
     window.addEventListener('pagehide', function () {
         if (through && scene.me && performance.now() - through.at < LOADS) {
@@ -335,8 +354,12 @@
 
     function viewed() {
         keep.set('zoom', zoom.wish());
-        $('closer').disabled = !zoom.can(1);
-        $('further').disabled = !zoom.can(-1);
+        /* what the next tap does: close, normal, far, and close again */
+        const out = zoom.can(-1), b = $('zoom');
+        if (!b) return;                  /* an old page */
+        b.title = out ? 'Zoom out' : 'Zoom in';
+        b.setAttribute('aria-label', b.title);
+        b.classList.toggle('is-far', !out);
     }
 
     /* ---------- phone or computer ---------- */
@@ -354,10 +377,32 @@
         if (!World.view) show(Town, window.TownArt, plain);
         window.addEventListener('resize', measure);
         input = window.WorldInput.listen({ stick: $('stick') });
-        Zoom.listen({ zoom: zoom, town: $('town'), closer: $('closer'), further: $('further'), scrolls: '.Pick, .Menu, .Gate, .Chat-list', changed: viewed });
+        Zoom.listen({ zoom: zoom, town: $('town'), button: $('zoom'), further: $('further'), closer: $('closer'), scrolls: '.Pick, .Menu, .Gate, .Chat-list', changed: viewed });
         last = performance.now() - 16;
         requestAnimationFrame(moment);
+        later();
     });
+
+    /* Items and snowballs come when the town is there, or not at all. */
+    function later() {
+        const free = function () { return !!scene.me && $('gate').hidden; };
+        bring('items', function () {
+            World.items = window.WorldItems.start({ free: free, say: function (text) { if (snow) snow.tell(text); } });
+            bring('snow', function () {
+                snow = World.snowballs = window.WorldSnow.start({ scene: scene, view: function () { return World.view; }, map: function () { return Town; }, items: World.items, others: others, keep: keep, muted: chat.mutes,
+                    can: function () { return free() && !chat.typing(); }, touch: function () { return document.body.classList.contains('has-touch'); },
+                    /* they are as loud as the other sounds in the settings, and quiet while all is muted */
+                    hear: function (name, x, y, loud) { const data = window.WorldSnow.sounds[name]; if (sound && sound.at && scene.me && data) sound.at('snow-' + name, data, x, y, loud, scene.me); } });
+                if (white) snow.may.apply(null, white);
+            });
+        });
+    }
+    function bring(name, then) {
+        const style = document.createElement('link'), code = document.createElement('script');
+        Object.assign(style, { rel: 'stylesheet', href: name + '.css', onload: function () { document.body.append(code); } });
+        Object.assign(code, { src: name + '.js', onload: then });
+        document.head.append(style);
+    }
 
     /* ---------- the entrance ---------- */
 
@@ -365,7 +410,7 @@
         url: LOCAL ? '/gate' : CLOUD, discord: ['https://discord.com/oauth2/authorize'].concat(LOCAL ? location.origin + '/discord' : []),      /* on your own computer also a pretend one */
         opensea: LOCAL ? '/opensea' : 'https://opensea.io/settings/profile',
         keep: keep, last: Art.last, picture: Art.picture, fetch: Art.load, forget: function () { Art.forget(); window.OgArt.forget(); keep.forget('door'); },
-        inside: function () { return !!scene.me; }, arrive: arrive, leave: leave, label: label, room: function (r) { room = r; }, town: way
+        inside: function () { return !!scene.me; }, arrive: arrive, leave: leave, label: label, room: function (r) { room = r; }, town: way, more: function () { return snow && snow.setting(); }
     });
 
     if (LOCAL) {

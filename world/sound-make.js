@@ -4,6 +4,7 @@
        WorldSoundMake.make('boom1')     the sound as numbers from -1 to 1, RATE of them a second
        WorldSoundMake.NAMES             all of them, what is needed first comes first
        WorldSoundMake.LOOPS             these go round and round without a seam
+       WorldSoundMake.kit               the tools, for snow-sound.js
 
    CREDITS / LICENSE: no recordings, no samples and nothing from the
    internet. Every sound is worked out here from noise and sine waves,
@@ -389,5 +390,5 @@
 
     function make(name) { return (SOUNDS[name] || PARTY[name])(); }
 
-    return { RATE: RATE, NAMES: Object.keys(SOUNDS), PARTY: Object.keys(PARTY), LOOPS: LOOPS, STRINGS: STRINGS, BOXES: BOXES, make: make };
+    return { RATE: RATE, NAMES: Object.keys(SOUNDS), PARTY: Object.keys(PARTY), LOOPS: LOOPS, STRINGS: STRINGS, BOXES: BOXES, make: make, kit: { TAU: TAU, dice: dice, fill: fill, add: add, low: low, high: high, band: band, done: done, smooth: smooth, snow: snow, note: musicBox } };
 });

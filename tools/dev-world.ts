@@ -43,6 +43,8 @@
 //                               a name, of the first (0) or second (1)
 //                               test account
 //   talk { mode }             → the chat off, for testers or everybody
+//   snow { mode }             → the same for the snowballs
+//   broken                    the snowballs break in the room, as soon as somebody touches snow
 //   nick { id, nick }         → another name in the SSoW server
 //   discord { down }          → Discord doesn't answer any more; the same
 //                               with opensea and indexer
@@ -145,6 +147,8 @@ async function ready(n: number) {
     await ask('wallet_check', { key, wallet });
     await ask('enter', { key, whale });
     await ask('name', { key, name });
+    /* you are a tester, your phone is not: so you see what “testers” means */
+    if (crowded && !n) await pg.query('update ww_players set tester = true where discord = $1', [person.id]);
     return key as string;
 }
 const visits: Promise<string>[] = [], visit = async (n: 0 | 1) => ({ key: await (visits[n] ??= ready(n)) });
@@ -159,6 +163,8 @@ async function crowd() {
     }
     return whos;
 }
+const throws = crowded && room.snow('everybody');
+if (throws) await client.rpc('ww_snow_set', { p_mode: 'everybody', p_now: new Date(now()).toISOString() });
 const talks = crowded && Deno.args.includes('--chat') ? room.chatter() : null;
 if (talks) await client.rpc('ww_chat_set', { p_mode: 'everybody', p_now: new Date(now()).toISOString() });
 
@@ -192,6 +198,8 @@ const DOES: Record<string, (b: any) => unknown> = {
     async crowd(b) { return !crowded ? { key: null } : b.key && (await Promise.all(visits)).includes(b.key) ? { key: b.key } : await visit(b.mine ? 0 : 1); },
     ready: (b) => visit(b.n ? 1 : 0),
     async talk(b) { const on = room.talk(b.mode); await client.rpc('ww_chat_set', { p_mode: on ? b.mode : 'off', p_now: new Date(now()).toISOString() }); return { on }; },
+    broken() { room.broken(); return { ok: true }; },
+    async snow(b) { const on = room.snow(b.mode); await client.rpc('ww_snow_set', { p_mode: on ? b.mode : 'off', p_now: new Date(now()).toISOString() }); return { on }; },
     nick(b) { account(b.id).nick = b.nick; return true; },
     discord(b) { pretend.mood = b.down === true ? 'down' : 'good'; return { down: b.down === true }; },
     opensea(b) { sea.opensea.mood = b.down === true ? 'down' : 'good'; return { down: b.down === true }; },
@@ -206,7 +214,7 @@ const DOES: Record<string, (b: any) => unknown> = {
 
 Deno.serve({
     port, hostname: '127.0.0.1',
-    onListen: (at) => console.log('ready ' + JSON.stringify({ port: at.port, password, checks, talks }))
+    onListen: (at) => console.log('ready ' + JSON.stringify({ port: at.port, password, checks, talks, throws }))
 }, async (req) => {
     if (new URL(req.url).pathname === '/walk') return await room.walk(req);
     if (new URL(req.url).pathname !== '/dev') return await handle(req);

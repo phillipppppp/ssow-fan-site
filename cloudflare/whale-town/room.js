@@ -9,6 +9,8 @@
        room.hear(seat, text);               what they say about where they are
        room.spend(seat)                     they say anything else: false when that was too much
        room.renew(seat, pass);              a new pass: also another name, another whale, hidden or not
+       room.snow('everybody', at);          the same for snowballs, see snow.js; it begins with 'off' too. false: it can't be on, there are no limits
+       room.snows()                         how the snowballs really are: 'off' also when they broke
        room.gone(seat);                     their line is over
        room.tick();                         sends what is new to everybody, and looks who has to leave
 
@@ -16,12 +18,14 @@
    and close(code). `pass` has been opened and is real. look(number) →
    { art, traits }. wake() is called when a tick is due. seats: only for
    a try at home with more whales than really fit in. rules: what may be
-   said, see chat-rules.js; without them there is no chat. seal(report) →
+   said, see chat-rules.js; without them there is no chat. winter(ms): is there snow on the ground? limits: of the snowballs, see snow.js; without them there are none. broke(): something went wrong in the snowballs, and they are off until room.snow() turns them on again. seal(report) →
    promise of a text that only our login server can read; without it
    nothing can be reported.
 
    What a player says:     [x * 10, y * 10, way, walking], or { say: text }, or { report: number of a message },
                            or { ping: 1 } (are you still there?), or { missed: 1 } (what was said while I was away?)
+                           or { scoop: 1 or 0 } (I begin to pick up snow, or let go), or { throw: [x * 10, y * 10] },
+                           or { hits: 1 or 0 } (snowballs can hit me, or not)
    What a player hears:    in    [[id, name, badge, x, y, way, walking]]
                            at    [[id, x, y, way, walking]]
                            name  [[id, name, badge]]
@@ -35,6 +39,13 @@
                            missed [[number, 1 when it is your own, else 0, name, badge, text]], the oldest first, or null: we don't know
                                  that you were here just now, or you have asked already. With it always comes
                                  chat, also when it is off
+                           snow  [may you?, how many balls you have, so many of your messages about snow are worked in, are you still picking up?,
+                                 seconds until you may throw, can you be hit?];
+                                 nothing at all while it is off
+                           pace  how quickly you may throw: [so many quick ones, ms between them, ms between the slow ones after that, ms of rest
+                                 until a quick one comes back]. It comes when snowballs begin for you
+                           throw [[id, x, y]]: somebody throws a ball there
+                           hit   [[id, word, x, y, id of who threw it]]: it hits somebody. An id is 0 for yourself, and '' for somebody who isn't there or hides by now; word: see WORDS in snow.js
                            no    why your message was not passed on: see chat-rules.js, or 'often', 'read', 'muted', 'off'
    An id is made up anew each time somebody comes in. The number of a
    whale, and who a player is, never leave this file, except sealed in a
@@ -47,6 +58,7 @@
    ============================================================ */
 
 import { createWays } from './ways.js';
+import { createSnow } from './snow.js';
 
 const MINUTE = 60000;
 export const LIMITS = {
@@ -77,7 +89,8 @@ export function createRoom(o) {
     const quiets = new Map();                                            /* who → { until, at }: what the owner said since their pass was made */
     const stays = new Map();                                             /* who → { from, left }: in town since when, and since when away, or null */
     let said = [];                                                       /* [{ number, at, who, name, badge, text, few }], the oldest first */
-    let mode = 'off', chat = 'off', chatAt = 0;
+    let mode = 'off', chat = 'off', chatAt = 0, balls = 'off', ballsAt = 0;
+    const snow = o.limits ? createSnow({ now, map: o.map, winter: o.winter, limits: o.limits }) : null;
 
     const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, '0')).join('');
     const lets = (m, pass) => m === 'everybody' || m === 'testers' && pass.tester === true, allowed = (pass) => lets(mode, pass);
@@ -86,11 +99,12 @@ export function createRoom(o) {
     const quietOf = (pass) => { const q = quiets.get(pass.who); return q && q.at >= pass.at ? q.until : pass.quiet; };
     const voice = (s) => !chats(s.pass) ? 'off' : quietOf(s.pass) > now() ? 'muted' : s.pass.unseen ? 'read' : 'write';
     const wake = () => { if (o.wake) o.wake(); };
+    const plays = (s) => lets(balls, s.pass) && (s.pass.snow !== false || ballsAt >= s.pass.at);       /* the pass says it too, like for the chat */
     const seen = (s) => s.placed && !s.pass.unseen;                      /* do the others see this one? */
     const card = (s) => [s.id, s.pass.name, s.pass.badge === true, s.x, s.y, s.way, s.walking];
 
     function close(s, code) {
-        if (seats.get(s.pass.who) === s) { seats.delete(s.pass.who); const stay = stays.get(s.pass.who); if (stay) stay.left = now(); }
+        if (seats.get(s.pass.who) === s) { seats.delete(s.pass.who); const stay = stays.get(s.pass.who); if (stay) stay.left = now(); snowy(() => snow.left(s.pass.who)); }
         if (s.open) { s.open = false; if (seen(s)) tell('out', s.id, s); }
         try { s.line.close(code); } catch (e) { /* it is over already */ }
         wake();
@@ -119,8 +133,9 @@ export function createRoom(o) {
         const before = seats.get(pass.who);
         if (!before && seats.size >= most) return no(CODES.full);
         if (before) close(before, CODES.elsewhere);
-        const s = { line, pass, id: newId(), open: true, at: t, placed: false, x: 0, y: 0, way: 0, walking: 0, moved: false, news: {}, words: LIMITS.burst, spoke: t, far: 0, walked: t, strikes: [], wants: false, voice: 'off' };
+        const s = { line, pass, id: newId(), open: true, at: t, placed: false, x: 0, y: 0, way: 0, walking: 0, moved: false, turned: false, news: {}, words: LIMITS.burst, spoke: t, far: 0, walked: t, strikes: [], wants: false, voice: 'off', plays: false, snows: 0 };
         seats.set(pass.who, s);
+        snowy(() => snow.came(pass.who));
         const stay = stays.get(pass.who);
         s.back = !!stay && (stay.left === null || t - stay.left <= BACK.away);
         if (s.back) stay.left = null; else stays.set(pass.who, { from: t, left: null });
@@ -163,6 +178,7 @@ export function createRoom(o) {
         if (!spend(s)) return;
         if (typeof text === 'string' && text.startsWith('{"say":')) { say(s, text); return; }
         if (typeof text === 'string' && text.startsWith('{"report":')) { report(s, text); return; }
+        if (typeof text === 'string' && /^\{"(scoop|throw|hits)":/.test(text)) { snowball(s, text); return; }
         if (text === '{"ping":1}') { s.news.pong = 1; wake(); return; }
         if (text === '{"missed":1}') { s.news.missed = missed(s); s.back = false; s.news.chat = s.voice = voice(s); wake(); return; }      /* once on every line, the page asks no more */
         const m = read(text);
@@ -190,6 +206,7 @@ export function createRoom(o) {
             s.far -= far;                                                    /* the slack is there once, not with every step */
         }
         const news = !s.placed || s.x !== m.x || s.y !== m.y || s.way !== m.way || s.walking !== m.walking, first = !s.placed;
+        if (m.walking || s.x !== m.x || s.y !== m.y) snowy(() => snow.moved(s.pass.who));
         Object.assign(s, m, { placed: true });
         if (first) { if (!s.pass.unseen) appear(s); } else if (news && !s.pass.unseen) { s.moved = true; wake(); }
     }
@@ -197,6 +214,45 @@ export function createRoom(o) {
         s.strikes = s.strikes.filter((at) => at > t - MINUTE).concat(t);
         if (s.strikes.length > LIMITS.strikes) { banned.set(s.pass.who, t + LIMITS.out); close(s, CODES.cheat); return; }
         s.news.back = 1;
+        wake();
+    }
+
+    /* ---------- snowballs: whatever goes wrong in there, walking and the chat go on ---------- */
+
+    function snowy(does) {
+        if (!snow) return null;
+        try { return does(); } catch (e) {
+            if (balls !== 'off') { balls = 'off'; try { if (o.broke) o.broke(); } catch (e2) { /* off all the same */ } wake(); }
+            return null;
+        }
+    }
+    function snowball(s, text) {
+        const m = /^\{"(?:scoop":([01])|throw":\[(\d{1,5}),(\d{1,5})\]|hits":([01]))\}$/.exec(text), to = m && m[2] !== undefined ? { x: m[2] / 10, y: m[3] / 10 } : null;
+        if (!m || to && (to.x > o.map.w || to.y > o.map.h)) { close(s, CODES.nonsense); return; }
+        const at = s.placed ? { x: s.x / 10, y: s.y / 10, still: !s.walking } : null, who = s.pass.who;
+        s.snows++;
+        if (plays(s)) snowy(() => {
+            if (m[4]) { snow.set(who, m[4] === '1'); return; }
+            if (!to) { snow.scoop(who, at, m[1] === '1'); return; }
+            const lands = snow.toss(who, at, to, !seen(s));
+            /* the whale turns to where it throws: the page sends no step for that. Only who has snowballs too gets to know it */
+            if (lands && s.way !== lands.way) { s.way = lands.way; s.turned = true; }
+            /* who hides throws only for themselves: a ball would show where they are */
+            if (lands && seen(s)) for (const one of seats.values()) if (one !== s && plays(one)) push(one, 'throw', [s.id, Math.round(lands.x * 10), Math.round(lands.y * 10)]);
+        });
+        tellSnow(s);
+    }
+    /* balls that land now: who is hit, everybody gets to know */
+    function land() {
+        const bodies = [...seats.values()].filter((s) => seen(s) && plays(s)).map((s) => ({ who: s.pass.who, x: s.x / 10, y: s.y / 10 - (o.map.up ? o.map.up(s.x / 10, s.y / 10) : 0) }));
+        for (const h of snow.land(bodies)) {
+            const hit = seats.get(h.who), by = seats.get(h.by);
+            for (const one of seats.values()) if (plays(one)) push(one, 'hit', [one === hit ? 0 : hit.id, h.word, Math.round(h.x * 10), Math.round(h.y * 10), one === by ? 0 : by && seen(by) ? by.id : '']);      /* who hides by now stays unknown */
+        }
+    }
+    function tellSnow(s) {
+        const p = plays(s) ? snowy(() => snow.has(s.pass.who)) : null;
+        s.news.snow = p ? [1, p.balls, s.snows, p.holds ? 1 : 0, p.wait, p.open ? 1 : 0] : [0, 0, s.snows, 0, 0, 1];
         wake();
     }
 
@@ -274,16 +330,19 @@ export function createRoom(o) {
             else if (!s.placed && t - s.at > LIMITS.first) close(s, CODES.silent);
             else if (seen(s)) fetchLook(s);
         }
-        const moved = [...seats.values()].filter((s) => s.moved);
+        snowy(land);
+        const moved = [...seats.values()].filter((s) => (s.moved || s.turned) && seen(s));
         for (const s of [...seats.values()]) {
             if (voice(s) !== s.voice) s.news.chat = s.voice = voice(s);
-            const at = moved.filter((m) => m !== s).map((m) => [m.id, m.x, m.y, m.way, m.walking]), news = s.news;
+            if (plays(s) !== s.plays) { s.plays = plays(s); tellSnow(s); if (s.plays) s.news.pace = snow.pace; }
+            const at = moved.filter((m) => m !== s && (m.moved || plays(s))).map((m) => [m.id, m.x, m.y, m.way, m.walking]), news = s.news;
             if (at.length) news.at = at;
             if (!Object.keys(news).length) continue;
             s.news = {};
             try { s.line.send(JSON.stringify(news)); } catch (e) { close(s, 1011); }
         }
-        moved.forEach((s) => { s.moved = false; });
+        for (const s of seats.values()) s.moved = s.turned = false;
+        snowy(() => { snow.tick(); if (snow.busy()) wake(); });
         for (const [who, until] of banned) if (until <= t) banned.delete(who);
         for (const [who, times] of comes) if (times.at(-1) <= t - MINUTE) comes.delete(who);
         while (said.length && said[0].at <= t - KEEP.ms) said.shift();
@@ -299,6 +358,7 @@ export function createRoom(o) {
         turn(to) { mode = MODES.includes(to) ? to : 'off'; for (const s of [...seats.values()]) if (!allowed(s.pass)) close(s, CODES.off); },
         talk(to, at = now()) { chat = MODES.includes(to) && o.rules ? to : 'off'; chatAt = at; if (chat === 'off') said = []; wake(); return chat === to || !MODES.includes(to); },
         quiet(who, until, at = now()) { const q = quiets.get(who); if (!q || q.at < at) quiets.set(who, { until, at }); wake(); },
-        talks: () => chat, mode: () => mode, size: () => seats.size
+        snow(to, at = now()) { balls = MODES.includes(to) && snow ? to : 'off'; ballsAt = at; wake(); return balls === to || !MODES.includes(to); },
+        snows: () => balls, talks: () => chat, mode: () => mode, size: () => seats.size
     };
 }

@@ -714,7 +714,8 @@
                     me: the player, or null at the entrance, eye: where the camera looks when that is not at the player,
                     raise: CSS pixels, so far up the whole picture lies: only while something covers the lower part of the window,
                     whales: everybody, prints: footprints, clock: { hour, minute },
-                    birds: from game.js, pose: which picture a bird shows, party: from party.js, or null }
+                    birds: from game.js, pose: which picture a bird shows, party: from party.js, or null,
+                    over: (ctx, cam, bright) => what lies over all things and whales, or nothing; bright: once more, on top of the dark }
            a whale: { x, y, view, move, ms, whale: from whale-art.js } */
 
         /* the light of this moment: all numbers from mix(), and the shadows and the glitter of one or two looks with how
@@ -807,7 +808,8 @@
             const each = function (to, o, part) {
                 if (o.whale) {
                     const w = o.whale;
-                    w.whale[part || 'draw'](to, w.view, w.move, w.ms, Math.round(w.x), feet(w), 1, now);
+                    const hit = now - w.shook, shake = hit >= 0 && hit < 300 ? [2, -2, 2, -1, 1, -1][Math.floor(hit / 50)] : 0;      /* a snowball, see snow.js */
+                    w.whale[part || 'draw'](to, w.view, w.move, w.ms, Math.round(w.x) + shake, feet(w), 1, now);
                 } else if (o.smoke) drawSmoke(to, o.smoke, cam, now, scene.calm);
                 else drawThing(to, o, cam, scene, part);
             };
@@ -824,6 +826,8 @@
                 ctx.globalAlpha = 1;
             });
 
+            if (scene.over) scene.over(ctx, cam);                    /* snowballs in the air, see snow.js: before the light, so they get dark at night too */
+
             const fire = scene.party ? Party.bursts(scene.party.ms, { x: cam.x, y: cam.y, w: size.w, h: size.h }, scene.calm) : [];
             if (look.dark) {
                 const whales = list.filter(function (o) { return o.whale; });
@@ -833,6 +837,7 @@
                 paintShine(list, cam, look, scene, each, whales);
             }
 
+            if (scene.over && look.dark) scene.over(ctx, cam, true);
             if (fire.length) paintFire(cam, fire, scene.calm);
 
             if (scene.snow) {

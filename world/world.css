@@ -2,8 +2,8 @@
    Whale World — the page around the town
 
    The town fills the whole window. On top of it lie the names of the
-   whales, a button with your whale, the sign at a door, + and - for
-   zooming, the chat, on a phone the joystick, and at first the entrance. Colours and fonts come from ../theme.css.
+   whales, a button with your whale, the sign at a door, small
+   round buttons, the chat, on a phone the joystick, and at first the entrance. Colours and fonts come from ../theme.css.
    ============================================================ */
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -74,9 +74,11 @@ button { cursor: pointer; touch-action: none; }
     border: var(--line-thin) solid var(--ink);
 }
 
-.Chip { min-width: 56px; max-width: min(60vw, 260px); overflow: hidden; text-overflow: ellipsis; border-radius: var(--radius-sm); box-shadow: 3px 3px 0 var(--shadow-ink); }
+/* your name, as high as the small round buttons */
+.Bar .Chip { position: relative; isolation: isolate; min-width: 56px; max-width: min(100vw - 76px, 270px); padding: 0 14px; font-size: min(0.95rem, 4.3vw); background: none; border: 0; border-radius: 999px; }
+.Chip bdi { display: block; overflow: hidden; text-overflow: ellipsis; }
 
-.Bar button:hover { background: var(--paper-2); }
+.Bar button:not(.Round, .Chip):hover { background: var(--paper-2); }
 
 /* ------------------------------------------------------------
    What opens below a button of the bar: the menu of your whale, and
@@ -109,17 +111,14 @@ button { cursor: pointer; touch-action: none; }
 .Pick-note { min-height: 1.2em; margin-top: 0.5rem; font-weight: 700; color: var(--text-2); }
 
 /* ------------------------------------------------------------
-   The sound: off and on, and two sliders (sound-panel.js)
+   The settings (sound-panel.js)
    ------------------------------------------------------------ */
 
-.Sound { position: relative; display: flex; margin-left: auto; border-radius: var(--radius-sm); box-shadow: 3px 3px 0 var(--shadow-ink); pointer-events: auto; }
-.Bar .Sound > button { display: grid; place-items: center; padding: 0; width: 44px; }
-.Bar .Sound > #mute { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
-.Bar .Sound > #mixer { width: 44px; margin-left: calc(-1 * var(--line-thin)); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
-.Sound svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.Sound #mute path:first-child { fill: currentColor; }
+.Sound { position: relative; margin-left: auto; }
+.Sound .Round { position: relative; }
 .Sound .Menu { left: auto; right: 0; width: min(290px, calc(100vw - 20px)); }
 
+.is-muted .Volume { --gold: #a8a39b; }
 .Volume { display: grid; grid-template-columns: 4.2rem 1fr; align-items: center; min-height: 44px; font-weight: 900; }
 .Volume input { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; background: none; cursor: pointer; touch-action: none; }
 .Volume input::-webkit-slider-runnable-track { height: 12px; background: linear-gradient(to right, var(--gold) var(--at), var(--paper-2) var(--at)); border: 2px solid var(--ink); border-radius: 6px; }
@@ -128,7 +127,9 @@ button { cursor: pointer; touch-action: none; }
 .Volume input::-moz-range-thumb { width: 22px; height: 22px; background: var(--gold); border: 2px solid var(--ink); border-radius: 50%; }
 
 .Check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 900; cursor: pointer; }
-.Check input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--gold); cursor: pointer; }
+.Check input { -webkit-appearance: none; appearance: none; display: grid; place-items: center; flex: none; width: 26px; height: 26px; margin: 0; background: var(--paper-2); border: var(--line-thin) solid var(--ink); border-radius: 8px; cursor: pointer; }
+.Check input:checked { background: var(--gold); }
+.Check input:checked::before { content: ''; width: 6px; height: 12px; margin-top: -3px; border: solid var(--c-ink); border-width: 0 3px 3px 0; transform: rotate(45deg); }
 
 /* the list of all keys, only where there are keys */
 .Keys { display: grid; gap: 7px; margin: 0; padding-top: 0.8rem; border-top: 2px solid var(--ink); }
@@ -532,38 +533,37 @@ button.Og:hover { filter: brightness(1.06); }
 }
 
 /* ------------------------------------------------------------
-   Closer and further away: in the lower right corner, where no whale
-   can stand in any view (below the quay there is only water)
+   The small round buttons: chat, zoom and settings. Small to look at,
+   but there are 44 pixels to hit, for a finger 48.
+   --low: what lies below them (items.css); --foot, --stick: the joystick;
+   on a phone the lower right stays free for the other thumb: 72 pixels.
    ------------------------------------------------------------ */
 
-.Zoom {
-    position: fixed;
-    right: calc(16px + env(safe-area-inset-right));
-    bottom: calc(16px + env(safe-area-inset-bottom));
-    display: flex;
-    align-items: center;
-    gap: 7px;
-}
+body { --low: 0px; --foot: 24px; --stick: 124px; }
 
-.Zoom button {
-    display: grid;
-    place-items: center;
-    width: 38px;
-    height: 38px;
-    color: var(--text);
-    background: var(--paper);
-    border: var(--line-thin) solid var(--ink);
-    border-radius: var(--radius-sm);
-    box-shadow: 3px 3px 0 var(--shadow-ink);
-}
+:is(.Bar .Round, .Round) { isolation: isolate; display: grid; place-items: center; width: 44px; min-height: 44px; padding: 0; color: var(--text); background: none; border: 0; border-radius: 50%; }
+:is(.Round, .Chip)::before { content: ''; position: absolute; inset: 5px; z-index: -1; background: var(--paper); border: var(--line-thin) solid var(--ink); border-radius: 50%; box-shadow: 2px 2px 0 var(--shadow-ink); }
+.Chip::before { inset: 5px 0; border-radius: 999px; }
+:is(.Round, .Chip):hover::before { background: var(--paper-2); }
+.Round { transition: opacity 0.2s; }
+.Round.is-over { opacity: 0.4; }
+.Round svg, .Chat-close svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-.Zoom button:hover { background: var(--paper-2); }
-.Zoom button:disabled { cursor: default; background: var(--paper-2); box-shadow: none; transform: translate(3px, 3px); }
-.Zoom button:disabled svg { opacity: 0.35; }
-.Zoom svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
+.Talk, .Zoom { position: fixed; bottom: calc(11px + var(--low) + env(safe-area-inset-bottom)); }
+.Talk { left: calc(11px + env(safe-area-inset-left)); }
+.Zoom { right: calc(11px + env(safe-area-inset-right)); }
+.Zoom:not(.is-far) path + path { display: none; }       /* - or +: what the next tap does */
+
+.has-touch :is(.Bar .Round, .Round) { width: 48px; min-height: 48px; }
+.has-touch .Round::before { inset: 4px; }
+.has-touch .Chip::before { inset: 4px 0; }
+.has-touch .Bar .Chip { min-height: 48px; }
+.has-touch .Round svg { width: 22px; height: 22px; }
+.has-touch .Talk { left: calc(16px + env(safe-area-inset-left)); bottom: calc(var(--foot) + var(--low) + var(--stick) + 16px + env(safe-area-inset-bottom)); }
+.has-touch .Zoom { right: calc(10px + env(safe-area-inset-right)); bottom: calc(var(--foot) + var(--low) + 88px + env(safe-area-inset-bottom)); }
 
 /* like the key on a keyboard */
-.Zoom-key, .Keys kbd {
+.Keys kbd {
     min-width: 26px;
     padding: 0.12rem 0.3rem 0.2rem;
     font-family: inherit;
@@ -577,8 +577,6 @@ button.Og:hover { filter: brightness(1.06); }
     border-radius: 6px;
 }
 
-.has-touch .Zoom { right: calc(14px + env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom)); gap: 10px; }
-.has-touch .Zoom-key { display: none; }
 
 /* ------------------------------------------------------------
    How to walk
@@ -601,11 +599,11 @@ button.Og:hover { filter: brightness(1.06); }
 .Stick {
     position: fixed;
     left: calc(20px + env(safe-area-inset-left));
-    bottom: calc(24px + env(safe-area-inset-bottom));
+    bottom: calc(var(--foot) + var(--low) + env(safe-area-inset-bottom));
     display: none;
     place-items: center;
-    width: 124px;
-    height: 124px;
+    width: var(--stick);
+    height: var(--stick);
     touch-action: none;
     -webkit-user-select: none;
     user-select: none;
@@ -627,6 +625,7 @@ button.Og:hover { filter: brightness(1.06); }
 
 .has-touch .Stick { display: grid; }
 .has-touch .Hint { display: none; }
+.has-touch:has(#chat:not([hidden])) .Stick { visibility: hidden; }       /* the chat lies over a part of it */
 
 /* the others can see you: below the buttons at the top, where neither the joystick nor your whale is */
 .Seen {
@@ -667,13 +666,8 @@ body:has(#menu:not([hidden])) .Seen { visibility: hidden; }        /* the open p
    covers.
    ------------------------------------------------------------ */
 
-.Bar .Talk { position: relative; display: grid; place-items: center; flex: none; width: 44px; margin-left: auto; padding: 0; border-radius: var(--radius-sm); box-shadow: 3px 3px 0 var(--shadow-ink); }
-.Talk + .Sound { margin-left: 0; }
-.Talk[hidden] + .Sound { margin-left: auto; }
-.Talk svg, .Chat-close svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.Talk[aria-expanded=true] { background: var(--paper-2); }
 /* somebody said something that you haven't seen */
-.Talk.is-new::after { content: ''; position: absolute; top: -6px; right: -6px; width: 16px; height: 16px; background: var(--c-gold); border: 2px solid var(--c-ink); border-radius: 50%; }
+.Talk.is-new::after { content: ''; position: absolute; top: 3px; right: 3px; width: 12px; height: 12px; box-sizing: border-box; background: var(--c-gold); border: 2px solid var(--c-ink); border-radius: 50%; }
 
 .Chat {
     position: fixed;
@@ -693,7 +687,7 @@ body:has(#menu:not([hidden])) .Seen { visibility: hidden; }        /* the open p
 .Chat-safe { flex: 1; font-size: 0.82rem; font-weight: 800; line-height: 1.25; text-wrap: balance; }
 .Chat-close { display: grid; place-items: center; flex: none; width: 36px; height: 36px; background: none; border: 0; border-radius: 8px; }
 .Chat-close:hover { background: var(--paper); }
-.Chat-close svg { width: 20px; height: 20px; stroke-width: 2.6; }
+.Chat-close svg { stroke-width: 2.6; }
 
 .Chat-list { height: 150px; padding: 8px 12px; overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y; }
 .Chat-line { font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
@@ -735,9 +729,6 @@ button.Chat-name:hover { text-decoration: underline; text-underline-offset: 3px;
 
 @media (max-width: 520px), (pointer: coarse) {
     .Chat-smile, .Chat-faces { display: none; }
-    .Bar .Talk { width: 50px; }
-    .Me { min-width: 56px; max-width: min(50vw, 260px); }
-    .Me .Chip { max-width: 100%; }
     .Bubble { max-width: min(210px, calc(100vw - 16px)); }
     .Chat { left: 0; right: 0; bottom: var(--keys, 0px); width: auto; max-width: 640px; margin: 0 auto; padding-bottom: max(0px, calc(env(safe-area-inset-bottom) - var(--keys, 0px))); border-width: 3px 0 0; border-radius: 16px 16px 0 0; box-shadow: none; }
     .Chat-top { padding: 6px 6px 6px 14px; border-radius: 13px 13px 0 0; }
@@ -773,8 +764,6 @@ button.Chat-name:hover { text-decoration: underline; text-underline-offset: 3px;
     .Bar button, .Seen button { min-height: 50px; }
     .Menu { width: min(330px, calc(100vw - 20px)); max-height: calc(100vh - 90px); gap: 10px; }
     .Menu-name { font-size: 1.3rem; }
-    .Bar .Sound > button, .Bar .Sound > #mixer { width: 50px; }
-    .Sound svg { width: 27px; height: 27px; }
     .Sound .Menu { width: min(330px, calc(100vw - 20px)); }
     .Seen { top: calc(74px + env(safe-area-inset-top)); }
 
@@ -806,13 +795,10 @@ button.Chat-name:hover { text-decoration: underline; text-underline-offset: 3px;
     .Gate-small { line-height: 1.3; }
 }
 
-.has-touch .Zoom button { width: 60px; height: 60px; }
-.has-touch .Zoom svg { width: 32px; height: 32px; }
-
 /* a phone on its side: a smaller joystick, so it hides less */
 @media (max-height: 420px) {
-    .Chip { max-width: 158px; }                       /* the New Year wish is beside it */
-    .Stick { width: 104px; height: 104px; bottom: calc(14px + env(safe-area-inset-bottom)); }
+    body:has(#wish:not([hidden])) .Bar .Chip { max-width: 158px; }       /* only while the New Year wish is beside it */
+    body { --foot: 14px; --stick: 104px; }
     .Stick i { width: 48px; height: 48px; }
     .has-touch:has(#chat-text:focus) .Bar { visibility: hidden; }       /* above the keyboard there is only room for the chat */
 }

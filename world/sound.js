@@ -4,6 +4,7 @@
        const sound = WorldSound.start({ keep });     from world.js
        sound.step(scene)                             in every moment of the game, see step()
        sound.knock()   sound.enter('Pool Hall')      somebody stands at a door, and goes in
+       sound.at(name, data, x, y, loud, me)          a sound of another file, there on the map. data: its numbers
        sound.set({ music: 0.5 })   sound.volumes()   0 to 1: music and sounds; mute: yes or no. Remembered.
 
    sound-make.js makes the sounds, music.js knows the notes, party.js
@@ -384,6 +385,12 @@
             },
             knock: function () { if (on()) d.hit('handle', 0, { v: 0.3 }, 'near'); },
             enter: function (name) { if (on()) d.hit({ 'Cigar Lounge': 'doorLounge', 'Whale Arcade': 'doorArcade' }[name] || 'doorHall', 0, { v: 0.55 }, 'near'); },
+            at: function (name, data, x, y, loud, me) {
+                const v = loud * near(Math.hypot(x - me.x, y - me.y), 240, 760);
+                if (!on() || v < 0.01) return;
+                if (!made.has(name)) put(name, data);
+                d.hit(name, 0, { v: v, rate: 0.92 + Math.random() * 0.16, side: side(x - me.x) }, 'near');
+            },
             volumes: function () { return Object.assign({}, vol); },
             set: function (v) {
                 const was = vol.mute;

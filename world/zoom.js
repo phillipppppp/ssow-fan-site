@@ -3,14 +3,14 @@
 
        const zoom = WorldZoom.start('normal');
        zoom.set(WorldZoom.levels(width, height, dpr, map));    when the window changes
-       zoom.next();   zoom.by(1);   zoom.by(-1);               the Z key, + and -
+       zoom.next();   zoom.by(1);   zoom.by(-1);               the Z key and the button; the mouse wheel
        zoom.step(16)                                           one moment later: how big an art pixel is now
 
    In each view an art pixel is a whole number of screen pixels, so all of
    them are equally big and sharp. Only on the way from one view to the
    next, and between two fingers, it is something in between.
 
-   listen() at the end brings the keys, the mouse wheel, the buttons and
+   listen() at the end brings the Z key, the mouse wheel, the button and
    two fingers. Everything above it is plain sums, for
    tools/test-world-zoom.js.
    ============================================================ */
@@ -111,7 +111,7 @@
     function isZ(e) { return letter(e, 'z') && e.code !== 'KeyW'; }
 
     /* ---------- on the page ----------
-       o: { zoom, town: the canvas, closer, further: the two buttons, scrolls: what may scroll by itself, as a selector, changed: called after every new view } */
+       o: { zoom, town: the canvas, button, scrolls: what may scroll by itself, as a selector, changed: called after every new view } */
     function listen(o) {
         const zoom = o.zoom, turn = wheel(), fingers = new Map();
         const done = function (yes) { if (yes !== false) o.changed(); };
@@ -119,8 +119,7 @@
         let wide = 0;
 
         window.addEventListener('keydown', function (e) { if (isZ(e)) { zoom.next(); done(); } });
-        o.closer.addEventListener('click', function () { done(zoom.by(1)); });
-        o.further.addEventListener('click', function () { done(zoom.by(-1)); });
+        if (o.button) o.button.addEventListener('click', function () { zoom.next(); done(); });
 
         /* With Ctrl held down, or two fingers on a touchpad, the browser would make the whole page bigger. */
         window.addEventListener('wheel', function (e) {

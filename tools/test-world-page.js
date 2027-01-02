@@ -350,19 +350,17 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
         });
         /* ---------- zoom ---------- */
         const pixel = function () { return b.eval('World.view.size.pixel + (World.scene.zoom === World.view.size.pixel ? "" : " moving")'); };
-        await test('zoom: Z goes to the next view and round again, the wheel and the buttons go in and out', browser, async function () {
+        await test('zoom: Z goes to the next view and round again, the wheel goes in and out, the button round again', browser, async function () {
             await b.put(STREET.x, STREET.y);
             assert.strictEqual(await pixel(), '2');
             for (const p of ['1', '4', '2']) { await b.press('KeyZ', 30); await b.still(); assert.strictEqual(await pixel(), p); }
             await b.wheel(100); assert.strictEqual(await pixel(), '1'); await sleep(200);
             await b.wheel(-100); assert.strictEqual(await pixel(), '2'); await sleep(200);
             await b.wheel(-100); assert.strictEqual(await pixel(), '4');
-            const off = function () { return b.eval('["closer", "further"].map(function (id) { return document.getElementById(id).disabled; }).join()'); };
-            assert.strictEqual(await off(), 'true,false', 'closer than close: that button rests');
-            await b.click('#further'); await b.still(); assert.strictEqual(await pixel() + ' ' + await off(), '2 false,false');
-            await b.click('#further'); await b.still(); assert.strictEqual(await pixel() + ' ' + await off(), '1 false,true');
-            await b.click('#closer'); await b.still(); assert.strictEqual(await pixel(), '2');
-            await b.press('KeyZ', 30); await b.still(); assert.strictEqual(await pixel(), '1', 'Z still works after a click on a button');
+            const says = function () { return b.eval('document.getElementById("zoom").getAttribute("aria-label")'); };
+            assert.strictEqual(await says(), 'Zoom out');
+            for (const p of ['2 Zoom out', '1 Zoom in', '4 Zoom out', '2 Zoom out']) { await b.click('#zoom'); await b.still(); assert.strictEqual(await pixel() + ' ' + await says(), p); }
+            await b.press('KeyZ', 30); await b.still(); assert.strictEqual(await pixel(), '1', 'Z still works after a click on the button');
             await b.down('ArrowRight'); await b.settle(); assert.strictEqual((await b.me()).move, 'walk', 'and so do the arrow keys'); await b.up('ArrowRight');
             await b.view('normal');
         });
@@ -407,7 +405,7 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
                 for (const d of LETTERING) {
                     const door = Map_.doors.find(function (o) { return o.name === d[0]; });
                     await b.put(door.sign.x, door.y + 9); await sleep(260);
-                    const r = JSON.parse(await b.eval('(function (r, s, c) { const at = function (y) { return s.top + (y - c.y) * s.css; }; return JSON.stringify({ size: [document.getElementById("door"), document.getElementById("closer"), document.getElementById("who")].map(function (e) { return e.offsetWidth + "x" + e.offsetHeight; }).slice(1).join(), high: r.height, top: r.top, bottom: r.bottom, middle: r.left + r.width / 2, door: s.left + (' + door.sign.x + ' - c.x) * s.css, a: at(' + (door.y - d[1]) + '), b: at(' + (door.y - d[2]) + '), hat: at(World.me.y - World.me.up - ' + HIGH + ') }); })(document.getElementById("door").getBoundingClientRect(), World.view.size, World.view.cam)'));
+                    const r = JSON.parse(await b.eval('(function (r, s, c) { const at = function (y) { return s.top + (y - c.y) * s.css; }; return JSON.stringify({ size: [document.getElementById("door"), document.getElementById("zoom"), document.getElementById("who")].map(function (e) { return e.offsetWidth + "x" + e.offsetHeight; }).slice(1).join(), high: r.height, top: r.top, bottom: r.bottom, middle: r.left + r.width / 2, door: s.left + (' + door.sign.x + ' - c.x) * s.css, a: at(' + (door.y - d[1]) + '), b: at(' + (door.y - d[2]) + '), hat: at(World.me.y - World.me.up - ' + HIGH + ') }); })(document.getElementById("door").getBoundingClientRect(), World.view.size, World.view.cam)'));
                     sizes.add(r.size + ' ' + r.high);
                     const what = v + ', ' + d[0] + ': ' + JSON.stringify(r);
                     assert.ok(Math.abs(r.middle - r.door) < 3, what);
@@ -437,7 +435,7 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
             await b.view('far'); await b.press('KeyZ', 30); await b.still(); assert.strictEqual(await b.eval('World.zoom.level()'), 'close');
             await b.go(); await b.settle();
             assert.strictEqual(await b.eval('World.zoom.level() + " " + World.view.size.pixel'), 'close 4');
-            await b.view('normal'); await b.click('#further'); await b.still(); await b.click('#closer'); await b.still();
+            for (let n = 0; n < 4; n++) { await b.click('#zoom'); await b.still(); }
             await b.go(); assert.strictEqual(await b.eval('World.zoom.level()'), 'normal');
         });
         await test('the page asks nothing from outside but the fonts and the whale', browser, async function () {
@@ -449,7 +447,7 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
     /* the town covers the window, nothing scrolls, and the buttons are inside and beside each other (they may share an outline) */
     async function fits(b, what) {
         const r = JSON.parse(await b.eval('(function () { const box = function (e) { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }; const shown = function (e) { return getComputedStyle(e).display !== "none" && !e.hidden; };'
-            + 'return JSON.stringify({ w: innerWidth, h: innerHeight, scroll: [document.documentElement.scrollWidth, document.documentElement.scrollHeight], town: box(document.getElementById("town")), all: Array.from(document.querySelectorAll(".Bar button, .Stick, .Zoom button")).filter(function (e) { return shown(e) && e.getClientRects().length; }).map(function (e) { return [e.textContent.trim() || "joystick"].concat(box(e)); }) }); })()'));
+            + 'return JSON.stringify({ w: innerWidth, h: innerHeight, scroll: [document.documentElement.scrollWidth, document.documentElement.scrollHeight], town: box(document.getElementById("town")), all: Array.from(document.querySelectorAll(".Bar button, .Stick, #zoom, #talk")).filter(function (e) { return shown(e) && e.getClientRects().length; }).map(function (e) { return [e.textContent.trim() || "joystick"].concat(box(e)); }) }); })()'));
         assert.ok(r.town[0] === 0 && r.town[1] === 0 && r.town[2] >= r.w - 0.5 && r.town[3] >= r.h - 0.5, what + ': the town is ' + r.town);
         assert.ok(r.scroll[0] <= r.w && r.scroll[1] <= r.h, what + ' scrolls: ' + r.scroll);
         r.all.forEach(function (a, i) {
@@ -540,18 +538,19 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
             assert.strictEqual(await b.eval('World.scene.zoom'), 3); assert.strictEqual((await b.me()).move, 'walk');
             await b.fingers('touchEnd', []); await b.settle();
         });
-        await test('phone: + and - are big enough, and never on the joystick, on the whale or on the sign at a door', browser, async function () {
+        await test('phone: chat and zoom are big enough, never on the joystick or on the sign at a door, and see-through while your whale is behind them', browser, async function () {
             for (const s of [[390, 664, 3], [360, 560, 2], [360, 700, 2], [430, 800, 3], [844, 330, 3], [667, 300, 2]]) {
-                await b.size(s[0], s[1], s[2], true); await sleep(120);
+                await b.size(s[0], s[1], s[2], true); await b.eval('World.chat.may("write"); World.chat.open(false, true);0'); await sleep(120);
                 for (const v of ['far', 'normal', 'close']) {
                     await b.view(v);
                     /* in both lower corners of the square, on the right side, and at the three doors */
                     for (const at of [[1890, 1148], [30, 1148], [1890, 640], [1690, 1148]].concat(Map_.doors.map(function (d) { return [d.sign.x, d.y + 9]; }))) {
-                        await b.put(at[0], at[1]);
-                        const r = JSON.parse(await b.eval('(function () { const box = function (e) { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }, s = World.view.size, c = World.view.cam, x = s.left + (World.me.x - c.x) * s.css, y = s.top + (World.me.y - World.me.up - c.y) * s.css; return JSON.stringify({ all: ["closer", "further"].map(function (id) { return box(document.getElementById(id)); }), not: { joystick: box(document.getElementById("stick")), whale: [x - 23 * s.css, y - 86 * s.css, x + 23 * s.css, y], sign: document.getElementById("door").hidden ? [0, 0, 0, 0] : box(document.getElementById("door")) } }); })()'));
+                        await b.put(at[0], at[1]); await sleep(170);
+                        const r = JSON.parse(await b.eval('(function () { const box = function (e) { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }, s = World.view.size, c = World.view.cam, x = s.left + (World.me.x - c.x) * s.css, y = s.top + (World.me.y - World.me.up - c.y) * s.css; return JSON.stringify({ all: ["zoom", "talk"].map(function (id) { const e = document.getElementById(id); return box(e).concat(e.classList.contains("is-over")); }), not: { joystick: box(document.getElementById("stick")), whale: [x - 23 * s.css, y - 86 * s.css, x + 23 * s.css, y], sign: document.getElementById("door").hidden ? [0, 0, 0, 0] : box(document.getElementById("door")) } }); })()'));
                         r.all.forEach(function (a) {
                             assert.ok(a[2] - a[0] >= 44 && a[3] - a[1] >= 44, 'only ' + (a[2] - a[0]) + ' x ' + (a[3] - a[1]));
-                            Object.keys(r.not).forEach(function (k) { const c = r.not[k]; assert.ok(a[2] <= c[0] || c[2] <= a[0] || a[3] <= c[1] || c[3] <= a[1], s.join('x') + ' ' + v + ' at ' + at + ': a button at ' + a.map(Math.round) + ' is on the ' + k + ' at ' + c.map(Math.round)); });
+                            Object.keys(r.not).forEach(function (k) { const c = r.not[k]; assert.ok(k === 'whale' && a[4] || a[2] <= c[0] || c[2] <= a[0] || a[3] <= c[1] || c[3] <= a[1], s.join('x') + ' ' + v + ' at ' + at + ': a button at ' + a.map(Math.round) + ' is on the ' + k + ' at ' + c.map(Math.round)); });
+                            if (at[0] > 300 && at[0] < 1500 && s[0] < s[1]) assert.ok(!a[4], 'see-through for nothing');
                         });
                     }
                 }
@@ -610,9 +609,9 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
                 await enter(); await b.settle(); assert.strictEqual(await b.eval('location.pathname'), '/world/');
                 await b.put(d.back.x, d.back.y); await b.click('#test'); await b.eval('document.getElementById("number").value = ""; document.getElementById("number").focus();0');
                 await enter(); await sleep(200); assert.strictEqual(await b.eval('location.pathname'), '/world/', 'while typing a number');
-                await b.eval('document.getElementById("test").click(); document.getElementById("closer").focus();0');
-                await enter(); await sleep(200); assert.strictEqual(await b.eval('location.pathname'), '/world/', 'with the keyboard on the + button');
-                await b.view('normal'); await b.click('#closer'); await b.still(); await enter(); await where('/' + d.page);
+                await b.eval('document.getElementById("test").click(); document.getElementById("zoom").focus();0');
+                await enter(); await sleep(200); assert.strictEqual(await b.eval('location.pathname'), '/world/', 'with the keyboard on the zoom button');
+                await b.view('normal'); await b.click('#zoom'); await b.still(); await enter(); await where('/' + d.page);
             });
         } finally { await b.close(); }
     }
@@ -658,7 +657,7 @@ const FREEZE = 'window.shot = function (set, x0, y0, w, h) { const keep = Object
                         await b.view(v);
                         for (const t of [[() => eve(23, 59, 50, 500), 'count'], [() => day(0, 0, 3), 'wish']]) {
                             await t[0](); await sleep(260);
-                            const r = JSON.parse(await b.eval('(function () { const s = World.view.size, c = World.view.cam, e = document.getElementById("' + t[1] + '"), g = document.createRange(); g.selectNodeContents(e); const box = function (r) { return [r.left, r.top, r.right, r.bottom].map(Math.round); }, wide = g.getBoundingClientRect(), high = e.getBoundingClientRect(); return JSON.stringify({ at: box({ left: wide.left, right: wide.right, top: high.top, bottom: high.bottom }), whale: Math.round(s.left + (World.me.x - c.x) * s.css), half: 24 * s.css, head: Math.round(s.top + (World.me.y - 86 - c.y) * s.css), size: Number((e.querySelector("[data-high]") || e).dataset.high), others: ["who", "mute", "mixer", "test", "closer", "further", "stick"].filter(function (id) { return document.getElementById(id); }).map(function (id) { return [id].concat(box(document.getElementById(id).getBoundingClientRect())); }) }); })()'));
+                            const r = JSON.parse(await b.eval('(function () { const s = World.view.size, c = World.view.cam, e = document.getElementById("' + t[1] + '"), g = document.createRange(); g.selectNodeContents(e); const box = function (r) { return [r.left, r.top, r.right, r.bottom].map(Math.round); }, wide = g.getBoundingClientRect(), high = e.getBoundingClientRect(); return JSON.stringify({ at: box({ left: wide.left, right: wide.right, top: high.top, bottom: high.bottom }), whale: Math.round(s.left + (World.me.x - c.x) * s.css), half: 24 * s.css, head: Math.round(s.top + (World.me.y - 86 - c.y) * s.css), size: Number((e.querySelector("[data-high]") || e).dataset.high), others: ["who", "mixer", "test", "zoom", "stick"].filter(function (id) { return document.getElementById(id); }).map(function (id) { return [id].concat(box(document.getElementById(id).getBoundingClientRect())); }) }); })()'));
                             const what = s.join('x') + ' ' + v + ' ' + t[1] + ' ' + JSON.stringify(r.at);
                             assert.ok(r.at[0] >= 0 && r.at[2] <= s[0] && r.at[1] >= 0, what + ' is not on the screen');
                             assert.ok(r.at[3] <= r.head + 4 || r.at[2] <= r.whale - r.half || r.at[0] >= r.whale + r.half, what + ' lies on the whale, whose head begins at ' + r.head);

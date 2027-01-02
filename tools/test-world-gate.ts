@@ -2104,7 +2104,7 @@ await test('admin: its own password, few tries, and a pass for two hours', async
 
 await test('admin: nothing works without the pass', async () => {
     await fresh();
-    for (const action of ['admin_town', 'admin_close', 'admin_find', 'admin_names', 'admin_hide', 'admin_reset', 'admin_give', 'admin_badge', 'admin_list', 'admin_list_add', 'admin_list_drop', 'admin_unban', 'admin_check', 'admin_together', 'admin_tester', 'admin_chat', 'admin_quiet', 'admin_reports', 'admin_report_drop']) same((await call(action, { id: a.id, name: 'x' })).status, 401, action);
+    for (const action of ['admin_town', 'admin_close', 'admin_find', 'admin_names', 'admin_hide', 'admin_reset', 'admin_give', 'admin_badge', 'admin_list', 'admin_list_add', 'admin_list_drop', 'admin_unban', 'admin_check', 'admin_together', 'admin_tester', 'admin_chat', 'admin_snow', 'admin_quiet', 'admin_reports', 'admin_report_drop']) same((await call(action, { id: a.id, name: 'x' })).status, 401, action);
 });
 
 await test('admin: find a player by the number of the whale, also when several have the same', async () => {
@@ -2300,7 +2300,7 @@ await test('room: off gives nobody a pass, and it begins with off', async () => 
 await test('room: everybody with a checked whale gets a pass at the door and with every beat, and only our room can read it', async () => {
     await fresh(); await mode('everybody');
     const x = await checkedIn(a), p = await opened(x.r);
-    same([x.r.town.url, Object.keys(p).sort()], [ROOM, ['at', 'badge', 'name', 'quiet', 'talk', 'tester', 'unseen', 'until', 'who', 'whale'].sort()]);
+    same([x.r.town.url, Object.keys(p).sort()], [ROOM, ['at', 'badge', 'name', 'quiet', 'snow', 'talk', 'tester', 'unseen', 'until', 'who', 'whale'].sort()]);
     same([p.talk, p.quiet], [false, null], 'the chat is off');
     same([p.whale, p.at, p.until, p.unseen, p.badge], [4203, clock, clock + 7 * M, false, false]);
     yes(/^[0-9a-f]{24}$/.test(p.who) && !p.who.includes(a.id), 'who is a made-up word');
@@ -2400,6 +2400,30 @@ await test('chat: without the word lists or without Cloudflare it can’t go on,
     for (const status of [403, 500]) { room.ask = () => Promise.resolve(new Response(null, { status })); r = await admin('admin_chat', { mode: 'testers' }); same(r.status, 409); yes(/Cloudflare doesn’t answer/.test(r.error), r.error); }
     await run('ww_chat_set', { p_mode: 'testers', p_now: new Date(clock).toISOString() }); room.ask = () => Promise.reject(new Error('away')); r = await admin('admin_chat', { mode: 'off' }); same([r.status, r.late, (await admin('admin_town')).chat, (await admin('admin_town')).together], [200, true, 'off', 'testers']);
 });
+await test('snow: its switch is its own, begins with off, goes to testers, everybody and off, and the pass says it too', async () => {
+    await fresh(); await mode('everybody'); const x = await checkedIn(a), y = await checkedIn(b); await admin('admin_tester', { id: a.id, tester: true });
+    const now_ = async () => { const t = await admin('admin_town'); return [t.snow, t.chat, t.together, (await opened(await call('beat', x)))?.snow, (await opened(await call('beat', y)))?.snow]; };
+    same(await now_(), ['off', 'off', 'everybody', false, false]); let r = await admin('admin_snow', { mode: 'testers' }); same([r.status, r.late], [200, false]); same(room.orders.at(-1), { url: ROOM + '/switch', snow: 'testers', at: clock }); same(await now_(), ['testers', 'off', 'everybody', true, false]);
+    clock += 1; r = await admin('admin_snow', { mode: 'everybody' }); same([r.status, room.orders.at(-1).snow], [200, 'everybody']); same(await now_(), ['everybody', 'off', 'everybody', true, true]);
+    clock += 1; r = await admin('admin_snow', { mode: 'off' }); same([r.status, r.late, room.orders.at(-1).snow], [200, false, 'off']); same(await now_(), ['off', 'off', 'everybody', false, false], 'whales still see each other');
+    for (const bad of [undefined, 'on', 1]) same((await admin('admin_snow', { mode: bad })).status, 400);
+});
+await test('snow: without its limits or without Cloudflare it can’t go on, but it always goes off', async () => {
+    await fresh(); await mode('testers'); const is = async () => (await admin('admin_town')).snow;
+    room.ask = () => Promise.resolve(new Response(null, { status: 409 })); let r = await admin('admin_snow', { mode: 'testers' }); same([r.status, await is()], [409, 'off']); yes(/limits for the snowballs/.test(r.error), r.error);
+    for (const status of [403, 500]) { room.ask = () => Promise.resolve(new Response(null, { status })); r = await admin('admin_snow', { mode: 'everybody' }); same([r.status, await is()], [409, 'off']); yes(/Cloudflare doesn’t answer/.test(r.error), r.error); }
+    await run('ww_snow_set', { p_mode: 'testers', p_now: new Date(clock).toISOString() }); room.ask = () => Promise.reject(new Error('away')); r = await admin('admin_snow', { mode: 'off' }); same([r.status, r.late, await is()], [200, true, 'off']);
+});
+await test('snow: when they broke in the room, the admin page hears that they are off; when nobody answers, or while they are off, it shows what was chosen', async () => {
+    await fresh(); await mode('testers'); const is = async () => { const t = await admin('admin_town'); return [t.snow, t.broke]; }; same((await admin('admin_snow', { mode: 'everybody' })).status, 200);
+    room.orders.length = 0; same(await is(), ['everybody', false]); same([room.orders.length, room.orders[0].still], [1, 'everybody']);
+    room.ask = () => Promise.resolve(new Response(null, { status: 410 })); same(await is(), ['off', true]); for (const status of [403, 500]) { room.ask = () => Promise.resolve(new Response(null, { status })); same(await is(), ['everybody', false]); }
+    room.ask = () => Promise.reject(new Error('away')); same(await is(), ['everybody', false]); room.ask = null; same((await admin('admin_snow', { mode: 'off' })).status, 200); room.orders.length = 0; same(await is(), ['off', false]); same(room.orders.length, 0);
+});
+await test('snow: the new file for the database can run twice and loses nothing', async () => {
+    await fresh(); await mode('everybody'); await run('ww_snow_set', { p_mode: 'testers', p_now: new Date(clock).toISOString() }); await run('ww_chat_set', { p_mode: 'everybody', p_now: new Date(clock).toISOString() }); const x = await checkedIn(a);
+    await pg.exec(await Deno.readTextFile(new URL('../supabase/migrations/20270103000000_whale_world_snow.sql', import.meta.url))); const t = await admin('admin_town'), p = await opened(await call('beat', x)); same([t.snow, t.chat, t.together, p.snow, p.talk, p.quiet, p.whale], ['testers', 'everybody', 'everybody', false, true, null, 4203]);
+});
 await test('chat: mute for a time, ban, and let them write again; the player can still walk', async () => {
     await fresh(); await mode('everybody'); const x = await checkedIn(a), who = (await opened(x.r)).who, quiet = async () => { const r = await call('beat', x); same(r.status, 200); return (await opened(r)).quiet; }, row = async () => (await admin('admin_find', { id: a.id })).rows[0].quiet;
     for (const [time, ms] of [['hour', H], ['day', 24 * H], ['week', 7 * 24 * H]] as [string, number][]) { const r = await admin('admin_quiet', { id: a.id, time }); same([r.status, r.late, room.orders.at(-1)], [200, false, { url: ROOM + '/switch', who, quiet: clock + ms, at: clock }]); same([await quiet(), await row()], [clock + ms, clock + ms]); }
@@ -2446,7 +2470,7 @@ await test('chat: the new file for the database can run twice, and what the logi
     const t = await talkers(); await t.send(t.y); await pg.exec(await Deno.readTextFile(new URL('../supabase/migrations/20261228000000_whale_world_chat.sql', import.meta.url))); same((await admin('admin_reports')).total, 1); same((await rows('select ww_town_pass($1) as is', [a.id]))[0].is.whale, 4203);
 });
 await test('room: no stranger can call its functions of the database', async () => {
-    for (const f of ['ww_chat()', 'ww_chat_set(text, timestamptz)', 'ww_room_pass(text, text, timestamptz)', 'ww_report(text, text, text, timestamptz, text, text, timestamptz)', 'ww_admin_quiet(text, timestamptz)', 'ww_admin_reports(timestamptz)', 'ww_admin_report_drop(text)', 'ww_town_pass(text)', 'ww_together(text, timestamptz)', 'ww_unseen(text, boolean)', 'ww_admin_tester(text, boolean)', 'ww_mode()']) for (const who of ['anon', 'authenticated'])
+    for (const f of ['ww_snow()', 'ww_snow_set(text, timestamptz)', 'ww_chat()', 'ww_chat_set(text, timestamptz)', 'ww_room_pass(text, text, timestamptz)', 'ww_report(text, text, text, timestamptz, text, text, timestamptz)', 'ww_admin_quiet(text, timestamptz)', 'ww_admin_reports(timestamptz)', 'ww_admin_report_drop(text)', 'ww_town_pass(text)', 'ww_together(text, timestamptz)', 'ww_unseen(text, boolean)', 'ww_admin_tester(text, boolean)', 'ww_mode()']) for (const who of ['anon', 'authenticated'])
         same((await pg.query("select has_function_privilege('" + who + "', 'public." + f + "', 'execute') as may")).rows, [{ may: false }], f);
 });
 

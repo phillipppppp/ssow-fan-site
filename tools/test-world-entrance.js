@@ -300,7 +300,7 @@ async function names(at, gate) {
         await test('entrance: in town the sound begins, with its buttons, and signing out ends it', async function () {
             await b.press('ArrowRight', 60);
             await b.wait('World.sound.inside().ctx && World.sound.inside().ctx.state === "running"', 'the sound');
-            assert.ok(await b.eval('document.getElementById("mute").getClientRects().length') && await b.eval('document.getElementById("mixer").getClientRects().length'));
+            assert.ok(await b.eval('!document.getElementById("mute").getClientRects().length && document.getElementById("mixer").getClientRects().length'));
             await b.eval('World.sound.town(false)'); await b.wait('World.sound.inside().ctx.state === "suspended"', 'silence');
             await b.press('ArrowRight', 60); assert.strictEqual(await b.eval('World.sound.inside().ctx.state'), 'suspended', 'and it stays silent out there');
             await b.eval('World.sound.town(true)'); await b.wait('World.sound.inside().ctx.state === "running"', 'the sound again');
@@ -864,15 +864,15 @@ async function phones(at) {
             for (const s of [[390, 700, 3], [320, 480, 2], [412, 780, 2.625], [844, 330, 3]]) {
                 await b.size(s[0], s[1], s[2], true); await b.eval('document.getElementById("menu").hidden && document.getElementById("who").click();0'); await b.settle();
                 const sizes = async function (what) { return JSON.parse(await b.eval('JSON.stringify(Array.from(document.querySelectorAll(' + JSON.stringify(what) + ')).filter(function (e) { return e.getClientRects().length; }).map(function (e) { const r = e.getBoundingClientRect(); return { what: e.id || e.innerText, w: r.width, h: r.height, left: r.left, right: r.right, letters: parseFloat(getComputedStyle(e).fontSize) }; }))')); };
-                const text = await sizes('#menu p, #menu button'), buttons = await sizes('#menu button, .Zoom button'), at = s.join('x') + ' ';
+                const text = await sizes('#menu p, #menu button'), buttons = await sizes('#menu button, #zoom'), at = s.join('x') + ' ';
                 await b.eval('document.getElementById("mixer").click();0'); await b.settle();
                 const sliders = await sizes('.Volume input'), labels = await sizes('.Volume'); assert.deepStrictEqual(await sizes('.Keys'), [], at + 'a phone has no keys');
                 assert.ok(text.length > 4 && buttons.length > 4 && sliders.length === 2, at + [text.length, buttons.length, sliders.length]);
                 assert.deepStrictEqual(text.concat(labels).filter(function (t) { return t.letters < 16.5; }), [], at + 'letters');
                 assert.deepStrictEqual(buttons.filter(function (t) { return t.h < 47.5 || t.w < 47.5; }), [], at + 'buttons');
-                assert.deepStrictEqual((await sizes('.Zoom button')).filter(function (t) { return t.h < 58 || t.w < 58; }), [], at + 'zoom');
+                assert.deepStrictEqual((await sizes('#zoom, #mixer')).filter(function (t) { return t.h < 44 || t.w < 44; }), [], at + 'the small round ones');
                 assert.deepStrictEqual(sliders.filter(function (t) { return t.h < 52 || t.w < 150; }), [], at + 'sliders');
-                assert.deepStrictEqual((await sizes('.Bar button, .Zoom button, .Stick, .Volume input')).filter(function (t) { return t.left < 0 || t.right > s[0]; }), [], at + 'beside the screen');
+                assert.deepStrictEqual((await sizes('.Bar button, #zoom, .Stick, .Volume input')).filter(function (t) { return t.left < 0 || t.right > s[0]; }), [], at + 'beside the screen');
                 await b.eval('document.getElementById("mixer").click();0');
             }
             await b.size(390, 700, 3, true); await b.eval('document.getElementById("menu").hidden || document.getElementById("who").click();0');
